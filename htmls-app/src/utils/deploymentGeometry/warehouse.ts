@@ -1,7 +1,7 @@
 import type { Coordinate } from '@/types/geo';
 import type { RandomSource } from '@/utils/random';
 import { calculateDistance, getPointFromBearing } from '@/utils/geo';
-import { AREA_CONFIG, MOVEMENT_PATH_AVOIDANCE_MARGIN, SHELTER_PLAN_MAX_ATTEMPTS } from './config';
+import { AREA_CONFIG, MOVEMENT_PATH_AVOIDANCE_MARGIN, WAREHOUSE_PLAN_MAX_ATTEMPTS } from './config';
 import {
   calculateSquareCenter,
   doesPathIntersectSquare,
@@ -11,7 +11,7 @@ import {
 } from './squares';
 
 /**
- * Shelters are random points inside the boundary that every path starts from.
+ * Warehouses are random points inside the boundary that every path starts from.
  * They only count when two shared gateways exist: one on the back side for the
  * FP runs and one beside RL for the reload runs. Placement and gateway
  * selection are one operation here so the gateways are computed exactly once.
@@ -19,25 +19,25 @@ import {
 
 export interface Gateways {
   fpGateway: Coordinate;
-  shrlGateway: Coordinate;
+  whrlGateway: Coordinate;
 }
 
-export interface ShelterPlan {
-  shelterPoints: Coordinate[];
+export interface WarehousePlan {
+  warehousePoints: Coordinate[];
   gateways: Gateways | null;
 }
 
 // ============================================================================
-// SHELTER POINTS
+// WAREHOUSE POINTS
 // ============================================================================
-/** Random shelters inside the boundary, clear of HA/RL and of each other. */
-export function generateShelterPoints(
+/** Random warehouses inside the boundary, clear of HA/RL and of each other. */
+export function generateWarehousePoints(
   center: Coordinate,
   openingAngle: number,
   avoidAreas: Coordinate[][],
   rng: RandomSource
 ): Coordinate[] {
-  const { count, marginToWall, marginToAreas, marginBetweenPoints } = AREA_CONFIG.shelter;
+  const { count, marginToWall, marginToAreas, marginBetweenPoints } = AREA_CONFIG.warehouse;
   const maxAttemptsPerPoint = 200;
 
   const maxOffsetX = AREA_CONFIG.width / 2 - marginToWall;
@@ -64,10 +64,10 @@ export function generateShelterPoints(
       );
       if (conflictsWithAreas) continue;
 
-      const conflictsWithShelters = points.some(
+      const conflictsWithWarehouses = points.some(
         (existing) => calculateDistance(candidate, existing) < marginBetweenPoints
       );
-      if (conflictsWithShelters) continue;
+      if (conflictsWithWarehouses) continue;
 
       points.push(candidate);
       isPlaced = true;
@@ -75,7 +75,7 @@ export function generateShelterPoints(
 
     if (!isPlaced) {
       console.error(
-        `Failed to place shelter point ${i + 1}/${count} after ${maxAttemptsPerPoint} attempts`
+        `Failed to place warehouse point ${i + 1}/${count} after ${maxAttemptsPerPoint} attempts`
       );
     }
   }
@@ -91,16 +91,16 @@ const FP_LATERAL_OFFSET_RATIOS = [0, -0.4, 0.4, -0.6, 0.6];
 
 /**
  * Pick a shared FP-path origin on the back side of the boundary such that every
- * shelter has line-of-sight to it without crossing HA or RL.
+ * warehouse has line-of-sight to it without crossing HA or RL.
  */
 export function selectFpGateway(
   center: Coordinate,
   openingAngle: number,
   hideArea: Coordinate[],
   reloadArea: Coordinate[],
-  shelterPoints: Coordinate[]
+  warehousePoints: Coordinate[]
 ): Coordinate | null {
-  if (shelterPoints.length === 0) return null;
+  if (warehousePoints.length === 0) return null;
 
   const halfHeight = AREA_CONFIG.height / 2;
   const halfWidth = AREA_CONFIG.width / 2;
@@ -131,10 +131,10 @@ export function selectFpGateway(
     );
     if (isBlockedByArea) continue;
 
-    const isVisibleFromAllShelters = shelterPoints.every((shelter) =>
-      avoidSquares.every((square) => !doesPathIntersectSquare(shelter, candidate, square, margin))
+    const isVisibleFromAllWarehouses = warehousePoints.every((warehouse) =>
+      avoidSquares.every((square) => !doesPathIntersectSquare(warehouse, candidate, square, margin))
     );
-    if (!isVisibleFromAllShelters) continue;
+    if (!isVisibleFromAllWarehouses) continue;
 
     return candidate;
   }
@@ -143,22 +143,22 @@ export function selectFpGateway(
 }
 
 // ============================================================================
-// SHRL GATEWAY (shelter → reload area)
+// WHRL GATEWAY (warehouse → reload area)
 // ============================================================================
-const SHRL_RING_OFFSETS = [0.1, 0.25, 0.4];
-const SHRL_ANGULAR_STEP_DEGREES = 45;
+const WHRL_RING_OFFSETS = [0.1, 0.25, 0.4];
+const WHRL_ANGULAR_STEP_DEGREES = 45;
 
 /**
- * Pick a shared shelter→reload gateway on a ring around RL such that it is not
- * inside HA, every shelter reaches it without crossing HA or RL, and the
+ * Pick a shared warehouse→reload gateway on a ring around RL such that it is not
+ * inside HA, every warehouse reaches it without crossing HA or RL, and the
  * gateway→RL leg does not cross HA.
  */
-export function selectShrlGateway(
+export function selectWhrlGateway(
   hideArea: Coordinate[],
   reloadArea: Coordinate[],
-  shelterPoints: Coordinate[]
+  warehousePoints: Coordinate[]
 ): Coordinate | null {
-  if (shelterPoints.length === 0 || !isSquare(hideArea) || !isSquare(reloadArea)) {
+  if (warehousePoints.length === 0 || !isSquare(hideArea) || !isSquare(reloadArea)) {
     return null;
   }
   const margin = MOVEMENT_PATH_AVOIDANCE_MARGIN;
@@ -169,9 +169,9 @@ export function selectShrlGateway(
   const hideHalfDiagonal = getSquareHalfDiagonal(hideArea);
 
   const candidates: Coordinate[] = [];
-  for (const offset of SHRL_RING_OFFSETS) {
+  for (const offset of WHRL_RING_OFFSETS) {
     const radius = reloadHalfDiagonal + offset;
-    for (let angle = 0; angle < 360; angle += SHRL_ANGULAR_STEP_DEGREES) {
+    for (let angle = 0; angle < 360; angle += WHRL_ANGULAR_STEP_DEGREES) {
       candidates.push(getPointFromBearing(reloadCenter, angle, radius));
     }
   }
@@ -182,14 +182,14 @@ export function selectShrlGateway(
 
     if (doesPathIntersectSquare(candidate, reloadCenter, hideArea, margin)) continue;
 
-    // Every shelter → gateway line must clear both HA and RL. RL is the final
+    // Every warehouse → gateway line must clear both HA and RL. RL is the final
     // destination but only the last leg (gateway → RL center) may enter it.
-    const isVisibleFromAllShelters = shelterPoints.every(
-      (shelter) =>
-        !doesPathIntersectSquare(shelter, candidate, hideArea, margin) &&
-        !doesPathIntersectSquare(shelter, candidate, reloadArea, margin)
+    const isVisibleFromAllWarehouses = warehousePoints.every(
+      (warehouse) =>
+        !doesPathIntersectSquare(warehouse, candidate, hideArea, margin) &&
+        !doesPathIntersectSquare(warehouse, candidate, reloadArea, margin)
     );
-    if (!isVisibleFromAllShelters) continue;
+    if (!isVisibleFromAllWarehouses) continue;
 
     return candidate;
   }
@@ -200,49 +200,49 @@ export function selectShrlGateway(
 // ============================================================================
 // PLAN
 // ============================================================================
-/** Both gateways for a given shelter set, or null when either is missing. */
+/** Both gateways for a given warehouse set, or null when either is missing. */
 export function resolveGateways(
   center: Coordinate,
   openingAngle: number,
   hideArea: Coordinate[] | undefined,
   reloadArea: Coordinate[] | undefined,
-  shelterPoints: Coordinate[] | undefined
+  warehousePoints: Coordinate[] | undefined
 ): Gateways | null {
-  if (!isSquare(hideArea) || !isSquare(reloadArea) || !shelterPoints?.length) return null;
+  if (!isSquare(hideArea) || !isSquare(reloadArea) || !warehousePoints?.length) return null;
 
-  const fpGateway = selectFpGateway(center, openingAngle, hideArea, reloadArea, shelterPoints);
+  const fpGateway = selectFpGateway(center, openingAngle, hideArea, reloadArea, warehousePoints);
   if (!fpGateway) return null;
 
-  const shrlGateway = selectShrlGateway(hideArea, reloadArea, shelterPoints);
-  if (!shrlGateway) return null;
+  const whrlGateway = selectWhrlGateway(hideArea, reloadArea, warehousePoints);
+  if (!whrlGateway) return null;
 
-  return { fpGateway, shrlGateway };
+  return { fpGateway, whrlGateway };
 }
 
 /**
- * Place shelters and retry until both gateways resolve. The last attempt's
- * shelters are returned even on failure so callers can show what was tried.
+ * Place warehouses and retry until both gateways resolve. The last attempt's
+ * warehouses are returned even on failure so callers can show what was tried.
  */
-export function buildShelterPlan(
+export function buildWarehousePlan(
   center: Coordinate,
   openingAngle: number,
   hideArea: Coordinate[] | undefined,
   reloadArea: Coordinate[] | undefined,
   rng: RandomSource = Math.random
-): ShelterPlan {
+): WarehousePlan {
   const avoidAreas = [hideArea, reloadArea].filter(isSquare);
   const hasValidAreas = avoidAreas.length === 2;
 
-  let lastShelters: Coordinate[] = [];
+  let lastWarehouses: Coordinate[] = [];
 
-  for (let attempt = 0; attempt < SHELTER_PLAN_MAX_ATTEMPTS; attempt++) {
-    const shelterPoints = generateShelterPoints(center, openingAngle, avoidAreas, rng);
-    lastShelters = shelterPoints;
+  for (let attempt = 0; attempt < WAREHOUSE_PLAN_MAX_ATTEMPTS; attempt++) {
+    const warehousePoints = generateWarehousePoints(center, openingAngle, avoidAreas, rng);
+    lastWarehouses = warehousePoints;
     if (!hasValidAreas) continue;
 
-    const gateways = resolveGateways(center, openingAngle, hideArea, reloadArea, shelterPoints);
-    if (gateways) return { shelterPoints, gateways };
+    const gateways = resolveGateways(center, openingAngle, hideArea, reloadArea, warehousePoints);
+    if (gateways) return { warehousePoints, gateways };
   }
 
-  return { shelterPoints: lastShelters, gateways: null };
+  return { warehousePoints: lastWarehouses, gateways: null };
 }

@@ -1272,8 +1272,8 @@ function ScenEdit_DeleteMine(params) end
 ---@field mask {area: string[]} Mask area reference points
 ---@field name? string Area name
 ---@field uShapeVertices? CMO__Location[] U shape vertices
----@field shelterPoints? CMO__Location[] Shelter points
----@field SHRL? SBJ__Position[] Shelter-hide-reload loop path
+---@field warehousePoints? CMO__Location[] Warehouse points
+---@field WHRL? SBJ__Position[] Warehouse-hide-reload loop path
 ---@field [SBJ__PositionType] SBJ__Position[]
 
 ---One battery: a launcher, its transloader and its canister stock, joined by config links
@@ -2293,7 +2293,7 @@ function ScenEdit_DeleteMine(params) end
 ---@field HA CMO__Location[][] Hide areas
 ---@field ATP CMO__Location[][] Ammunition transfer point areas
 ---@field RL CMO__Location[][] Reload areas
----@field shelterPoints? CMO__Location[] Shelter points
+---@field warehousePoints? CMO__Location[] Warehouse points
 
 ---Movement path between two tactical positions
 ---@class SBJ__MovementPath: table
@@ -2301,11 +2301,11 @@ function ScenEdit_DeleteMine(params) end
 
 ---Movement paths, one per position like SBJ__OperationalArea courses
 ---@class SBJ__MovementPathSet: table
----@field FP SBJ__MovementPath[] Fire point paths: hide area or shelter gateway -> each fire point
+---@field FP SBJ__MovementPath[] Fire point paths: hide area or warehouse gateway -> each fire point
 ---@field HA SBJ__MovementPath[] Hide area paths: reload point -> each hide area
 ---@field ATP SBJ__MovementPath[] Ammunition transfer point paths: reload point -> each ATP
 ---@field RL SBJ__MovementPath[] Reload paths: route into each reload area
----@field SHRL SBJ__MovementPath[] Shelter loop paths: shelter -> reload point
+---@field WHRL SBJ__MovementPath[] Warehouse loop paths: warehouse -> reload point
 
 ---Point budget the player spent in the control panel
 ---@class SBJ__BudgetResult: table
@@ -2434,7 +2434,7 @@ function ScenEdit_DeleteMine(params) end
 
 ---Position emitter describing one opArea field and where to find its AREAS const
 ---@class SBJ__OpAreaPositionEmitter
----@field field string opArea field name (RL/HA/FP/ATP/SHRL)
+---@field field string opArea field name (RL/HA/FP/ATP/WHRL)
 ---@field keyPrefix string areaRefMap subkey; combined with position index as `keyPrefix .. "_" .. i` when indexed
 ---@field indexed boolean When true, subkey varies per position; when false, keyPrefix is the full subkey
 

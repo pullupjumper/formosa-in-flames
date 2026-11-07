@@ -56,7 +56,7 @@ describe("MissileSystem PanelBattery", function()
     local placement = {
       tacticalAreas = {
         uShapeVertices = { "U" },
-        shelterPoints = { "S" },
+        warehousePoints = { "S" },
         RL = { { "RL" } },
         ATP = { { "ATP" } },
         HA = { { "HA" } },
@@ -67,7 +67,7 @@ describe("MissileSystem PanelBattery", function()
         RL = { makePath(3) },
         ATP = { makePath(4) },
         HA = { makePath(5) },
-        SHRL = { makePath(6) }
+        WHRL = { makePath(6) }
       }
     }
     if overrides then
@@ -93,7 +93,7 @@ describe("MissileSystem PanelBattery", function()
       ATP = { { course = course(4), area = { "rp-atp" } } },
       HA = { { course = course(5), area = { "rp-1" } } },
       mask = { area = { "rp-mask" } },
-      shelterPoints = { { latitude = 9, longitude = 9 } }
+      warehousePoints = { { latitude = 9, longitude = 9 } }
     }
     if overrides then
       for k, v in pairs(overrides) do operationalArea[k] = v end
@@ -144,7 +144,7 @@ describe("MissileSystem PanelBattery", function()
   -- ============================================================================
 
   describe("buildOperationalArea", function()
-    -- Positive: every position takes the zone at its own index, and a shelter loop ends in the reload zone
+    -- Positive: every position takes the zone at its own index, and a warehouse loop ends in the reload zone
     it("should turn every path into a fast course paired with its zone", function()
       trackStub(stub(Utils, "buildRandomText").returns("ABC"))
 
@@ -158,9 +158,9 @@ describe("MissileSystem PanelBattery", function()
         RL = { { course = fastCourse(3), area = { "RL" } } },
         ATP = { { course = fastCourse(4), area = { "ATP" } } },
         HA = { { course = fastCourse(5), area = { "HA" } } },
-        SHRL = { { course = fastCourse(6), area = { "RL" } } },
+        WHRL = { { course = fastCourse(6), area = { "RL" } } },
         uShapeVertices = { "U" },
-        shelterPoints = { "S" },
+        warehousePoints = { "S" },
         name = "#ABC"
       }, operationalArea)
     end)
@@ -171,7 +171,7 @@ describe("MissileSystem PanelBattery", function()
       local placement = makePlacement()
       placement.tacticalAreas.RL = { { "RL1" }, { "RL2" } }
       placement.paths.RL = { makePath(3), makePath(7) }
-      placement.paths.SHRL = { makePath(6), makePath(8) }
+      placement.paths.WHRL = { makePath(6), makePath(8) }
 
       local operationalArea = PanelBattery.buildOperationalArea(placement)
 
@@ -182,15 +182,15 @@ describe("MissileSystem PanelBattery", function()
       assert.are.same({
         { course = fastCourse(6), area = { "RL1" } },
         { course = fastCourse(8), area = { "RL2" } }
-      }, operationalArea.SHRL)
+      }, operationalArea.WHRL)
     end)
 
-    -- Boundary: no shelter loop leaves SHRL out, so transloaders leave their shelter along RL
-    it("should leave SHRL out when the placement has no shelter loop", function()
+    -- Boundary: no warehouse loop leaves WHRL out, so transloaders leave their warehouse along RL
+    it("should leave WHRL out when the placement has no warehouse loop", function()
       local placement = makePlacement()
-      placement.paths.SHRL = {}
+      placement.paths.WHRL = {}
 
-      assert.is_nil(PanelBattery.buildOperationalArea(placement).SHRL)
+      assert.is_nil(PanelBattery.buildOperationalArea(placement).WHRL)
     end)
 
     -- Positive: each call gets its own random 3-letter area name
@@ -219,7 +219,7 @@ describe("MissileSystem PanelBattery", function()
         HA = { { waypoints = { course(3)[1], course(5)[1] } } },
         ATP = { { waypoints = { course(3)[1], course(4)[1] } } },
         RL = { { waypoints = course(3) } },
-        SHRL = {}
+        WHRL = {}
       }, placement.paths)
     end)
 
@@ -233,18 +233,18 @@ describe("MissileSystem PanelBattery", function()
         HA = { { VERTICES["rp-1"] } },
         ATP = { { VERTICES["rp-atp"] } },
         RL = { { VERTICES["rp-rl"] } },
-        shelterPoints = { { latitude = 9, longitude = 9 } }
+        warehousePoints = { { latitude = 9, longitude = 9 } }
       }, placement.tacticalAreas)
       assert.are.same(VERTICES["rp-mask"], placement.center)
       assert.are.equal(0, placement.openingAngle)
     end)
 
-    -- Positive: a shelter loop is drawn from its own course
-    it("should draw the shelter loop course when the area has one", function()
+    -- Positive: a warehouse loop is drawn from its own course
+    it("should draw the warehouse loop course when the area has one", function()
       local placement = PanelBattery.buildPlacement(
-        "Taiwan", makeOperationalArea({ SHRL = { { course = course(6), area = { "rp-rl" } } } }))
+        "Taiwan", makeOperationalArea({ WHRL = { { course = course(6), area = { "rp-rl" } } } }))
 
-      assert.are.same({ { waypoints = course(6) } }, placement.paths.SHRL)
+      assert.are.same({ { waypoints = course(6) } }, placement.paths.WHRL)
     end)
 
     -- Boundary: a mask whose reference points are gone falls back to the stored U-shape
@@ -263,7 +263,7 @@ describe("MissileSystem PanelBattery", function()
       local function point(latitude) return { latitude = latitude, longitude = 121 } end
       local tacticalAreas = {
         uShapeVertices = { point(10), point(12) },
-        shelterPoints = { point(13) },
+        warehousePoints = { point(13) },
         RL = { { point(14) } },
         ATP = { { point(15) } },
         HA = { { point(16) } },
@@ -277,7 +277,7 @@ describe("MissileSystem PanelBattery", function()
           RL = { { waypoints = { point(3) } } },
           ATP = { { waypoints = { point(4) } } },
           HA = { { waypoints = { point(5) } } },
-          SHRL = { { waypoints = { point(6) } } }
+          WHRL = { { waypoints = { point(6) } } }
         }
       })
       local operationalArea = PanelBattery.buildOperationalArea(submitted)
@@ -297,7 +297,7 @@ describe("MissileSystem PanelBattery", function()
       assert.are.same({ 3, 5 }, latitudes(placement.paths.HA[1].waypoints))
       assert.are.same({ 3, 4 }, latitudes(placement.paths.ATP[1].waypoints))
       assert.are.same({ 3 }, latitudes(placement.paths.RL[1].waypoints))
-      assert.are.same({ 6 }, latitudes(placement.paths.SHRL[1].waypoints))
+      assert.are.same({ 6 }, latitudes(placement.paths.WHRL[1].waypoints))
       assert.are.same(point(11), placement.center)
     end)
   end)

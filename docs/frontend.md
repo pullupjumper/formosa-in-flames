@@ -92,7 +92,7 @@ Scope: `htmls-app/src/**`. One concept, one name.
 |---|---|---|
 | `get` | O(1) lookup | `getWeaponSystemName` |
 | `calculate` | geometry / numeric work | `calculateCentroid`, `calculateBearing` |
-| `generate` | produce new data, may be random | `generateShelterPoints` |
+| `generate` | produce new data, may be random | `generateWarehousePoints` |
 | `build` | deterministic assembly | `buildMovementPaths`, `buildBatteryGroups` |
 | `create` | third-party object factory | `createIcon`, `createSeededRandom` |
 | `resolve` / `select` | pick one of several candidates | `resolveOpeningAngle`, `selectFpGateway` |
@@ -122,7 +122,7 @@ Scope: `htmls-app/src/**`. One concept, one name.
 Allowed:
 - `id` / `guid` / `dbid`
 - Unit suffixes `Nm`, `Meters`, `Ms` (`rangeNm`, `radiusMeters`, `MOUSE_MOVE_THROTTLE_MS`)
-- Game-domain codes `fp` / `ha` / `rl` / `atp` / `shrl`: camelCase inside identifiers (`fpGateway`, `shrlPathPositions`); JSON keys keep the Lua-side uppercase (`paths.FP`)
+- Game-domain codes `fp` / `ha` / `rl` / `atp` / `whrl`: camelCase inside identifiers (`fpGateway`, `whrlPathPositions`); JSON keys keep the Lua-side uppercase (`paths.FP`)
 
 Forbidden: `ctr`, `idx`, `cb`, `lo`, `e`, `evt`, `coords`, `pos`. Single-letter names only inside one-line lambdas (`_` for ignored params is fine).
 

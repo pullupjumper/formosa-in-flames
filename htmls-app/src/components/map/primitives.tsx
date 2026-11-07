@@ -92,7 +92,7 @@ export function MapShell({
 // ZoomGate — mount children only once the map is zoomed in far enough
 // ============================================================================
 /**
- * Zoom level below which per-unit detail (movement paths, shelter points,
+ * Zoom level below which per-unit detail (movement paths, warehouse points,
  * weapon range) is hidden. Tactical squares are ~370 m across, so anything
  * finer than the area outlines is sub-pixel noise before this level.
  */

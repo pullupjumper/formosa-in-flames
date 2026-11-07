@@ -141,7 +141,7 @@ describe("MissileSystem PositionZones", function()
       local operationalArea = {
         name = "OPAREA-1",
         uShapeVertices = { "MASK-RP-1", "MASK-RP-2", "MASK-RP-3", "MASK-RP-4" },
-        shelterPoints = {
+        warehousePoints = {
           { latitude = 25.0, longitude = 121.0 }
         },
         RL = {
@@ -156,7 +156,7 @@ describe("MissileSystem PositionZones", function()
       end)
       trackStub(GameApi, "ScenEdit_SetTrigger").returns(true)
       trackStub(GameApi, "ScenEdit_SetEventTrigger").returns(nil)
-      trackStub(GameApi, "ScenEdit_AddUnit").returns({ guid = "BUNKER-1" })
+      trackStub(GameApi, "ScenEdit_AddUnit").returns({ guid = "WAREHOUSE-1" })
       trackStub(GameApi, "ScenEdit_AddZone").invokes(function(_, zoneType, opts)
         return {
           description = opts.description,
@@ -181,7 +181,7 @@ describe("MissileSystem PositionZones", function()
       assert.stub(logStub).was.called(2)
     end)
 
-    it("should remove only the zones, triggers and bunkers of the areas being left", function()
+    it("should remove only the zones, triggers and warehouses of the areas being left", function()
       local POS = constants.POSITION_TYPES
       local side = constants.SIDES.RED
       local leftTrigger = Triggers.formatTriggerName(side, POS.RELOAD_POINT, 1, "LEFT")
@@ -196,7 +196,7 @@ describe("MissileSystem PositionZones", function()
           { description = "RL/1/LEFT" }, { description = "MASK/LEFT" }, { description = "RL/1/KEPT" },
         },
         getstandardzone = function(_, description) return zones[description] end,
-        unitsInArea = function() return { { guid = "BUNKER-1" } } end,
+        unitsInArea = function() return { { guid = "WAREHOUSE-1" } } end,
       }
       local leftArea = {
         name = "LEFT",
@@ -238,7 +238,7 @@ describe("MissileSystem PositionZones", function()
       assert.stub(setEventTriggerStub).was.called(1)
       assert.are.equal(leftTrigger, setEventTriggerStub.calls[1].vals[2].description)
 
-      assert.stub(deleteUnitStub).was.called_with({ guid = "BUNKER-1" })
+      assert.stub(deleteUnitStub).was.called_with({ guid = "WAREHOUSE-1" })
       assert.stub(errorStub).was_not.called()
     end)
   end)

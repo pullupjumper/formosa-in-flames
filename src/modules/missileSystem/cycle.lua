@@ -60,7 +60,7 @@ local LAUNCHER_STEPS = {
   end,
 
   [STEP.MOVE_TRANSLOADER_TO_RELOAD_POINT] = function(_, pair)
-    return Transitions.startMove(pair.transloaderState, pair.transloader, ORDER.TRANSLOADER_VIA_SHRL)
+    return Transitions.startMove(pair.transloaderState, pair.transloader, ORDER.TRANSLOADER_VIA_WHRL)
   end,
 
   [STEP.WARN_TRANSLOADER_NOT_FOUND] = function(tickCtx)
@@ -68,7 +68,7 @@ local LAUNCHER_STEPS = {
       tag = "WARN",
       fields = {
         unit = tickCtx.launcherDescriptor.transloader,
-        action = ORDER.TRANSLOADER_VIA_SHRL.action,
+        action = ORDER.TRANSLOADER_VIA_WHRL.action,
         reason = "unit_not_found"
       }
     }
@@ -79,7 +79,7 @@ local LAUNCHER_STEPS = {
       tag = "WARN",
       fields = {
         unit = tickCtx.launcherDescriptor.transloader,
-        action = ORDER.TRANSLOADER_VIA_SHRL.action,
+        action = ORDER.TRANSLOADER_VIA_WHRL.action,
         reason = "transloader_state_not_found"
       }
     }

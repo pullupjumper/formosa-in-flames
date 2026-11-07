@@ -38,8 +38,8 @@ local function buildPositions(paths, areas)
 end
 
 ---Build the operational area a control panel placement draws, under a random 3-letter name
----A shelter loop ends in the reload area at its own position; without one the area has no SHRL, so
----transloaders leave their shelter along RL. The inverse of buildPlacement.
+---A warehouse loop ends in the reload area at its own position; without one the area has no WHRL, so
+---transloaders leave their warehouse along RL. The inverse of buildPlacement.
 ---@param placement SBJ__BatteryPlacement
 ---@return SBJ__OperationalArea
 function PanelBattery.buildOperationalArea(placement)
@@ -51,12 +51,12 @@ function PanelBattery.buildOperationalArea(placement)
     ATP = buildPositions(paths.ATP, tacticalAreas.ATP),
     HA = buildPositions(paths.HA, tacticalAreas.HA),
     uShapeVertices = tacticalAreas.uShapeVertices,
-    shelterPoints = tacticalAreas.shelterPoints,
+    warehousePoints = tacticalAreas.warehousePoints,
     name = "#" .. Utils.buildRandomText(3)
   }
 
-  if #paths.SHRL > 0 then
-    operationalArea.SHRL = buildPositions(paths.SHRL, tacticalAreas.RL)
+  if #paths.WHRL > 0 then
+    operationalArea.WHRL = buildPositions(paths.WHRL, tacticalAreas.RL)
   end
 
   return operationalArea
@@ -116,7 +116,7 @@ function PanelBattery.buildPlacement(sideName, operationalArea)
     uShapeVertices = operationalArea.uShapeVertices or {}
   end
 
-  local paths = { FP = {}, HA = {}, ATP = {}, RL = {}, SHRL = {} }
+  local paths = { FP = {}, HA = {}, ATP = {}, RL = {}, WHRL = {} }
   for index, position in ipairs(operationalArea.FP) do
     paths.FP[index] = { waypoints = position.course or {} }
   end
@@ -129,8 +129,8 @@ function PanelBattery.buildPlacement(sideName, operationalArea)
   for index, position in ipairs(operationalArea.RL) do
     paths.RL[index] = { waypoints = position.course }
   end
-  for index, position in ipairs(operationalArea.SHRL or {}) do
-    paths.SHRL[index] = { waypoints = position.course }
+  for index, position in ipairs(operationalArea.WHRL or {}) do
+    paths.WHRL[index] = { waypoints = position.course }
   end
 
   return {
@@ -142,7 +142,7 @@ function PanelBattery.buildPlacement(sideName, operationalArea)
       HA = findPositionAreas(sideName, operationalArea.HA),
       ATP = findPositionAreas(sideName, operationalArea.ATP),
       RL = findPositionAreas(sideName, operationalArea.RL),
-      shelterPoints = operationalArea.shelterPoints
+      warehousePoints = operationalArea.warehousePoints
     },
     paths = paths
   }

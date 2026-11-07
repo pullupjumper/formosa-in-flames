@@ -224,8 +224,8 @@ export interface TacticalAreaLayout {
   ATP: Coordinate[][];
   /** Reload areas */
   RL: Coordinate[][];
-  /** Shelter points */
-  shelterPoints?: Coordinate[];
+  /** Warehouse points */
+  warehousePoints?: Coordinate[];
 }
 
 /** Movement path between two tactical positions */
@@ -236,7 +236,7 @@ export interface MovementPath {
 
 /** Movement paths, one per position like SBJ__OperationalArea courses */
 export interface MovementPathSet {
-  /** Fire point paths: hide area or shelter gateway -> each fire point */
+  /** Fire point paths: hide area or warehouse gateway -> each fire point */
   FP: MovementPath[];
   /** Hide area paths: reload point -> each hide area */
   HA: MovementPath[];
@@ -244,8 +244,8 @@ export interface MovementPathSet {
   ATP: MovementPath[];
   /** Reload paths: route into each reload area */
   RL: MovementPath[];
-  /** Shelter loop paths: shelter -> reload point */
-  SHRL: MovementPath[];
+  /** Warehouse loop paths: warehouse -> reload point */
+  WHRL: MovementPath[];
 }
 
 /** Point budget the player spent in the control panel */

@@ -24,7 +24,7 @@ export const AREA_CONFIG = {
     radius: 7,
     squareSize: 0.3,
   },
-  shelter: {
+  warehouse: {
     count: 2,
     marginToWall: 0.1,
     marginToAreas: 0.1,
@@ -34,10 +34,10 @@ export const AREA_CONFIG = {
 
 export const MOVEMENT_PATH_AVOIDANCE_MARGIN = 0.05;
 
-/** Shelter placement is randomized; retry until both gateways resolve */
-export const SHELTER_PLAN_MAX_ATTEMPTS = 50;
+/** Warehouse placement is randomized; retry until both gateways resolve */
+export const WAREHOUSE_PLAN_MAX_ATTEMPTS = 50;
 
-/** Outer retry that regenerates the whole layout when shelters cannot converge */
+/** Outer retry that regenerates the whole layout when warehouses cannot converge */
 export const DEPLOYMENT_MAX_ATTEMPTS = 50;
 
 /** Fixed reference point used to precompute angle-specific preview offsets */

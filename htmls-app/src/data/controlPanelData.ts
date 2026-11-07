@@ -435,7 +435,7 @@ export const BATTERIES_DATA: PanelBattery[] = [
             },
           ],
         ],
-        shelterPoints: [
+        warehousePoints: [
           {
             latitude: 23.948770249240464,
             longitude: 120.54668912131177,
@@ -511,7 +511,7 @@ export const BATTERIES_DATA: PanelBattery[] = [
             ],
           },
         ],
-        SHRL: [
+        WHRL: [
           {
             waypoints: [
               {
@@ -667,7 +667,7 @@ export const BATTERIES_DATA: PanelBattery[] = [
             },
           ],
         ],
-        shelterPoints: [
+        warehousePoints: [
           {
             latitude: 23.801503300471502,
             longitude: 120.41353863214489,
@@ -743,7 +743,7 @@ export const BATTERIES_DATA: PanelBattery[] = [
             ],
           },
         ],
-        SHRL: [
+        WHRL: [
           {
             waypoints: [
               {
@@ -899,7 +899,7 @@ export const BATTERIES_DATA: PanelBattery[] = [
             },
           ],
         ],
-        shelterPoints: [
+        warehousePoints: [
           {
             latitude: 23.681035548170605,
             longitude: 120.3820677948902,
@@ -975,7 +975,7 @@ export const BATTERIES_DATA: PanelBattery[] = [
             ],
           },
         ],
-        SHRL: [
+        WHRL: [
           {
             waypoints: [
               {

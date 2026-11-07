@@ -42,7 +42,7 @@ function canInteractArea({
 // COLORS
 // ============================================================================
 const WEAPON_RANGE_COLOR = '#ff4444';
-const SHELTER_COLOR = '#c084fc';
+const WAREHOUSE_COLOR = '#c084fc';
 
 // ============================================================================
 // Static pathOptions (never re-created)
@@ -56,16 +56,16 @@ const PATH_OPTIONS_RL = {
   opacity: 0.7,
   dashArray: '5, 5',
 };
-const PATH_OPTIONS_SHRL = { color: SHELTER_COLOR, weight: 2, opacity: 0.7, dashArray: '2, 6' };
+const PATH_OPTIONS_WHRL = { color: WAREHOUSE_COLOR, weight: 2, opacity: 0.7, dashArray: '2, 6' };
 const PATH_OPTIONS_ROTATE_HANDLE = {
   color: '#fff',
   fillColor: getAreaColor('ushape'),
   fillOpacity: 1,
   weight: 2,
 };
-const PATH_OPTIONS_SHELTER = {
+const PATH_OPTIONS_WAREHOUSE = {
   color: '#fff',
-  fillColor: SHELTER_COLOR,
+  fillColor: WAREHOUSE_COLOR,
   fillOpacity: 0.9,
   weight: 1.5,
 };
@@ -168,7 +168,7 @@ export const BatteryMarker = memo(function BatteryMarker({
     () => toPathPositionsList(data.reloadReturnPaths),
     [data.reloadReturnPaths]
   );
-  const shrlPathPositions = useMemo(() => toPathPositionsList(paths.SHRL), [paths.SHRL]);
+  const whrlPathPositions = useMemo(() => toPathPositionsList(paths.WHRL), [paths.WHRL]);
 
   // Hide area center anchors the unit marker and its weapon range circle
   const hideCenter = useMemo<Coordinate | null>(
@@ -277,17 +277,17 @@ export const BatteryMarker = memo(function BatteryMarker({
 
       {/* Detail layers: sub-pixel at low zoom, and the bulk of the draw cost */}
       <ZoomGate minZoom={DETAIL_MIN_ZOOM}>
-        {/* Shelter Points */}
-        {(tacticalAreas.shelterPoints ?? []).map((point, index) => (
+        {/* Warehouse Points */}
+        {(tacticalAreas.warehousePoints ?? []).map((point, index) => (
           <CircleMarker
-            key={`shelter-${index}`}
+            key={`warehouse-${index}`}
             center={toLeafletLatLng(point)}
             radius={4}
             interactive={false}
-            pathOptions={PATH_OPTIONS_SHELTER}
+            pathOptions={PATH_OPTIONS_WAREHOUSE}
           >
             <Tooltip direction="top">
-              <strong>Shelter {index + 1}</strong>
+              <strong>Warehouse {index + 1}</strong>
             </Tooltip>
           </CircleMarker>
         ))}
@@ -349,16 +349,16 @@ export const BatteryMarker = memo(function BatteryMarker({
               </Polyline>
             )
         )}
-        {shrlPathPositions.map(
+        {whrlPathPositions.map(
           (positions, index) =>
             positions && (
               <Polyline
-                key={`path-shrl-${index}`}
+                key={`path-whrl-${index}`}
                 positions={positions}
-                pathOptions={PATH_OPTIONS_SHRL}
+                pathOptions={PATH_OPTIONS_WHRL}
               >
                 <Tooltip direction="top">
-                  <strong>Shelter → RL (SHRL)</strong>
+                  <strong>Warehouse → RL (WHRL)</strong>
                 </Tooltip>
               </Polyline>
             )

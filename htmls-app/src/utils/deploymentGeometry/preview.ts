@@ -11,7 +11,7 @@ import { generateSquareFacing } from './squares';
 
 /**
  * The `preview` verbs: what the map draws while a mode is pending. Boundary
- * check only; shelters and gateways are resolved on commit.
+ * check only; warehouses and gateways are resolved on commit.
  */
 
 /** A layout as degree deltas from REF_CENTER, so hover can translate it per frame */

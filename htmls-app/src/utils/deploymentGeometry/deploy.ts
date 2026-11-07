@@ -4,13 +4,13 @@ import type { RandomSource } from '@/utils/random';
 import { AREA_CONFIG, DEPLOYMENT_MAX_ATTEMPTS } from './config';
 import { generateLayout, toTacticalAreas } from './layout';
 import { buildMovementPaths } from './paths';
-import { buildShelterPlan } from './shelter';
+import { buildWarehousePlan } from './warehouse';
 import { areAllPointsInTaiwan } from './taiwanBoundary';
 
 /**
  * The two verbs that produce a whole deployment: `generate` from a map click
  * and `rotate` of an existing one. Both run the same pipeline:
- * layout → shelter plan (with gateways) → movement paths.
+ * layout → warehouse plan (with gateways) → movement paths.
  */
 
 export interface GenerateBatteryParams {
@@ -65,9 +65,9 @@ export function generateBattery({
   try {
     const layoutOptions = { atpRadius: atpRadiusOverride, atpCenter: atpCenterOverride };
 
-    // Outer retry: if the shelter plan can't converge on both gateways with
+    // Outer retry: if the warehouse plan can't converge on both gateways with
     // this HA/RL layout, regenerate the layout (which re-randomizes HA/RL/FP)
-    // and try again. The shelter inner retry is bounded separately.
+    // and try again. The warehouse inner retry is bounded separately.
     for (let attempt = 0; attempt < DEPLOYMENT_MAX_ATTEMPTS; attempt++) {
       const layout = generateLayout(center, angle, layoutOptions, rng);
 
@@ -76,10 +76,10 @@ export function generateBattery({
         return null;
       }
 
-      const plan = buildShelterPlan(center, angle, layout.hideArea, layout.reloadArea, rng);
+      const plan = buildWarehousePlan(center, angle, layout.hideArea, layout.reloadArea, rng);
       if (!plan.gateways) continue;
 
-      const tacticalAreas = toTacticalAreas(layout, plan.shelterPoints, firePointsOverride);
+      const tacticalAreas = toTacticalAreas(layout, plan.warehousePoints, firePointsOverride);
 
       return {
         name,

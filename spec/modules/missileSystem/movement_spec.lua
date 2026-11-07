@@ -246,7 +246,7 @@ describe("MissileSystem Movement", function()
         FP = { { course = course("FP") } },
         HA = { { course = course("HA") } },
         RL = { { course = course("RL") } },
-        SHRL = { { course = course("SHRL") } },
+        WHRL = { { course = course("WHRL") } },
         ATP = { { course = course("ATP") } }
       }
       for key, value in pairs(overrides or {}) do
@@ -276,7 +276,7 @@ describe("MissileSystem Movement", function()
       { "FIRING_POINT", "move_to_firing_point", course("FP"), nil },
       { "HIDE_AREA", "move_to_hide_area", course("HA"), hold },
       { "RELOAD_POINT", "move_launcher_to_reload_point", course("RL"), hold },
-      { "TRANSLOADER_VIA_SHRL", "move_transloader_to_reload_point", course("SHRL"), hold },
+      { "TRANSLOADER_VIA_WHRL", "move_transloader_to_reload_point", course("WHRL"), hold },
       { "TRANSLOADER_RECALL", "move_transloader_to_reload_point", { course("RL")[2] }, nil },
       { "AMMUNITION_TRANSFER_POINT", "move_to_ammunition_transfer_point", course("ATP"), nil },
     }) do
@@ -299,17 +299,17 @@ describe("MissileSystem Movement", function()
       assert.is_nil(sentCourse)
     end)
 
-    -- Boundary: a transloader leaving its shelter takes RL when the area has no SHRL
-    it("should fall back to RL when the area has no SHRL", function()
-      local result, sentCourse = send(Movement.ORDER.TRANSLOADER_VIA_SHRL, { SHRL = false })
+    -- Boundary: a transloader leaving its warehouse takes RL when the area has no WHRL
+    it("should fall back to RL when the area has no WHRL", function()
+      local result, sentCourse = send(Movement.ORDER.TRANSLOADER_VIA_WHRL, { WHRL = false })
 
       assert.are.equal("OK", result.tag)
       assert.are.same(course("RL"), sentCourse)
     end)
 
-    -- Boundary: an empty SHRL list is defined, so it fails instead of falling back
-    it("should fail rather than fall back when SHRL is empty", function()
-      local result, sentCourse = send(Movement.ORDER.TRANSLOADER_VIA_SHRL, { SHRL = {} })
+    -- Boundary: an empty WHRL list is defined, so it fails instead of falling back
+    it("should fail rather than fall back when WHRL is empty", function()
+      local result, sentCourse = send(Movement.ORDER.TRANSLOADER_VIA_WHRL, { WHRL = {} })
 
       assert.are.equal("no_positions_available", result.fields.reason)
       assert.is_nil(sentCourse)

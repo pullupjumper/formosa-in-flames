@@ -56,22 +56,22 @@ describe('generateBattery', () => {
     expect(data!.atpCenter).toBeUndefined();
     expect(data!.tacticalAreas.uShapeVertices).toHaveLength(4);
     expect(data!.tacticalAreas.FP).toHaveLength(AREA_CONFIG.firePoints.count);
-    expect(data!.tacticalAreas.shelterPoints).toHaveLength(AREA_CONFIG.shelter.count);
+    expect(data!.tacticalAreas.warehousePoints).toHaveLength(AREA_CONFIG.warehouse.count);
     expect(data!.paths.FP).toHaveLength(AREA_CONFIG.firePoints.count);
-    expect(data!.paths.SHRL[0].waypoints.length).toBeGreaterThanOrEqual(2);
+    expect(data!.paths.WHRL[0].waypoints.length).toBeGreaterThanOrEqual(2);
   });
 
-  it('keeps HA, RL and shelters inside the generated boundary', () => {
+  it('keeps HA, RL and warehouses inside the generated boundary', () => {
     const data = generateBattery({
       ...baseParams,
       center: INLAND,
       rng: createSeededRandom(11),
     })!;
-    const { uShapeVertices, HA, RL, shelterPoints } = data.tacticalAreas;
+    const { uShapeVertices, HA, RL, warehousePoints } = data.tacticalAreas;
 
     expect(areAllPointsInPolygon(HA[0], uShapeVertices)).toBe(true);
     expect(areAllPointsInPolygon(RL[0], uShapeVertices)).toBe(true);
-    expect(areAllPointsInPolygon(shelterPoints!, uShapeVertices)).toBe(true);
+    expect(areAllPointsInPolygon(warehousePoints!, uShapeVertices)).toBe(true);
   });
 
   it('rejects an offshore location when the boundary check is on', () => {

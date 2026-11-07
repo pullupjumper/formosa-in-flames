@@ -86,11 +86,11 @@ Movement.ORDER = {
     positionKeys = { "RL" },
     wcs = constants.WCS.HOLD
   },
-  -- Stow ended: the transloader leaves its shelter along SHRL; areas without SHRL take RL.
-  TRANSLOADER_VIA_SHRL = {
+  -- Stow ended: the transloader leaves its warehouse along WHRL; areas without WHRL take RL.
+  TRANSLOADER_VIA_WHRL = {
     action = "move_transloader_to_reload_point",
     positionType = POSITION_TYPES.RELOAD_POINT,
-    positionKeys = { "SHRL", "RL" },
+    positionKeys = { "WHRL", "RL" },
     wcs = constants.WCS.HOLD
   },
   -- Transload done: the transloader drives straight to the last waypoint of an RL course.

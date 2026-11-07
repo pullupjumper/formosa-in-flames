@@ -5,14 +5,14 @@ import { createSeededRandom } from '@/utils/random';
 import { AREA_CONFIG } from './config';
 import { generateLayout, toTacticalAreas } from './layout';
 import { buildMovementPaths, createEmptyMovementPaths } from './paths';
-import { buildShelterPlan } from './shelter';
+import { buildWarehousePlan } from './warehouse';
 
 const CENTER: Coordinate = { latitude: 23.8, longitude: 121.0 };
 
 describe('createEmptyMovementPaths', () => {
   it('returns every path list empty', () => {
     expect(createEmptyMovementPaths()).toEqual({
-      paths: { FP: [], HA: [], ATP: [], RL: [], SHRL: [] },
+      paths: { FP: [], HA: [], ATP: [], RL: [], WHRL: [] },
       reloadReturnPaths: [],
     });
   });
@@ -22,7 +22,7 @@ describe('buildMovementPaths', () => {
   const layout = generateLayout(CENTER, 90, {}, createSeededRandom(42));
   const tacticalAreas = toTacticalAreas(layout);
   const reloadCenter = calculateCentroid(layout.reloadArea);
-  const plan = buildShelterPlan(
+  const plan = buildWarehousePlan(
     CENTER,
     90,
     layout.hideArea,
@@ -75,7 +75,7 @@ describe('buildMovementPaths', () => {
     expect(paths.RL).toEqual([reloadReturnPaths[0]]);
   });
 
-  it('starts FP and SHRL paths at the gateways when given', () => {
+  it('starts FP and WHRL paths at the gateways when given', () => {
     expect(plan.gateways).not.toBeNull();
     const { paths } = buildMovementPaths(tacticalAreas, plan.gateways);
 
@@ -83,11 +83,11 @@ describe('buildMovementPaths', () => {
     for (const path of paths.FP) {
       expect(path.waypoints[0]).toEqual(plan.gateways!.fpGateway);
     }
-    expect(paths.SHRL).toHaveLength(1);
-    expect(paths.SHRL[0].waypoints[0]).toEqual(plan.gateways!.shrlGateway);
+    expect(paths.WHRL).toHaveLength(1);
+    expect(paths.WHRL[0].waypoints[0]).toEqual(plan.gateways!.whrlGateway);
   });
 
-  it('leaves SHRL empty without gateways', () => {
-    expect(buildMovementPaths(tacticalAreas, null).paths.SHRL).toEqual([]);
+  it('leaves WHRL empty without gateways', () => {
+    expect(buildMovementPaths(tacticalAreas, null).paths.WHRL).toEqual([]);
   });
 });

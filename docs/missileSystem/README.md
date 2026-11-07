@@ -168,7 +168,7 @@ flowchart TB
 
 - 機動車組移動與射擊管制命令（移動、武器管制）
 - 彈藥庫存變化（機動發射車/彈藥補給車/彈箱庫存）
-- 利用 CMO `cargo` 裝載/卸載機制，模擬機動車組進入掩體或建築進行隱藏（`cargoProxy` 負責把地面單位轉成建築上的 cargo proxy）
+- 利用 CMO `cargo` 裝載/卸載機制，模擬機動車組進入現成建築(warehouse)進行隱藏（`cargoProxy` 負責把地面單位轉成建築上的 cargo proxy）
 - 事件trigger 與 zone 移除與創建結果（由玩家手動部署單位部署陣地）
 
 ---

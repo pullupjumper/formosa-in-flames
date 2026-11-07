@@ -68,8 +68,8 @@ describe('relocateArea', () => {
     expect(after.HA).toEqual(before.HA);
     expect(after.RL).toEqual(before.RL);
     expect(after.FP).toEqual(before.FP);
-    // ATP does not affect shelter placement, so those stay put too
-    expect(after.shelterPoints).toEqual(before.shelterPoints);
+    // ATP does not affect warehouse placement, so those stay put too
+    expect(after.warehousePoints).toEqual(before.warehousePoints);
   });
 
   it('keeps the gateway-based paths after an ATP move', () => {
@@ -78,9 +78,9 @@ describe('relocateArea', () => {
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    // Shelters did not change, so the shared FP origin must not either.
+    // Warehouses did not change, so the shared FP origin must not either.
     expect(result.data.paths.FP[0].waypoints[0]).toEqual(deployment.paths.FP[0].waypoints[0]);
-    expect(result.data.paths.SHRL[0].waypoints[0]).toEqual(deployment.paths.SHRL[0].waypoints[0]);
+    expect(result.data.paths.WHRL[0].waypoints[0]).toEqual(deployment.paths.WHRL[0].waypoints[0]);
   });
 
   it('replaces only the addressed fire point', () => {
@@ -131,7 +131,7 @@ describe('relocateArea', () => {
     expect(result).toEqual({ ok: false, failure: { code: 'overlaps-other-area', other: 'hide' } });
   });
 
-  it('replans shelters when the hide area moves', () => {
+  it('replans warehouses when the hide area moves', () => {
     const deployment = deployed();
     // Nudge just far enough to change the layout without leaving the boundary
     const from = calculateCentroid(deployment.tacticalAreas.HA[0]);
@@ -139,7 +139,7 @@ describe('relocateArea', () => {
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.data.tacticalAreas.shelterPoints).toBeDefined();
+    expect(result.data.tacticalAreas.warehousePoints).toBeDefined();
     expect(result.data.tacticalAreas.HA[0]).not.toEqual(deployment.tacticalAreas.HA[0]);
   });
 

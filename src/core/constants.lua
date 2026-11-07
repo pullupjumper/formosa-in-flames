@@ -759,7 +759,7 @@ constants.OPERATIONAL_AREAS = {
       },
       area = constants.AREAS.AMMUNITION_TRANSFER_POINT_EAJ
     } },
-    SHRL = { {
+    WHRL = { {
       course = {
         { latitude = 25.403423910801, longitude = 119.02798900439, },
         { latitude = 25.399402941187, longitude = 119.02798900439, },
@@ -767,7 +767,7 @@ constants.OPERATIONAL_AREAS = {
       area = constants.AREAS.RELOAD_POINT_EAJ
     } },
     mask = { area = constants.AREAS.MASK_EAJ },
-    shelterPoints = {
+    warehousePoints = {
       {
         longitude = 119.030881748186,
         latitude = 25.4028750053729
@@ -814,7 +814,7 @@ constants.OPERATIONAL_AREAS = {
       },
       area = constants.AREAS.AMMUNITION_TRANSFER_POINT_GMJ
     } },
-    SHRL = { {
+    WHRL = { {
       course = {
         { latitude = 29.157025067519, longitude = 119.62532614744, },
         { latitude = 29.157025146235, longitude = 119.62072174507, },
@@ -822,7 +822,7 @@ constants.OPERATIONAL_AREAS = {
       area = constants.AREAS.RELOAD_POINT_GMJ
     } },
     mask = { area = constants.AREAS.MASK_GMJ },
-    shelterPoints = {
+    warehousePoints = {
       {
         longitude = 119.632629381342,
         latitude = 29.155250812633
@@ -871,7 +871,7 @@ constants.OPERATIONAL_AREAS = {
       },
       area = constants.AREAS.AMMUNITION_TRANSFER_POINT_GSU
     } },
-    SHRL = { {
+    WHRL = { {
       course = {
         { latitude = 26.054900782141, longitude = 117.32539092392, },
         { latitude = 26.050879812767, longitude = 117.32539092392, },
@@ -879,7 +879,7 @@ constants.OPERATIONAL_AREAS = {
       area = constants.AREAS.RELOAD_POINT_GSU
     } },
     mask = { area = constants.AREAS.MASK_GSU },
-    shelterPoints = {
+    warehousePoints = {
       {
         longitude = 117.313571671651,
         latitude = 26.0518988889945
@@ -928,7 +928,7 @@ constants.OPERATIONAL_AREAS = {
       },
       area = constants.AREAS.AMMUNITION_TRANSFER_POINT_HMJ
     } },
-    SHRL = { {
+    WHRL = { {
       course = {
         { latitude = 24.743572866517, longitude = 113.68259215376, },
         { latitude = 24.739551896662, longitude = 113.68259215376, },
@@ -936,7 +936,7 @@ constants.OPERATIONAL_AREAS = {
       area = constants.AREAS.RELOAD_POINT_HMJ
     } },
     mask = { area = constants.AREAS.MASK_HMJ },
-    shelterPoints = {
+    warehousePoints = {
       {
         longitude = 113.681009707071,
         latitude = 24.7512455912345
@@ -985,7 +985,7 @@ constants.OPERATIONAL_AREAS = {
       },
       area = constants.AREAS.AMMUNITION_TRANSFER_POINT_HUZ
     } },
-    SHRL = { {
+    WHRL = { {
       course = {
         { latitude = 24.281727934438, longitude = 115.97179012348, },
         { latitude = 24.277706964417, longitude = 115.97179012348, },
@@ -993,7 +993,7 @@ constants.OPERATIONAL_AREAS = {
       area = constants.AREAS.RELOAD_POINT_HUZ
     } },
     mask = { area = constants.AREAS.MASK_HUZ },
-    shelterPoints = {
+    warehousePoints = {
       {
         longitude = 115.963392699243,
         latitude = 24.283447086661
@@ -1040,7 +1040,7 @@ constants.OPERATIONAL_AREAS = {
       },
       area = constants.AREAS.AMMUNITION_TRANSFER_POINT_IDC
     } },
-    SHRL = { {
+    WHRL = { {
       course = {
         { latitude = 26.966184552986, longitude = 120.05706316254, },
         { latitude = 26.963341334336, longitude = 120.05387306213, },
@@ -1048,7 +1048,7 @@ constants.OPERATIONAL_AREAS = {
       area = constants.AREAS.RELOAD_POINT_IDC
     } },
     mask = { area = constants.AREAS.MASK_IDC },
-    shelterPoints = {
+    warehousePoints = {
       {
         longitude = 120.061728560279,
         latitude = 26.9532655036565
@@ -1095,7 +1095,7 @@ constants.OPERATIONAL_AREAS = {
       },
       area = constants.AREAS.AMMUNITION_TRANSFER_POINT_IDP
     } },
-    SHRL = { {
+    WHRL = { {
       course = {
         { latitude = 25.895016377923, longitude = 114.96282441124, },
         { latitude = 25.897859666925, longitude = 114.95966381973, },
@@ -1103,7 +1103,7 @@ constants.OPERATIONAL_AREAS = {
       area = constants.AREAS.RELOAD_POINT_IDP
     } },
     mask = { area = constants.AREAS.MASK_IDP },
-    shelterPoints = {
+    warehousePoints = {
       {
         longitude = 114.962244729668,
         latitude = 25.8921325873233
@@ -1154,7 +1154,7 @@ constants.OPERATIONAL_AREAS = {
       },
       area = constants.AREAS.AMMUNITION_TRANSFER_POINT_JUK
     } },
-    SHRL = { {
+    WHRL = { {
       course = {
         { latitude = 25.470648801096, longitude = 119.74504491207, },
         { latitude = 25.470648868306, longitude = 119.74059104919, },
@@ -1162,7 +1162,7 @@ constants.OPERATIONAL_AREAS = {
       area = constants.AREAS.RELOAD_POINT_JUK
     } },
     mask = { area = constants.AREAS.MASK_JUK },
-    shelterPoints = {
+    warehousePoints = {
       {
         longitude = 119.734708375806,
         latitude = 25.4538575429102
@@ -1209,7 +1209,7 @@ constants.OPERATIONAL_AREAS = {
       },
       area = constants.AREAS.AMMUNITION_TRANSFER_POINT_KRO
     } },
-    SHRL = { {
+    WHRL = { {
       course = {
         { latitude = 24.224180131678, longitude = 117.97005079105, },
         { latitude = 24.228201101717, longitude = 117.97005079105, },
@@ -1217,7 +1217,7 @@ constants.OPERATIONAL_AREAS = {
       area = constants.AREAS.RELOAD_POINT_KRO
     } },
     mask = { area = constants.AREAS.MASK_KRO },
-    shelterPoints = {
+    warehousePoints = {
       {
         longitude = 117.971635761874,
         latitude = 24.2223520173631
@@ -1264,7 +1264,7 @@ constants.OPERATIONAL_AREAS = {
       },
       area = constants.AREAS.AMMUNITION_TRANSFER_POINT_LPU
     } },
-    SHRL = { {
+    WHRL = { {
       course = {
         { latitude = 24.534077296708, longitude = 117.93849723398, },
         { latitude = 24.530056326777, longitude = 117.93849723398, },
@@ -1272,7 +1272,7 @@ constants.OPERATIONAL_AREAS = {
       area = constants.AREAS.RELOAD_POINT_LPU
     } },
     mask = { area = constants.AREAS.MASK_LPU },
-    shelterPoints = {
+    warehousePoints = {
       {
         longitude = 117.931262031046,
         latitude = 24.5459157060344
@@ -1319,7 +1319,7 @@ constants.OPERATIONAL_AREAS = {
       },
       area = constants.AREAS.AMMUNITION_TRANSFER_POINT_OJM
     } },
-    SHRL = { {
+    WHRL = { {
       course = {
         { latitude = 24.658656128942, longitude = 118.23975288555, },
         { latitude = 24.655812906253, longitude = 118.23662433642, },
@@ -1327,7 +1327,7 @@ constants.OPERATIONAL_AREAS = {
       area = constants.AREAS.RELOAD_POINT_OJM
     } },
     mask = { area = constants.AREAS.MASK_OJM },
-    shelterPoints = {
+    warehousePoints = {
       {
         longitude = 118.248366764912,
         latitude = 24.6595688272394
@@ -1374,7 +1374,7 @@ constants.OPERATIONAL_AREAS = {
       },
       area = constants.AREAS.AMMUNITION_TRANSFER_POINT_QXV
     } },
-    SHRL = { {
+    WHRL = { {
       course = {
         { latitude = 25.000008600695, longitude = 118.8582479756, },
         { latitude = 24.995987630933, longitude = 118.8582479756, },
@@ -1382,7 +1382,7 @@ constants.OPERATIONAL_AREAS = {
       area = constants.AREAS.RELOAD_POINT_QXV
     } },
     mask = { area = constants.AREAS.MASK_QXV },
-    shelterPoints = {
+    warehousePoints = {
       {
         longitude = 118.838416585785,
         latitude = 24.9987417729724
@@ -1431,7 +1431,7 @@ constants.OPERATIONAL_AREAS = {
       },
       area = constants.AREAS.AMMUNITION_TRANSFER_POINT_RCU
     } },
-    SHRL = { {
+    WHRL = { {
       course = {
         { latitude = 25.574778528723, longitude = 119.7663347838, },
         { latitude = 25.574778596247, longitude = 119.76187705994, },
@@ -1439,7 +1439,7 @@ constants.OPERATIONAL_AREAS = {
       area = constants.AREAS.RELOAD_POINT_RCU
     } },
     mask = { area = constants.AREAS.MASK_RCU },
-    shelterPoints = {
+    warehousePoints = {
       {
         longitude = 119.768370093054,
         latitude = 25.5742491655601
@@ -1486,7 +1486,7 @@ constants.OPERATIONAL_AREAS = {
       },
       area = constants.AREAS.AMMUNITION_TRANSFER_POINT_TXI
     } },
-    SHRL = { {
+    WHRL = { {
       course = {
         { latitude = 24.751904996255, longitude = 118.63220759271, },
         { latitude = 24.75474828383,  longitude = 118.62907670023, },
@@ -1494,7 +1494,7 @@ constants.OPERATIONAL_AREAS = {
       area = constants.AREAS.RELOAD_POINT_TXI
     } },
     mask = { area = constants.AREAS.MASK_TXI },
-    shelterPoints = {
+    warehousePoints = {
       {
         longitude = 118.607662039762,
         latitude = 24.7475276282932
@@ -1543,7 +1543,7 @@ constants.OPERATIONAL_AREAS = {
       },
       area = constants.AREAS.AMMUNITION_TRANSFER_POINT_URF
     } },
-    SHRL = { {
+    WHRL = { {
       course = {
         { latitude = 25.616780835715, longitude = 119.42979812622, },
         { latitude = 25.612759846404, longitude = 119.42979812622, },
@@ -1551,7 +1551,7 @@ constants.OPERATIONAL_AREAS = {
       area = constants.AREAS.RELOAD_POINT_URF
     } },
     mask = { area = constants.AREAS.MASK_URF },
-    shelterPoints = {
+    warehousePoints = {
       {
         longitude = 119.419232515597,
         latitude = 25.6105892643984
@@ -1598,7 +1598,7 @@ constants.OPERATIONAL_AREAS = {
       },
       area = constants.AREAS.AMMUNITION_TRANSFER_POINT_WEP
     } },
-    SHRL = { {
+    WHRL = { {
       course = {
         { latitude = 30.910514628578, longitude = 121.53523077331, },
         { latitude = 30.913357938696, longitude = 121.53191682793, },
@@ -1606,7 +1606,7 @@ constants.OPERATIONAL_AREAS = {
       area = constants.AREAS.RELOAD_POINT_WEP
     } },
     mask = { area = constants.AREAS.MASK_WEP },
-    shelterPoints = {
+    warehousePoints = {
       {
         longitude = 121.517445520133,
         latitude = 30.9111007105101
@@ -1655,7 +1655,7 @@ constants.OPERATIONAL_AREAS = {
       },
       area = constants.AREAS.AMMUNITION_TRANSFER_POINT_XZL
     } },
-    SHRL = { {
+    WHRL = { {
       course = {
         { latitude = 28.48498403535,  longitude = 117.90473036242, },
         { latitude = 28.480963066895, longitude = 117.90473036242, },
@@ -1663,7 +1663,7 @@ constants.OPERATIONAL_AREAS = {
       area = constants.AREAS.RELOAD_POINT_XZL
     } },
     mask = { area = constants.AREAS.MASK_XZL },
-    shelterPoints = {
+    warehousePoints = {
       {
         longitude = 117.916378342169,
         latitude = 28.4869151507097
@@ -1710,7 +1710,7 @@ constants.OPERATIONAL_AREAS = {
       },
       area = constants.AREAS.AMMUNITION_TRANSFER_POINT_YMC
     } },
-    SHRL = { {
+    WHRL = { {
       course = {
         { latitude = 24.767332814636, longitude = 118.70935203709, },
         { latitude = 24.77135378448,  longitude = 118.70935203709, },
@@ -1718,7 +1718,7 @@ constants.OPERATIONAL_AREAS = {
       area = constants.AREAS.RELOAD_POINT_YMC
     } },
     mask = { area = constants.AREAS.MASK_YMC },
-    shelterPoints = {
+    warehousePoints = {
       {
         longitude = 118.713004150244,
         latitude = 24.7686438399246
@@ -1765,7 +1765,7 @@ constants.OPERATIONAL_AREAS = {
       },
       area = constants.AREAS.AMMUNITION_TRANSFER_POINT_ZWQ
     } },
-    SHRL = { {
+    WHRL = { {
       course = {
         { latitude = 19.478352645181, longitude = 109.45131047349, },
         { latitude = 19.475509413783, longitude = 109.44829461197, },
@@ -1773,7 +1773,7 @@ constants.OPERATIONAL_AREAS = {
       area = constants.AREAS.RELOAD_POINT_ZWQ
     } },
     mask = { area = constants.AREAS.MASK_ZWQ },
-    shelterPoints = {
+    warehousePoints = {
       {
         longitude = 109.462326372438,
         latitude = 19.4768544815826
@@ -1826,7 +1826,7 @@ constants.OPERATIONAL_AREAS = {
       area = constants.AREAS.AMMUNITION_TRANSFER_POINT_AMG
     } },
     mask = { area = constants.AREAS.MASK_AMG },
-    shelterPoints = {
+    warehousePoints = {
       {
         longitude = 120.526579687878,
         latitude = 22.5974343422218
@@ -1876,7 +1876,7 @@ constants.OPERATIONAL_AREAS = {
       area = constants.AREAS.AMMUNITION_TRANSFER_POINT_BPM
     } },
     mask = { area = constants.AREAS.MASK_BPM },
-    shelterPoints = {
+    warehousePoints = {
       {
         longitude = 120.247997754514,
         latitude = 22.9209104580623
@@ -1926,7 +1926,7 @@ constants.OPERATIONAL_AREAS = {
       area = constants.AREAS.AMMUNITION_TRANSFER_POINT_CSC
     } },
     mask = { area = constants.AREAS.MASK_CSC },
-    shelterPoints = {
+    warehousePoints = {
       {
         longitude = 121.489625398854,
         latitude = 24.9957091318862
@@ -1976,7 +1976,7 @@ constants.OPERATIONAL_AREAS = {
       area = constants.AREAS.AMMUNITION_TRANSFER_POINT_DJA
     } },
     mask = { area = constants.AREAS.MASK_DJA },
-    shelterPoints = {
+    warehousePoints = {
       {
         longitude = 120.487615085472,
         latitude = 22.6571550525052
@@ -2026,7 +2026,7 @@ constants.OPERATIONAL_AREAS = {
       area = constants.AREAS.AMMUNITION_TRANSFER_POINT_DLF
     } },
     mask = { area = constants.AREAS.MASK_DLF },
-    shelterPoints = {
+    warehousePoints = {
       {
         longitude = 121.253828213543,
         latitude = 25.0543059845894
@@ -2078,7 +2078,7 @@ constants.OPERATIONAL_AREAS = {
       area = constants.AREAS.AMMUNITION_TRANSFER_POINT_FMK
     } },
     mask = { area = constants.AREAS.MASK_FMK },
-    shelterPoints = {
+    warehousePoints = {
       {
         longitude = 121.457638055728,
         latitude = 25.1870781050883
@@ -2128,7 +2128,7 @@ constants.OPERATIONAL_AREAS = {
       area = constants.AREAS.AMMUNITION_TRANSFER_POINT_FZM
     } },
     mask = { area = constants.AREAS.MASK_FZM },
-    shelterPoints = {
+    warehousePoints = {
       {
         longitude = 120.215823233193,
         latitude = 22.9970423501773
@@ -2178,7 +2178,7 @@ constants.OPERATIONAL_AREAS = {
       area = constants.AREAS.AMMUNITION_TRANSFER_POINT_GRV
     } },
     mask = { area = constants.AREAS.MASK_GRV },
-    shelterPoints = {
+    warehousePoints = {
       {
         longitude = 120.685530648623,
         latitude = 24.1519236171786
@@ -2228,7 +2228,7 @@ constants.OPERATIONAL_AREAS = {
       area = constants.AREAS.AMMUNITION_TRANSFER_POINT_IDW
     } },
     mask = { area = constants.AREAS.MASK_IDW },
-    shelterPoints = {
+    warehousePoints = {
       {
         longitude = 120.641081273042,
         latitude = 24.2026277269682
@@ -2282,7 +2282,7 @@ constants.OPERATIONAL_AREAS = {
       area = constants.AREAS.AMMUNITION_TRANSFER_POINT_IKJ
     } },
     mask = { area = constants.AREAS.MASK_IKJ },
-    shelterPoints = {
+    warehousePoints = {
       {
         longitude = 121.70444010735,
         latitude = 24.6907574528242
@@ -2332,7 +2332,7 @@ constants.OPERATIONAL_AREAS = {
       area = constants.AREAS.AMMUNITION_TRANSFER_POINT_LPK
     } },
     mask = { area = constants.AREAS.MASK_LPK },
-    shelterPoints = {
+    warehousePoints = {
       {
         longitude = 120.690955207888,
         latitude = 24.2625471611294
@@ -2382,7 +2382,7 @@ constants.OPERATIONAL_AREAS = {
       area = constants.AREAS.AMMUNITION_TRANSFER_POINT_MAK
     } },
     mask = { area = constants.AREAS.MASK_MAK },
-    shelterPoints = {
+    warehousePoints = {
       {
         longitude = 121.615808885612,
         latitude = 24.0059226140298
@@ -2432,7 +2432,7 @@ constants.OPERATIONAL_AREAS = {
       area = constants.AREAS.AMMUNITION_TRANSFER_POINT_NUJ
     } },
     mask = { area = constants.AREAS.MASK_NUJ },
-    shelterPoints = {
+    warehousePoints = {
       {
         longitude = 120.345350424474,
         latitude = 22.684295119153
@@ -2482,7 +2482,7 @@ constants.OPERATIONAL_AREAS = {
       area = constants.AREAS.AMMUNITION_TRANSFER_POINT_NVD
     } },
     mask = { area = constants.AREAS.MASK_NVD },
-    shelterPoints = {
+    warehousePoints = {
       {
         longitude = 121.271803288726,
         latitude = 24.951386598948
@@ -2532,7 +2532,7 @@ constants.OPERATIONAL_AREAS = {
       area = constants.AREAS.AMMUNITION_TRANSFER_POINT_PDN
     } },
     mask = { area = constants.AREAS.MASK_PDN },
-    shelterPoints = {
+    warehousePoints = {
       {
         longitude = 121.187315385317,
         latitude = 25.0309765703453
@@ -2582,7 +2582,7 @@ constants.OPERATIONAL_AREAS = {
       area = constants.AREAS.AMMUNITION_TRANSFER_POINT_PXV
     } },
     mask = { area = constants.AREAS.MASK_PXV },
-    shelterPoints = {
+    warehousePoints = {
       {
         longitude = 121.135249817059,
         latitude = 22.7572072667304
@@ -2632,7 +2632,7 @@ constants.OPERATIONAL_AREAS = {
       area = constants.AREAS.AMMUNITION_TRANSFER_POINT_QPF
     } },
     mask = { area = constants.AREAS.MASK_QPF },
-    shelterPoints = {
+    warehousePoints = {
       {
         longitude = 121.646708443769,
         latitude = 25.1913856053901
@@ -2682,7 +2682,7 @@ constants.OPERATIONAL_AREAS = {
       area = constants.AREAS.AMMUNITION_TRANSFER_POINT_QTZ
     } },
     mask = { area = constants.AREAS.MASK_QTZ },
-    shelterPoints = {
+    warehousePoints = {
       {
         longitude = 120.680806074056,
         latitude = 24.240157540933
@@ -2732,7 +2732,7 @@ constants.OPERATIONAL_AREAS = {
       area = constants.AREAS.AMMUNITION_TRANSFER_POINT_RHM
     } },
     mask = { area = constants.AREAS.MASK_RHM },
-    shelterPoints = {
+    warehousePoints = {
       {
         longitude = 120.294678509805,
         latitude = 23.0060661491806
@@ -2782,7 +2782,7 @@ constants.OPERATIONAL_AREAS = {
       area = constants.AREAS.AMMUNITION_TRANSFER_POINT_SET
     } },
     mask = { area = constants.AREAS.MASK_SET },
-    shelterPoints = {
+    warehousePoints = {
       {
         longitude = 121.157913000723,
         latitude = 24.9286696421704
@@ -2832,7 +2832,7 @@ constants.OPERATIONAL_AREAS = {
       area = constants.AREAS.AMMUNITION_TRANSFER_POINT_SKB
     } },
     mask = { area = constants.AREAS.MASK_SKB },
-    shelterPoints = {
+    warehousePoints = {
       {
         longitude = 121.127435827143,
         latitude = 25.0194326154058
@@ -2882,7 +2882,7 @@ constants.OPERATIONAL_AREAS = {
       area = constants.AREAS.AMMUNITION_TRANSFER_POINT_TGO
     } },
     mask = { area = constants.AREAS.MASK_TGO },
-    shelterPoints = {
+    warehousePoints = {
       {
         longitude = 120.235151219592,
         latitude = 22.9676408497001
@@ -2934,7 +2934,7 @@ constants.OPERATIONAL_AREAS = {
       area = constants.AREAS.AMMUNITION_TRANSFER_POINT_UVY
     } },
     mask = { area = constants.AREAS.MASK_UVY },
-    shelterPoints = {
+    warehousePoints = {
       {
         longitude = 120.981989873761,
         latitude = 24.7989741145386
@@ -2984,7 +2984,7 @@ constants.OPERATIONAL_AREAS = {
       area = constants.AREAS.AMMUNITION_TRANSFER_POINT_UYO
     } },
     mask = { area = constants.AREAS.MASK_UYO },
-    shelterPoints = {
+    warehousePoints = {
       {
         longitude = 120.43656643122,
         latitude = 23.4706829134947
@@ -3034,7 +3034,7 @@ constants.OPERATIONAL_AREAS = {
       area = constants.AREAS.AMMUNITION_TRANSFER_POINT_XDY
     } },
     mask = { area = constants.AREAS.MASK_XDY },
-    shelterPoints = {
+    warehousePoints = {
       {
         longitude = 121.555351428821,
         latitude = 25.0496012070453

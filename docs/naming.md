@@ -166,7 +166,7 @@ camelCase，動詞開頭。動詞先從下表挑，挑不到才用領域動詞�
 - 裝很多個的 key 用複數（`missileSystemTypes`、`launchers`、`canisterStocks`），單一設定區塊用單數（`policy`）；型別名一律單數。
 - 層級：第一層陣營，第二層一個功能（對應 `src/modules/` 一個模組或一個發射領域），第三層只在同功能底下有多個欄位一致的變體時才開。例：`config.red.ground.missileSystemTypes.srbm`。
 - 詞義：領域 `ground`、類別 `missileSystemType`（`mlrs`、`srbm`…）、具體系統 `missileSystem`（`launcher` 的字串欄位，如 `"DF-17"`）、部隊 `launcher`。一個 `launcher` 是 CMO 裡一整組發射車（一個 group），補給車 `transloader` 同理；連 (battery) 是一組 launcher + transloader + canister stock。
-- `constants.lua`：頂層與識別碼 UPPER_SNAKE（`constants.SIDES.RED`），描述物件內欄位 camelCase（`shelterPoints`）。
+- `constants.lua`：頂層與識別碼 UPPER_SNAKE（`constants.SIDES.RED`），描述物件內欄位 camelCase（`warehousePoints`）。
 
 ## 8. Log tag 與字串常值
 

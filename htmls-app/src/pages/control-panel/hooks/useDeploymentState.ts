@@ -275,7 +275,7 @@ export function useDeploymentState({
       const autoAngle = resolveOpeningAngle(position);
 
       // Preview offsets pre-compute a specific HA/RL layout, but we need both
-      // FP and SHRL gateways to exist. Delegate to createDeployment which has
+      // FP and WHRL gateways to exist. Delegate to createDeployment which has
       // the outer retry loop that regenerates HA/RL when gateways fail.
       const deployment = createDeployment(unit.name, unit.missileSystemType, position, autoAngle);
       if (!deployment) {

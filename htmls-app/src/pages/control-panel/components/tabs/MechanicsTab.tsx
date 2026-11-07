@@ -126,7 +126,7 @@ export function MechanicsTab() {
               Each missile unit has its own operational area with these positions marked as
               reference points on the map. Move your vehicles between them.
             </Paragraph>
-            <Figure caption="Fig 1. The MASK area (red box) covers the HA and RL positions and the shelter buildings. The FP and ATP positions sit outside it.">
+            <Figure caption="Fig 1. The MASK area (red box) covers the HA and RL positions and the warehouse buildings. The FP and ATP positions sit outside it.">
               <Screenshot
                 src={SCREENSHOT.positionLayout}
                 alt="Operational area layout on the map"
@@ -166,8 +166,8 @@ export function MechanicsTab() {
               <List>
                 <li>Move the launchers and ammo trucks into the MASK area.</li>
                 <li>
-                  Select a shelter building and open <Term>Cargo Operations</Term>. Nearby vehicles
-                  show up in the left list.
+                  Select a warehouse building and open <Term>Cargo Operations</Term>. Nearby
+                  vehicles show up in the left list.
                 </li>
                 <li>
                   Load what you want to hide -- a single vehicle, a group, or the whole battery --

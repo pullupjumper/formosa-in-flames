@@ -4,7 +4,7 @@ import type { Coordinate } from '@/types/geo';
 import { calculateBearing, calculateDistance, getPointFromBearing } from '@/utils/geo';
 import { MOVEMENT_PATH_AVOIDANCE_MARGIN } from './config';
 import { calculateSquareCenter, doesSegmentCrossSquare } from './squares';
-import type { Gateways } from './shelter';
+import type { Gateways } from './warehouse';
 
 /**
  * Vehicle routes between the tactical areas. Straight lines, bent around any
@@ -13,7 +13,7 @@ import type { Gateways } from './shelter';
 
 export function createEmptyMovementPaths(): Pick<DeployedBattery, 'paths' | 'reloadReturnPaths'> {
   return {
-    paths: { FP: [], HA: [], ATP: [], RL: [], SHRL: [] },
+    paths: { FP: [], HA: [], ATP: [], RL: [], WHRL: [] },
     reloadReturnPaths: [],
   };
 }
@@ -139,7 +139,7 @@ export function generatePathWithAvoidance(
 // ============================================================================
 /**
  * Every route for one deployment. Without gateways the FP path falls back to
- * starting at the hide area and the SHRL list stays empty. Empty when any of
+ * starting at the hide area and the WHRL list stays empty. Empty when any of
  * ATP/HA/RL is missing. The RL route is the first fire point's way back; the
  * way back of every fire point is only drawn, so it sits in `reloadReturnPaths`.
  */
@@ -167,7 +167,7 @@ export function buildMovementPaths(
   // ATP: reload -> ATP, avoid hide
   paths.ATP.push({ waypoints: generatePathWithAvoidance(reloadCenter, atpCenter, [hideArea]) });
 
-  // FP: gateway (or hide center fallback) -> fire points. Shelter vehicles
+  // FP: gateway (or hide center fallback) -> fire points. Warehouse vehicles
   // prepend their own position, so the shared path must avoid HA and RL.
   const fpOrigin = gateways?.fpGateway ?? hideCenter;
   const fpAvoid = gateways ? [hideArea, reloadArea] : [atpArea, reloadArea];
@@ -184,11 +184,11 @@ export function buildMovementPaths(
   });
   if (reloadReturnPaths.length > 0) paths.RL.push(reloadReturnPaths[0]);
 
-  // SHRL: shelter-gateway -> reload, avoid HA only. The gateway stays in the
+  // WHRL: warehouse-gateway -> reload, avoid HA only. The gateway stays in the
   // waypoint list so the approach stays HA-clear.
   if (gateways) {
-    paths.SHRL.push({
-      waypoints: generatePathWithAvoidance(gateways.shrlGateway, reloadCenter, [hideArea]),
+    paths.WHRL.push({
+      waypoints: generatePathWithAvoidance(gateways.whrlGateway, reloadCenter, [hideArea]),
     });
   }
 

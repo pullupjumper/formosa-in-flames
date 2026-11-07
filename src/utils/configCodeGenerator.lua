@@ -24,7 +24,7 @@ local AREA_NAME_PREFIXES = {
   FP = "FIRE_POINT",
   ATP = "AMMUNITION_TRANSFER_POINT",
 }
--- Phase 2 only. SHRL is intentionally excluded: it reuses RL's area constant
+-- Phase 2 only. WHRL is intentionally excluded: it reuses RL's area constant
 -- rather than defining its own (see POSITION_EMITTERS for Phase 3 emission).
 local POSITION_TYPE_ORDER = { "RL", "HA", "FP", "ATP" }
 
@@ -233,13 +233,13 @@ end
 
 ---Position emitters driving Phase 3 serialization
 ---Each emitter describes one opArea field and where to find its AREAS const
----SHRL reuses RL's area by design (shelter -> reload loop shares the reload area)
+---WHRL reuses RL's area by design (warehouse -> reload loop shares the reload area)
 local POSITION_EMITTERS = {
   { field = "RL",   keyPrefix = "RL",   indexed = true },
   { field = "HA",   keyPrefix = "HA",   indexed = true },
   { field = "FP",   keyPrefix = "FP",   indexed = true },
   { field = "ATP",  keyPrefix = "ATP",  indexed = true },
-  { field = "SHRL", keyPrefix = "RL_1", indexed = false },
+  { field = "WHRL", keyPrefix = "RL_1", indexed = false },
 }
 
 ---Resolve the AREAS constant reference for the i-th position under emitter
@@ -316,10 +316,10 @@ local function formatOpAreasCode(uniqueAreas, areaRefMap)
       end
     end
 
-    if opArea.shelterPoints and #opArea.shelterPoints > 0 then
-      opLines[#opLines + 1] = "    shelterPoints = {"
+    if opArea.warehousePoints and #opArea.warehousePoints > 0 then
+      opLines[#opLines + 1] = "    warehousePoints = {"
 
-      for _, point in ipairs(opArea.shelterPoints) do
+      for _, point in ipairs(opArea.warehousePoints) do
         opLines[#opLines + 1] = " { latitude = " ..
             tostring(point.latitude) .. ", longitude = " .. tostring(point.longitude) .. " },"
       end

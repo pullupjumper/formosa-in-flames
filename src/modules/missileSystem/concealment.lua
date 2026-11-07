@@ -120,17 +120,17 @@ function Concealment.hideUnit(unitState, unit, weaponDBID)
   return true, nil
 end
 
----Add a bunker at each shelter point of an operational area
+---Add a warehouse at each warehouse point of an operational area
 ---@param sideName string
 ---@param operationalArea SBJ__OperationalArea
----@return boolean # Whether every bunker was added; false when the area has no shelter points
-function Concealment.addBunkers(sideName, operationalArea)
-  if not operationalArea.shelterPoints then return false end
+---@return boolean # Whether every warehouse was added; false when the area has no warehouse points
+function Concealment.addWarehouses(sideName, operationalArea)
+  if not operationalArea.warehousePoints then return false end
 
-  for idx, point in ipairs(operationalArea.shelterPoints) do
+  for idx, point in ipairs(operationalArea.warehousePoints) do
     local addedUnit = GameApi.ScenEdit_AddUnit({
       side = sideName,
-      unitname = "BUNKER/" .. operationalArea.name .. "/" .. tostring(idx),
+      unitname = "WAREHOUSE/" .. operationalArea.name .. "/" .. tostring(idx),
       dbid = constants.PLATFORMS.BUILDING,
       type = constants.UNIT_TYPES.FACILITY,
       latitude = point.latitude,
@@ -148,7 +148,7 @@ end
 ---@param sideName string
 ---@return integer removedCount Number of buildings removed
 ---@return boolean allSuccessful Whether every building was removed
-function Concealment.removeBunkers(operationalAreas, sideName)
+function Concealment.removeWarehouses(operationalAreas, sideName)
   local removedCount = 0
   local allSuccessful = true
 

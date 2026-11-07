@@ -7,13 +7,13 @@ import { areAllPointsInPolygon, calculateCentroid } from '@/utils/geo';
 import { AREA_CONFIG, AREA_SQUARE_SIZE } from './config';
 import { generateBattery } from './deploy';
 import { buildMovementPaths } from './paths';
-import { buildShelterPlan, resolveGateways } from './shelter';
-import type { Gateways } from './shelter';
+import { buildWarehousePlan, resolveGateways } from './warehouse';
+import type { Gateways } from './warehouse';
 import { doSquaresOverlap, generateSquareFacing, isSquare } from './squares';
 
 /**
  * The `relocate` verb: move one area of an existing deployment. Moving the
- * boundary regenerates HA/RL/shelters at the new center; moving a square keeps
+ * boundary regenerates HA/RL/warehouses at the new center; moving a square keeps
  * everything else in place. Either way the paths are rebuilt afterwards.
  */
 
@@ -43,7 +43,7 @@ interface AreaUpdate {
   tacticalAreas: TacticalAreaLayout;
   /** Only the fields the move actually changes, so a spread cannot blank others */
   extraFields: Partial<DeployedBattery>;
-  /** Fresh gateways when the move replanned shelters; null means "look them up" */
+  /** Fresh gateways when the move replanned warehouses; null means "look them up" */
   gateways: Gateways | null;
 }
 
@@ -83,7 +83,7 @@ function buildUShapeUpdate(
         uShapeVertices: regenerated.tacticalAreas.uShapeVertices,
         HA: regenerated.tacticalAreas.HA,
         RL: regenerated.tacticalAreas.RL,
-        shelterPoints: regenerated.tacticalAreas.shelterPoints,
+        warehousePoints: regenerated.tacticalAreas.warehousePoints,
       },
       extraFields: { center: position },
       gateways: null,
@@ -167,18 +167,18 @@ function buildSquareUpdate(
       break;
   }
 
-  // Shelters are placed relative to HA/RL, so they have to be replanned (with
+  // Warehouses are placed relative to HA/RL, so they have to be replanned (with
   // gateway validation) whenever either of those two moves.
   let gateways: Gateways | null = null;
   if (isInternal) {
-    const plan = buildShelterPlan(
+    const plan = buildWarehousePlan(
       deployment.center,
       deployment.openingAngle,
       next.HA[0],
       next.RL[0],
       rng
     );
-    next.shelterPoints = plan.shelterPoints;
+    next.warehousePoints = plan.warehousePoints;
     gateways = plan.gateways;
   }
 
@@ -216,7 +216,7 @@ export function relocateArea({
       deployment.openingAngle,
       tacticalAreas.HA[0],
       tacticalAreas.RL[0],
-      tacticalAreas.shelterPoints
+      tacticalAreas.warehousePoints
     );
 
   return {

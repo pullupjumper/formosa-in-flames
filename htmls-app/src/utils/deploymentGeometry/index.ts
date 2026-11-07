@@ -3,7 +3,7 @@
  * deployment and keeps it consistent while the user edits it.
  *
  * Four verbs — generate, relocate, rotate, preview (plus `resolveOpeningAngle` to pick the starting angle) — plus the offset cache the
- * hover preview needs. Distances, retry policies, shelter placement, gateway
+ * hover preview needs. Distances, retry policies, warehouse placement, gateway
  * selection and path avoidance are internal; tests reach them through the
  * sibling files, callers do not.
  */

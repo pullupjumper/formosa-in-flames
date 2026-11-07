@@ -29,16 +29,16 @@ describe('buildInjectedBatteries', () => {
     expect(INJECTED.atpCenter).toEqual(calculateCentroid(BATTERY.placement.tacticalAreas.ATP[0]));
   });
 
-  it('reads an empty shelter loop sent as a Lua empty table as no paths', () => {
+  it('reads an empty warehouse loop sent as a Lua empty table as no paths', () => {
     const noLoop = {
       ...BATTERY,
       placement: {
         ...BATTERY.placement,
-        paths: { ...BATTERY.placement.paths, SHRL: JSON.parse('{}') },
+        paths: { ...BATTERY.placement.paths, WHRL: JSON.parse('{}') },
       },
     };
 
-    expect(buildInjectedBatteries([noLoop]).get(UNIT_NAME)!.paths.SHRL).toEqual([]);
+    expect(buildInjectedBatteries([noLoop]).get(UNIT_NAME)!.paths.WHRL).toEqual([]);
   });
 
   it('rebuilds each fire point way back from its own route and the reload route', () => {
@@ -74,7 +74,7 @@ describe('toExportPaths', () => {
       expect(path.waypoints).toEqual(paths.RL[index].waypoints.slice(1))
     );
     expect(exported.FP).toEqual(paths.FP);
-    expect(exported.SHRL).toEqual(paths.SHRL);
+    expect(exported.WHRL).toEqual(paths.WHRL);
   });
 
   it('never trims a single-point path to nothing', () => {

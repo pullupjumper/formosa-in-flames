@@ -23,13 +23,13 @@
 | `FIRING_POINT` | FP | 不動 | 否 | `move_to_firing_point` | 發射車去射擊點 |
 | `HIDE_AREA` | HA | HOLD | 否 | `move_to_hide_area` | 發射車回躲藏區 |
 | `RELOAD_POINT` | RL | HOLD | 否 | `move_launcher_to_reload_point` | 發射車去裝填點 |
-| `TRANSLOADER_VIA_SHRL` | SHRL，沒有 SHRL 就用 RL | HOLD | 否 | `move_transloader_to_reload_point` | 收車結束，補給車從掩體出發 |
+| `TRANSLOADER_VIA_WHRL` | WHRL，沒有 WHRL 就用 RL | HOLD | 否 | `move_transloader_to_reload_point` | 收車結束，補給車從 warehouse 出發 |
 | `TRANSLOADER_RECALL` | RL | 不動 | 是 | `move_transloader_to_reload_point` | 轉載完成，補給車直接回 RL |
 | `AMMUNITION_TRANSFER_POINT` | ATP | 不動 | 否 | `move_to_ammunition_transfer_point` | 補給車去彈藥轉運點 |
 
 兩條補給車回 RL 的路線 log 名稱相同，要看路線才分得出來。
 
-`SHRL` 只有在「沒定義」時才改用 RL；定義成空陣列會直接失敗，不會改用 RL。
+`WHRL` 只有在「沒定義」時才改用 RL；定義成空陣列會直接失敗，不會改用 RL。
 
 ---
 

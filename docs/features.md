@@ -55,17 +55,17 @@
 ## 二、missileSystem — TEL 全生命週期
 
 - ✅ Missile battery由飛彈發射車、彈藥裝填車、彈藥轉發點組成
-- ✅ Missile battery、event、trigger、zone（FP／HA／RL／AHA/MASK）bunker初始化
+- ✅ Missile battery、event、trigger、zone（FP／HA／RL／AHA/MASK）warehouse初始化
 - ✅ 狀態機 — STATIC → REPOSITIONING → HIDE → RELOAD，由「進入陣地」事件推動
-- ✅ 當missile battery被分配打擊任務時，飛彈發射車會從bunker出來，機動至FP
+- ✅ 當missile battery被分配打擊任務時，飛彈發射車會從warehouse出來，機動至FP
 - ✅ 當飛彈發射車射擊完畢，彈藥量低於門檻，然後機動至RL進行再裝填
 - ✅ 當飛彈發射車待在FP時，彈藥量沒有低於門檻，且超過`observationWindowSec`，然後機動至HA進行掩蔽
-- ✅ 當飛彈發射車機動至RL準備進行再裝填時，彈藥裝填車則會從bunker出來，機動至RL，然後兩者交會進行再裝填
+- ✅ 當飛彈發射車機動至RL準備進行再裝填時，彈藥裝填車則會從warehouse出來，機動至RL，然後兩者交會進行再裝填
 - ✅ 當飛彈發射車裝填完畢則機動至HA進行掩蔽，而彈藥裝填車若彈藥量低於門檻則機動至AHA進行再裝填，否則進行掩蔽
 - ✅ 當飛彈發射車裝填完畢時，若是SAM則優先機動至FP展開防空任務，否則機動至HA進行掩蔽
 - ✅ 進入陣地就清除contact資訊，模擬進到掩蔽處後敵軍失去目標資訊
 - ✅ 戰損結算，彈藥儲存點被毀彈藥數歸零、彈藥裝填車被毀多少輛，則彈藥數就減少多少
-- ✅ 利用掩體(bunker)的load cargo功能模擬車輛進入掩體掩蔽，RL以及HA達一定條件會觸發事件執行此功能
+- ✅ 利用現成建築(warehouse)的load cargo功能模擬車輛進入建築掩蔽，RL以及HA達一定條件會觸發事件執行此功能
 - ✅ 當機動發射車準備從FP機動至其他陣地時，會觸發stow window模擬飛彈發射車撤收過程，撤收完畢才機動
 - X 機動雷達車定時轉移陣地模擬
 

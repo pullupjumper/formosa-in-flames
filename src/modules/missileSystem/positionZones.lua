@@ -217,17 +217,17 @@ end
 ---Parts built once per operational area besides its position triggers
 local AREA_PARTS = {
   { kind = "mask", build = addMaskZone, reason = "add_zone_failed" },
-  { kind = "bunker", build = Concealment.addBunkers, reason = "add_bunker_failed" },
+  { kind = "warehouse", build = Concealment.addWarehouses, reason = "add_warehouse_failed" },
 }
 
----Remove the zones, triggers and bunkers of the areas being left, then build them for the new areas
+---Remove the zones, triggers and warehouses of the areas being left, then build them for the new areas
 ---@param sideName string
 ---@param operationalAreas SBJ__OperationalArea[]
 ---@param operationalAreasToRemove SBJ__OperationalArea[]
 ---@param positionTypes string[]
 function PositionZones.update(sideName, operationalAreas, operationalAreasToRemove, positionTypes)
   local zoneNames, triggerNamesByEvent = buildNames(operationalAreasToRemove, positionTypes, sideName)
-  Concealment.removeBunkers(operationalAreasToRemove, sideName)
+  Concealment.removeWarehouses(operationalAreasToRemove, sideName)
   local removedTriggerCount, triggerCleanupSuccessful = removeEventTriggers(triggerNamesByEvent)
   local removedZoneCount, zoneCleanupSuccessful = removeZones(zoneNames, sideName)
 

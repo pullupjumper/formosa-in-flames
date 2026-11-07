@@ -46,8 +46,8 @@ export function buildInjectedBatteries(batteries: PanelBattery[]): Map<string, D
           atpCenter: tacticalAreas.ATP[0] && calculateCentroid(tacticalAreas.ATP[0]),
           paths: {
             ...paths,
-            // Lua encodes an empty table as `{}`; areas without a shelter loop send one
-            SHRL: Array.isArray(paths.SHRL) ? paths.SHRL : [],
+            // Lua encodes an empty table as `{}`; areas without a warehouse loop send one
+            WHRL: Array.isArray(paths.WHRL) ? paths.WHRL : [],
           },
           reloadReturnPaths: paths.FP.map((path) => ({
             waypoints: [...path.waypoints.slice(-1), ...reloadWaypoints],
@@ -71,7 +71,7 @@ function trimPath(path: MovementPath): MovementPath {
 
 /**
  * The Lua side prepends the reload point itself, so HA/RL/ATP paths drop their
- * first waypoint. FP and SHRL start at a shared gateway that every shelter must
+ * first waypoint. FP and WHRL start at a shared gateway that every warehouse must
  * pass through, so those stay intact.
  */
 export function toExportPaths(paths: MovementPathSet): MovementPathSet {
@@ -80,7 +80,7 @@ export function toExportPaths(paths: MovementPathSet): MovementPathSet {
     HA: paths.HA.map(trimPath),
     RL: paths.RL.map(trimPath),
     ATP: paths.ATP.map(trimPath),
-    SHRL: paths.SHRL.map((path) => ({ ...path })),
+    WHRL: paths.WHRL.map((path) => ({ ...path })),
   };
 }
 

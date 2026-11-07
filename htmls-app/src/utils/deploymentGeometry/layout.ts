@@ -12,8 +12,8 @@ import { doSquaresOverlap, generateRandomPointInBox, generateSquareVertices } fr
 
 /**
  * The random part of a deployment: boundary rectangle, HA/RL inside it, fire
- * points on the FP arc and the ATP square. Shelters and paths build on top of
- * this in `shelter.ts` and `paths.ts`.
+ * points on the FP arc and the ATP square. Warehouses and paths build on top of
+ * this in `warehouse.ts` and `paths.ts`.
  */
 
 export interface Layout {
@@ -27,7 +27,7 @@ export interface Layout {
 /** The layout as the battery stores it: one polygon per position of each type */
 export function toTacticalAreas(
   layout: Layout,
-  shelterPoints?: Coordinate[],
+  warehousePoints?: Coordinate[],
   firePoints: Coordinate[][] = layout.firePoints
 ): TacticalAreaLayout {
   return {
@@ -36,7 +36,7 @@ export function toTacticalAreas(
     HA: [layout.hideArea],
     ATP: [layout.atpArea],
     RL: [layout.reloadArea],
-    shelterPoints,
+    warehousePoints,
   };
 }
 
