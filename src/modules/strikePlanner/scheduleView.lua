@@ -1,3 +1,4 @@
+local AirTaskingOrder = require("src.modules.strikePlanner.airTaskingOrder")
 local OperationBatch = require("src.modules.strikePlanner.operationBatch")
 local Utils = require("src.utils.utils")
 
@@ -29,6 +30,7 @@ local function buildOperationBatch(operationBatch, windowSec)
       type = operation.type,
       name = (operation.template and operation.template.name) or "unknown",
       isExecuted = operation.executed,
+      planName = operation.planName,
     })
   end
 
@@ -43,7 +45,134 @@ local function buildOperationBatch(operationBatch, windowSec)
   }
 end
 
----Flatten the China recon queue and its triggered operation batches into timeline rows
+---@param packageData SBJ__Package
+---@param index integer
+---@return SBJ__SchedulePackage
+local function buildPackage(packageData, index)
+  local roles = {}
+  local label
+  for _, role in ipairs(AirTaskingOrder.PACKAGE_ROLE_ORDER) do
+    local roleData = packageData[role]
+    if roleData and roleData.startTime then
+      local missionName = roleData.missionCreationParams and roleData.missionCreationParams.name
+      table.insert(roles, {
+        role = role,
+        missionName = missionName,
+        startTime = Utils.parseDatetimeToTimestamp(roleData.startTime),
+      })
+      if role == "striker" then
+        label = missionName
+      end
+    end
+  end
+
+  return {
+    label = label or ("Package " .. index),
+    hasLaunched = packageData.hasLaunched == true,
+    readyTime = packageData.loadoutStatus and packageData.loadoutStatus.expectedReadyTime,
+    roles = roles,
+  }
+end
+
+---@param name string
+---@param wave SBJ__Wave
+---@param isGenerated boolean
+---@return SBJ__ScheduleWave
+local function buildWave(name, wave, isGenerated)
+  local packages = {}
+  for index, packageData in ipairs(wave.packages or {}) do
+    table.insert(packages, buildPackage(packageData, index))
+  end
+
+  return {
+    name = name,
+    isGenerated = isGenerated,
+    isActivated = wave.isActivated == true,
+    hasLaunched = wave.hasLaunched == true,
+    packages = packages,
+  }
+end
+
+---@param name string
+---@param matrix SBJ__FireSupportExecutionMatrix
+---@param isGenerated boolean
+---@return SBJ__ScheduleMatrix
+local function buildMatrix(name, matrix, isGenerated)
+  local tasks = {}
+  for _, task in ipairs(matrix.fireSupportTasks or {}) do
+    if task.startTime then
+      table.insert(tasks, {
+        name = task.name,
+        missileSystemType = task.missileSystemType,
+        startTime = Utils.parseDatetimeToTimestamp(task.startTime),
+        isFinished = task.isFinished == true,
+      })
+    end
+  end
+
+  return {
+    name = name,
+    isGenerated = isGenerated,
+    isActivated = matrix.isActivated == true,
+    allLaunchersInPosition = matrix.allLaunchersInPosition == true,
+    isFinished = matrix.isFinished == true,
+    tasks = tasks,
+  }
+end
+
+---Build one row per plan entry, earliest first; entries without any time sort last, by name
+---@generic T
+---@param plan table<string, T>
+---@param generatedNames table<string, boolean>
+---@param build fun(name: string, entry: T, isGenerated: boolean): table
+---@param collectTimes fun(row: table): number[]
+---@return table[]
+local function buildSortedRows(plan, generatedNames, build, collectTimes)
+  local rows = {}
+  local earliestByName = {}
+  for name, entry in pairs(plan) do
+    local row = build(name, entry, generatedNames[name] == true)
+    local earliest = math.huge
+    for _, time in ipairs(collectTimes(row)) do
+      earliest = math.min(earliest, time)
+    end
+    earliestByName[name] = earliest
+    table.insert(rows, row)
+  end
+
+  table.sort(rows, function(a, b)
+    local aTime, bTime = earliestByName[a.name], earliestByName[b.name]
+    if aTime ~= bTime then
+      return aTime < bTime
+    end
+    return a.name < b.name
+  end)
+  return rows
+end
+
+---@param wave SBJ__ScheduleWave
+---@return number[]
+local function collectWaveTimes(wave)
+  local times = {}
+  for _, packageRow in ipairs(wave.packages) do
+    for _, roleStart in ipairs(packageRow.roles) do
+      table.insert(times, roleStart.startTime)
+    end
+  end
+  return times
+end
+
+---@param matrix SBJ__ScheduleMatrix
+---@return number[]
+local function collectMatrixTimes(matrix)
+  local times = {}
+  for _, task in ipairs(matrix.tasks) do
+    table.insert(times, task.startTime)
+  end
+  return times
+end
+
+---Flatten the China recon queue, its triggered batches, the ATO and the fire support plan into timeline rows
 ---@param params SBJ__ScheduleViewParams
 ---@return SBJ__ScheduleDebugData
 function ScheduleView.build(params)
@@ -61,6 +190,10 @@ function ScheduleView.build(params)
     currentTime = params.currentTime,
     reconEntries = reconEntries,
     operationBatches = operationBatches,
+    airWaves = buildSortedRows(params.airTaskingOrder, params.generatedOperations.air, buildWave, collectWaveTimes),
+    fireSupportMatrices = buildSortedRows(
+      params.fireSupportPlan, params.generatedOperations.ground, buildMatrix, collectMatrixTimes
+    ),
   }
 end
 

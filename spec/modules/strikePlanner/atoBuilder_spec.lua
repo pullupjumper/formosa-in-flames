@@ -266,6 +266,7 @@ describe("AtoBuilder", function()
     -- Naming and registration happen together: the generated name is registered and executed
     assert.is_true(plannerState.dynamicOperations.generatedOperations.air["STRIKE/AB/1/DYN-SAT-01"])
     assert.is_true(operation.executed)
+    assert.are.equal("STRIKE/AB/1/DYN-SAT-01", operation.planName)
     assert.is_true(reconEntry.executed)
     local wave = plannerState.air.airTaskingOrder["STRIKE/AB/1/DYN-SAT-01"]
     assert.is_table(wave)

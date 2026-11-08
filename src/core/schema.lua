@@ -1836,6 +1836,9 @@ function ScenEdit_DeleteMine(params) end
 ---@field reconQueue SBJ__ReconQueueEntry[] China recon queue
 ---@field operationBatches SBJ__ReconTriggeredOperationBatch[] Recon-triggered operation batches
 ---@field windowSec number Observation window length in seconds
+---@field airTaskingOrder table<string, SBJ__Wave> China ATO waves by name
+---@field fireSupportPlan table<string, SBJ__FireSupportExecutionMatrix> China fire support matrices by name
+---@field generatedOperations SBJ__GeneratedOperationsTracker Names dynamic operations inserted
 ---@field currentTime integer Scenario unix time
 
 ---Reconnaissance-Strike mapping entry
@@ -1878,6 +1881,7 @@ function ScenEdit_DeleteMine(params) end
 ---@field tag string Status tag for the operation row
 ---@field fields? table<string, any> Evaluation counters merged into the operation row
 ---@field details? SBJ__LogResult[] Complete rows nested under the operation row
+---@field planName? string Name the wave or FSEM was inserted under; set when success is true
 
 ---Air-path outcome adding the wave timing rows emitted into a separate report
 ---@class SBJ__AirOperationProcessResult: SBJ__OperationProcessResult
@@ -1894,12 +1898,14 @@ function ScenEdit_DeleteMine(params) end
 ---@field type "air" Operation type discriminator
 ---@field executed boolean Whether the ATO wave was inserted into the plan; an operation given up on is removed from its batch instead of being marked, and insertion does not guarantee the package ever took off
 ---@field template SBJ__WaveTemplate ATO wave template
+---@field planName? string ATO wave name once executed; nil on saves from before it was recorded
 
 ---Ground operation definition for dynamic fire support insertion
 ---@class SBJ__GroundOperation: table
 ---@field type "ground" Operation type discriminator
 ---@field executed boolean Whether the FSEM was inserted into the plan; an operation given up on is removed from its batch instead of being marked, and insertion does not guarantee the tasks ever fired
 ---@field template SBJ__FireSupportExecutionMatrixTemplate FSEM template
+---@field planName? string Fire support plan matrix name once executed; nil on saves from before it was recorded
 
 ---Operation definition for dynamic operations
 ---@alias SBJ__Operation SBJ__AirOperation|SBJ__GroundOperation
@@ -2366,6 +2372,7 @@ function ScenEdit_DeleteMine(params) end
 ---@field type "air"|"ground" Air wave or ground FSEM
 ---@field name string Template name
 ---@field isExecuted boolean Whether the wave or FSEM was inserted into the plan
+---@field planName? string ATO wave or FSEM it was inserted as; nil before execution or on older saves
 
 ---One recon-triggered operation batch on the schedule timeline
 ---@class SBJ__ScheduleOperationBatch: table
@@ -2376,11 +2383,50 @@ function ScenEdit_DeleteMine(params) end
 ---@field isExecuted boolean Whether every operation has executed
 ---@field operations SBJ__ScheduleOperation[] Operations still in the batch; abandoned ones are already removed
 
----China recon queue and recon-triggered operation batches for the edit-mode schedule tab
+---One package role's mission takeoff on the schedule timeline
+---@class SBJ__ScheduleRoleStart: table
+---@field role string Package role key (tanker, striker, escort, wildWeasel, jammer)
+---@field missionName? string CMO mission name the role creates
+---@field startTime number Takeoff unix time
+
+---One ATO package on the schedule timeline
+---@class SBJ__SchedulePackage: table
+---@field label string Striker mission name, else the package position
+---@field hasLaunched boolean Whether the package has launched
+---@field readyTime? number Unix time the loadout is expected ready; nil until loadout starts
+---@field roles SBJ__ScheduleRoleStart[] Roles with a takeoff time, in launch order
+
+---One ATO wave on the schedule timeline
+---@class SBJ__ScheduleWave: table
+---@field name string Wave name, the key in the air tasking order
+---@field isGenerated boolean Whether recon-triggered dynamic operations inserted it
+---@field isActivated boolean Whether the wave is activated
+---@field hasLaunched boolean Whether the wave has launched
+---@field packages SBJ__SchedulePackage[] Packages in wave order
+
+---One fire support task on the schedule timeline
+---@class SBJ__ScheduleFireTask: table
+---@field name string Task name
+---@field missileSystemType string Missile system type key
+---@field startTime number Fire unix time
+---@field isFinished boolean Whether the task is finished
+
+---One fire support execution matrix on the schedule timeline
+---@class SBJ__ScheduleMatrix: table
+---@field name string FSEM name, the key in the fire support plan
+---@field isGenerated boolean Whether recon-triggered dynamic operations inserted it
+---@field isActivated boolean Whether the FSEM is activated
+---@field allLaunchersInPosition boolean Whether every launcher reached its firing point
+---@field isFinished boolean Whether the FSEM is finished
+---@field tasks SBJ__ScheduleFireTask[] Tasks in matrix order
+
+---China recon queue, recon-triggered operation batches, ATO and fire support plan for the edit-mode schedule tab
 ---@class SBJ__ScheduleDebugData: table
 ---@field currentTime number Scenario unix time when the panel opened
 ---@field reconEntries SBJ__ScheduleReconEntry[] Recon queue in queue order
 ---@field operationBatches SBJ__ScheduleOperationBatch[] Batches in creation order
+---@field airWaves SBJ__ScheduleWave[] ATO waves, earliest takeoff first
+---@field fireSupportMatrices SBJ__ScheduleMatrix[] Fire support plan matrices, earliest task first
 
 -- UI_CONTRACT_END
 

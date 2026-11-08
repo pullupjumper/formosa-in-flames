@@ -1,7 +1,10 @@
 import type {
   ScheduleDebugData,
+  ScheduleMatrix,
+  ScheduleOperation,
   ScheduleOperationBatch,
   ScheduleReconEntry,
+  ScheduleWave,
 } from '@/types/generated';
 
 // ============================================================================
@@ -19,6 +22,8 @@ export interface TimeTick {
 
 export type ReconState = 'scheduled' | 'active' | 'finished';
 export type BatchState = 'waiting' | 'in-window' | 'expired' | 'executed';
+export type WaveState = 'inactive' | 'activated' | 'launched';
+export type MatrixState = 'inactive' | 'activated' | 'in-position' | 'finished';
 
 const MINUTE = 60;
 const HOUR = 60 * MINUTE;
@@ -42,6 +47,8 @@ function collectTimes({
   currentTime,
   reconEntries,
   operationBatches,
+  airWaves,
+  fireSupportMatrices,
 }: ScheduleDebugData): number[] {
   const times = [currentTime];
   for (const entry of reconEntries) {
@@ -51,7 +58,27 @@ function collectTimes({
   for (const batch of operationBatches) {
     times.push(batch.reconTime, batch.windowEndTime);
   }
+  for (const wave of airWaves) times.push(...collectWaveTimes(wave));
+  for (const matrix of fireSupportMatrices) times.push(...collectMatrixTimes(matrix));
   return times;
+}
+
+/** Every role takeoff in the wave */
+export function collectWaveTimes(wave: ScheduleWave): number[] {
+  return wave.packages.flatMap((schedulePackage) =>
+    schedulePackage.roles.map((role) => role.startTime)
+  );
+}
+
+/** Every task fire time in the matrix */
+export function collectMatrixTimes(matrix: ScheduleMatrix): number[] {
+  return matrix.tasks.map((task) => task.startTime);
+}
+
+/** Earliest and latest of the times, or null when there are none */
+export function calculateSpan(times: number[]): TimeRange | null {
+  if (times.length === 0) return null;
+  return { start: Math.min(...times), end: Math.max(...times) };
 }
 
 export function calculateTimeRange(data: ScheduleDebugData): TimeRange {
@@ -107,6 +134,34 @@ export function resolveBatchState(batch: ScheduleOperationBatch, currentTime: nu
   if (currentTime < batch.triggerTime) return 'waiting';
   if (currentTime > batch.windowEndTime) return 'expired';
   return 'in-window';
+}
+
+export function resolveWaveState(wave: ScheduleWave): WaveState {
+  if (wave.hasLaunched) return 'launched';
+  return wave.isActivated ? 'activated' : 'inactive';
+}
+
+export function resolveMatrixState(matrix: ScheduleMatrix): MatrixState {
+  if (matrix.isFinished) return 'finished';
+  if (!matrix.isActivated) return 'inactive';
+  return matrix.allLaunchersInPosition ? 'in-position' : 'activated';
+}
+
+/** Where a recon-triggered operation came from */
+export interface PlanSource {
+  batchIndex: number;
+  operation: ScheduleOperation;
+}
+
+/** Recon-triggered operations keyed by the ATO wave or FSEM name they were inserted as */
+export function buildPlanSources(batches: ScheduleOperationBatch[]): Map<string, PlanSource> {
+  const sources = new Map<string, PlanSource>();
+  batches.forEach((batch, batchIndex) => {
+    for (const operation of batch.operations) {
+      if (operation.planName) sources.set(operation.planName, { batchIndex, operation });
+    }
+  });
+  return sources;
 }
 
 /** Length in seconds as `1h05m` / `12m` / `30s` */

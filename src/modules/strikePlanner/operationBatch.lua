@@ -110,8 +110,10 @@ end
 ---Executed means the plan was inserted; failures go through abandonOperation instead.
 ---@param operationBatch SBJ__ReconTriggeredOperationBatch
 ---@param operation SBJ__Operation
-local function setOperationExecuted(operationBatch, operation)
+---@param planName? string Name the builder inserted the wave or FSEM under
+local function setOperationExecuted(operationBatch, operation, planName)
   operation.executed = true
+  operation.planName = planName
 
   settleBatch(operationBatch)
 end
@@ -223,7 +225,7 @@ function OperationBatch.process(batches, operationType, params)
       fields.reason = outcome.reason
 
       if outcome.success then
-        setOperationExecuted(operationBatch, operation)
+        setOperationExecuted(operationBatch, operation, outcome.planName)
         result.hasExecutedAny = true
       elseif params.retryableReasonSet[outcome.reason] then
         -- Retryable operations stay pending inside the window and re-report the

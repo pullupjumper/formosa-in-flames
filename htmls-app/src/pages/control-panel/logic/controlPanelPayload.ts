@@ -136,6 +136,17 @@ function readSchedule(): ScheduleDebugData {
       ...batch,
       operations: toArray(batch.operations),
     })),
+    airWaves: toArray(schedule.airWaves).map((wave) => ({
+      ...wave,
+      packages: toArray(wave.packages).map((schedulePackage) => ({
+        ...schedulePackage,
+        roles: toArray(schedulePackage.roles),
+      })),
+    })),
+    fireSupportMatrices: toArray(schedule.fireSupportMatrices).map((matrix) => ({
+      ...matrix,
+      tasks: toArray(matrix.tasks),
+    })),
   };
 }
 

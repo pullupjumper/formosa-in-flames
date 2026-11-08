@@ -11,7 +11,15 @@ describe("ScheduleView", function()
   ---@param overrides? table
   ---@return table
   local function buildParams(overrides)
-    local params = { reconQueue = {}, operationBatches = {}, windowSec = WINDOW_SEC, currentTime = 123 }
+    local params = {
+      reconQueue = {},
+      operationBatches = {},
+      windowSec = WINDOW_SEC,
+      airTaskingOrder = {},
+      fireSupportPlan = {},
+      generatedOperations = { air = {}, ground = {} },
+      currentTime = 123,
+    }
     for k, v in pairs(overrides or {}) do params[k] = v end
     return params
   end
@@ -56,7 +64,7 @@ describe("ScheduleView", function()
       operationBatches = { {
         time = RECON_END, type = "satellite", delay = 600, executed = false,
         operations = {
-          { type = "air", executed = true, template = { name = "AIR/STRIKE/AB/W/1" } },
+          { type = "air", executed = true, template = { name = "AIR/STRIKE/AB/W/1" }, planName = "AIR/STRIKE/AB/W/1/DYN-SAT-01" },
           { type = "ground", executed = false, template = { name = "FSEM/1" } },
         },
       } },
@@ -69,8 +77,67 @@ describe("ScheduleView", function()
     assert.are.equal(reconTime + 600 + WINDOW_SEC, batch.windowEndTime)
     assert.is_false(batch.isExecuted)
     assert.are.same({
-      { type = "air", name = "AIR/STRIKE/AB/W/1", isExecuted = true },
+      { type = "air", name = "AIR/STRIKE/AB/W/1", isExecuted = true, planName = "AIR/STRIKE/AB/W/1/DYN-SAT-01" },
       { type = "ground", name = "FSEM/1", isExecuted = false },
     }, batch.operations)
+  end)
+
+  it("should list ATO waves earliest takeoff first with each role's takeoff", function()
+    local data = ScheduleView.build(buildParams({
+      airTaskingOrder = {
+        ["LATE"] = { isActivated = true, hasLaunched = false, packages = {
+          { hasLaunched = false, striker = { startTime = "2027-06-09 10:00:00" } },
+        } },
+        ["EARLY/DYN-SAT-01"] = { isActivated = true, hasLaunched = true, packages = {
+          {
+            hasLaunched = true,
+            loadoutStatus = { expectedReadyTime = 500 },
+            tanker = { startTime = "2027-06-09 06:30:00", missionCreationParams = { name = "TANKER-1" } },
+            striker = { startTime = TAKEOFF, missionCreationParams = { name = "STRIKE-1" } },
+          },
+        } },
+      },
+      generatedOperations = { air = { ["EARLY/DYN-SAT-01"] = true }, ground = {} },
+    }))
+
+    assert.are.same({ "EARLY/DYN-SAT-01", "LATE" }, { data.airWaves[1].name, data.airWaves[2].name })
+    local early = data.airWaves[1]
+    assert.is_true(early.isGenerated)
+    assert.is_false(data.airWaves[2].isGenerated)
+    assert.are.same({
+      label = "STRIKE-1",
+      hasLaunched = true,
+      readyTime = 500,
+      roles = {
+        { role = "tanker", missionName = "TANKER-1", startTime = Utils.parseDatetimeToTimestamp("2027-06-09 06:30:00") },
+        { role = "striker", missionName = "STRIKE-1", startTime = Utils.parseDatetimeToTimestamp(TAKEOFF) },
+      },
+    }, early.packages[1])
+    assert.are.equal("Package 1", data.airWaves[2].packages[1].label)
+  end)
+
+  it("should list fire support matrices with each task's fire time", function()
+    local data = ScheduleView.build(buildParams({
+      fireSupportPlan = {
+        ["GND/1/DYN-UAV-01"] = {
+          isActivated = true, allLaunchersInPosition = false, isFinished = false,
+          fireSupportTasks = {
+            { name = "FST-1", missileSystemType = "PHL16", startTime = RECON_END, isFinished = true },
+          },
+        },
+      },
+      generatedOperations = { air = {}, ground = { ["GND/1/DYN-UAV-01"] = true } },
+    }))
+
+    assert.are.same({
+      name = "GND/1/DYN-UAV-01",
+      isGenerated = true,
+      isActivated = true,
+      allLaunchersInPosition = false,
+      isFinished = false,
+      tasks = {
+        { name = "FST-1", missileSystemType = "PHL16", startTime = Utils.parseDatetimeToTimestamp(RECON_END), isFinished = true },
+      },
+    }, data.fireSupportMatrices[1])
   end)
 end)

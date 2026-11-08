@@ -412,7 +412,14 @@ local function createAndInsertATOWaveFromTemplate(plannerState, params, passCtx)
     end
   })
   fields.wave = waveName
-  return { success = true, tag = "OK", fields = fields, details = details, timing = collectWaveTimingResults(wave) }
+  return {
+    success = true,
+    tag = "OK",
+    fields = fields,
+    details = details,
+    timing = collectWaveTimingResults(wave),
+    planName = waveName,
+  }
 end
 
 -- ============================================================================

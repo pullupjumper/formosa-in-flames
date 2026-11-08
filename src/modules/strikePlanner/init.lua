@@ -191,7 +191,7 @@ function StrikePlanner.filterTargetsByTypeAndBase(targetlist, queryParams)
   return TargetingProcess.filterTargetsByTypeAndBase(targetlist, queryParams)
 end
 
----China recon queue and recon-triggered operation batches as timeline rows for the edit-mode schedule tab
+---China recon queue, recon-triggered batches, ATO and fire support plan as timeline rows for the edit-mode schedule tab
 ---@param config SBJ__Config
 ---@param saveData SBJ__SaveData
 ---@return SBJ__ScheduleDebugData
@@ -200,6 +200,10 @@ function StrikePlanner.buildScheduleDebugData(config, saveData)
     reconQueue = PersistentState.recon(saveData).queue,
     operationBatches = saveData.red.dynamicOperations.reconTriggeredOperationBatches,
     windowSec = config.red.recon.observationWindowSec,
+    airTaskingOrder = saveData.red.air.airTaskingOrder,
+    fireSupportPlan = PersistentState.ground(saveData, constants.SIDES.RED).fireSupportPlan,
+    -- Saves from before generatedOperations was seeded lack it; see DynamicPlan
+    generatedOperations = saveData.red.dynamicOperations.generatedOperations or { air = {}, ground = {} },
     currentTime = GameApi.ScenEdit_CurrentTime(),
   })
 end

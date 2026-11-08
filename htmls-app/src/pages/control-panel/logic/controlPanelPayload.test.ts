@@ -61,6 +61,8 @@ describe('readControlPanelPayload', () => {
     expect(schedule.currentTime).toBe(100);
     expect(schedule.reconEntries).toEqual([]);
     expect(schedule.operationBatches[0].operations).toEqual([]);
+    expect(schedule.airWaves).toEqual([]);
+    expect(schedule.fireSupportMatrices).toEqual([]);
   });
 });
 

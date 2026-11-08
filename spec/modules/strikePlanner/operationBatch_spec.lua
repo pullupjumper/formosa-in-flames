@@ -86,7 +86,7 @@ describe("OperationBatch", function()
     return params, tryInsertCalls
   end
 
-  local SUCCESS_OUTCOME = { success = true, tag = "OK", fields = { packages = "1/1" } }
+  local SUCCESS_OUTCOME = { success = true, tag = "OK", fields = { packages = "1/1" }, planName = "AIR/STRIKE/AB/W/1 UAV#1" }
   local RETRYABLE_OUTCOME = { success = false, tag = "SKIP", reason = "retry_me", fields = { targets = 0 } }
   local TERMINAL_OUTCOME = { success = false, tag = "FAIL", reason = "give_up" }
 
@@ -285,6 +285,7 @@ describe("OperationBatch", function()
       local result = OperationBatch.process({ batch }, "air", params)
 
       assert.is_true(operation.executed)
+      assert.are.equal("AIR/STRIKE/AB/W/1 UAV#1", operation.planName)
       assert.is_true(result.hasExecutedAny)
       assert.are.equal("OK", result.entries[1].tag)
       assert.is_nil(result.entries[1].fields.state)

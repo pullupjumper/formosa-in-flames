@@ -302,7 +302,7 @@ local function createAndInsertMatrixFromTemplate(plannerState, params, passCtx)
 
   -- Naming, insertion and registration happen in one call, so the generated name can
   -- never go unregistered.
-  DynamicPlan.add(plannerState, {
+  local planName = DynamicPlan.add(plannerState, {
     operationType = "ground",
     templateName = matrixTemplate.name,
     reconType = reconType,
@@ -310,7 +310,7 @@ local function createAndInsertMatrixFromTemplate(plannerState, params, passCtx)
       return buildMatrix(matrixTemplate, planName, fireSupportTasks, passCtx.currentTime)
     end
   })
-  return { success = true, tag = "OK", fields = statusFields }
+  return { success = true, tag = "OK", fields = statusFields, planName = planName }
 end
 
 ---Evaluate one ground operation and insert its FSEM when targets and launchers allow

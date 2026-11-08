@@ -12,6 +12,7 @@ local AirTaskingOrder = {}
 -- Tanker missions must be prepared before receiver missions.
 local PACKAGE_ROLE_ORDER = { "tanker", "striker", "escort", "wildWeasel", "jammer" }
 ---@cast PACKAGE_ROLE_ORDER SBJ__RoleKey[]
+AirTaskingOrder.PACKAGE_ROLE_ORDER = PACKAGE_ROLE_ORDER
 
 -- Scope and action values for the report this module emits
 local LOG_SCOPE = "airTaskingOrder"

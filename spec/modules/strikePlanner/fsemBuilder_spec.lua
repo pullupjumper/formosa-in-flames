@@ -287,6 +287,7 @@ describe("FsemBuilder", function()
         assert.is_true(result)
         assert.is_true(plannerState.dynamicOperations.generatedOperations.ground["TEST-OP/1/DYN-SAT-01"])
         assert.is_true(operation.executed)
+        assert.are.equal("TEST-OP/1/DYN-SAT-01", operation.planName)
         local fsem = plannerState.ground.fireSupportPlan["TEST-OP/1/DYN-SAT-01"]
         assert.is_table(fsem)
         assert.are.equal(1, #fsem.fireSupportTasks)

@@ -336,6 +336,8 @@ export interface ScheduleOperation {
   name: string;
   /** Whether the wave or FSEM was inserted into the plan */
   isExecuted: boolean;
+  /** ATO wave or FSEM it was inserted as; nil before execution or on older saves */
+  planName?: string;
 }
 
 /** One recon-triggered operation batch on the schedule timeline */
@@ -354,7 +356,71 @@ export interface ScheduleOperationBatch {
   operations: ScheduleOperation[];
 }
 
-/** China recon queue and recon-triggered operation batches for the edit-mode schedule tab */
+/** One package role's mission takeoff on the schedule timeline */
+export interface ScheduleRoleStart {
+  /** Package role key (tanker, striker, escort, wildWeasel, jammer) */
+  role: string;
+  /** CMO mission name the role creates */
+  missionName?: string;
+  /** Takeoff unix time */
+  startTime: number;
+}
+
+/** One ATO package on the schedule timeline */
+export interface SchedulePackage {
+  /** Striker mission name, else the package position */
+  label: string;
+  /** Whether the package has launched */
+  hasLaunched: boolean;
+  /** Unix time the loadout is expected ready; nil until loadout starts */
+  readyTime?: number;
+  /** Roles with a takeoff time, in launch order */
+  roles: ScheduleRoleStart[];
+}
+
+/** One ATO wave on the schedule timeline */
+export interface ScheduleWave {
+  /** Wave name, the key in the air tasking order */
+  name: string;
+  /** Whether recon-triggered dynamic operations inserted it */
+  isGenerated: boolean;
+  /** Whether the wave is activated */
+  isActivated: boolean;
+  /** Whether the wave has launched */
+  hasLaunched: boolean;
+  /** Packages in wave order */
+  packages: SchedulePackage[];
+}
+
+/** One fire support task on the schedule timeline */
+export interface ScheduleFireTask {
+  /** Task name */
+  name: string;
+  /** Missile system type key */
+  missileSystemType: string;
+  /** Fire unix time */
+  startTime: number;
+  /** Whether the task is finished */
+  isFinished: boolean;
+}
+
+/** One fire support execution matrix on the schedule timeline */
+export interface ScheduleMatrix {
+  /** FSEM name, the key in the fire support plan */
+  name: string;
+  /** Whether recon-triggered dynamic operations inserted it */
+  isGenerated: boolean;
+  /** Whether the FSEM is activated */
+  isActivated: boolean;
+  /** Whether every launcher reached its firing point */
+  allLaunchersInPosition: boolean;
+  /** Whether the FSEM is finished */
+  isFinished: boolean;
+  /** Tasks in matrix order */
+  tasks: ScheduleFireTask[];
+}
+
+/** China recon queue, recon-triggered operation batches, ATO and fire support plan for the edit-mode schedule tab */
 export interface ScheduleDebugData {
   /** Scenario unix time when the panel opened */
   currentTime: number;
@@ -362,4 +428,8 @@ export interface ScheduleDebugData {
   reconEntries: ScheduleReconEntry[];
   /** Batches in creation order */
   operationBatches: ScheduleOperationBatch[];
+  /** ATO waves, earliest takeoff first */
+  airWaves: ScheduleWave[];
+  /** Fire support plan matrices, earliest task first */
+  fireSupportMatrices: ScheduleMatrix[];
 }
