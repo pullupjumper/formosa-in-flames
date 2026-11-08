@@ -18,7 +18,7 @@ local ARRIVAL_POSITION_TYPES = {
 ---@param positionType string
 ---@return string
 function Triggers.formatEventName(sideName, positionType)
-  return string.format("(%s) Arrive in %s", sideName, positionType)
+  return string.format("(%s) Arrive in %s", constants.SIDE_LABELS[sideName], positionType)
 end
 
 ---Build the description of one position's unit-enters-area trigger

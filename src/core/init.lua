@@ -20,22 +20,22 @@ end
 
 local function initEventActions()
   local actionNames = {
-    "scripts\\china\\amphibiousOps\\landingCheck.lua",
-    "scripts\\china\\amphibiousOps\\launchACV.lua",
-    "scripts\\china\\amphibiousOps\\attackAirlandingZone.lua",
-    "scripts\\china\\amphibiousOps\\offloadVehicles.lua",
-    "scripts\\china\\ew\\commsJamming.lua",
-    "scripts\\china\\aircraftLanding.lua",
-    "scripts\\china\\csgEnterArea.lua",
-    "scripts\\china\\launchWZ8.lua",
-    "scripts\\china\\scheduledStrikePlanner.lua",
-    "scripts\\china\\aircraftAirborne.lua",
+    "scripts\\red\\amphibiousOps\\landingCheck.lua",
+    "scripts\\red\\amphibiousOps\\launchACV.lua",
+    "scripts\\red\\amphibiousOps\\attackAirlandingZone.lua",
+    "scripts\\red\\amphibiousOps\\offloadVehicles.lua",
+    "scripts\\red\\ew\\commsJamming.lua",
+    "scripts\\red\\aircraftLanding.lua",
+    "scripts\\red\\csgEnterArea.lua",
+    "scripts\\red\\launchWZ8.lua",
+    "scripts\\red\\scheduledStrikePlanner.lua",
+    "scripts\\red\\aircraftAirborne.lua",
     "scripts\\score\\destroyUnits.lua",
     "scripts\\score\\successfulLanding.lua",
     "scripts\\score\\taiwaneseAssetIsDestroy.lua",
     "scripts\\moveToPosition.lua",
     "scripts\\scheduledReloadHideCheck.lua",
-    "scripts\\taiwan\\aircraftLanding.lua",
+    "scripts\\blue\\aircraftLanding.lua",
     "scripts\\collectSigint.lua",
     "scripts\\runwayIsDamaged.lua",
     "scripts\\scheduledRunwayRepairment.lua",
@@ -48,12 +48,12 @@ end
 
 local function initSpecialActions()
   local actions = {
-    { path = "src\\scripts\\china\\specialActions\\controlPanel.lua",  actionName = "Control panel" },
-    { path = "src\\scripts\\taiwan\\specialActions\\controlPanel.lua", actionName = "Control panel" },
+    { path = "src\\scripts\\red\\controlPanel.lua",  actionName = "Control panel", side = constants.SIDES.RED },
+    { path = "src\\scripts\\blue\\controlPanel.lua", actionName = "Control panel", side = constants.SIDES.BLUE },
   }
 
   for _, action in ipairs(actions) do
-    local sideName = string.match(action.path, "scripts\\([^\\]+)\\")
+    local sideName = action.side
     local actionEntry = GameApi.ScenEdit_GetSpecialAction({ side = sideName, ActionNameOrID = action.actionName })
 
     if not actionEntry then

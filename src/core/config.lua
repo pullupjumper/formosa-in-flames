@@ -4692,14 +4692,14 @@ config.blue.gnssJamming.gnssGuidedWeapons = {
 }
 config.blue.gnssJamming.jammers = {
   ["Comms & Info Coy, 584th Mech Bde"] = {
-    zoneName = "(Taiwan) Jamming Zone/1",
+    zoneName = "(Blue) Jamming Zone/1",
     name = "Comms & Info Coy, 584th Mech Bde",
     pos = nil,
     randomRadiusNm = config.blue.gnssJamming.randomRadiusNm,
     radiusNm = config.blue.gnssJamming.radiusNm
   },
   ["Comms & Info Coy, 269th Mech Bde"] = {
-    zoneName = "(Taiwan) Jamming Zone/2",
+    zoneName = "(Blue) Jamming Zone/2",
     name = "Comms & Info Coy, 269th Mech Bde",
     pos = nil,
     randomRadiusNm = config.blue.gnssJamming.randomRadiusNm,

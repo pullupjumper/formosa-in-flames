@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """
 Build Lua Scenario - Combined Script for Processing and Merging Lua Files
 Combines the functionality of clean_lua_scripts.py and merge_lua_scripts.py
@@ -14,7 +13,6 @@ import shutil
 import sys
 from collections import defaultdict, deque
 from dataclasses import dataclass
-from typing import Dict, List, Set, Tuple
 
 LUA_BLOCK_COMMENT_PATTERN = re.compile(r"--\[\[.*?\]\]", flags=re.DOTALL)
 LUA_RETURN_TABLE_PATTERN = re.compile(
@@ -24,7 +22,7 @@ LUA_RETURN_MODULE_PATTERN = re.compile(r"^return\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*$"
 LUA_LOCAL_TABLE_PATTERN = re.compile(r"local\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*\{")
 INIT_ACTION_NAME_PATTERN = re.compile(r'["\']([^"\']+)["\']')
 INIT_SPECIAL_ACTION_PATTERN = re.compile(
-    r'\{\s*path\s*=\s*["\']([^"\']+)["\']\s*,\s*actionName\s*=\s*["\']([^"\']+)["\']\s*\}\s*,?'
+    r'\{\s*path\s*=\s*["\']([^"\']+)["\']\s*,\s*actionName\s*=\s*["\']([^"\']+)["\']\s*,\s*side\s*=\s*([\w.]+)\s*\}\s*,?'
 )
 
 
@@ -70,6 +68,7 @@ class SpecialActionEntry:
 
     path: str
     action_name: str
+    side_expr: str
 
 
 @dataclass(frozen=True)
@@ -78,10 +77,10 @@ class HtmlInjectionSpec:
 
     html_filename: str
     function_name: str
-    placeholders: Tuple[str, ...] = ()
+    placeholders: tuple[str, ...] = ()
 
 
-HTML_INJECTION_SPECS: Tuple[HtmlInjectionSpec, ...] = (
+HTML_INJECTION_SPECS: tuple[HtmlInjectionSpec, ...] = (
     HtmlInjectionSpec(
         html_filename="control-panel.html",
         function_name="getControlPanelTemplate",
@@ -101,8 +100,8 @@ HTML_INJECTION_SPECS: Tuple[HtmlInjectionSpec, ...] = (
     ),
 )
 
-MERGE_INCLUDE_DIRS: Tuple[str, ...] = ("core", "utils", "modules")
-PRIORITY_FILES: Dict[str, int] = {
+MERGE_INCLUDE_DIRS: tuple[str, ...] = ("core", "utils", "modules")
+PRIORITY_FILES: dict[str, int] = {
     "core/gKH_State_Standalone.lua": 0,
     "core/constants.lua": 1,
     "core/config.lua": 2,
@@ -159,9 +158,9 @@ def remove_lua_block_comments(content: str) -> str:
     return LUA_BLOCK_COMMENT_PATTERN.sub("", content)
 
 
-def strip_require_and_comments(lines: List[str]) -> List[str]:
+def strip_require_and_comments(lines: list[str]) -> list[str]:
     """Remove comment lines, require lines, and inline comments."""
-    filtered_lines: List[str] = []
+    filtered_lines: list[str] = []
 
     for line in lines:
         stripped_line = line.strip()
@@ -201,7 +200,7 @@ def remove_module_return_table(content: str) -> str:
     return LUA_RETURN_TABLE_PATTERN.sub("", content)
 
 
-def remove_trailing_module_return(lines: List[str]) -> Tuple[List[str], str | None]:
+def remove_trailing_module_return(lines: list[str]) -> tuple[list[str], str | None]:
     """Remove trailing return ModuleName and return the module name if found."""
     updated_lines = list(lines)
     module_name = None
@@ -231,9 +230,9 @@ def remove_trailing_module_return(lines: List[str]) -> Tuple[List[str], str | No
     return updated_lines, module_name
 
 
-def find_local_table_declarations(lines: List[str]) -> List[str]:
+def find_local_table_declarations(lines: list[str]) -> list[str]:
     """Find local table declarations in Lua content."""
-    local_tables: List[str] = []
+    local_tables: list[str] = []
     for line in lines:
         match = LUA_LOCAL_TABLE_PATTERN.search(line)
         if match:
@@ -241,13 +240,13 @@ def find_local_table_declarations(lines: List[str]) -> List[str]:
     return local_tables
 
 
-def count_table_functions(lines: List[str], table_name: str) -> int:
+def count_table_functions(lines: list[str], table_name: str) -> int:
     """Count function declarations attached to a table."""
     pattern = re.compile(r"^function\s+" + re.escape(table_name) + r"\.")
     return sum(1 for line in lines if pattern.match(line.strip()))
 
 
-def detect_main_module_table(lines: List[str], local_tables: List[str]) -> str | None:
+def detect_main_module_table(lines: list[str], local_tables: list[str]) -> str | None:
     """Find the most likely primary module table based on method count."""
     main_module_table = None
     max_functions = 0
@@ -261,7 +260,7 @@ def detect_main_module_table(lines: List[str], local_tables: List[str]) -> str |
     return main_module_table
 
 
-def promote_local_table_to_global(lines: List[str], table_name: str) -> List[str]:
+def promote_local_table_to_global(lines: list[str], table_name: str) -> list[str]:
     """Remove local from a table initialization so merged output can access it globally."""
     updated_lines = list(lines)
 
@@ -315,7 +314,7 @@ def process_lua_content(content: str) -> str:
     return content.strip()
 
 
-def clean_lua_files(src_dir: str, slim_dir: str) -> Tuple[int, int]:
+def clean_lua_files(src_dir: str, slim_dir: str) -> tuple[int, int]:
     """
     Clean Lua files from src directory to slim directory.
     Returns (processed_count, error_count)
@@ -374,7 +373,7 @@ def clean_lua_files(src_dir: str, slim_dir: str) -> Tuple[int, int]:
                         detail(f"✓ {relative_path}")
                     processed_count += 1
 
-                except Exception as e:
+                except (OSError, UnicodeError) as e:
                     error(f"{relative_path}: {e}")
                     error_count += 1
 
@@ -395,19 +394,16 @@ def clean_lua_files(src_dir: str, slim_dir: str) -> Tuple[int, int]:
                 init_content, scripts_mapping
             )
 
-            # Step 3: Load all processed special action scripts
-            special_actions_mapping = load_special_actions_mapping(slim_dir)
-
-            # Step 4: Inject special action scripts into initSpecialActions
+            # Step 3: Inject special action scripts into initSpecialActions
             modified_init_content, specials_stat = inject_special_actions_into_init(
-                modified_init_content, special_actions_mapping
+                modified_init_content, scripts_mapping
             )
 
             # Write back to init.lua
             write_text_file(init_lua_path, modified_init_content)
 
             summary("inject", f"event scripts {events_stat} · special actions {specials_stat}")
-        except Exception as e:
+        except (OSError, UnicodeError) as e:
             error(f"init.lua post-processing failed: {e}")
             error_count += 1
     else:
@@ -535,7 +531,7 @@ def inject_html_templates(content: str, src_dir: str) -> str:
 
                     detail(f"✓ HTML ← {src}  (JS comments stripped)")
                     return f"<script>\n{js_content}\n  </script>"
-                except Exception as e:
+                except (OSError, UnicodeError) as e:
                     error(f"failed to read {src}: {e}")
                     return match.group(0)
             else:
@@ -600,7 +596,7 @@ def inject_html_templates(content: str, src_dir: str) -> str:
                     )
                     return lua_content
 
-            except Exception as e:
+            except (OSError, UnicodeError) as e:
                 error(f"failed to inject {spec.html_filename}: {e}")
                 return lua_content
         else:
@@ -613,11 +609,11 @@ def inject_html_templates(content: str, src_dir: str) -> str:
     return content
 
 
-def load_scripts_mapping(slim_dir: str) -> Dict[str, str]:
+def load_scripts_mapping(slim_dir: str) -> dict[str, str]:
     """
     Load all processed script files from slim/scripts directory.
     Returns a mapping of {action_name -> script_content}
-    Example: {"scripts\\china\\CSGEnterArea.lua" -> "actual code"}
+    Example: {"scripts\\red\\CSGEnterArea.lua" -> "actual code"}
     """
     scripts_mapping = {}
     scripts_dir = os.path.join(slim_dir, "scripts")
@@ -630,7 +626,7 @@ def load_scripts_mapping(slim_dir: str) -> Dict[str, str]:
         for file_name in files:
             if file_name.endswith(".lua"):
                 script_path = os.path.join(root, file_name)
-                # Get relative path from slim_dir (e.g., "scripts/china/CSGEnterArea.lua")
+                # Get relative path from slim_dir (e.g., "scripts/red/CSGEnterArea.lua")
                 relative_path = os.path.relpath(script_path, slim_dir)
                 # Normalize path separators to backslashes (Windows style) to match action names in init.lua
                 # Use replace to ensure consistency regardless of OS
@@ -640,47 +636,10 @@ def load_scripts_mapping(slim_dir: str) -> Dict[str, str]:
                     content = read_text_file(script_path)
                     scripts_mapping[action_name] = content
                     detail(f"loaded {action_name}")
-                except Exception as e:
+                except (OSError, UnicodeError) as e:
                     error(f"failed to load {action_name}: {e}")
 
     return scripts_mapping
-
-
-def load_special_actions_mapping(slim_dir: str) -> Dict[str, str]:
-    """
-    Load all processed special action script files from slim/scripts/*/specialActions directories.
-    Returns a mapping of {relative_path -> script_content}
-    Example: {"scripts\\china\\specialActions\\addACs.lua" -> "actual code"}
-    """
-    special_actions_mapping = {}
-
-    # Define the special actions directories to scan
-    special_actions_dirs = [
-        os.path.join(slim_dir, "scripts", "china", "specialActions"),
-        os.path.join(slim_dir, "scripts", "taiwan", "specialActions"),
-    ]
-
-    for special_dir in special_actions_dirs:
-        if not os.path.exists(special_dir):
-            warn(f"specialActions directory not found: {special_dir}")
-            continue
-
-        for file_name in os.listdir(special_dir):
-            if file_name.endswith(".lua"):
-                script_path = os.path.join(special_dir, file_name)
-                # Get relative path from slim_dir (e.g., "scripts/china/specialActions/addACs.lua")
-                relative_path = os.path.relpath(script_path, slim_dir)
-                # Normalize path separators to backslashes (Windows style) to match paths in init.lua
-                action_path = relative_path.replace(os.sep, "\\")
-
-                try:
-                    content = read_text_file(script_path)
-                    special_actions_mapping[action_path] = content
-                    detail(f"loaded {action_path}")
-                except Exception as e:
-                    error(f"failed to load {action_path}: {e}")
-
-    return special_actions_mapping
 
 
 def get_long_string_level(content: str) -> int:
@@ -701,7 +660,7 @@ def get_long_string_level(content: str) -> int:
 
 def strip_script_for_injection(script_content: str) -> str:
     """Remove empty lines and comment lines before injecting Lua script content."""
-    processed_lines: List[str] = []
+    processed_lines: list[str] = []
 
     for script_line in script_content.splitlines():
         stripped = script_line.rstrip()
@@ -716,20 +675,16 @@ def strip_script_for_injection(script_content: str) -> str:
 
 
 def comment_out_expanded_loop(
-    lines: List[str], start_index: int, indent_str: str
-) -> Tuple[List[str], int]:
+    lines: list[str], start_index: int, indent_str: str
+) -> tuple[list[str], int]:
     """Comment out the original loop body and return the next index after the loop."""
-    result_lines: List[str] = []
+    result_lines: list[str] = []
     index = start_index
     loop_depth = 1
 
     while index < len(lines) and loop_depth > 0:
         curr_line = lines[index].strip()
-        if (
-            curr_line.startswith("for ")
-            or curr_line.startswith("if ")
-            or curr_line.startswith("function ")
-        ):
+        if curr_line.startswith(("for ", "if ", "function ")):
             loop_depth += 1
         elif curr_line == "end" or curr_line.startswith("end "):
             loop_depth -= 1
@@ -749,16 +704,16 @@ def comment_out_expanded_loop(
     return result_lines, index
 
 
-def build_lua_long_string(content: str) -> Tuple[str, str, int]:
+def build_lua_long_string(content: str) -> tuple[str, str, int]:
     """Build Lua long string delimiters that do not conflict with content."""
     level = get_long_string_level(content)
     equals = "=" * level
     return f"[{equals}[", f"]{equals}]", level
 
 
-def parse_init_action_names(init_content: str) -> List[str]:
+def parse_init_action_names(init_content: str) -> list[str]:
     """Parse actionNames entries from init.lua."""
-    action_names: List[str] = []
+    action_names: list[str] = []
     in_action_names = False
 
     for line in init_content.split("\n"):
@@ -776,9 +731,9 @@ def parse_init_action_names(init_content: str) -> List[str]:
     return action_names
 
 
-def parse_init_special_actions(init_content: str) -> List[SpecialActionEntry]:
+def parse_init_special_actions(init_content: str) -> list[SpecialActionEntry]:
     """Parse special action entries from init.lua."""
-    actions: List[SpecialActionEntry] = []
+    actions: list[SpecialActionEntry] = []
     in_actions_table = False
 
     for line in init_content.split("\n"):
@@ -794,6 +749,7 @@ def parse_init_special_actions(init_content: str) -> List[SpecialActionEntry]:
                     SpecialActionEntry(
                         path=match.group(1).replace("\\\\", "\\"),
                         action_name=match.group(2),
+                        side_expr=match.group(3),
                     )
                 )
 
@@ -828,34 +784,25 @@ def normalize_special_action_script_path(path: str) -> str:
     return path
 
 
-def extract_side_name(script_path: str) -> str:
-    """Extract side name from scripts\\<side>\\... path."""
-    match = re.search(r"scripts\\([^\\]+)\\", script_path)
-    if match:
-        return match.group(1)
-    return "Unknown"
-
-
 def render_special_action_update(
     indent_str: str, action: SpecialActionEntry, script_content: str | None
-) -> List[str]:
+) -> list[str]:
     """Render add/update code for a special action entry."""
-    script_path = normalize_special_action_script_path(action.path)
-    side_name = extract_side_name(script_path)
+    side = action.side_expr
     escaped_action_name = action.action_name.replace('"', '\\"')
 
     lines = [
-        f'{indent_str}local actionEntry = GameApi.ScenEdit_GetSpecialAction({{ side = "{side_name}", ActionNameOrID = "{escaped_action_name}" }})',
+        f'{indent_str}local actionEntry = GameApi.ScenEdit_GetSpecialAction({{ side = {side}, ActionNameOrID = "{escaped_action_name}" }})',
         f"{indent_str}if not actionEntry then",
     ]
 
     if script_content is None:
         lines.append(
-            f'{indent_str}  GameApi.ScenEdit_AddSpecialAction({{ ActionNameOrID = "{escaped_action_name}", side = "{side_name}", ScriptText = [[]] }})'
+            f'{indent_str}  GameApi.ScenEdit_AddSpecialAction({{ ActionNameOrID = "{escaped_action_name}", side = {side}, ScriptText = [[]] }})'
         )
         lines.append(f"{indent_str}else")
         lines.append(
-            f'{indent_str}  GameApi.ScenEdit_SetSpecialAction({{ mode = \'update\', ActionNameOrID = "{escaped_action_name}", side = "{side_name}", ScriptText = [[]] }})'
+            f'{indent_str}  GameApi.ScenEdit_SetSpecialAction({{ mode = \'update\', ActionNameOrID = "{escaped_action_name}", side = {side}, ScriptText = [[]] }})'
         )
         lines.append(f"{indent_str}end")
         return lines
@@ -863,18 +810,18 @@ def render_special_action_update(
     processed_content = strip_script_for_injection(script_content)
     opening_bracket, closing_bracket, _ = build_lua_long_string(processed_content)
     lines.append(
-        f'{indent_str}  GameApi.ScenEdit_AddSpecialAction({{IsRepeatable = true, ActionNameOrID = "{escaped_action_name}", side = "{side_name}", ScriptText = {opening_bracket}\n{processed_content}\n{closing_bracket} }})'
+        f'{indent_str}  GameApi.ScenEdit_AddSpecialAction({{IsRepeatable = true, ActionNameOrID = "{escaped_action_name}", side = {side}, ScriptText = {opening_bracket}\n{processed_content}\n{closing_bracket} }})'
     )
     lines.append(f"{indent_str}else")
     lines.append(
-        f'{indent_str}  GameApi.ScenEdit_SetSpecialAction({{ mode = \'update\', ActionNameOrID = "{escaped_action_name}", side = "{side_name}", ScriptText = {opening_bracket}\n{processed_content}\n{closing_bracket} }})'
+        f'{indent_str}  GameApi.ScenEdit_SetSpecialAction({{ mode = \'update\', ActionNameOrID = "{escaped_action_name}", side = {side}, ScriptText = {opening_bracket}\n{processed_content}\n{closing_bracket} }})'
     )
     lines.append(f"{indent_str}end")
     return lines
 
 
 def replace_html_placeholders(
-    html_content: str, placeholder_names: Tuple[str, ...]
+    html_content: str, placeholder_names: tuple[str, ...]
 ) -> str:
     """Replace injected HTML data payloads with %s placeholders."""
     for placeholder_name in placeholder_names:
@@ -889,9 +836,9 @@ def normalize_rel_path(path: str) -> str:
     return path.replace("\\", "/")
 
 
-def iter_lua_files(root_dir: str) -> List[str]:
+def iter_lua_files(root_dir: str) -> list[str]:
     """Collect all Lua file paths under a directory."""
-    lua_files: List[str] = []
+    lua_files: list[str] = []
     for root, _, filenames in os.walk(root_dir):
         for filename in filenames:
             if filename.endswith(".lua"):
@@ -904,9 +851,9 @@ def is_schema_file(filename: str) -> bool:
     return filename == "schema.lua"
 
 
-def group_files_by_priority(file_paths: List[str]) -> Dict[int, List[str]]:
+def group_files_by_priority(file_paths: list[str]) -> dict[int, list[str]]:
     """Group file paths by merge priority while preserving input order."""
-    priority_groups: Dict[int, List[str]] = defaultdict(list)
+    priority_groups: dict[int, list[str]] = defaultdict(list)
     for file_path in file_paths:
         priority, _ = get_file_priority(file_path)
         priority_groups[priority].append(file_path)
@@ -914,8 +861,8 @@ def group_files_by_priority(file_paths: List[str]) -> Dict[int, List[str]]:
 
 
 def inject_scripts_into_init(
-    init_content: str, scripts_mapping: Dict[str, str]
-) -> Tuple[str, str]:
+    init_content: str, scripts_mapping: dict[str, str]
+) -> tuple[str, str]:
     """
     Inject script contents into init.lua's initEventActions function.
     Expands the for loop and replaces each ScriptText = [[]] with actual content
@@ -985,8 +932,8 @@ def inject_scripts_into_init(
 
 
 def inject_special_actions_into_init(
-    init_content: str, special_actions_mapping: Dict[str, str]
-) -> Tuple[str, str]:
+    init_content: str, special_actions_mapping: dict[str, str]
+) -> tuple[str, str]:
     """
     Inject special action script contents into init.lua's initSpecialActions function.
     Expands the for loop and replaces each ScriptText = [[]] with actual content
@@ -1037,7 +984,7 @@ def inject_special_actions_into_init(
                         strip_script_for_injection(script_content)
                     )
                     detail(
-                        f"✓ {script_path}  ({extract_side_name(script_path)} · {action_entry.action_name} · level {level})"
+                        f"✓ {script_path}  ({action_entry.side_expr} · {action_entry.action_name} · level {level})"
                     )
                 else:
                     result_lines.extend(
@@ -1073,14 +1020,14 @@ def read_file_content(file_path: str) -> str:
     try:
         content = read_text_file(file_path).strip()
         return content
-    except Exception as e:
+    except (OSError, UnicodeError) as e:
         error(f"failed to read {file_path}: {e}")
         return ""
 
 
 def analyze_file_dependencies(
     file_path: str, slim_dir: str, src_dir: str = "src"
-) -> Set[str]:
+) -> set[str]:
     """
     Analyze a single file's require() statements and return normalized dependency paths.
     Since slim files have requires removed, we check the corresponding src file.
@@ -1112,7 +1059,7 @@ def analyze_file_dependencies(
                 if normalized_path:
                     dependencies.add(normalized_path)
 
-    except Exception as e:
+    except (OSError, UnicodeError) as e:
         warn(f"could not analyze dependencies: {src_file_path}: {e}")
 
     return dependencies
@@ -1124,8 +1071,7 @@ def normalize_require_path(require_path: str, slim_dir: str) -> str | None:
     e.g., "src.utils.gameApi" -> "utils/gameApi.lua"
     """
     # Remove "src." prefix if present
-    if require_path.startswith("src."):
-        require_path = require_path[4:]
+    require_path = require_path.removeprefix("src.")
 
     # Convert dots to path separators
     file_path = require_path.replace(".", "/") + ".lua"
@@ -1138,7 +1084,7 @@ def normalize_require_path(require_path: str, slim_dir: str) -> str | None:
     return None
 
 
-def collect_all_lua_files(slim_dir: str, skip_schema: bool = True) -> Dict[str, str]:
+def collect_all_lua_files(slim_dir: str, skip_schema: bool = True) -> dict[str, str]:
     """
     Collect all Lua files from slim directory (excluding scripts and optionally schema).
     Returns dict of {relative_path: full_path}
@@ -1159,7 +1105,7 @@ def collect_all_lua_files(slim_dir: str, skip_schema: bool = True) -> Dict[str, 
     return files
 
 
-def should_exclude_file(rel_path: str, exclude_patterns: List[str]) -> bool:
+def should_exclude_file(rel_path: str, exclude_patterns: list[str]) -> bool:
     """Return whether a relative file path should be excluded from merge."""
     if not exclude_patterns:
         return False
@@ -1179,8 +1125,8 @@ def normalize_exclude_pattern(pattern: str) -> str:
 
 
 def build_dependency_graph(
-    files: Dict[str, str], slim_dir: str, src_dir: str = "src"
-) -> Dict[str, Set[str]]:
+    files: dict[str, str], slim_dir: str, src_dir: str = "src"
+) -> dict[str, set[str]]:
     """
     Build dependency graph by analyzing require statements in src files.
     Returns dict of {file_path: set_of_dependencies}
@@ -1211,7 +1157,7 @@ def build_dependency_graph(
     return dependency_graph
 
 
-def topological_sort(dependency_graph: Dict[str, Set[str]]) -> List[str]:
+def topological_sort(dependency_graph: dict[str, set[str]]) -> list[str]:
     """
     Perform topological sort on dependency graph using Kahn's algorithm.
     Returns files in dependency order (dependencies first).
@@ -1258,7 +1204,7 @@ def topological_sort(dependency_graph: Dict[str, Set[str]]) -> List[str]:
     return result
 
 
-def get_file_priority(file_path: str) -> Tuple[int, str]:
+def get_file_priority(file_path: str) -> tuple[int, str]:
     """
     Get priority for file ordering. Lower numbers = higher priority.
     Returns (priority_level, file_path) for sorting.
@@ -1280,8 +1226,8 @@ def get_file_priority(file_path: str) -> Tuple[int, str]:
 
 
 def sort_files_with_dependencies(
-    files: Dict[str, str], slim_dir: str, src_dir: str = "src"
-) -> List[str]:
+    files: dict[str, str], slim_dir: str, src_dir: str = "src"
+) -> list[str]:
     """
     Sort files considering both fixed priorities and dynamic dependencies.
     """
@@ -1306,8 +1252,8 @@ def merge_lua_files(
     output_file: str,
     src_dir: str = "src",
     skip_schema: bool = True,
-    exclude_patterns: List[str] | None = None,
-) -> Tuple[bool, int]:
+    exclude_patterns: list[str] | None = None,
+) -> tuple[bool, int]:
     """
     Merge all Lua files from slim directory in dependency order.
     Uses dynamic dependency analysis from src directory to determine optimal ordering.
@@ -1393,7 +1339,7 @@ def merge_lua_files(
 
             return True, len(processed_files)
 
-        except Exception as e:
+        except (OSError, UnicodeError) as e:
             error(f"failed to write output file: {e}")
             return False, 0
     else:
@@ -1548,4 +1494,4 @@ Examples:
 
 
 if __name__ == "__main__":
-    exit(main())
+    sys.exit(main())

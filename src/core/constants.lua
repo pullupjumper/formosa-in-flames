@@ -3148,6 +3148,13 @@ constants.SIDES = {
   ALLY = "US"
 }
 
+---Side tags shown in event and trigger names, e.g. "(Red) Arrive in FP"
+constants.SIDE_LABELS = {
+  [constants.SIDES.RED] = "Red",
+  [constants.SIDES.BLUE] = "Blue",
+  [constants.SIDES.ALLY] = "Ally"
+}
+
 constants.AMPHIBIOUS_PHASES = {
   MOVING                   = "MOVING",
   WAITING_ARRIVAL          = "WAITING_ARRIVAL",
