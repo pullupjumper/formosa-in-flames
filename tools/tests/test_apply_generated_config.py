@@ -6,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-import apply_generated_config as gen  # noqa: E402
+import apply_generated_config as gen
 
 
 class ParseSectionsTest(unittest.TestCase):

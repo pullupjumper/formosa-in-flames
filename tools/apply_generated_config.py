@@ -23,7 +23,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SECTION_RE = re.compile(r"^@@GEN_BEGIN (\S+)\n(.*?)\n?^@@GEN_END \1$", re.S | re.M)
+SECTION_RE = re.compile(r"^@@GEN_BEGIN (\S+)\n(.*?)\n?^@@GEN_END \1$", re.DOTALL | re.MULTILINE)
 BLOCK_HEADER_RE = re.compile(r"^config\..* = \{$")
 
 # Output style matches tools/build_lua_scenario.py: two-space indent, dim 9-wide labels, ⚠/✗ marks.

@@ -14,7 +14,6 @@ import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import List, Optional
 
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_PATH = ROOT / "src" / "core" / "schema.lua"
@@ -48,13 +47,13 @@ class Field:
 @dataclass
 class Decl:
     name: str
-    doc: List[str]
-    parent: Optional[str] = None
-    alias_type: Optional[str] = None
-    fields: List[Field] = field(default_factory=list)
+    doc: list[str]
+    parent: str | None = None
+    alias_type: str | None = None
+    fields: list[Field] = field(default_factory=list)
 
 
-def extract_block(text: str) -> List[str]:
+def extract_block(text: str) -> list[str]:
     lines = text.splitlines()
     starts = [i for i, line in enumerate(lines) if line.strip() == BEGIN_MARKER]
     ends = [i for i, line in enumerate(lines) if line.strip() == END_MARKER]
@@ -78,10 +77,10 @@ def split_type_and_doc(rest: str):
     return rest, ""
 
 
-def parse_block(lines: List[str]) -> List[Decl]:
-    decls: List[Decl] = []
-    doc: List[str] = []
-    current: Optional[Decl] = None
+def parse_block(lines: list[str]) -> list[Decl]:
+    decls: list[Decl] = []
+    doc: list[str] = []
+    current: Decl | None = None
 
     for number, raw in enumerate(lines, 1):
         line = raw.strip()
@@ -210,7 +209,7 @@ def ts_name(lua_name: str) -> str:
     return lua_name[len(LUA_PREFIX):]
 
 
-def format_doc(lines: List[str], indent: str) -> List[str]:
+def format_doc(lines: list[str], indent: str) -> list[str]:
     if not lines:
         return []
     if len(lines) == 1:
@@ -218,9 +217,9 @@ def format_doc(lines: List[str], indent: str) -> List[str]:
     return [f"{indent}/**"] + [f"{indent} * {line}" for line in lines] + [f"{indent} */"]
 
 
-def render(decls: List[Decl]) -> str:
+def render(decls: list[Decl]) -> str:
     known = {decl.name for decl in decls}
-    body: List[str] = []
+    body: list[str] = []
 
     for decl in decls:
         body.append("")
