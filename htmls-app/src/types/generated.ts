@@ -305,3 +305,61 @@ export interface EmconResult {
   /** C2 nodes whose SAM units changed after redeployment */
   c2Nodes?: C2ContextEntry[];
 }
+
+/** One China recon queue entry on the edit-mode schedule timeline */
+export interface ScheduleReconEntry {
+  /** Platform discriminator */
+  type: 'UAV' | 'satellite' | 'SIGINT';
+  /** templateId for UAVs, else reconObjectiveId, else the type */
+  label: string;
+  /** Recon objective that schedules follow-on strikes */
+  reconObjectiveId?: string;
+  /** Takeoff unix time; nil for satellite and SIGINT passes */
+  startTime?: number;
+  /** Scheduled end unix time */
+  endTime: number;
+  /** UAV only: whether the launch phase has run */
+  hasLaunched?: boolean;
+  /** Whether the mission has settled */
+  isFinished: boolean;
+  /** Whether follow-on operations were queued */
+  hasScheduledOperations: boolean;
+  /** UAV only: unit being monitored */
+  unitGUID?: string;
+}
+
+/** One operation inside a recon-triggered batch on the schedule timeline */
+export interface ScheduleOperation {
+  /** Air wave or ground FSEM */
+  type: 'air' | 'ground';
+  /** Template name */
+  name: string;
+  /** Whether the wave or FSEM was inserted into the plan */
+  isExecuted: boolean;
+}
+
+/** One recon-triggered operation batch on the schedule timeline */
+export interface ScheduleOperationBatch {
+  /** Recon type that triggered the batch */
+  type: string;
+  /** Recon end unix time the batch is stamped with */
+  reconTime: number;
+  /** Unix time the observation window opens (reconTime + delay) */
+  triggerTime: number;
+  /** Unix time pending operations are dropped */
+  windowEndTime: number;
+  /** Whether every operation has executed */
+  isExecuted: boolean;
+  /** Operations still in the batch; abandoned ones are already removed */
+  operations: ScheduleOperation[];
+}
+
+/** China recon queue and recon-triggered operation batches for the edit-mode schedule tab */
+export interface ScheduleDebugData {
+  /** Scenario unix time when the panel opened */
+  currentTime: number;
+  /** Recon queue in queue order */
+  reconEntries: ScheduleReconEntry[];
+  /** Batches in creation order */
+  operationBatches: ScheduleOperationBatch[];
+}

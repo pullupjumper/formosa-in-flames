@@ -7,19 +7,21 @@ import { OpordTab } from '@pages/control-panel/components/tabs/OpordTab';
 import { useDeploymentSession } from '@pages/control-panel/hooks/useDeploymentSession';
 import { AddUnitsTab } from '@pages/control-panel/components/tabs/AddUnitsTab';
 import { ControlDeploymentTab } from '@pages/control-panel/components/tabs/ControlDeploymentTab';
+import { ScheduleTab } from '@pages/control-panel/components/tabs/ScheduleTab';
 import { resolveControlPanelView } from './logic/controlPanelMode';
 import { readControlPanelPayload, submitSelectedActions } from './logic/controlPanelPayload';
 
 // ============================================================================
 // TAB CONFIGURATION
 // ============================================================================
-type ControlPanelTabId = 'opord' | 'mechanics' | 'deployment' | 'add-units';
+type ControlPanelTabId = 'opord' | 'mechanics' | 'deployment' | 'add-units' | 'schedule';
 
 const ALL_TABS: PageTab<ControlPanelTabId>[] = [
   { id: 'opord', label: 'OPORD' },
   { id: 'mechanics', label: 'Game Mechanics' },
   { id: 'deployment', label: 'Deployment' },
   { id: 'add-units', label: 'Add Units' },
+  { id: 'schedule', label: 'Schedule' },
 ];
 
 // ============================================================================
@@ -28,9 +30,14 @@ const ALL_TABS: PageTab<ControlPanelTabId>[] = [
 function ControlPanelPage() {
   const [payload] = useState(readControlPanelPayload);
   const view = resolveControlPanelView(payload.mode);
-  const tabs = view.shouldShowAddUnits
-    ? ALL_TABS
-    : ALL_TABS.filter((tab) => tab.id !== 'add-units');
+  const isTabVisible: Record<ControlPanelTabId, boolean> = {
+    opord: true,
+    mechanics: true,
+    deployment: true,
+    'add-units': view.shouldShowAddUnits,
+    schedule: view.shouldShowSchedule,
+  };
+  const tabs = ALL_TABS.filter((tab) => isTabVisible[tab.id]);
   const [activeTab, setActiveTab] = useState<ControlPanelTabId>('opord');
   const session = useDeploymentSession(payload);
   const { sideName } = payload;
@@ -75,6 +82,9 @@ function ControlPanelPage() {
           onToggleAll={toggleAll}
           onSubmit={handleAddUnitsSubmit}
         />
+      )}
+      {view.shouldShowSchedule && activeTab === 'schedule' && (
+        <ScheduleTab schedule={payload.schedule} />
       )}
     </PageShell>
   );

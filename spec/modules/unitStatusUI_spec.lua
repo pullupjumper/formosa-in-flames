@@ -7,6 +7,7 @@ local UnitGenerator = require("src.modules.unitGenerator")
 local CommsJamming = require("src.modules.ew.commsJamming")
 local MissileSystem = require("src.modules.missileSystem.init")
 local LandingOps = require("src.modules.landingOps.init")
+local StrikePlanner = require("src.modules.strikePlanner.init")
 local IntegratedAirDefenseSystem = require("src.modules.integratedAirDefenseSystem")
 local gKH = require("src.core.gKH_State_Standalone")
 local PersistentState = require("src.core.persistentState")
@@ -80,6 +81,7 @@ describe("UnitStatusUI", function()
     local addAircraftStub
     local sagStub
     local countUnitsStub
+    local scheduleStub
     local sigintSpy
     local saveData
     local currentTimeStub
@@ -109,6 +111,7 @@ describe("UnitStatusUI", function()
       sagStub = trackStub(stub(UnitGenerator, "createSAGs"))
       trackStub(stub(MissileSystem, "buildPanelBatteries").returns({}))
       countUnitsStub = trackStub(stub(LandingOps, "countUnitsInEachArea").returns({}))
+      scheduleStub = trackStub(stub(StrikePlanner, "buildScheduleDebugData").returns({ currentTime = 0 }))
       sigintSpy = trackStub(spy.on(PersistentState, "sigint"))
       dialogStub.returns({})
       trackStub(stub(CommsJamming, "updateTargetAircraft"))
@@ -120,6 +123,20 @@ describe("UnitStatusUI", function()
       UnitStatusUI.createControlPanel(configFor(true), constants.SIDES.RED)
 
       assert.stub(countUnitsStub).was.called(1)
+    end)
+
+    -- Positive: the edit build gets the recon and operation batch schedule
+    it("should build the schedule in edit mode", function()
+      UnitStatusUI.createControlPanel(configFor(true), constants.SIDES.BLUE)
+
+      assert.stub(scheduleStub).was.called_with(match.is_table(), saveData)
+    end)
+
+    -- Negative: the play build never sees the schedule
+    it("should not build the schedule in play mode", function()
+      UnitStatusUI.createControlPanel(configFor(false), constants.SIDES.RED)
+
+      assert.stub(scheduleStub).was_not.called()
     end)
 
     -- Positive: Taiwan's SIGINT shows what US collectors heard

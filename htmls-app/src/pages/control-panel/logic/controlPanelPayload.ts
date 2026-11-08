@@ -9,6 +9,7 @@ import type {
   GNSSJammerDescriptor,
   LandingUnitCountSet,
   PanelBattery,
+  ScheduleDebugData,
   Signal,
 } from '@/types/generated';
 import {
@@ -19,6 +20,7 @@ import {
   MOCK_ADD_UNIT_ACTIONS,
 } from '@/data/controlPanelData';
 import { LIVE_STATUS_DATA } from '@/data/liveStatusData';
+import { SCHEDULE_DATA } from '@/data/scheduleData';
 import {
   parseInjectedJSON,
   readInjectedBoolean,
@@ -50,6 +52,7 @@ declare global {
     __INJECT_LANDING_UNITS__?: string;
     __INJECT_IS_EDIT_MODE__?: string;
     __INJECT_IS_DEPLOY_LOCKED__?: string;
+    __INJECT_SCHEDULE__?: string;
   }
 }
 
@@ -67,6 +70,8 @@ export interface ControlPanelPayload {
   signals: Signal[];
   landingUnits: LandingUnitCountSet;
   addUnitActions: AddUnitOption[];
+  /** Edit mode only; play mode injects nothing and gets the mock */
+  schedule: ScheduleDebugData;
 }
 
 export function readControlPanelPayload(): ControlPanelPayload {
@@ -113,7 +118,29 @@ export function readControlPanelPayload(): ControlPanelPayload {
       MOCK_ADD_UNIT_ACTIONS,
       'ADD_UNIT_ACTIONS'
     ),
+    schedule: readSchedule(),
   };
+}
+
+/** Lua's JSON writer turns an empty array into `{}`, so lists are re-read as arrays here */
+function readSchedule(): ScheduleDebugData {
+  const schedule = parseInjectedJSON<ScheduleDebugData>(
+    window.__INJECT_SCHEDULE__,
+    SCHEDULE_DATA,
+    'SCHEDULE'
+  );
+  return {
+    currentTime: schedule.currentTime,
+    reconEntries: toArray(schedule.reconEntries),
+    operationBatches: toArray(schedule.operationBatches).map((batch) => ({
+      ...batch,
+      operations: toArray(batch.operations),
+    })),
+  };
+}
+
+function toArray<T>(value: T[] | object | undefined): T[] {
+  return Array.isArray(value) ? value : [];
 }
 
 // ============================================================================

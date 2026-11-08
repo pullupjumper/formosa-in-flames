@@ -6,6 +6,7 @@ local UnitGenerator = require("src.modules.unitGenerator")
 local CommsJamming = require("src.modules.ew.commsJamming")
 local MissileSystem = require("src.modules.missileSystem.init")
 local LandingOps = require("src.modules.landingOps.init")
+local StrikePlanner = require("src.modules.strikePlanner.init")
 local IntegratedAirDefenseSystem = require("src.modules.integratedAirDefenseSystem")
 local gKH = require("src.core.gKH_State_Standalone")
 local PersistentState = require("src.core.persistentState")
@@ -450,7 +451,7 @@ end
 ---Show the control panel and apply what the player submitted.
 ---In play mode (`config.isEditMode` false) the deployment is accepted once: the first
 ---submission locks it, and later ones are ignored. Edit mode locks only once the scenario
----has begun. A locked deployment still accepts SAM doctrine (EMCON). Add-units is edit mode only.
+---has begun. A locked deployment still accepts SAM doctrine (EMCON). Add-units and the schedule tab are edit mode only.
 ---@param config SBJ__Config
 ---@param sideName string
 function UnitStatusUI.createControlPanel(config, sideName)
@@ -462,6 +463,9 @@ function UnitStatusUI.createControlPanel(config, sideName)
     local isLocked = PersistentState.isDeploymentLocked(saveData, sideName)
     local landingUnitsString = view.showsLandedUnits
         and gKH.json.stringify(LandingOps.countUnitsInEachArea(config))
+        or "{}"
+    local scheduleString = isEditMode
+        and gKH.json.stringify(StrikePlanner.buildScheduleDebugData(config, saveData))
         or "{}"
 
     msg = string.format(
@@ -476,7 +480,8 @@ function UnitStatusUI.createControlPanel(config, sideName)
       createSignalDataString(saveData, view.signalSide),
       landingUnitsString,
       tostring(isEditMode),
-      tostring(isLocked)
+      tostring(isLocked),
+      scheduleString
     )
   end)
 

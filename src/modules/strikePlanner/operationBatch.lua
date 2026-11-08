@@ -139,14 +139,21 @@ local function abandonOperation(operationBatch, operation)
   return false
 end
 
+---Unix time a recon-triggered batch opens its observation window
+---Air and ground builders share the schedule.
+---@param operationBatch SBJ__ReconTriggeredOperationBatch
+---@return integer
+function OperationBatch.resolveTriggerTime(operationBatch)
+  return Utils.parseDatetimeToTimestamp(operationBatch.time) + (operationBatch.delay or 0)
+end
+
 ---Evaluate the observation window state of a recon-triggered operation batch
----Opens at operationBatch.time + delay; air and ground builders share the schedule.
 ---@param currentTime integer
 ---@param operationBatch SBJ__ReconTriggeredOperationBatch
 ---@param windowSec number
 ---@return string # Observation state from OBSERVATION_STATE
 local function evaluateObservationWindow(currentTime, operationBatch, windowSec)
-  local triggerTime = Utils.parseDatetimeToTimestamp(operationBatch.time) + (operationBatch.delay or 0)
+  local triggerTime = OperationBatch.resolveTriggerTime(operationBatch)
 
   if currentTime < triggerTime then
     return OBSERVATION_STATE.PRE_TRIGGER

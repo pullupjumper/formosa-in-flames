@@ -96,6 +96,7 @@ HTML_INJECTION_SPECS: tuple[HtmlInjectionSpec, ...] = (
             "__INJECT_LANDING_UNITS__",
             "__INJECT_IS_EDIT_MODE__",
             "__INJECT_IS_DEPLOY_LOCKED__",
+            "__INJECT_SCHEDULE__",
         ),
     ),
 )

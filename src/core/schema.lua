@@ -1831,6 +1831,13 @@ function ScenEdit_DeleteMine(params) end
 ---@field lacmState SBJ__LACMState LACM state data
 ---@field fireSupportOnHold boolean Whether SRBM-driven mappings should be skipped to conserve ammo
 
+---Inputs ScheduleView.build flattens into SBJ__ScheduleDebugData
+---@class SBJ__ScheduleViewParams: table
+---@field reconQueue SBJ__ReconQueueEntry[] China recon queue
+---@field operationBatches SBJ__ReconTriggeredOperationBatch[] Recon-triggered operation batches
+---@field windowSec number Observation window length in seconds
+---@field currentTime integer Scenario unix time
+
 ---Reconnaissance-Strike mapping entry
 ---Defines strike mission to execute after reconnaissance platform detects target
 ---@class SBJ__ReconStrikeMapping: table
@@ -2341,6 +2348,39 @@ function ScenEdit_DeleteMine(params) end
 ---@class SBJ__EmconResult: table
 ---@field sams SBJ__SamDoctrineEntry[] SAM units with the weapons control status the player chose
 ---@field c2Nodes SBJ__C2ContextEntry[]|nil C2 nodes whose SAM units changed after redeployment
+
+---One China recon queue entry on the edit-mode schedule timeline
+---@class SBJ__ScheduleReconEntry: table
+---@field type "UAV"|"satellite"|"SIGINT" Platform discriminator
+---@field label string templateId for UAVs, else reconObjectiveId, else the type
+---@field reconObjectiveId? string Recon objective that schedules follow-on strikes
+---@field startTime? number Takeoff unix time; nil for satellite and SIGINT passes
+---@field endTime number Scheduled end unix time
+---@field hasLaunched? boolean UAV only: whether the launch phase has run
+---@field isFinished boolean Whether the mission has settled
+---@field hasScheduledOperations boolean Whether follow-on operations were queued
+---@field unitGUID? string UAV only: unit being monitored
+
+---One operation inside a recon-triggered batch on the schedule timeline
+---@class SBJ__ScheduleOperation: table
+---@field type "air"|"ground" Air wave or ground FSEM
+---@field name string Template name
+---@field isExecuted boolean Whether the wave or FSEM was inserted into the plan
+
+---One recon-triggered operation batch on the schedule timeline
+---@class SBJ__ScheduleOperationBatch: table
+---@field type string Recon type that triggered the batch
+---@field reconTime number Recon end unix time the batch is stamped with
+---@field triggerTime number Unix time the observation window opens (reconTime + delay)
+---@field windowEndTime number Unix time pending operations are dropped
+---@field isExecuted boolean Whether every operation has executed
+---@field operations SBJ__ScheduleOperation[] Operations still in the batch; abandoned ones are already removed
+
+---China recon queue and recon-triggered operation batches for the edit-mode schedule tab
+---@class SBJ__ScheduleDebugData: table
+---@field currentTime number Scenario unix time when the panel opened
+---@field reconEntries SBJ__ScheduleReconEntry[] Recon queue in queue order
+---@field operationBatches SBJ__ScheduleOperationBatch[] Batches in creation order
 
 -- UI_CONTRACT_END
 

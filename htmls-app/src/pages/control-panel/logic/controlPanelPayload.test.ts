@@ -19,6 +19,7 @@ const INJECT_KEYS = [
   '__INJECT_LANDING_UNITS__',
   '__INJECT_IS_EDIT_MODE__',
   '__INJECT_IS_DEPLOY_LOCKED__',
+  '__INJECT_SCHEDULE__',
 ] as const;
 
 afterEach(() => {
@@ -48,6 +49,18 @@ describe('readControlPanelPayload', () => {
     expect(payload.sideName).toBe('China');
     expect(payload.mode).toEqual({ isEditMode: false, isDeployLocked: true });
     expect(payload.addUnitActions).toEqual([{ id: 'a', label: 'A' }]);
+  });
+
+  it('reads empty schedule lists that Lua wrote as objects back as arrays', () => {
+    window.__INJECT_SCHEDULE__ =
+      '{"currentTime":100,"reconEntries":{},"operationBatches":[{"type":"UAV","reconTime":1,' +
+      '"triggerTime":1,"windowEndTime":2,"isExecuted":true,"operations":{}}]}';
+
+    const { schedule } = readControlPanelPayload();
+
+    expect(schedule.currentTime).toBe(100);
+    expect(schedule.reconEntries).toEqual([]);
+    expect(schedule.operationBatches[0].operations).toEqual([]);
   });
 });
 

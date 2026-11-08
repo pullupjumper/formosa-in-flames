@@ -3,6 +3,7 @@ local AtoBuilder = require("src.modules.strikePlanner.atoBuilder")
 local FsemBuilder = require("src.modules.strikePlanner.fsemBuilder")
 local FireSupportPlan = require("src.modules.strikePlanner.fireSupportPlan")
 local Recon = require("src.modules.strikePlanner.recon")
+local ScheduleView = require("src.modules.strikePlanner.scheduleView")
 local TargetingProcess = require("src.modules.strikePlanner.targetingProcess")
 local AttackManager = require("src.modules.attackManager")
 local GameApi = require("src.utils.gameApi")
@@ -188,6 +189,19 @@ end
 ---@return string[] # Array of target GUIDs matching query criteria
 function StrikePlanner.filterTargetsByTypeAndBase(targetlist, queryParams)
   return TargetingProcess.filterTargetsByTypeAndBase(targetlist, queryParams)
+end
+
+---China recon queue and recon-triggered operation batches as timeline rows for the edit-mode schedule tab
+---@param config SBJ__Config
+---@param saveData SBJ__SaveData
+---@return SBJ__ScheduleDebugData
+function StrikePlanner.buildScheduleDebugData(config, saveData)
+  return ScheduleView.build({
+    reconQueue = PersistentState.recon(saveData).queue,
+    operationBatches = saveData.red.dynamicOperations.reconTriggeredOperationBatches,
+    windowSec = config.red.recon.observationWindowSec,
+    currentTime = GameApi.ScenEdit_CurrentTime(),
+  })
 end
 
 return StrikePlanner

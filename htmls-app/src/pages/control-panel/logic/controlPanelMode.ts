@@ -11,6 +11,7 @@ export interface ControlPanelMode {
 export interface ControlPanelView {
   shouldShowLandingUnits: boolean;
   shouldShowAddUnits: boolean;
+  shouldShowSchedule: boolean;
   /** Jammer, battery and aircraft deployment can no longer be changed */
   isDeploymentLocked: boolean;
 }
@@ -22,6 +23,7 @@ export function resolveControlPanelView({
   return {
     shouldShowLandingUnits: isEditMode,
     shouldShowAddUnits: isEditMode,
+    shouldShowSchedule: isEditMode,
     isDeploymentLocked: isDeployLocked,
   };
 }

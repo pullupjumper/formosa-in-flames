@@ -6,6 +6,7 @@ describe('resolveControlPanelView', () => {
     expect(resolveControlPanelView({ isEditMode: true, isDeployLocked: false })).toEqual({
       shouldShowLandingUnits: true,
       shouldShowAddUnits: true,
+      shouldShowSchedule: true,
       isDeploymentLocked: false,
     });
   });
@@ -15,10 +16,11 @@ describe('resolveControlPanelView', () => {
     expect(view.isDeploymentLocked).toBe(true);
   });
 
-  it('play mode hides landing units and add units', () => {
+  it('play mode hides landing units, add units and the schedule', () => {
     const view = resolveControlPanelView({ isEditMode: false, isDeployLocked: false });
     expect(view.shouldShowLandingUnits).toBe(false);
     expect(view.shouldShowAddUnits).toBe(false);
+    expect(view.shouldShowSchedule).toBe(false);
     expect(view.isDeploymentLocked).toBe(false);
   });
 
