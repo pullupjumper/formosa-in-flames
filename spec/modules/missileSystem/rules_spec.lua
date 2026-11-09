@@ -57,18 +57,18 @@ describe("MissileSystem Rules", function()
     end)
   end)
 
-  describe("isRepositioning", function()
+  describe("countsAsFiringPointArrival", function()
     it("should return false when launcherState is nil", function()
-      assert.is_false(Rules.isRepositioning(nil, true))
+      assert.is_false(Rules.countsAsFiringPointArrival(nil, true))
     end)
 
     it("should follow the REPOSITIONING state in auto mode", function()
-      assert.is_true(Rules.isRepositioning({ state = STATE.REPOSITIONING }, true))
-      assert.is_false(Rules.isRepositioning({ state = STATE.STATIC }, true))
+      assert.is_true(Rules.countsAsFiringPointArrival({ state = STATE.REPOSITIONING }, true))
+      assert.is_false(Rules.countsAsFiringPointArrival({ state = STATE.STATIC }, true))
     end)
 
     it("should always return true in manual mode", function()
-      assert.is_true(Rules.isRepositioning({ state = STATE.STATIC }, false))
+      assert.is_true(Rules.countsAsFiringPointArrival({ state = STATE.STATIC }, false))
     end)
   end)
 

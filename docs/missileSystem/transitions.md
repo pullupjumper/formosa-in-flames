@@ -20,7 +20,7 @@
 
 - **出發**：`startMove` 照 `Movement.ORDER` 的一條路線下移動指令，指令成功才記成 `REPOSITIONING`；失敗時保持原狀態，避免單位沒動卻卡在 `REPOSITIONING`。兩種情況都回傳 log row 給呼叫端。
 - **收車倒數**：`startStow` 已有倒數就保留並回傳 false；`completeStow` 在單位被送走後清掉（移動失敗也清，不重試）。
-- **查詢**：`shouldStayDeployed`（SAM）與 `isRepositioning` 已搬到 [rules](rules.md)。`movement.lua` 的 `AIR_WCS_DBIDS`（選防空或對地 WCS）不屬於狀態機。
+- **查詢**：`shouldStayDeployed`（SAM）與 `countsAsFiringPointArrival` 已搬到 [rules](rules.md)。`movement.lua` 的 `AIR_WCS_DBIDS`（選防空或對地 WCS）不屬於狀態機。
 
 ```mermaid
 stateDiagram-v2
@@ -53,7 +53,7 @@ stateDiagram-v2
 
 ## 已知風險
 
-自動模式下，發射車往 FP 途中若穿過 RL，RL 無會合的 `completeArrival` 會把它轉成 `STATIC`；抵達 FP 時 `Rules.isRepositioning` 回傳 false，WCS 不會開成 FREE。只有 RL 剛好在路上才會發生。
+自動模式下，發射車往 FP 途中若穿過 RL，RL 無會合的 `completeArrival` 會把它轉成 `STATIC`；抵達 FP 時 `Rules.countsAsFiringPointArrival` 回傳 false，WCS 不會開成 FREE。只有 RL 剛好在路上才會發生。
 
 ---
 

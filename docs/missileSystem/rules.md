@@ -39,7 +39,7 @@ missileSystem 的流程分成三層：
 
 | 陣地 | 條件 | 步驟 |
 |---|---|---|
-| FP | `isRepositioning`（手動模式下只要是發射車就算） | `ARRIVE_AT_FIRING_POINT` |
+| FP | `countsAsFiringPointArrival`（手動模式下只要是發射車就算） | `ARRIVE_AT_FIRING_POINT` |
 | HA | 是發射車 + `hideOnEnterHA` + 彈量足 | `HIDE_LAUNCHER` |
 | RL | 配對不完整 | `STOP_IN_MANUAL_MODE` |
 | RL | 有會合 | `START_RELOAD` |
@@ -67,7 +67,7 @@ missileSystem 的流程分成三層：
 | `isInPosition(launcherState)` | `sendToFiringPoint` | `STATIC` 算在位置上 |
 | `isDeployed(launcherState)` | `abortFireTask` | STATIC / REPOSITIONING 才算已出門 |
 | `shouldStayDeployed(missileSystemType)` | `completeFireTask`、`abortFireTask`、cycle | SAM 守領空，任務結束留在原地，低彈量才撤收去 RL，裝填後回 FP；唯一的 SAM 判斷 |
-| `isRepositioning(launcherState, isAuto)` | 抵達 FP | 手動模式沒有 REPOSITIONING，一律算在移動中 |
+| `countsAsFiringPointArrival(launcherState, isAuto)` | 抵達 FP | 手動模式沒有 REPOSITIONING，一律算在移動中 |
 
 前兩個的 `isLowAmmo` 是 callback，只在單位 HIDE 時才呼叫：FSP 每輪都會問，移動中的單位不必讀彈量。
 
@@ -75,7 +75,7 @@ missileSystem 的流程分成三層：
 
 ## 已知風險
 
-自動模式下，發射車往 FP 途中若穿過 RL，`STOP_IN_MANUAL_MODE` 會把它轉成 `STATIC`；抵達 FP 時 `isRepositioning` 回傳 false，WCS 不會開成 FREE。要修就改「RL 沒會合」那一列。
+自動模式下，發射車往 FP 途中若穿過 RL，`STOP_IN_MANUAL_MODE` 會把它轉成 `STATIC`；抵達 FP 時 `countsAsFiringPointArrival` 回傳 false，WCS 不會開成 FREE。要修就改「RL 沒會合」那一列。
 
 ---
 

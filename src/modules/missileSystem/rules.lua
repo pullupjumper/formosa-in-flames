@@ -55,12 +55,11 @@ function Rules.shouldStayDeployed(missileSystemType)
   return string.lower(missileSystemType) == constants.MISSILE_SYSTEM_TYPES.SAM
 end
 
----Check if launcher is currently repositioning
----Manual mode has no REPOSITIONING state, so any tracked unit counts as on the move.
+---Whether a launcher entering its firing point counts as arriving: REPOSITIONING in auto mode, any tracked state in manual mode
 ---@param launcherState SBJ__LauncherState|nil
 ---@param isAuto boolean
----@return boolean # Whether the unit is repositioning
-function Rules.isRepositioning(launcherState, isAuto)
+---@return boolean
+function Rules.countsAsFiringPointArrival(launcherState, isAuto)
   if not launcherState then
     return false
   end
@@ -166,7 +165,7 @@ end
 ---@param launcherState SBJ__LauncherState|nil Nil when the unit is a transloader
 ---@return string[] steps
 function Rules.evaluateFiringPointArrival(runCtx, launcherState)
-  if Rules.isRepositioning(launcherState, runCtx.isAuto) then
+  if Rules.countsAsFiringPointArrival(launcherState, runCtx.isAuto) then
     return { STEP.ARRIVE_AT_FIRING_POINT }
   end
 
