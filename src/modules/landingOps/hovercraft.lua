@@ -10,11 +10,6 @@ local TrackedUnits = require("src.modules.landingOps.trackedUnits")
 ---Route each hovercraft once. After it arrives, it unloads at its parking slot.
 local Hovercraft = {}
 
--- ============================================================================
--- Helpers
--- ============================================================================
-
----Find the hovercraft on one mothership that are ready, loaded, and not yet routed
 ---@param ship CMO__Unit
 ---@param hovercraftMap table<string, SBJ__HovercraftState>
 ---@return CMO__Unit[]
@@ -22,11 +17,6 @@ local function findReadyHovercraft(ship, hovercraftMap)
   return CargoRun.findReady(ship, constants.PLATFORM_TYPES.BOATS, constants.PLATFORMS.TYPE_726A, hovercraftMap)
 end
 
--- ============================================================================
--- Public API
--- ============================================================================
-
----Check if any mothership in the zone still holds a loaded hovercraft that is not routed yet
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
 ---@param ships CMO__SideUnit[]
@@ -43,7 +33,6 @@ function Hovercraft.hasUnlaunchedHovercraft(zone, zoneState, ships)
   return false
 end
 
----Route and launch ready hovercraft from the motherships anchored in the zone. Set the course first, then launch.
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
@@ -87,7 +76,6 @@ function Hovercraft.launchHovercraft(amphibOps, zone, zoneState, ships)
   report.emit()
 end
 
----Update one hovercraft through unloading: at its parking slot unload the cargo, then return to base
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@param craft CMO__Unit
 ---@param entry SBJ__HovercraftState
@@ -100,7 +88,6 @@ local function updateHovercraftPhase(amphibOps, craft, entry)
   CargoRun.step(craft, entry, entry.finalPoint, amphibOps.route.arrivalNm)
 end
 
----Update the hovercraft: unload at the parking slot, then return to base once the cargo is out
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@param zoneState SBJ__ZoneState
 function Hovercraft.updateHovercraft(amphibOps, zoneState)

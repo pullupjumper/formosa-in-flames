@@ -27,7 +27,6 @@ local BOAT_CARRIER_DBIDS = {
 -- Pairing
 -- ============================================================================
 
----Find the boat carriers anchored in the zone with their assault boat GUIDs, from left to right
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param frame SBJ__LaneFrame
 ---@param ships CMO__SideUnit[]
@@ -58,7 +57,6 @@ local function findCarriers(zone, frame, ships)
   return carriers
 end
 
----Select count items spread evenly across a list
 ---@generic T
 ---@param items T[]
 ---@param count integer
@@ -71,7 +69,6 @@ local function selectEvenly(items, count)
   return selected
 end
 
----Select boats: first the first boat of every carrier, then the second boats, until the lanes are covered
 ---@param carriers SBJ__BoatCarrier[]
 ---@param laneCount integer
 ---@return SBJ__BoatPick[] # Ordered left to right
@@ -99,7 +96,6 @@ local function selectBoats(carriers, laneCount)
   return picks
 end
 
----Calculate the sum of lateral gaps when the picks and lanes pair in order
 ---@param picks {lateral: number}[]
 ---@param lanes {lateral: number}[]
 ---@return number
@@ -111,7 +107,6 @@ local function calculatePairingCost(picks, lanes)
   return cost
 end
 
----Select beach lanes from left to right. When boats are short, drop the outermost lanes on the cheaper side
 ---@param lanes SBJ__LanePlanState
 ---@param frame SBJ__LaneFrame
 ---@param picks {lateral: number}[]
@@ -142,7 +137,6 @@ end
 -- Launch
 -- ============================================================================
 
----Check if a carrier may launch its boats: it is in the ACV staging area
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param carrier CMO__Unit
 ---@return boolean
@@ -212,7 +206,7 @@ function AssaultBoat.pairBoats(zone, zoneState, ships)
   return true
 end
 
----Launch paired boats whose carrier entered the ACV staging area. Set the course first, then launch
+---Launch paired boats whose carrier entered the ACV staging area.
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
@@ -303,7 +297,6 @@ function AssaultBoat.updateBoats(amphibOps, zoneState)
   return isAllDone
 end
 
----Check if any paired boat is still waiting on its carrier
 ---@param zoneState SBJ__ZoneState
 ---@return boolean # True if a paired boat has not launched yet
 function AssaultBoat.hasPendingBoats(zoneState)

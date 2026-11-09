@@ -73,8 +73,6 @@ local function buildCourseForBarge(zone, unit)
   return destination
 end
 
----Build the course for a RORO ship to follow the barge to the beach.
----Return a two-waypoint course: the first at the LST approach distance, the second at the barge destination.
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param unit CMO__Unit
 ---@param bargeDest CMO__Waypoint[] Barge's destination waypoint
@@ -98,8 +96,6 @@ end
 -- Unit Classification and Processing
 -- ============================================================================
 
----Process a barge unit for admin offloading.
----Create the course, set the speed, and add the barge to the barge registry.
 ---@param unit CMO__Unit
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param bargeMap table<string, SBJ__BargeState> Barge registry indexed by barge GUID
@@ -124,8 +120,6 @@ local function processBarge(unit, zone, bargeMap)
   }
 end
 
----Pair a RORO ship with a barge for the logistics chain.
----Add the RORO to the roros list of the barge and set the RORO course.
 ---@param roroEntry { unit: CMO__Unit, zone: SBJ__OperationalZoneDescriptor }
 ---@param bargeEntry SBJ__BargeEntry
 ---@param bargeMap table<string, SBJ__BargeState> Barge registry indexed by barge GUID
@@ -163,7 +157,6 @@ end
 -- Vehicle Offloading
 -- ============================================================================
 
----Find cargo items on a ship, up to the given count
 ---@param ship CMO__Unit
 ---@param num number
 ---@return SBJ__CargoItem[] # Cargo items found
@@ -183,7 +176,6 @@ local function findCargoItems(ship, num)
   return cargoItems
 end
 
----Create one offloaded vehicle at the given location
 ---@param ship CMO__Unit
 ---@param item SBJ__CargoItem
 ---@param location CMO__Location
@@ -215,7 +207,6 @@ local function createOffloadedVehicle(ship, item, location, index)
   }
 end
 
----Create every extracted cargo item as a vehicle. Stop at the first failure.
 ---@param ship CMO__Unit
 ---@param cargoItems SBJ__CargoItem[]
 ---@param locations CMO__Location[]
@@ -236,8 +227,6 @@ local function createOffloadedVehicles(ship, cargoItems, locations)
   return #results, results
 end
 
----Offload vehicles from the cargo of a ship to the beach.
----Delete the cargo from the ship. Create facility units in a line at calculated positions.
 ---@param params SBJ__VehicleOffloadParams
 ---@return integer|nil # Number of vehicles offloaded, or nil on error
 local function offloadVehicles(params)
@@ -267,8 +256,6 @@ end
 -- Bridge and Pairing
 -- ============================================================================
 
----Check if the logistics bridge of a barge is destroyed.
----The bridge GUID must exist and its unit must be destroyed.
 ---@param bargeMap table<string, SBJ__BargeState> Barge registry indexed by barge GUID
 ---@param ship CMO__Unit
 ---@return boolean # True if the bridge was created and is now destroyed
@@ -286,8 +273,6 @@ local function isBridgeDestroyed(bargeMap, ship)
   return true
 end
 
----Check if a barge has an extended logistics bridge.
----The barge creates the bridge when it reaches the offload position for vehicle transfer.
 ---@param bargeMap table<string, SBJ__BargeState> Barge registry indexed by barge GUID
 ---@param ship CMO__Unit
 ---@return boolean # True if barge has an active bridge GUID
@@ -295,8 +280,6 @@ local function hasExtendedBridge(bargeMap, ship)
   return bargeMap[ship.guid] ~= nil and bargeMap[ship.guid].bridgeGUID ~= nil
 end
 
----Get the operational zone for a barge-RORO pair.
----The units must be in the same ACV area and closer than pairingRangeNm to each other.
 ---@param zones SBJ__OperationalZoneDescriptor[]
 ---@param barge CMO__Unit
 ---@param roro CMO__Unit
@@ -318,7 +301,6 @@ end
 -- Arrival Handling
 -- ============================================================================
 
----Stop a ship in place at its offload position
 ---@param ship CMO__Unit
 local function holdInPlace(ship)
   ship.course = nil
@@ -326,7 +308,6 @@ local function holdInPlace(ship)
   ship.holdposition = true
 end
 
----Offload the cargo of every RORO paired with a barge onto the beach
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@param barge CMO__Unit
 ---@param bargeState SBJ__BargeState
@@ -350,8 +331,6 @@ local function offloadPairedROROs(amphibOps, barge, bargeState)
   end
 end
 
----Extend a bridge once, then offload paired ROROs while the bridge stands.
----A barge missing from the registry is not handled.
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@param bargeMap table<string, SBJ__BargeState> Barge registry indexed by barge GUID
 ---@param ship CMO__Unit

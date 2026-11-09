@@ -10,14 +10,12 @@ local RoutePlanner = {}
 -- Constants
 -- ============================================================================
 
-local SAME_POINT_M = 1 -- lane points closer than this to the entry are the entry
+local SAME_POINT_M = 1
 
 -- ============================================================================
 -- Lane Selection
 -- ============================================================================
 
----Sort water lanes by a distance measure. The lanes within the tie band of the nearest lane come first,
----least-loaded first
 ---@param waterLanes SBJ__WaterLaneEntry[]
 ---@param loadMap table<string, integer> Units already routed per water lane id
 ---@param tieM number
@@ -74,7 +72,6 @@ function RoutePlanner.sortWaterLanesByLateral(waterLanes, params)
   end)
 end
 
----Select the water lane for a launch position
 ---@param launchPos CMO__Location
 ---@param waterLanes SBJ__WaterLaneEntry[]
 ---@param loadMap table<string, integer>
@@ -84,7 +81,6 @@ function RoutePlanner.selectWaterLane(launchPos, waterLanes, loadMap, laneTieNm)
   return RoutePlanner.sortWaterLanes(launchPos, waterLanes, loadMap, laneTieNm)[1]
 end
 
----Find a beach lane by id
 ---@param lanes SBJ__LanePlanState
 ---@param beachLaneId string
 ---@return SBJ__WaterLaneEntry|nil waterLane
@@ -115,7 +111,6 @@ local function updateQueueIndex(waterLane, queueCounters)
   return k
 end
 
----Calculate the distance that a queued unit backs off toward open sea
 ---@param k integer
 ---@param routeConfig SBJ__RouteConfig
 ---@return number
@@ -162,7 +157,6 @@ local function buildSideApproach(waterLane, k, params)
   return approach
 end
 
----Count the parking slots between E_lane and A_lane
 ---@param beachLane SBJ__BeachLaneEntry
 ---@param routeConfig SBJ__RouteConfig
 ---@return integer
@@ -264,7 +258,6 @@ local function buildRotatedClearedBeachLanes(waterLane, k)
   return rotated
 end
 
----Check if a water lane has at least one cleared beach lane
 ---@param waterLane SBJ__WaterLaneEntry
 ---@return boolean # True if the water lane has at least one cleared beach lane
 local function hasClearedBeachLane(waterLane)
@@ -276,7 +269,6 @@ local function hasClearedBeachLane(waterLane)
   return false
 end
 
----Build a route in one water lane: try every cleared beach lane and reserve the first slot whose course is clear
 ---@param waterLane SBJ__WaterLaneEntry
 ---@param params SBJ__BuildRouteParams
 ---@param opts SBJ__BuildRouteOpts|nil
@@ -366,7 +358,6 @@ end
 -- Zone Reservations
 -- ============================================================================
 
----Create the per-zone lane load tables when missing
 ---@param zoneState SBJ__ZoneState
 local function ensureLaneState(zoneState)
   zoneState.queueCounters = zoneState.queueCounters or {}

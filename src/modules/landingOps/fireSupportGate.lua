@@ -2,7 +2,6 @@ local constants = require("src.core.constants")
 
 local FireSupportGate = {}
 
----Phases in which the fleet has arrived at the staging waters
 ---@type table<string, true>
 local ARRIVED_PHASES = {
   [constants.AMPHIBIOUS_PHASES.WAITING_ASSAULT]          = true,
@@ -14,7 +13,6 @@ local ARRIVED_PHASES = {
   [constants.AMPHIBIOUS_PHASES.COMPLETED]                = true,
 }
 
----Check whether all configured operational zones have reached staging waters
 ---@param config SBJ__Config
 ---@param amphibOps SBJ__AmphibOpsState
 ---@return boolean # True when every zone's phase is at WAITING_ASSAULT or beyond

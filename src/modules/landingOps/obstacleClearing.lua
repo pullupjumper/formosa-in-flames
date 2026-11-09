@@ -7,7 +7,6 @@ local LaneGeometry = require("src.modules.landingOps.laneGeometry")
 
 local ObstacleClearing = {}
 
----Set the state of every cell that the inland line of the beach lane touches
 ---@param cells SBJ__ObstacleCellEntry[]
 ---@param beachLane SBJ__BeachLaneEntry
 ---@param state string constants.OBSTACLE_CELL_STATES value
@@ -24,7 +23,6 @@ local function setLaneCells(cells, beachLane, state)
   return count
 end
 
----Call fn for every beach lane that has a landed, living boat
 ---@param zoneState SBJ__ZoneState
 ---@param fn fun(beachLane: SBJ__BeachLaneEntry)
 local function forEachLandedLane(zoneState, fn)

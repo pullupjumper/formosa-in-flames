@@ -51,7 +51,6 @@ local SHIP_ROW_LAYOUT = {
 -- Ship Movement
 -- ============================================================================
 
----Move a ship to a target location. In testing mode, teleport it there instead of sailing
 ---@param unit CMO__Unit
 ---@param location CMO__Location
 ---@param amphibOps SBJ__AmphibOpsConfig
@@ -65,7 +64,6 @@ local function moveShip(unit, location, amphibOps)
   end
 end
 
----Get the pre-calculated ship rows of a zone
 ---@param calculationResult table<string, SBJ__OperationZoneCalculationState>|nil
 ---@param zoneName string
 ---@return table<string, SBJ__ShipCalculationState>|nil shipRowMap Ship rows by row key
@@ -79,7 +77,6 @@ local function getShipRowMap(calculationResult, zoneName)
   return zoneResult.result
 end
 
----Find the ship row of a unit: by DBID first, then by name for ferries, RORO and barges
 ---@param unit CMO__Unit
 ---@return string|nil # Row key, or nil if no row matches the unit
 local function findShipRowKey(unit)
@@ -96,7 +93,6 @@ local function findShipRowKey(unit)
   end
 end
 
----Move a ship to the next pre-calculated location of its row and increment the index
 ---@param unit CMO__Unit
 ---@param row SBJ__ShipCalculationState|nil
 ---@param rowKey string
@@ -127,7 +123,6 @@ local function moveToNextLocation(unit, row, rowKey, amphibOps)
   }
 end
 
----Move the ship that matches a DBID or name to its next location
 ---@param unit CMO__Unit
 ---@param shipRowMap table<string, SBJ__ShipCalculationState>
 ---@param amphibOps SBJ__AmphibOpsConfig
@@ -145,8 +140,6 @@ end
 -- SAG Movement
 -- ============================================================================
 
----Teleport SAG ships into formation around the holding point (testing mode).
----Type 052D destroyers take the center (extra ones trail behind). Type 054A frigates take the flanks.
 ---@param sagUnit CMO__Unit SAG group whose `group.unitlist` is set
 ---@param holdingPoint CMO__Location
 ---@param heading number Zone heading the SAG faces
@@ -194,8 +187,6 @@ function ShipMovement.teleportSagToFormation(sagUnit, holdingPoint, heading)
   return positioned, skipped
 end
 
----Move a Surface Action Group (SAG) to its holding area.
----In testing mode, also teleport the SAG ships into formation.
 ---@param sag SBJ__SAGDescriptor
 ---@param heading number Zone heading the SAG faces at its holding area
 ---@param amphibOps SBJ__AmphibOpsConfig
@@ -239,7 +230,6 @@ end
 -- Destination Calculation
 -- ============================================================================
 
----Initialize the calculation result of a zone with an empty row per ship type
 ---@param zoneName string
 ---@param calculationResult table<string, SBJ__OperationZoneCalculationState>
 local function initShipRowMap(zoneName, calculationResult)
@@ -251,7 +241,6 @@ local function initShipRowMap(zoneName, calculationResult)
   calculationResult[zoneName] = { name = zoneName, result = shipRowMap }
 end
 
----Get the first reference point of the Type 075 starting point area
 ---@param startingPoint string[]|nil Reference point names
 ---@return CMO__Location|nil point Reference point
 ---@return table<string, any>|nil errorFields Log fields describing the failure
@@ -269,7 +258,6 @@ local function getStartingReferencePoint(startingPoint)
   return points[1]
 end
 
----Calculate the starting points for all ship types from the Type 075 reference point
 ---@param startingPoint string[]|nil Type 075 reference point names
 ---@param heading number Bearing the ship rows are stacked along
 ---@param formation SBJ__AmphibiousFormationConfig
@@ -303,7 +291,6 @@ local function calculateStartingPoints(startingPoint, heading, formation)
   return startingPointMap
 end
 
----Build the locations for all ship types in an area and append them to the rows
 ---@param shipRowMap table<string, SBJ__ShipCalculationState>
 ---@param params SBJ__BuildAllShipLocationsParams
 local function buildAllShipLocations(shipRowMap, params)
@@ -325,8 +312,6 @@ end
 -- Public API
 -- ============================================================================
 
----Build the destination positions for the amphibious assault ships.
----Generate a grid of holding positions for each ship type, with layers and spacing.
 ---@param zones SBJ__OperationalZoneDescriptor[]
 ---@param formation SBJ__AmphibiousFormationConfig
 ---@param calculationResult table<string, SBJ__OperationZoneCalculationState>
@@ -355,8 +340,6 @@ function ShipMovement.buildHoldingPositions(zones, formation, calculationResult)
   return true
 end
 
----Move the amphibious assault ships from the staging area to their holding positions in a single zone.
----Route ships to pre-calculated positions by class and coordinate the Surface Action Group movements.
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param calculationResult table<string, SBJ__OperationZoneCalculationState> Pre-calculated destination positions indexed by zone name
 ---@param filteredUnits CMO__SideUnit[]

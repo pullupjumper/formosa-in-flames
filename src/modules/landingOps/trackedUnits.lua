@@ -5,7 +5,6 @@ local GameApi = require("src.utils.gameApi")
 ---is removed at the first failed lookup and is not looked up again.
 local TrackedUnits = {}
 
----Remove a GUID from every key-indexed record
 ---@param unitMaps table<string, any>[]
 ---@param guid string
 ---@return boolean # True if a record held the GUID
@@ -20,7 +19,6 @@ local function removeFromMaps(unitMaps, guid)
   return isRemoved
 end
 
----Remove a GUID from the launched ACVs of every type
 ---@param acvGuidMap table<string, string[]>
 ---@param guid string
 ---@return boolean # True if an ACV list held the GUID
@@ -73,7 +71,6 @@ function TrackedUnits.remove(zoneState, guid)
   return isMapRemoved or isACVRemoved or isSlotRemoved
 end
 
----Remove a tracked unit from every record of the zone when it is no longer found
 ---@param zoneState SBJ__ZoneState
 ---@param guid string
 ---@return boolean # True if the unit is no longer found and is now removed

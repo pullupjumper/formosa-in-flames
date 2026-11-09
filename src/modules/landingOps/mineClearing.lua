@@ -40,7 +40,6 @@ end
 -- Sweeper Selection
 -- ============================================================================
 
----Find the Type 082s anchored in the zone, ordered from left to right across the landing bearing
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param frame SBJ__LaneFrame
 ---@param ships CMO__SideUnit[]

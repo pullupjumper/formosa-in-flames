@@ -9,7 +9,6 @@ local LaneGeometry = {}
 -- Coordinate Conversion
 -- ============================================================================
 
----Convert a geographic position to meters east/north of the frame origin
 ---@param frame SBJ__LaneFrame
 ---@param pos CMO__Location
 ---@return number x Meters east
@@ -22,7 +21,6 @@ local function convertToLocalXY(frame, pos)
   return x, y
 end
 
----Convert meters east/north of the frame origin back to a geographic position
 ---@param frame SBJ__LaneFrame
 ---@param x number
 ---@param y number
@@ -36,7 +34,6 @@ local function convertToGeo(frame, x, y)
   }
 end
 
----Build a position from lane coordinates
 ---@param frame SBJ__LaneFrame
 ---@param alongM number Meters toward shore from the origin (negative = seaward)
 ---@param lateralM number Meters to the right of the landing bearing
@@ -48,7 +45,6 @@ function LaneGeometry.buildPoint(frame, alongM, lateralM)
   return convertToGeo(frame, x, y)
 end
 
----Project a position onto lane coordinates
 ---@param frame SBJ__LaneFrame
 ---@param pos CMO__Location
 ---@return number alongM Meters toward shore from the origin
@@ -68,7 +64,6 @@ function LaneGeometry.calculateDistanceM(a, b)
   return math.sqrt(x * x + y * y)
 end
 
----Interpolate a point a fraction of the way from a to b
 ---@param a CMO__Location
 ---@param b CMO__Location
 ---@param fraction number 0 = a, 1 = b
@@ -102,7 +97,6 @@ local function buildSerpentine(beachLanes)
   return course
 end
 
----Build one water lane and its beach lanes
 ---@param frame SBJ__LaneFrame
 ---@param params SBJ__BuildLanesParams
 ---@param index integer
@@ -153,7 +147,6 @@ local function buildWaterLane(frame, params, index, lateralM)
   return waterLane
 end
 
----Check if every step between neighboring values is within [minM, maxM]
 ---@param values number[]
 ---@param params SBJ__IsStepRangeValidParams
 ---@return boolean # True if every step is within [minM, maxM]
@@ -227,7 +220,6 @@ end
 -- Mine Cells
 -- ============================================================================
 
----Build the corridor of square cells, one cell wide, along the strip from point a to point b
 ---@param frame SBJ__LaneFrame
 ---@param params SBJ__BuildMineCorridorParams
 ---@return SBJ__MineCorridor
@@ -262,7 +254,6 @@ local function buildMineCorridor(frame, params)
   }
 end
 
----Build the lane frame of a lane plan
 ---@param lanes SBJ__LanePlanState
 ---@return SBJ__LaneFrame
 function LaneGeometry.buildFrame(lanes)
@@ -298,8 +289,6 @@ function LaneGeometry.buildMineCorridors(lanes, cellSizeM)
   return corridors
 end
 
----Find the mine cell that contains a position.
----Check the bounds of each corridor in lane coordinates, then index straight into its cells.
 ---@param frame SBJ__LaneFrame
 ---@param corridors SBJ__MineCorridor[]
 ---@param pos CMO__Location
@@ -317,7 +306,6 @@ function LaneGeometry.findMineCell(frame, corridors, pos)
   return nil
 end
 
----Calculate the deepest inland reach of a polygon along the landing bearing
 ---@param frame SBJ__LaneFrame
 ---@param polygon CMO__Location[]
 ---@return number # Meters toward shore from the origin
@@ -345,7 +333,6 @@ local function calculateOrientation(p, q, r)
       - (Utils.toNumber(q.latitude) - pLat) * (Utils.toNumber(r.longitude) - pLon)
 end
 
----Check if r lies within the bounding box of segment p-q
 ---@param p CMO__Location
 ---@param q CMO__Location
 ---@param r CMO__Location
@@ -358,7 +345,6 @@ local function isWithinBox(p, q, r)
       and rLat >= math.min(pLat, qLat) and rLat <= math.max(pLat, qLat)
 end
 
----Check if segments p1-p2 and q1-q2 intersect, touching included
 ---@param p1 CMO__Location
 ---@param p2 CMO__Location
 ---@param q1 CMO__Location
@@ -380,7 +366,6 @@ function LaneGeometry.isSegmentIntersecting(p1, p2, q1, q2)
       or (d4 == 0 and isWithinBox(p1, p2, q2))
 end
 
----Check if a segment touches any edge of a cell
 ---@param a CMO__Location
 ---@param b CMO__Location
 ---@param cell SBJ__ObstacleCellEntry
@@ -436,7 +421,6 @@ function LaneGeometry.buildObstacleCells(frame, polygon, cellSizeM)
   return cells
 end
 
----Check if every cell that a route touches is cleared
 ---@param route CMO__Location[]
 ---@param cells SBJ__ObstacleCellEntry[]|nil
 ---@return boolean # True if every cell the route touches is cleared

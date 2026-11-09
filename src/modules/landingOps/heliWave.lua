@@ -47,7 +47,6 @@ local PHASE = {
 -- Candidates
 -- ============================================================================
 
----Find the motherships anchored in the zone
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param ships CMO__SideUnit[]
 ---@return CMO__Unit[]
@@ -64,7 +63,6 @@ local function findMotherships(zone, ships)
   return motherships
 end
 
----Find the ready helicopters aboard the motherships: loaded transports and unloaded attack helicopters
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param motherships CMO__Unit[]
 ---@return CMO__Unit[] transportHelis
@@ -91,7 +89,6 @@ local function findReadyHelis(zone, motherships)
   return transportHelis, attackHelis
 end
 
----Find the ready, loaded transport aircraft aboard the zone's airfield
 ---@param transportAircraft SBJ__TransportAircraftDescriptor
 ---@return CMO__Unit[]
 local function findReadyAirlifters(transportAircraft)
@@ -102,14 +99,12 @@ local function findReadyAirlifters(transportAircraft)
   return CargoRun.findReady(airfield, constants.PLATFORM_TYPES.AIRCRAFT, transportAircraft.dbid)
 end
 
----Get the name of the zone's CAS mission
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@return string
 local function getCasMissionName(zone)
   return "CAS/HELI/" .. string.upper(zone.name)
 end
 
----Select count items at random
 ---@generic T
 ---@param items T[]
 ---@param count integer
@@ -131,7 +126,6 @@ end
 -- Routes
 -- ============================================================================
 
----Find the center of the air landing zone
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@return CMO__Location|nil # nil when the zone points cannot be resolved
 local function findLandingCenter(zone)
@@ -181,7 +175,6 @@ local function buildWingCourse(flightCtx, startPos, wing)
   }
 end
 
----Build the geometry shared by every course of a wave
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
 ---@param heliConfig SBJ__HeliWaveConfig
@@ -200,7 +193,6 @@ local function buildFlightContext(zone, zoneState, heliConfig)
   }
 end
 
----Calculate the length of a course
 ---@param startPos CMO__Location
 ---@param course CMO__Location[]
 ---@return number # Meters
@@ -254,7 +246,6 @@ end
 -- Wave Launch
 -- ============================================================================
 
----Launch one aircraft along a course
 ---@param aircraft CMO__Unit
 ---@param role SBJ__HeliRoleType
 ---@param wing SBJ__HeliWingType
@@ -269,7 +260,6 @@ local function launchAircraft(aircraft, role, wing, course)
   return { role = role, wing = wing, phase = PHASE.ENROUTE, landingPoint = course[#course] }
 end
 
----Launch a group of aircraft, alternating left and right wing
 ---@param group CMO__Unit[]
 ---@param role SBJ__HeliRoleType
 ---@param unitMap table<string, SBJ__WaveAircraftState> Wave units, filled in
@@ -281,7 +271,6 @@ local function launchGroup(group, role, unitMap, courseOf)
   end
 end
 
----Launch the next helicopter wave when loaded transport helicopters are aboard
 ---@param tickCtx SBJ__LandingTickContext
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param heliWave SBJ__HeliWaveState
@@ -327,7 +316,6 @@ local function launchHeliWave(tickCtx, zone, heliWave, flightCtx)
   }
 end
 
----Launch the next airlift wave when loaded transport aircraft are on the airfield
 ---@param tickCtx SBJ__LandingTickContext
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param airlift SBJ__AirWaveState
@@ -365,7 +353,6 @@ end
 -- Wave Progress
 -- ============================================================================
 
----Find the transports of the wave that are alive and not yet on their way home
 ---@param zoneState SBJ__ZoneState
 ---@param unitMap table<string, SBJ__WaveAircraftState>
 ---@return table<string, CMO__Unit> # Alive transports indexed by GUID
@@ -380,14 +367,12 @@ local function findFlyingTransports(zoneState, unitMap)
   return helis
 end
 
----Get the helicopter wave settings
 ---@param tickCtx SBJ__LandingTickContext
 ---@return SBJ__HeliWaveConfig
 local function getHeliConfig(tickCtx)
   return tickCtx.config.red.amphibOps.heliWave
 end
 
----Check if the wave is over: every transport is on its way home or destroyed
 ---@param zoneState SBJ__ZoneState
 ---@param unitMap table<string, SBJ__WaveAircraftState>
 ---@return boolean # True if no transport of the wave is still in the air
@@ -395,7 +380,6 @@ local function isWaveDone(zoneState, unitMap)
   return next(findFlyingTransports(zoneState, unitMap)) == nil
 end
 
----Check if a helicopter is close enough to its landing point
 ---@param heli CMO__Unit
 ---@param entry SBJ__WaveAircraftState
 ---@param arrivalNm number
@@ -418,7 +402,6 @@ local function updateAttackHeli(heli, entry, casAssignNm, missionName)
   end
 end
 
----Recall to base every transport of the wave still in the air
 ---@param zoneState SBJ__ZoneState
 ---@param unitMap table<string, SBJ__WaveAircraftState>
 local function recallTransports(zoneState, unitMap)
@@ -427,7 +410,6 @@ local function recallTransports(zoneState, unitMap)
   end
 end
 
----Update every transport of the wave
 ---@param zoneState SBJ__ZoneState
 ---@param unitMap table<string, SBJ__WaveAircraftState>
 ---@param arrivalNm number
@@ -440,7 +422,6 @@ local function updateTransports(zoneState, unitMap, arrivalNm)
   end
 end
 
----Update every attack helicopter that has not yet joined the CAS mission
 ---@param zoneState SBJ__ZoneState
 ---@param attackHeliMap table<string, SBJ__WaveAircraftState>
 ---@param casAssignNm number
@@ -454,7 +435,6 @@ local function updateAttackHelis(zoneState, attackHeliMap, casAssignNm, missionN
   end
 end
 
----Recall to base the transports of an air wave that stayed out past the timeout
 ---@param tickCtx SBJ__LandingTickContext
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
@@ -489,7 +469,6 @@ local function advanceAirWave(tickCtx, zone, zoneState, airWaveKey)
   return recallTimedOutWave(tickCtx, zone, zoneState, airWaveKey)
 end
 
----Check if an air wave is done and its next launch time has come
 ---@param zoneState SBJ__ZoneState
 ---@param airWave SBJ__AirWaveState|nil
 ---@return boolean # False if the zone has no such air wave
@@ -498,7 +477,6 @@ local function canLaunchNextWave(zoneState, airWave)
       and (airWave.waveIndex > 0 or GameUtils.isAfterStartTime(airWave.launchAt))
 end
 
----Launch the next helicopter wave and the next airlift wave if they can launch
 ---@param tickCtx SBJ__LandingTickContext
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
@@ -595,12 +573,10 @@ function HeliWave.update(tickCtx, zone, zoneState)
   local heliConfig = getHeliConfig(tickCtx)
   local report = LogFormat.report(constants.TAGS.AMPHIBIOUS_ASSAULT, "heliWave", "launchWave")
 
-  -- Move the aircraft in the air
   updateAttackHelis(zoneState, heliWave.attackHelis, heliConfig.attack.casAssignNm, getCasMissionName(zone))
   report.addAll({ advanceAirWave(tickCtx, zone, zoneState, "transport") })
   report.addAll({ advanceAirWave(tickCtx, zone, zoneState, "airlift") })
 
-  -- Launch the next waves
   local launchResults = launchNextWaves(tickCtx, zone, zoneState, heliWave)
   if not launchResults then
     report.emit()

@@ -29,7 +29,6 @@ local NON_LST_NAMES = {
   Barge = true,
 }
 
----Unit types counted in each operational zone after they land
 ---@type {name: string, dbid: number}[]
 local LANDED_UNIT_TYPES = {
   { name = "ZBD-05",        dbid = constants.PLATFORMS.ZBD05 },
@@ -48,23 +47,18 @@ local LANDED_UNIT_TYPES = {
 -- Validation and Filtering
 -- ============================================================================
 
----Check if a unit is a Landing Ship Tank. Exclude auxiliary vessels and Type 082 sweepers
 ---@param unit CMO__Unit
 ---@return boolean # True if unit is an LST (not RORO, Barge or Type 082)
 local function isLST(unit)
   return not NON_LST_NAMES[unit.name] and unit.dbid ~= constants.PLATFORMS.TYPE_082
 end
 
----Check if a ship is a ferry or Landing Ship Tank (LST).
----Include Type 071/072/073 and ferries that can launch ACVs or beach.
 ---@param ship CMO__Unit
 ---@return boolean # True if ship is a ferry or LST
 local function isFerryOrLST(ship)
   return FERRY_OR_LST_DBIDS[ship.dbid] == true or ship.name == FERRY_NAME
 end
 
----Get the operational zone of a ship from its location.
----Match the ship position against the ACV deployment areas to get the zone configuration.
 ---@param zones SBJ__OperationalZoneDescriptor[]
 ---@param ship CMO__Unit
 ---@return SBJ__OperationalZoneDescriptor|nil # Zone descriptor, or nil if the ship is not in any zone
@@ -82,8 +76,6 @@ end
 -- Course Setting
 -- ============================================================================
 
----Move an LST to its station inside the offshore band.
----In fast-forward debug, teleport it onto the station first.
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param entry SBJ__LstStation
@@ -109,8 +101,6 @@ local function moveLSTToLaunchStation(amphibOps, zone, entry, params)
   }
 end
 
----Set the course of a Surface Action Group.
----In fast-forward debug, teleport every ship in the group into formation at the end of its route first.
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@param descriptor SBJ__SAGDescriptor
 ---@param heading number Zone heading the SAG faces
@@ -137,7 +127,6 @@ local function setCourseForSAG(amphibOps, descriptor, heading)
   return { tag = "OK", fields = fields }
 end
 
----Find the LSTs anchored on the deploy line with their lane coordinates
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param frame SBJ__LaneFrame
 ---@param units CMO__SideUnit[]
@@ -204,7 +193,6 @@ local function moveZoneLSTsToLaunchStations(amphibOps, zone, units)
   return true, results
 end
 
----Move every SAG in a zone to its launch station. Stop at the first failure
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@param sags SBJ__SAGDescriptor[]
 ---@param heading number Zone heading the SAGs face
@@ -229,7 +217,6 @@ end
 -- Public API
 -- ============================================================================
 
----Find the lateral positions of the LSTs anchored on the deploy line
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param frame SBJ__LaneFrame
 ---@param units CMO__SideUnit[]
@@ -267,7 +254,6 @@ function AmphibiousAssault.moveToLaunchStations(amphibOps, zone, units)
 end
 
 ---Count enemy ground force contacts in the air landing zone.
----Count only contacts of type FACILITY_MOBILE to assess the threat level of the landing zone.
 ---@param contacts CMO__Contact[]
 ---@param area CMO__ReferencePoint[]
 ---@return integer # Number of enemy ground units in the area
@@ -351,7 +337,6 @@ function AmphibiousAssault.launchACV(amphibOps, zoneStates, ship)
   return true
 end
 
----Check if any LST or ferry on the deploy line still carries ACVs
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param ships CMO__SideUnit[]
 ---@return boolean # True if some ship in the ACV area still holds ZBD/ZTD cargo

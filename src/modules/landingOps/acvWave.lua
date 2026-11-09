@@ -21,8 +21,6 @@ local ACV_TYPES = {
 
 AcvWave.ACV_TYPES = ACV_TYPES
 
----Remove the ACVs that are no longer found and return the number of ACVs that remain.
----TrackedUnits removes each one from guids and from every other record of the zone
 ---@param zoneState SBJ__ZoneState
 ---@param guids string[]
 ---@return integer
@@ -61,7 +59,6 @@ local function calculateTypeQuota(zoneState, key, config, currentTime)
   return quota
 end
 
----Build the wave config of one zone: the shared wave settings plus the zone's own alive cap per type
 ---@param waveConfig SBJ__AcvWaveConfig
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@return SBJ__AcvZoneWaveConfig
@@ -74,7 +71,6 @@ function AcvWave.buildZoneWaveConfig(waveConfig, zone)
   }
 end
 
----Get the remaining ACV quota per type for this zone at the current time
 ---@param zoneState SBJ__ZoneState
 ---@param config SBJ__AcvZoneWaveConfig
 ---@param currentTime number
@@ -91,7 +87,6 @@ function AcvWave.getQuota(zoneState, config, currentTime)
 end
 
 ---Check if the first ACV wave is full. This lets hovercraft go.
----The wave is full when every type filled to capacity or the wait timed out.
 ---The wait starts at the first call. The result stays true after it becomes true.
 ---@param zoneState SBJ__ZoneState
 ---@param config SBJ__AcvZoneWaveConfig
@@ -120,7 +115,6 @@ function AcvWave.isFirstWaveFull(zoneState, config, currentTime)
   return true
 end
 
----Add a launched ACV so it counts against the quota
 ---@param zoneState SBJ__ZoneState
 ---@param key string ACV type key
 ---@param guid string
@@ -160,7 +154,6 @@ local function buildACVRouter(amphibOps, zone, zoneState)
   end
 end
 
----Count the cargo items of one DBID aboard a ship
 ---@param ship CMO__Unit
 ---@param dbid number
 ---@return integer
@@ -175,8 +168,6 @@ local function countCargo(ship, dbid)
   return count
 end
 
----Remove cargo from a ship by priority for ACV deployment.
----Iterate ACV_TYPES in order. Give each type at most its own quota.
 ---@param ship CMO__Unit
 ---@param totalNum number
 ---@param quota table<string, integer> Remaining quota per ACV type key
@@ -198,7 +189,6 @@ local function removeCargoByPriority(ship, totalNum, quota)
   return allocations
 end
 
----Create a single ACV unit at the given location
 ---@param acvType SBJ__AcvType
 ---@param location CMO__Location
 ---@param routeACV fun(unit: CMO__Unit, acvKey: string): CMO__Location[]
@@ -235,7 +225,6 @@ local function createSingleACV(acvType, location, routeACV)
   }
 end
 
----Create every allocated ACV. Stop at the first failure
 ---@param allocations SBJ__AcvAllocation[]
 ---@param locations CMO__Location[]
 ---@param routeACV fun(unit: CMO__Unit, acvKey: string): CMO__Location[]
@@ -260,7 +249,6 @@ local function createAllocatedACVs(allocations, locations, routeACV)
   return index, results
 end
 
----Create ZBD-05 and ZTD-05 amphibious vehicles abreast of the ship, within the per-type quota
 ---@param params SBJ__ACVDeploymentParams
 ---@return SBJ__LaunchACVResult|nil # nil when the ship is missing or destroyed
 local function spawnACVs(params)
@@ -300,7 +288,6 @@ local function spawnACVs(params)
   return { count = count, isEmpty = false, isPaused = false }
 end
 
----Check if a ship still carries any ZBD-05 or ZTD-05
 ---@param ship CMO__Unit
 ---@return boolean # True if some ACV cargo is left aboard
 function AcvWave.hasCargo(ship)

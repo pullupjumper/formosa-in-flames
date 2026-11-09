@@ -23,7 +23,6 @@ local Coordinator = {}
 -- Helpers
 -- ============================================================================
 
----Airlift the zone's land-based transport aircraft and queue its recon flight
 ---@param config SBJ__Config
 ---@param landingState SBJ__LandingOpsState
 ---@param zone SBJ__OperationalZoneDescriptor
@@ -35,7 +34,6 @@ local function startZoneAirSetup(config, landingState, zone)
   DirectFirePrep.scheduleAirRecon(config, landingState.recon, zone)
 end
 
----Check if every ship and craft on the deploy line has released its ACVs, hovercraft and boats
 ---@param tickCtx SBJ__LandingTickContext
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
@@ -46,7 +44,6 @@ local function isDeployLineReleased(tickCtx, zone, zoneState)
       not AssaultBoat.hasPendingBoats(zoneState)
 end
 
----MOVING: sail to the holding areas after the operation start time
 ---@type SBJ__PhaseStep
 local function stepMoving(tickCtx, zone, zoneState)
   local config = tickCtx.config
@@ -67,7 +64,6 @@ local function stepMoving(tickCtx, zone, zoneState)
   end
 end
 
----WAITING_ARRIVAL: when all ships settled in the holding areas, load the cargo
 ---@type SBJ__PhaseStep
 local function stepWaitingArrival(tickCtx, zone, zoneState)
   local result = AmphibiousLogistics.getUnitsInHoldingAreas(zone, tickCtx.filteredShips)
@@ -86,7 +82,6 @@ local function stepWaitingArrival(tickCtx, zone, zoneState)
   end
 end
 
----WAITING_ASSAULT: launch when the enemy contacts thin out, the wait times out, or fast-forward applies
 ---@type SBJ__PhaseStep
 local function stepWaitingAssault(tickCtx, zone, zoneState)
   local amphibOps = tickCtx.config.red.amphibOps
@@ -106,13 +101,11 @@ local function stepWaitingAssault(tickCtx, zone, zoneState)
   end
 
   if MineClearing.startMineClearing(amphibOps, zone, zoneState, tickCtx.filteredShips) then
-    -- The air landing starts now. It is the clock for the periodic remaining-cargo transfer
     zoneState.airlandingMissionStartTime = tickCtx.currentTime
     zoneState.phase = constants.AMPHIBIOUS_PHASES.MINE_CLEARING
   end
 end
 
----MINE_CLEARING: when the lanes are cleared, pair the assault boats and move the ships to the launch stations
 ---@type SBJ__PhaseStep
 local function stepMineClearing(tickCtx, zone, zoneState)
   local amphibOps = tickCtx.config.red.amphibOps
@@ -130,7 +123,6 @@ local function stepMineClearing(tickCtx, zone, zoneState)
   end
 end
 
----BOAT_ASSAULT: launch boats every tick. When all boats arrive, start obstacle clearing
 ---@type SBJ__PhaseStep
 local function stepBoatAssault(tickCtx, zone, zoneState)
   local amphibOps = tickCtx.config.red.amphibOps
@@ -142,7 +134,6 @@ local function stepBoatAssault(tickCtx, zone, zoneState)
   end
 end
 
----OBSTACLE_CLEARING: when the obstacles are cleared, go to assault landing
 ---@type SBJ__PhaseStep
 local function stepObstacleClearing(tickCtx, zone, zoneState)
   if ObstacleClearing.updateObstacleClearing(tickCtx.config.red.amphibOps, zoneState, tickCtx.currentTime) then
@@ -150,7 +141,6 @@ local function stepObstacleClearing(tickCtx, zone, zoneState)
   end
 end
 
----ASSAULT_LANDING: the beachhead is held once the zone's own force size (ZBD-05 + ZTD-05) has landed
 ---@type SBJ__PhaseStep
 local function stepAssaultLanding(tickCtx, zone, zoneState)
   local amphibOps = tickCtx.config.red.amphibOps
@@ -168,7 +158,6 @@ local function stepAssaultLanding(tickCtx, zone, zoneState)
   end
 end
 
----WAITING_ADMIN_OFFLOADING: once the deploy line has released everything, start admin offloading. Then the zone is done
 ---@type SBJ__PhaseStep
 local function stepWaitingAdminOffloading(tickCtx, zone, zoneState)
   if not isDeployLineReleased(tickCtx, zone, zoneState) then
@@ -182,8 +171,6 @@ local function stepWaitingAdminOffloading(tickCtx, zone, zoneState)
   end
 end
 
----Landing phases only: hovercraft sail after the first ACV wave is full or the wait times out.
----The update runs every tick. Only the launch is gated.
 ---@type SBJ__PhaseStep
 local function stepHovercraft(tickCtx, zone, zoneState)
   local amphibOps = tickCtx.config.red.amphibOps
@@ -209,7 +196,6 @@ local PHASE_STEPS = {
   { phase = constants.AMPHIBIOUS_PHASES.WAITING_ADMIN_OFFLOADING, step = stepWaitingAdminOffloading },
 }
 
----Process operational zones through all amphibious phases
 ---@param tickCtx SBJ__LandingTickContext
 ---@param zones SBJ__OperationalZoneDescriptor[]
 local function processZones(tickCtx, zones)
@@ -230,7 +216,6 @@ local function processZones(tickCtx, zones)
   end
 end
 
----Process the periodic transfer of remaining cargo for zones with active airlanding missions
 ---@param tickCtx SBJ__LandingTickContext
 local function processRemainingCargoTransfer(tickCtx)
   local config, landingState = tickCtx.config, tickCtx.landingState
@@ -261,7 +246,6 @@ end
 -- Public API
 -- ============================================================================
 
----Process all landing operation phases for the current event tick
 ---@param config SBJ__Config
 ---@param landingState SBJ__LandingOpsState
 ---@param params SBJ__LandingTickParams

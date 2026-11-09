@@ -12,11 +12,6 @@ local TrackedUnits = require("src.modules.landingOps.trackedUnits")
 
 local LandingOps = {}
 
--- ============================================================================
--- Public API
--- ============================================================================
-
----Initialize landing operations runtime data
 ---@param config SBJ__Config
 ---@param saveData SBJ__SaveData
 function LandingOps.init(config, saveData)
@@ -28,7 +23,6 @@ function LandingOps.init(config, saveData)
   )
 end
 
----Process all landing operation phases for the current event tick
 ---@param config SBJ__Config
 ---@param saveData SBJ__SaveData
 function LandingOps.process(config, saveData)

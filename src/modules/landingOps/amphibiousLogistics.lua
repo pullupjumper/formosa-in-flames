@@ -8,11 +8,9 @@ local AmphibiousLogistics = {}
 -- Constants
 -- ============================================================================
 
----Zone group holding each mission platform descriptor
 ---@type table<string, "landing"|"air">
 local PLATFORM_GROUPS = { hovercraft = "landing", transportHelicopter = "air", attackHelicopter = "air" }
 
----Get a mission platform descriptor of a zone by its config key
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param platformKey string Platform config key (e.g., "hovercraft", "transportHelicopter")
 ---@return SBJ__HovercraftMissionDescriptor|SBJ__TransportHelicopterDescriptor|SBJ__AttackHelicopterDescriptor
@@ -44,7 +42,6 @@ local SHIP_TRANSFER_RULES = {
       { platform = constants.PLATFORM_TYPES.AIRCRAFT, configKey = "transportHelicopter", loadoutIdx = 1 },
       { platform = constants.PLATFORM_TYPES.AIRCRAFT, configKey = "transportHelicopter", loadoutIdx = 2 },
     },
-    -- Hovercraft (BOATS) are routed through the lanes by hovercraft.lua; helicopters by heliWave.lua. Neither takes a mission
   },
   {
     dbids = { constants.PLATFORMS.TYPE_071 },
@@ -60,7 +57,6 @@ local SHIP_TRANSFER_RULES = {
 -- Cargo Operations
 -- ============================================================================
 
----Find the GUIDs of cargo elements that match a DBID, up to the requested quantity
 ---@param cargos CMO__Cargo[]
 ---@param dbid number
 ---@param maxCount number
@@ -76,8 +72,6 @@ local function findMatchingCargos(cargos, dbid, maxCount)
   return guids
 end
 
----Transfer cargo from a source unit to a destination unit.
----Delete the matching cargo from the source and create the same quantity on the destination.
 ---@param fromUnit CMO__Unit|nil
 ---@param toUnit CMO__Unit
 ---@param cargoItem SBJ__CargoDescriptor
@@ -98,8 +92,6 @@ local function transferCargoItem(fromUnit, toUnit, cargoItem)
   end
 end
 
----Remove the specified cargo from a unit.
----Return the number of items actually removed. This can be less than requested.
 ---@param fromUnit CMO__Unit|nil
 ---@param cargoItem SBJ__CargoDescriptor
 ---@return integer # Number of cargo items actually deleted
@@ -125,7 +117,6 @@ end
 -- Platform Matching
 -- ============================================================================
 
----Check if an embarked unit matches the target platform specification
 ---@param unit CMO__Unit
 ---@param platformType string
 ---@param platformDBID number
@@ -141,8 +132,6 @@ local function isPlatformMatch(unit, platformType, platformDBID, loadoutDBID)
   return true
 end
 
----Transfer cargo from a base to multiple embarked units that match the platform specification.
----Give cargo to embarked platforms that match the DBID and loadout. Support per-unit and shared cargo lists.
 ---@param fromUnit string
 ---@param params SBJ__TransferCargoParams
 ---@param cargoItems table<integer, SBJ__CargoDescriptor[]> Cargo items to transfer (single list or per-unit)
@@ -170,7 +159,6 @@ end
 -- Ship Type Dispatch
 -- ============================================================================
 
----Find matching transfer rule for a ship DBID
 ---@param shipDbid number
 ---@return SBJ__ShipTransferRule|nil # Matching rule or nil
 local function findTransferRule(shipDbid)
@@ -182,7 +170,6 @@ local function findTransferRule(shipDbid)
   return nil
 end
 
----Process the cargo transfers of a single ship with its matching rule
 ---@param shipGuid string
 ---@param shipDbid number
 ---@param zone SBJ__OperationalZoneDescriptor
@@ -205,8 +192,6 @@ end
 -- Public API
 -- ============================================================================
 
----Get the units in the holding areas and check their movement status.
----Filter the amphibious ships (LHD/LPD/LST) and check if all are ready for cargo operations.
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param filteredUnits CMO__SideUnit
 ---@return { units: CMO__Unit[], isUnitMoving: boolean } # Units in holding areas and movement status
@@ -221,7 +206,6 @@ function AmphibiousLogistics.getUnitsInHoldingAreas(zone, filteredUnits)
       local isInHoldingArea = unit:inArea(zone.movement.holdingAreas.mothership)
           or unit:inArea(zone.movement.holdingAreas.deployLine)
 
-      -- filteredUnits spans every zone. Only the ships of this zone can delay its arrival
       if isInHoldingArea or unit:inArea(zone.fleet.stagingArea) then
         if unit.unitstate ~= "Unassigned" then
           isUnitMoving = true
@@ -256,7 +240,6 @@ function AmphibiousLogistics.transfer(zone, unitsInHoldingAreas)
   return true
 end
 
----Transfer cargo onto a zone's land-based transport aircraft
 ---@param transportAircraft SBJ__TransportAircraftDescriptor
 ---@return boolean # True if all transfers completed
 function AmphibiousLogistics.transferTransportAircraftCargo(transportAircraft)

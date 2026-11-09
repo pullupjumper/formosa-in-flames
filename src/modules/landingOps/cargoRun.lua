@@ -13,21 +13,18 @@ CargoRun.PHASE = {
   RETURNING = "returning",
 }
 
----Check if a unit carries any cargo
 ---@param unit CMO__Unit
 ---@return boolean # True if the unit carries at least one cargo item
 local function hasCargo(unit)
   return unit.cargo ~= nil and unit.cargo[1] ~= nil and unit.cargo[1].cargo ~= nil and #unit.cargo[1].cargo > 0
 end
 
----Check if a unit has finished unloading its cargo: it is under way again
 ---@param unit CMO__Unit
 ---@return boolean
 local function isCargoUnloaded(unit)
   return unit.condition == constants.UNIT_CONDITIONS.UNDERWAY and unit.cargo == nil
 end
 
----Check if a transport is close enough to its drop point
 ---@param unit CMO__Unit
 ---@param dropPoint CMO__Location
 ---@param arrivalNm number
@@ -59,7 +56,6 @@ function CargoRun.findReady(host, platformType, dbid, skipMap)
   return ready
 end
 
----Recall a transport to base and mark its run as returning
 ---@param unit CMO__Unit
 ---@param run {phase: SBJ__CargoRunPhaseType}
 function CargoRun.recallToBase(unit, run)

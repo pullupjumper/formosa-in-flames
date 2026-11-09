@@ -6,7 +6,6 @@ local StrikePlanner = require("src.modules.strikePlanner.init")
 ---Direct fire preparation on the landing zones: SAG naval gunfire and the recon flight that cues air strikes
 local DirectFirePrep = {}
 
----Phases in which the SAG may fire on the airlanding zone
 ---@type table<string, true>
 local NAVAL_FIRE_PHASES = {
   [constants.AMPHIBIOUS_PHASES.WAITING_ASSAULT]   = true,
@@ -16,7 +15,6 @@ local NAVAL_FIRE_PHASES = {
   [constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING]   = true,
 }
 
----Find a SAG descriptor by group name across all zones
 ---@param zones SBJ__OperationalZoneDescriptor[]
 ---@param groupName string
 ---@return SBJ__SAGDescriptor|nil sag
