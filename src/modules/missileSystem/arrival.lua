@@ -9,13 +9,10 @@ local Shared = require("src.modules.missileSystem.shared")
 local Transitions = require("src.modules.missileSystem.transitions")
 local Triggers = require("src.modules.missileSystem.triggers")
 
----Reacts to a unit entering one of its battery's FP / HA / RL / ATP zones:
----observes the unit, asks Rules for the steps and carries them out.
 local Arrival = {}
 
 local STEP = Rules.STEP
 
----Extract position type token from UnitEntersArea trigger description
 ---@param event CMO__Event|nil
 ---@return string|nil # Position type token (FP/ATP/HA/RL)
 local function resolvePositionType(event)
@@ -36,7 +33,6 @@ local function resolvePositionType(event)
   return nil
 end
 
----Drop contact entries that point to the incoming unit
 ---@param unit CMO__Unit
 ---@param contacts CMO__Contact[]|nil
 local function dropUnitContact(unit, contacts)
@@ -51,7 +47,6 @@ local function dropUnitContact(unit, contacts)
   end
 end
 
----Firing point steps keyed by Rules.STEP; each one acts on CMO, records the transition and returns its log row
 ---@type table<string, fun(ctx: SBJ__ArrivalContext, launcherState: SBJ__LauncherState): SBJ__LogResult|nil>
 local FIRING_POINT_STEPS = {
   [STEP.ARRIVE_AT_FIRING_POINT] = function(ctx, launcherState)
@@ -60,7 +55,6 @@ local FIRING_POINT_STEPS = {
   end,
 }
 
----Hide area steps keyed by Rules.STEP
 ---@type table<string, fun(ctx: SBJ__ArrivalContext, observation: SBJ__HideAreaObservation): SBJ__LogResult|nil>
 local HIDE_AREA_STEPS = {
   [STEP.HIDE_LAUNCHER] = function(ctx, observation)
@@ -80,7 +74,6 @@ local HIDE_AREA_STEPS = {
   end,
 }
 
----Reload point steps keyed by Rules.STEP
 ---@type table<string, fun(ctx: SBJ__ArrivalContext, pair: SBJ__ReloadPair): SBJ__LogResult|nil>
 local RELOAD_POINT_STEPS = {
   [STEP.START_RELOAD] = function(ctx, pair)
@@ -98,7 +91,6 @@ local RELOAD_POINT_STEPS = {
     }
   end,
 
-  -- Manual mode keeps a launcher drifting through RL during repositioning from being halted.
   [STEP.STOP_IN_MANUAL_MODE] = function(ctx)
     Transitions.completeArrival(ctx.systemState, ctx.unit, false)
   end,
@@ -130,7 +122,6 @@ local RELOAD_POINT_STEPS = {
   end,
 }
 
----Ammunition transfer point steps keyed by Rules.STEP
 ---@type table<string, fun(ctx: SBJ__ArrivalContext, observation: SBJ__AmmunitionTransferPointObservation): SBJ__LogResult|nil>
 local AMMUNITION_TRANSFER_POINT_STEPS = {
   [STEP.START_TRANSLOAD] = function(ctx, observation)
@@ -152,7 +143,6 @@ local AMMUNITION_TRANSFER_POINT_STEPS = {
   end,
 }
 
----Observe a unit entering its hide area
 ---@param ctx SBJ__ArrivalContext
 ---@return SBJ__HideAreaObservation|nil # Nil when the unit is a transloader
 local function buildHideAreaObservation(ctx)
@@ -172,7 +162,6 @@ local function buildHideAreaObservation(ctx)
   }
 end
 
----Observe a unit entering its ammunition transfer point
 ---@param ctx SBJ__ArrivalContext
 ---@return SBJ__AmmunitionTransferPointObservation|nil # Nil when the unit is a launcher
 local function buildAmmunitionTransferPointObservation(ctx)
@@ -191,7 +180,6 @@ local function buildAmmunitionTransferPointObservation(ctx)
   }
 end
 
----How each position is observed, decided and carried out, keyed by the token extracted from the event trigger
 ---@type table<string, SBJ__ArrivalPosition>
 local POSITIONS = {
   [constants.POSITION_TYPES.FIRING_POINT] = {
@@ -252,8 +240,6 @@ function Arrival.process(params)
     end
   end
 
-  -- position is derived from the event trigger, so it describes the whole batch
-  -- rather than any single row.
   report.emit({ mode = runCtx.isAuto and "auto" or "manual", position = positionType })
 end
 

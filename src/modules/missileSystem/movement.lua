@@ -4,7 +4,6 @@ local Utils = require("src.utils.utils")
 local constants = require("src.core.constants")
 local Shared = require("src.modules.missileSystem.shared")
 
----CMO movement and mode commands; Transitions records what they mean for a unit's state
 local Movement = {}
 
 ---Platforms whose weapon control status lives in the air doctrine field instead of land
@@ -21,7 +20,6 @@ local AIR_WCS_DBIDS = {
   [constants.PLATFORMS.HQ22] = true,
 }
 
----Set unit movement and weapon control status
 ---@param unit CMO__Unit
 ---@param params SBJ__SetUnitPropertiesOpts
 local function setUnitProperties(unit, params)
@@ -53,7 +51,6 @@ local function setUnitProperties(unit, params)
   end
 end
 
----Apply the same properties to all units in a group
 ---@param groupUnit CMO__Unit
 ---@param props SBJ__SetUnitPropertiesOpts
 local function setGroupUnitProperties(groupUnit, props)
@@ -67,7 +64,6 @@ end
 
 local POSITION_TYPES = constants.POSITION_TYPES
 
----Every path that sends a battery unit somewhere; Transitions.startMove is the only caller of moveTo
 ---@type table<string, SBJ__MoveOrder>
 Movement.ORDER = {
   FIRING_POINT = {
@@ -86,14 +82,12 @@ Movement.ORDER = {
     positionKeys = { "RL" },
     wcs = constants.WCS.HOLD
   },
-  -- Stow ended: the transloader leaves its warehouse along WHRL; areas without WHRL take RL.
   TRANSLOADER_VIA_WHRL = {
     action = "move_transloader_to_reload_point",
     positionType = POSITION_TYPES.RELOAD_POINT,
     positionKeys = { "WHRL", "RL" },
     wcs = constants.WCS.HOLD
   },
-  -- Transload done: the transloader drives straight to the last waypoint of an RL course.
   TRANSLOADER_RECALL = {
     action = "move_transloader_to_reload_point",
     positionType = POSITION_TYPES.RELOAD_POINT,
@@ -105,7 +99,6 @@ Movement.ORDER = {
   },
 }
 
----First position list the order names that the operational area defines
 ---@param operationalArea SBJ__OperationalArea
 ---@param order SBJ__MoveOrder
 ---@return SBJ__Position[]|nil
@@ -118,7 +111,6 @@ local function findPositions(operationalArea, order)
   return nil
 end
 
----Send the unit group along the course of a random position
 ---@param unit CMO__Unit
 ---@param positions SBJ__Position[]
 ---@param order SBJ__MoveOrder

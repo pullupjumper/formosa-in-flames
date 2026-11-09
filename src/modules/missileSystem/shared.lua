@@ -18,7 +18,6 @@ function Shared.getGroupUnits(unit)
 end
 
 ---Process steps in order against their handlers and keep the rows they return
----Arrival, the reload cycle and fire support dispatch all carry out Rules' steps through here.
 ---@generic C, O
 ---@param steps string[] Steps from one Rules.evaluate* call
 ---@param handlers table<string, fun(ctx: C, obs: O): SBJ__LogResult|nil> Handlers keyed by Rules.STEP

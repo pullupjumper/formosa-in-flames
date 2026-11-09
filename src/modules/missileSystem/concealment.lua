@@ -5,7 +5,6 @@ local CargoProxy = require("src.modules.missileSystem.cargoProxy")
 
 local Concealment = {}
 
----Check if a unit is already loaded in the building's cargo
 ---@param building CMO__Unit
 ---@param unitGUID? string
 ---@return boolean # Whether the unit is loaded in the building
@@ -27,7 +26,6 @@ local function isHideSiteOccupied(building, unitGUID)
   return true
 end
 
----Find buildings within the mask area for TEL concealment
 ---@param operationalArea SBJ__OperationalArea
 ---@param sideName string
 ---@return CMO__SideUnit[]|nil # Array of building units or nil
@@ -48,7 +46,6 @@ local function findBuildingsInMaskArea(operationalArea, sideName)
   })
 end
 
----Select a random unoccupied building from the list
 ---@param buildings CMO__SideUnit[]
 ---@return CMO__Unit|nil # Random building from the list that is not occupied by a hide site
 local function selectRandomBuilding(buildings)
@@ -96,8 +93,6 @@ function Concealment.moveFromHideArea(unitState, unit)
 end
 
 ---Load launcher into a random building within mask area
----Failure fields omit the unit name because every caller already labels the row
----with the unit it was acting on.
 ---@param unitState SBJ__LauncherState|SBJ__TransloaderState
 ---@param unit CMO__Unit
 ---@param weaponDBID number|number[]|nil Launcher weapons kept in the cargo proxy; nil for a transloader

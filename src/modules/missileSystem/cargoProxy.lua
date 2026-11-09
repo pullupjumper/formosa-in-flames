@@ -12,7 +12,6 @@ local CARGO_ENTRY = {
 
 local WEAPON_CLEAR_AMOUNT = 999
 
----Normalize weapon DBID input to a set for fast lookup
 ---@param weaponDBID number|number[]|nil
 ---@return table<number, boolean> # Set of weapon DBIDs
 local function normalizeWeaponDBIDs(weaponDBID)
@@ -26,7 +25,6 @@ local function normalizeWeaponDBIDs(weaponDBID)
   return weaponDBIDSet
 end
 
----Create a cargo proxy unit on a base ship for a given unit DBID
 ---@param base CMO__Unit
 ---@param unitDbid number
 ---@param idx integer
@@ -49,7 +47,6 @@ local function createCargoProxy(base, unitDbid, idx, sideName)
   return GameApi.ScenEdit_GetUnit(cargoEntry.guid, sideName)
 end
 
----Clear all magazines and remove all mounts from a cargo proxy unit
 ---@param cargo CMO__Unit
 ---@param sideName string
 local function removeCargoProxyMounts(cargo, sideName)
@@ -65,7 +62,6 @@ local function removeCargoProxyMounts(cargo, sideName)
   end
 end
 
----Clone mount points from source unit to cargo proxy and tally tracked weapons
 ---@param sourceUnit CMO__Unit
 ---@param cargo CMO__Unit
 ---@param weaponDBIDSet table<number, boolean>
@@ -93,8 +89,6 @@ local function countWeaponsAndCloneMounts(sourceUnit, cargo, weaponDBIDSet)
   return weaponCountMap
 end
 
----Synchronize weapon reload counts on a cargo proxy unit
----Clears all tracked weapon reloads then sets them to actual counts
 ---@param cargo CMO__Unit
 ---@param sideName string
 ---@param weaponCountMap table<number, number>
@@ -123,8 +117,6 @@ local function updateWeaponReloads(cargo, sideName, weaponCountMap)
   end
 end
 
----Convert a single group member unit to a cargo proxy on a base ship
----Creates cargo proxy, resets loadout, clones mounts and weapons, then removes original
 ---@param base CMO__Unit
 ---@param sourceUnit CMO__Unit
 ---@param idx integer
@@ -159,7 +151,6 @@ local function normalizeGroupMember(base, sourceUnit, idx, loadCtx)
 end
 
 ---Simulate loading ground units onto a ship by creating cargo proxies
----Resolves unit group, clones weapon loadouts to cargo proxies, and removes originals
 ---@param base CMO__Unit
 ---@param unitName string Launcher or transloader name
 ---@param weaponDBID number|number[]|nil Weapons whose counts carry over; nil for a transloader

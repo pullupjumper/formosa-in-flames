@@ -8,7 +8,6 @@ local GroundStateStore = require("src.modules.missileSystem.groundStateStore")
 
 local Deployment = {}
 
----Position the last waypoint of a course leads to
 ---@param position SBJ__Position
 ---@return CMO__Location
 local function buildCourseEnd(position)
@@ -16,7 +15,6 @@ local function buildCourseEnd(position)
   return { latitude = point.latitude, longitude = point.longitude }
 end
 
----Remove a role's unit, or every member of its group, from the game
 ---@param context table<string, any> Role log context: system, role, unit, area
 ---@param sideName string
 ---@return SBJ__LogResult[] # Failure log rows
@@ -41,7 +39,6 @@ local function removeRoleUnits(context, sideName)
   return entries
 end
 
----Remove unwanted weapons and redistribute ammo for desired weapon types
 ---@param addedUnit CMO__Unit
 ---@param weaponDBIDs number[]
 ---@param sideName string
@@ -109,7 +106,6 @@ local function removeAndRedistributeWeapons(addedUnit, weaponDBIDs, sideName, co
   return entries
 end
 
----Fit a launcher's configured mounts and keep only its configured weapons
 ---@param battery SBJ__Battery
 ---@param addedUnit CMO__Unit
 ---@param sideName string
@@ -144,7 +140,6 @@ local function setArmament(battery, addedUnit, sideName, context)
   return entries
 end
 
----What differs between the three units of a battery. Everything else is the one path in deployRole.
 ---@class SBJ__BatteryRole
 ---@field role "launcher"|"transloader"|"canister_stock" Log `role` field and summary column
 ---@field resolveDescriptor fun(battery: SBJ__Battery): SBJ__LauncherDescriptor|SBJ__TransloaderDescriptor|SBJ__CanisterStockDescriptor
@@ -154,7 +149,6 @@ end
 ---@field buildSpawnPosition fun(area: SBJ__OperationalArea, isDeployed: boolean): CMO__Location Called per vehicle
 ---@field setUp? fun(battery: SBJ__Battery, addedUnit: CMO__Unit, sideName: string, context: table): SBJ__LogResult[]
 
----The units of one battery, in build and summary order
 ---@type SBJ__BatteryRole[]
 local BATTERY_ROLES = {
   {
@@ -173,7 +167,6 @@ local BATTERY_ROLES = {
       end
       return nil
     end,
-    -- A system that stays deployed starts at a random firing point; the others start hidden
     buildSpawnPosition = function(area, isDeployed)
       if isDeployed then
         return buildCourseEnd(area.FP[math.random(#area.FP)])
@@ -214,9 +207,6 @@ local BATTERY_ROLES = {
   },
 }
 
----Format the name of one vehicle in a group
----Every descriptor name ends with ", <launcher name>" (spec/core/missileSystemConfig_spec.lua), so the
----ordinal goes in front of the launcher name: "Ammo Sec, 1st Bn, X" -> "Ammo Sec, 2nd Coy, 1st Bn, X".
 ---@param battery SBJ__Battery
 ---@param descriptorName string
 ---@param index integer 1-based vehicle index
@@ -228,7 +218,6 @@ local function formatMemberName(battery, descriptorName, index)
   return prefix .. GameUtils.formatOrdinalUnitName(index, unitType, ", " .. launcherName)
 end
 
----Replace one role of one battery in the game: remove its old units, then build every vehicle
 ---@param battery SBJ__Battery
 ---@param batteryRole SBJ__BatteryRole
 ---@param sideName string
@@ -330,7 +319,6 @@ function Deployment.resolveBatteries(missileSystemConfigMap)
 end
 
 ---Replace the batteries' units in the game, each at its battery's operational area
----Logs one report: the failure rows, then one summary row per missile system, FAIL when any of its rows failed.
 ---@param sideName string
 ---@param batteries SBJ__Battery[]
 function Deployment.deployBatteries(sideName, batteries)

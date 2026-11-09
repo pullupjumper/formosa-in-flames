@@ -15,7 +15,6 @@ local ZONE_COLORS = {
 }
 local DEFAULT_ZONE_COLOR = "4d8b5cf6"
 
----Collect the names of every zone and arrival trigger built for the given areas
 ---@param operationalAreas SBJ__OperationalArea[]
 ---@param positionTypes string[]
 ---@param sideName string
@@ -43,7 +42,6 @@ local function buildNames(operationalAreas, positionTypes, sideName)
   return zoneNames, triggerNamesByEvent
 end
 
----Remove the side's standard zones whose names are listed, with their reference points
 ---@param zoneNames table<string, true>
 ---@param sideName string
 ---@return integer removedCount
@@ -71,7 +69,6 @@ local function removeZones(zoneNames, sideName)
   return removedCount, allSuccessful
 end
 
----Remove the listed unit-enters-area triggers from their events
 ---@param triggerNamesByEvent table<string, table<string, true>>
 ---@return integer removedCount
 ---@return boolean allSuccessful False when an event is missing or a removal fails
@@ -108,7 +105,6 @@ local function removeEventTriggers(triggerNamesByEvent)
   return removedCount, allSuccessful
 end
 
----Add a position's zone and its unit-enters-area trigger
 ---@param params SBJ__AddTriggerParams
 ---@return boolean success Whether trigger was successfully added
 ---@return string? reason Failure reason if trigger creation failed
@@ -155,7 +151,6 @@ local function addPositionTrigger(params)
   return false, "set_event_trigger_failed"
 end
 
----Add the mask zone built from the area's U-shape and store its reference points as the area's mask
 ---@param sideName string
 ---@param operationalArea SBJ__OperationalArea
 ---@return boolean # Whether the zone was created
@@ -172,7 +167,6 @@ local function addMaskZone(sideName, operationalArea)
   return true
 end
 
----Add every position trigger of an operational area
 ---@param operationalArea SBJ__OperationalArea
 ---@param positionTypes string[]
 ---@param sideName string
@@ -214,7 +208,6 @@ local function addPositionTriggers(operationalArea, positionTypes, sideName)
   return created, failed, failMessages
 end
 
----Parts built once per operational area besides its position triggers
 local AREA_PARTS = {
   { kind = "mask", build = addMaskZone, reason = "add_zone_failed" },
   { kind = "warehouse", build = Concealment.addWarehouses, reason = "add_warehouse_failed" },
@@ -267,8 +260,6 @@ function PositionZones.update(sideName, operationalAreas, operationalAreasToRemo
     end
   end
 
-  -- Both rows carry their own tag, so the report routes an incomplete cleanup to
-  -- the error sink without a separate module-wide flag.
   local cleanupReport = LogFormat.report(
     constants.TAGS.MISSILE_SYSTEM,
     "side=" .. sideName,

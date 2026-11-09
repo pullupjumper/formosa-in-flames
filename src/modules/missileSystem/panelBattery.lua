@@ -5,7 +5,6 @@ local GroundStateStore = require("src.modules.missileSystem.groundStateStore")
 
 local PanelBattery = {}
 
----Turn a control panel path into a fast-moving course
 ---@param path SBJ__MovementPath
 ---@return CMO__Waypoint[] # Waypoints at fast speed and flank throttle
 local function buildCourse(path)
@@ -23,7 +22,6 @@ local function buildCourse(path)
   return course
 end
 
----Pair each control panel path with the zone at the same position
 ---@param paths SBJ__MovementPath[]
 ---@param areas CMO__Location[][]
 ---@return SBJ__Position[]
@@ -38,8 +36,6 @@ local function buildPositions(paths, areas)
 end
 
 ---Build the operational area a control panel placement draws, under a random 3-letter name
----A warehouse loop ends in the reload area at its own position; without one the area has no WHRL, so
----transloaders leave their warehouse along RL. The inverse of buildPlacement.
 ---@param placement SBJ__BatteryPlacement
 ---@return SBJ__OperationalArea
 function PanelBattery.buildOperationalArea(placement)
@@ -89,7 +85,6 @@ local function buildWaypoints(...)
   return waypoints
 end
 
----Resolve each position's zone to the vertices the map draws
 ---@param sideName string
 ---@param positions SBJ__Position[]
 ---@return CMO__Location[][]
@@ -104,8 +99,6 @@ local function findPositionAreas(sideName, positions)
 end
 
 ---Draw an operational area the way the control panel map draws a placement
----An area stores one course per zone that already includes the reload leg, so the HA and ATP paths are
----stitched back from the first RL course. The inverse of buildOperationalArea.
 ---@param sideName string
 ---@param operationalArea SBJ__OperationalArea
 ---@return SBJ__BatteryPlacement
@@ -148,7 +141,6 @@ function PanelBattery.buildPlacement(sideName, operationalArea)
   }
 end
 
----Display labels for missile system states
 local STATE_LABELS = {
   [constants.MISSILE_UNIT_POSTURE.STATIC] = "STATIC",
   [constants.MISSILE_UNIT_POSTURE.REPOSITIONING] = "REPOSITIONING",
@@ -156,14 +148,12 @@ local STATE_LABELS = {
   [constants.MISSILE_UNIT_POSTURE.RELOAD] = "RELOAD",
 }
 
----Convert a missile system state enum to its display label
 ---@param state missileUnitPosture
 ---@return string # STATIC/REPOSITIONING/HIDE/RELOAD, or UNKNOWN
 local function formatState(state)
   return STATE_LABELS[state] or "UNKNOWN"
 end
 
----Calculate minutes elapsed since a reload started
 ---@param reloadStartTime number|nil Reload start time in seconds, nil when not reloading
 ---@param currentTime number
 ---@return number # Elapsed minutes rounded to 2 decimal places, never negative; 0 when not reloading
@@ -180,9 +170,6 @@ local function calculateReloadMinutes(reloadStartTime, currentTime)
   return minutes
 end
 
----Build a battery's status from its saved state
----Config pairs every launcher with a transloader and its canister stock, and every deploy sets the
----states of all three.
 ---@param systemConfig SBJ__MissileSystemConfig
 ---@param systemState SBJ__MissileSystemState
 ---@param launcherDescriptor SBJ__LauncherDescriptor
@@ -216,8 +203,6 @@ local function buildBatteryStatus(systemConfig, systemState, launcherDescriptor,
 end
 
 ---Build the batteries the control panel lists, each placed where it is now
----A battery is placed at its saved state's area, or its config area before its first deploy
----(GroundStateStore.resolveOperationalArea), and carries a status once it has a saved state.
 ---@param missileSystemConfigMap table<string, SBJ__MissileSystemConfig>
 ---@param groundState SBJ__GroundState
 ---@param sideName string

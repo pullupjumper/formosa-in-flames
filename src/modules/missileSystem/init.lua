@@ -18,7 +18,6 @@ local PanelBattery = require("src.modules.missileSystem.panelBattery")
 
 local MissileSystem = {}
 
----Position types whose zones and triggers are rebuilt when batteries are redeployed
 local REDEPLOY_POSITION_TYPES = {
   constants.POSITION_TYPES.RELOAD_POINT,
   constants.POSITION_TYPES.FIRING_POINT,
@@ -33,7 +32,6 @@ local function getMissileSystemTypes(config, sideName)
   return config[GameUtils.getCachedSideConfig(sideName).field].ground.missileSystemTypes
 end
 
----Find a launcher config descriptor by missile system and unit name
 ---@param config SBJ__Config
 ---@param sideName string
 ---@param missileSystemType string Missile system name in any case (e.g., "SRBM", "srbm")
@@ -44,7 +42,6 @@ local function findLauncherDescriptor(config, sideName, missileSystemType, launc
   return systemConfig and systemConfig.launchers[launcherName]
 end
 
----Find a launcher runtime state by missile system and unit name
 ---@param groundState SBJ__GroundState
 ---@param missileSystemType string Missile system name in any case (e.g., "SRBM", "srbm")
 ---@param launcherName string
@@ -55,7 +52,6 @@ local function findLauncherState(groundState, missileSystemType, launcherName)
 end
 
 ---Send a launcher from its hide area to its firing point when it is ready
----A unit is ready when it is hiding with enough ammunition; units already out are left alone.
 ---@param config SBJ__Config
 ---@param groundState SBJ__GroundState
 ---@param sideName string Side that owns the launcher
@@ -76,7 +72,6 @@ function MissileSystem.sendToFiringPoint(config, groundState, sideName, params)
   end
 
   if Rules.canSendToFiringPoint(launcherState, isLowAmmo) then
-    -- A single dispatch, not a report, so each failure is written on its own line.
     local isUnhidden, errorFields = Concealment.moveFromHideArea(launcherState, launcher)
     if not isUnhidden then
       Logger.warn(LogFormat.line("WARN", LogFormat.merge(
@@ -153,8 +148,6 @@ function MissileSystem.buildAttackingUnits(config, sideName, missileSystemType, 
   return attackingUnits
 end
 
----Find the states of a fire task's launchers that leave their position once the task ends
----SAM stays on station to guard the airspace, so it has none.
 ---@param groundState SBJ__GroundState
 ---@param missileSystemType string|nil Missile system name in any case (e.g., "SRBM", "srbm")
 ---@param launcherNames string[]|nil
@@ -199,7 +192,6 @@ function MissileSystem.abortFireTask(groundState, missileSystemType, launcherNam
   end
 end
 
----Check status of all missile systems and trigger corresponding actions
 ---@param groundState SBJ__GroundState
 ---@param missileSystemConfigMap table<string, SBJ__MissileSystemConfig>
 ---@param isAuto boolean
@@ -246,7 +238,6 @@ function MissileSystem.processSupplyAssetDestruction(config, saveData, unit)
       unit, missileSystemConfigMap[missileSystemType], systemState
     )
 
-    -- A destroyed unit belongs to at most one system, so the first match ends the search.
     if success and result then
       Logger.log(constants.TAGS.MISSILE_SYSTEM, LogFormat.line(result.tag, {
         system = result.system,
@@ -266,9 +257,6 @@ function MissileSystem.processSupplyAssetDestruction(config, saveData, unit)
 end
 
 ---Move batteries to the operational areas submitted by the control panel, then rebuild their zones, units and state
----Only the moved batteries are rebuilt; every other battery keeps its units and runtime state. Config is
----only read. The area a battery leaves comes from its state, so a move after a save/load removes the
----zones the battery really has.
 ---@param config SBJ__Config
 ---@param saveData SBJ__SaveData
 ---@param sideName string
@@ -289,7 +277,6 @@ function MissileSystem.deployFromControlPanel(config, saveData, sideName, redepl
     end
   end
 
-  -- PositionZones writes the mask onto the new areas, which resetBatteryStates then copies into state
   PositionZones.update(sideName, operationalAreas, operationalAreasToRemove, REDEPLOY_POSITION_TYPES)
   Deployment.deployBatteries(sideName, batteries)
   GroundStateStore.resetBatteryStates(groundState, batteries)
@@ -310,8 +297,6 @@ function MissileSystem.buildPanelBatteries(config, saveData, sideName)
 end
 
 ---Add a side's missile system units and build their runtime states from config
----Each battery goes where it stands now: a battery the control panel moved has no zones left at its config
----area, so it is added at its saved area and only a never-deployed battery uses its config area.
 ---@param config SBJ__Config
 ---@param saveData SBJ__SaveData
 ---@param sideName string

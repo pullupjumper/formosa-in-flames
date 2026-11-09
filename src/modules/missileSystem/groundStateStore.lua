@@ -3,7 +3,6 @@ local Utils = require("src.utils.utils")
 local GroundStateStore = {}
 
 ---Join a unit to its battery's config descriptors by config links
----Config pairs every launcher with one transloader and its canister stock, so either end finds the others.
 ---@param systemConfig SBJ__MissileSystemConfig
 ---@param unitName string Launcher or transloader name
 ---@return SBJ__LauncherDescriptor|nil launcher
@@ -70,7 +69,6 @@ function GroundStateStore.findUnitSystem(groundState, missileSystemConfigMap, un
   return nil, nil
 end
 
----Handle logic when transloader is destroyed
 ---@param unit CMO__Unit
 ---@param systemConfig SBJ__MissileSystemConfig
 ---@param systemState SBJ__MissileSystemState
@@ -98,7 +96,6 @@ function GroundStateStore.updateSupplyAssetAmmo(unit, systemConfig, systemState)
     return false, nil
   end
 
-  -- The destroyed unit is one vehicle; transloader state is keyed by its group's name
   local transloaderState = systemState.transloaders[unit.group.name]
   local transloaderDescriptor = systemConfig.transloaders[unit.group.name]
 
@@ -127,7 +124,6 @@ function GroundStateStore.updateSupplyAssetAmmo(unit, systemConfig, systemState)
 end
 
 ---Fill the default per-system state for every system in config
----Existing fields are kept, so pre-seeded extras (e.g. Taiwan ascm.test) survive
 ---@param missileSystemConfigMap table<string, SBJ__MissileSystemConfig>
 ---@param groundState SBJ__GroundState
 function GroundStateStore.ensureGroundState(missileSystemConfigMap, groundState)
@@ -146,8 +142,6 @@ function GroundStateStore.ensureGroundState(missileSystemConfigMap, groundState)
 end
 
 ---Set each battery's runtime state fresh from its config descriptors' starting values, at the battery's operational area
----Only the given batteries change; every other battery keeps its runtime state. Copies the area, so run it
----after PositionZones.update has written the mask onto a new area.
 ---@param groundState SBJ__GroundState
 ---@param batteries SBJ__Battery[]
 function GroundStateStore.resetBatteryStates(groundState, batteries)
@@ -174,7 +168,6 @@ function GroundStateStore.resetBatteryStates(groundState, batteries)
 end
 
 ---Resolve where a battery is now: its saved state's area, or its config area before its first deploy
----A state area without a name is a copy of the config area made by a save from before areas had names.
 ---Returns the stored table; copy it before changing it.
 ---@param groundState SBJ__GroundState
 ---@param missileSystemType string

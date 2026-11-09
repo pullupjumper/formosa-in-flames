@@ -18,7 +18,6 @@ function Ammo.transferCanisters(transloaderState, canisterStockState, capacity)
 end
 
 ---Build the reloads a launcher's group needs, filling each unit and weapon in order until the stock runs out
----Reads CMO only, so the plan can be decided on before any reload is written.
 ---@param launcher CMO__Unit
 ---@param weaponDBID number|number[]
 ---@param stock integer Missiles the transloader carries
@@ -61,7 +60,6 @@ function Ammo.reloadLauncher(transloaderState, plan)
   return plan.count
 end
 
----Sum loaded and maximum weapons across every unit of a launcher's group
 ---@param launcher CMO__Unit
 ---@param weaponDBID number|number[]
 ---@return integer current Weapons loaded
@@ -100,7 +98,6 @@ function Ammo.isLowAmmo(launcher, percentage, weaponDBID)
   return (totalCurrent / totalMax * 100) <= percentage
 end
 
----Compute usage percentage rounded to integer; returns 0 when max is 0 to avoid divide-by-zero
 ---@param current number
 ---@param max number
 ---@return integer # Percentage in 0-100 range, rounded to nearest integer
@@ -109,7 +106,6 @@ local function calculatePercentage(current, max)
   return math.floor(current / max * 100 + 0.5)
 end
 
----Sum ammunition across all launchers of a missile system by querying live game state
 ---@param launcherMap table<string, SBJ__LauncherState>
 ---@param descriptorMap table<string, SBJ__LauncherDescriptor>
 ---@param sideName string
@@ -131,7 +127,6 @@ local function countLaunchers(launcherMap, descriptorMap, sideName)
   return subtotal
 end
 
----Sum ammunition across state-tracked units (transloaders or canister stocks)
 ---@param stateMap table<string, SBJ__TransloaderState|SBJ__CanisterStockState>
 ---@param descriptorMap table<string, SBJ__TransloaderDescriptor|SBJ__CanisterStockDescriptor>
 ---@return SBJ__AmmoSubtotalEntry # Subtotal with current/max/percentage

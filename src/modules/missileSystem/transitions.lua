@@ -2,8 +2,6 @@ local GameApi = require("src.utils.gameApi")
 local constants = require("src.core.constants")
 local Movement = require("src.modules.missileSystem.movement")
 
----The only writer of a battery's state, reload clock and stow clock.
----Other files issue CMO commands and ask this one to record what the commands mean.
 local Transitions = {}
 
 ---Send a unit on a move order; it is repositioning only when the order went out

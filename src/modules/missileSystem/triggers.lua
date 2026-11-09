@@ -1,10 +1,7 @@
 local constants = require("src.core.constants")
 
----Names of the zones and arrival triggers built for an operational area.
----Redeploy finds what to remove by these names, so the scenario's own zones must follow them too.
 local Triggers = {}
 
----Position types whose triggers drive arrival handling
 local ARRIVAL_POSITION_TYPES = {
   [constants.POSITION_TYPES.FIRING_POINT] = true,
   [constants.POSITION_TYPES.HIDE_AREA] = true,
@@ -13,7 +10,6 @@ local ARRIVAL_POSITION_TYPES = {
 }
 
 ---Build the CMO event name that collects a side's arrival triggers for one position type.
----Must match the event already defined in the scenario.
 ---@param sideName string
 ---@param positionType string
 ---@return string

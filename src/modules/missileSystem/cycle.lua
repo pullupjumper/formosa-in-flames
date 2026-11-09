@@ -9,13 +9,11 @@ local Rules = require("src.modules.missileSystem.rules")
 local Shared = require("src.modules.missileSystem.shared")
 local Transitions = require("src.modules.missileSystem.transitions")
 
----Runs the reload cycle: observes each unit, asks Rules for the steps and carries them out.
 local Cycle = {}
 
 local STEP = Rules.STEP
 local ORDER = Movement.ORDER
 
----Step that sends the launcher on a move order
 ---@param order SBJ__MoveOrder
 ---@return fun(tickCtx: SBJ__LauncherTickContext): SBJ__LogResult
 local function departLauncher(order)
@@ -24,7 +22,6 @@ local function departLauncher(order)
   end
 end
 
----Launcher steps keyed by Rules.STEP; each one acts on CMO, records the transition and returns its log row
 ---@type table<string, fun(tickCtx: SBJ__LauncherTickContext, pair: SBJ__ReloadPair): SBJ__LogResult|nil>
 local LAUNCHER_STEPS = {
   [STEP.START_STOW] = function(tickCtx)
@@ -120,7 +117,6 @@ local LAUNCHER_STEPS = {
   [STEP.MOVE_TO_FIRING_POINT] = departLauncher(ORDER.FIRING_POINT),
 }
 
----Transloader steps keyed by Rules.STEP
 ---@type table<string, fun(tickCtx: SBJ__TransloaderTickContext, canisterStockState: SBJ__CanisterStockState): SBJ__LogResult|nil>
 local TRANSLOADER_STEPS = {
   [STEP.MOVE_TO_AMMUNITION_TRANSFER_POINT] = function(tickCtx)
@@ -165,7 +161,6 @@ local TRANSLOADER_STEPS = {
   end,
 }
 
----Run one reload cycle step for a launcher
 ---@param systemState SBJ__MissileSystemState
 ---@param runCtx SBJ__CycleRunContext
 ---@param launcherState SBJ__LauncherState Its config descriptor must exist
@@ -193,7 +188,6 @@ local function processLauncher(systemState, runCtx, launcherState, launcher)
   return Shared.executeSteps(Rules.evaluateLauncherTick(tickCtx, pair), LAUNCHER_STEPS, tickCtx, pair)
 end
 
----Run one reload cycle step for a transloader
 ---@param systemState SBJ__MissileSystemState
 ---@param runCtx SBJ__CycleRunContext
 ---@param transloaderState SBJ__TransloaderState Its config descriptor must exist
@@ -222,7 +216,6 @@ local function processTransloader(systemState, runCtx, transloaderState, translo
     canisterStockState)
 end
 
----Log row for a unit whose state has no config descriptor, e.g. config dropped its battery after a save
 ---@param unitName string
 ---@return SBJ__LogResult
 local function buildDescriptorNotFound(unitName)
@@ -230,7 +223,6 @@ local function buildDescriptorNotFound(unitName)
 end
 
 ---Process missile-system reload cycles and return structured results
----Launchers go first: their steps change the transloader states the transloader loop then reads.
 ---@param systemState SBJ__MissileSystemState
 ---@param runCtx SBJ__CycleRunContext
 ---@param sideName string

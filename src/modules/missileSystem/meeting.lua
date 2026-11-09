@@ -2,7 +2,6 @@ local GameApi = require("src.utils.gameApi")
 local Ammo = require("src.modules.missileSystem.ammo")
 local GroundStateStore = require("src.modules.missileSystem.groundStateStore")
 
----Finds where battery units stand and which partner they can meet. Decides nothing: Rules does.
 local Meeting = {}
 
 ---Find the RL zone of an operational area that a unit stands in
@@ -19,7 +18,6 @@ function Meeting.findReloadArea(unit, operationalArea)
   return nil
 end
 
----Resolve the CMO unit for a state, reusing the triggering unit when names match
 ---@param unitState SBJ__LauncherState|SBJ__TransloaderState
 ---@param triggeringUnit CMO__Unit
 ---@return CMO__Unit|nil # CMO unit or nil if lookup fails
