@@ -687,7 +687,7 @@ function ScenEdit_DeleteMine(params) end
 ---@class SBJ__ZoneState: table
 ---@field phase string Current phase (constants.AMPHIBIOUS_PHASES value)
 ---@field amphibiousAssaultStartTime? number Amphibious assault start timestamp
----@field airlandingMissionStartTime? number Air landing mission start timestamp
+---@field lastCargoLoadAt? number Time of the last remaining-cargo load, set when the assault begins
 ---@field lanes? SBJ__LanePlanState Water and beach lanes, built when mine clearing starts
 ---@field minesweepers? table<string, SBJ__MinesweeperState> Type 082 progress indexed by GUID
 ---@field boats? table<string, SBJ__AssaultBoatState> Assault boat pairing and progress indexed by boat GUID

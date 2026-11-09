@@ -25,10 +25,13 @@ AcvWave.ACV_TYPES = ACV_TYPES
 ---@param guids string[]
 ---@return integer
 local function removeMissingACVs(zoneState, guids)
+  local alive = 0
   for i = #guids, 1, -1 do
-    TrackedUnits.removeMissing(zoneState, guids[i])
+    if not TrackedUnits.removeMissing(zoneState, guids[i]) then
+      alive = alive + 1
+    end
   end
-  return #guids
+  return alive
 end
 
 ---Calculate the remaining quota for one ACV type. The quota pauses at zero and resumes on losses or timeout

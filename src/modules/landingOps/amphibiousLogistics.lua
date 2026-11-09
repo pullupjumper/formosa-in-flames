@@ -225,7 +225,7 @@ end
 ---Transfer cargo to the embarked units of Type 075/076 LHDs and Type 071 LPDs.
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param unitsInHoldingAreas CMO__Unit[]
----@return boolean # True if all transfers completed
+---@return boolean # Always true
 function AmphibiousLogistics.transfer(zone, unitsInHoldingAreas)
   local report = LogFormat.report(constants.TAGS.AMPHIBIOUS_LOGISTICS, "zone=" .. zone.name, "Transfer")
 
@@ -241,7 +241,7 @@ function AmphibiousLogistics.transfer(zone, unitsInHoldingAreas)
 end
 
 ---@param transportAircraft SBJ__TransportAircraftDescriptor
----@return boolean # True if all transfers completed
+---@return boolean # Always true
 function AmphibiousLogistics.transferTransportAircraftCargo(transportAircraft)
   local report = LogFormat.report(constants.TAGS.AMPHIBIOUS_LOGISTICS, "transportAircraft", "Transfer cargo")
 
@@ -259,7 +259,7 @@ end
 ---Reload transport helicopters and landing craft on Type 075/076 and Type 071 ships.
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param units CMO__SideUnit[]
----@return boolean # True if all remaining cargo was transferred
+---@return boolean # Always true
 function AmphibiousLogistics.transferRemainingCargos(zone, units)
   local report = LogFormat.report(
     constants.TAGS.AMPHIBIOUS_LOGISTICS, "zone=" .. zone.name, "Transfer remaining cargos")

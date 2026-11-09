@@ -174,7 +174,7 @@ end
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
 ---@param ships CMO__SideUnit[]
----@return boolean # Always true. A zone without boats has nothing to launch
+---@return boolean # True once boats are paired, false when the zone has no lanes
 function AssaultBoat.pairBoats(zone, zoneState, ships)
   local lanes = zoneState.lanes
 

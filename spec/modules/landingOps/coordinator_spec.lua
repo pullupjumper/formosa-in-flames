@@ -71,7 +71,7 @@ describe("LandingOps Coordinator", function()
     local zoneState = {
       phase = constants.AMPHIBIOUS_PHASES.MOVING,
       amphibiousAssaultStartTime = nil,
-      airlandingMissionStartTime = nil,
+      lastCargoLoadAt = nil,
     }
     if overrides then
       for k, v in pairs(overrides) do
@@ -337,7 +337,7 @@ describe("LandingOps Coordinator", function()
 
       assert.are.equal(constants.AMPHIBIOUS_PHASES.MINE_CLEARING, landingState.amphibOps.zoneStates.Taoyuan.phase)
       assert.stub(stubStartMineClearing).was.called(1)
-      assert.are.equal(1000, landingState.amphibOps.zoneStates.Taoyuan.airlandingMissionStartTime)
+      assert.are.equal(1000, landingState.amphibOps.zoneStates.Taoyuan.lastCargoLoadAt)
       assert.stub(stubMoveToLaunchStations).was_not.called()
     end)
 
@@ -356,7 +356,7 @@ describe("LandingOps Coordinator", function()
         { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
 
       assert.are.equal(constants.AMPHIBIOUS_PHASES.WAITING_ASSAULT, landingState.amphibOps.zoneStates.Taoyuan.phase)
-      assert.is_nil(landingState.amphibOps.zoneStates.Taoyuan.airlandingMissionStartTime)
+      assert.is_nil(landingState.amphibOps.zoneStates.Taoyuan.lastCargoLoadAt)
     end)
 
     it("should keep MINE_CLEARING and LSTs anchored while sweepers are working", function()
@@ -568,13 +568,13 @@ describe("LandingOps Coordinator", function()
 
       landingState.amphibOps.zoneStates.Taoyuan = buildZoneState({
         phase = constants.AMPHIBIOUS_PHASES.COMPLETED,
-        airlandingMissionStartTime = 100,
+        lastCargoLoadAt = 100,
       })
 
       Coordinator.process(config, landingState,
         { contacts = buildContacts(), currentTime = 7300, filteredShips = buildFilteredShips() })
 
-      assert.are.equal(7300, landingState.amphibOps.zoneStates.Taoyuan.airlandingMissionStartTime)
+      assert.are.equal(7300, landingState.amphibOps.zoneStates.Taoyuan.lastCargoLoadAt)
       assert.stub(stubTransferRemainingCargos).was.called(1)
     end)
 
@@ -585,7 +585,7 @@ describe("LandingOps Coordinator", function()
       local landingState = buildLandingState()
       landingState.amphibOps.zoneStates.Taoyuan = buildZoneState({
         phase = constants.AMPHIBIOUS_PHASES.COMPLETED,
-        airlandingMissionStartTime = 100,
+        lastCargoLoadAt = 100,
       })
 
       Coordinator.process(config, landingState,
@@ -600,7 +600,7 @@ describe("LandingOps Coordinator", function()
       local landingState = buildLandingState()
       landingState.amphibOps.zoneStates.Taoyuan = buildZoneState({
         phase = constants.AMPHIBIOUS_PHASES.COMPLETED,
-        airlandingMissionStartTime = 100,
+        lastCargoLoadAt = 100,
       })
 
       Coordinator.process(config, landingState,

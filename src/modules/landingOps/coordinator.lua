@@ -101,7 +101,7 @@ local function stepWaitingAssault(tickCtx, zone, zoneState)
   end
 
   if MineClearing.startMineClearing(amphibOps, zone, zoneState, tickCtx.filteredShips) then
-    zoneState.airlandingMissionStartTime = tickCtx.currentTime
+    zoneState.lastCargoLoadAt = tickCtx.currentTime
     zoneState.phase = constants.AMPHIBIOUS_PHASES.MINE_CLEARING
   end
 end
@@ -224,8 +224,8 @@ local function processRemainingCargoTransfer(tickCtx)
   for _, zone in ipairs(config.red.amphibOps.zones) do
     local zoneState = landingState.amphibOps.zoneStates[zone.name]
 
-    if zoneState.airlandingMissionStartTime then
-      local elapsed = currentTime - zoneState.airlandingMissionStartTime
+    if zoneState.lastCargoLoadAt then
+      local elapsed = currentTime - zoneState.lastCargoLoadAt
 
       if elapsed >= config.red.amphibOps.heliWave.cargoReloadSec then
         local ok = AmphibiousLogistics.transferRemainingCargos(zone, filteredShips)
@@ -235,7 +235,7 @@ local function processRemainingCargoTransfer(tickCtx)
             AmphibiousLogistics.transferTransportAircraftCargo(zone.air.transportAircraft)
           end
 
-          zoneState.airlandingMissionStartTime = currentTime
+          zoneState.lastCargoLoadAt = currentTime
         end
       end
     end

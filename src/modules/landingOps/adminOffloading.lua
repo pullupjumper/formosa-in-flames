@@ -31,7 +31,7 @@ local DEFAULT_CARGO_TYPE = "Facility"
 ---Project the barge position onto the LST approach bearing line with spherical geometry.
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param unit CMO__Unit
----@return CMO__Waypoint[]|nil # Destination waypoint, or nil on error
+---@return CMO__Waypoint|nil # Destination waypoint, or nil on error
 local function buildCourseForBarge(zone, unit)
   local points = GameApi.ScenEdit_GetReferencePoints({ side = constants.SIDES.RED, area = zone.landing.offloadArea })
 
@@ -75,7 +75,7 @@ end
 
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param unit CMO__Unit
----@param bargeDest CMO__Waypoint[] Barge's destination waypoint
+---@param bargeDest CMO__Waypoint Barge's destination waypoint
 ---@return CMO__Waypoint[]|nil # Two-waypoint course (approach, then barge position), or nil on error
 local function buildCourseForRORO(zone, unit, bargeDest)
   local destination = GameApi.World_GetPointFromBearing({
@@ -99,7 +99,7 @@ end
 ---@param unit CMO__Unit
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param bargeMap table<string, SBJ__BargeState> Barge registry indexed by barge GUID
----@return CMO__Waypoint[]|nil dest Barge destination for RORO pairing, nil when the course failed
+---@return CMO__Waypoint|nil dest Barge destination for RORO pairing, nil when the course failed
 ---@return SBJ__LogResult result Deferred log result describing the outcome
 local function processBarge(unit, zone, bargeMap)
   local destination = buildCourseForBarge(zone, unit)
@@ -258,7 +258,7 @@ end
 
 ---@param bargeMap table<string, SBJ__BargeState> Barge registry indexed by barge GUID
 ---@param ship CMO__Unit
----@return boolean # True if the bridge was created and is now destroyed
+---@return boolean # True if the barge has no bridge or its bridge is destroyed
 local function isBridgeDestroyed(bargeMap, ship)
   if bargeMap[ship.guid] and bargeMap[ship.guid].bridgeGUID then
     local bridge = GameApi.ScenEdit_GetUnit(bargeMap[ship.guid].bridgeGUID)
@@ -375,11 +375,11 @@ end
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param bargeMap table<string, SBJ__BargeState> Barge registry indexed by barge GUID
 ---@param filteredUnits CMO__SideUnit[]
----@return boolean # True if admin offloading started
+---@return boolean # Always true
 function AdminOffloading.startAdminOffloading(zone, bargeMap, filteredUnits)
   ---@type { unit: CMO__Unit, zone: SBJ__OperationalZoneDescriptor }[]
   local roros = {}
-  ---@type { unit: CMO__Unit, zone: SBJ__OperationalZoneDescriptor, dest: CMO__Waypoint[] }[]
+  ---@type { unit: CMO__Unit, zone: SBJ__OperationalZoneDescriptor, dest: CMO__Waypoint }[]
   local bargeEntries = {}
   local report = LogFormat.report(constants.TAGS.ADMIN_OFFLOADING, "zone=" .. zone.name, "Admin offloading")
 

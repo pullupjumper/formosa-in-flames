@@ -514,7 +514,7 @@ end
 ---@param tickCtx SBJ__LandingTickContext
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
----@return boolean # True if the wave plan is set
+---@return boolean # Always true
 function HeliWave.schedule(tickCtx, zone, zoneState)
   local amphibOps, currentTime = tickCtx.config.red.amphibOps, tickCtx.currentTime
   local flightCtx = buildFlightContext(zone, zoneState, getHeliConfig(tickCtx))

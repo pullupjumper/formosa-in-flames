@@ -42,7 +42,7 @@ end
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
 ---@param currentTime number
----@return boolean # Always true. A missing obstacle area gives no cells
+---@return boolean # True once clearing started, false when the zone has no lanes
 function ObstacleClearing.startObstacleClearing(amphibOps, zone, zoneState, currentTime)
   local lanes = zoneState.lanes
 
