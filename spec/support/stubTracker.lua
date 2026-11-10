@@ -1,4 +1,6 @@
 -- Shared stub bookkeeping for specs: register each stub, revert them all in after_each
+local stub = require("luassert.stub")
+
 local StubTracker = {}
 
 ---@type luassert.spy[]
@@ -11,6 +13,14 @@ local activeStubs = {}
 function StubTracker.track(s)
   table.insert(activeStubs, s)
   return s
+end
+
+---Stub a method and register the stub
+---@param obj table
+---@param method string
+---@return luassert.spy
+function StubTracker.stub(obj, method)
+  return StubTracker.track(stub(obj, method))
 end
 
 ---Revert every registered stub, newest first
