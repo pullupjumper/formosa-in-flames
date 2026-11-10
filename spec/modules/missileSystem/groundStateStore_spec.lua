@@ -1,29 +1,21 @@
 ---@diagnostic disable: need-check-nil, assign-type-mismatch, cast-local-type, param-type-mismatch, inject-field, missing-fields
--- MissileSystem GroundStateStore Unit Tests
 local stub = require("luassert.stub")
+local StubTracker = require("spec.support.stubTracker")
 local GroundStateStore = require("src.modules.missileSystem.groundStateStore")
 local Logger = require("src.utils.logger")
 
 describe("MissileSystem GroundStateStore", function()
-  ---@type luassert.spy[]
-  local activeStubs
+  local trackStub = StubTracker.stub
+
 
   before_each(function()
-    activeStubs = {}
-    table.insert(activeStubs, stub(Logger, "log"))
-    table.insert(activeStubs, stub(Logger, "error"))
+    trackStub(Logger, "log")
+    trackStub(Logger, "error")
   end)
 
   after_each(function()
-    for i = #activeStubs, 1, -1 do
-      activeStubs[i]:revert()
-    end
-    activeStubs = {}
+    StubTracker.revertAll()
   end)
-
-  -- ============================================================================
-  -- updateSupplyAssetAmmo
-  -- ============================================================================
 
   describe("updateSupplyAssetAmmo", function()
     local mockSystemConfig, mockSystemState
@@ -59,7 +51,6 @@ describe("MissileSystem GroundStateStore", function()
       }
     end)
 
-    -- Positive: clears canister stock ammo on destruction
     it("should set weaponCountCurrent to 0 when canister stock with ammo is destroyed", function()
       local unit = { name = "Canister Stock Alpha" }
 
@@ -73,7 +64,6 @@ describe("MissileSystem GroundStateStore", function()
       assert.are.equal(-100, detail.delta)
     end)
 
-    -- Positive: reduces transloader ammo proportionally on destruction
     it("should reduce weaponCountCurrent proportionally when transloader is destroyed", function()
       local unit = {
         name = "Resupply Vehicle 1",
@@ -91,7 +81,6 @@ describe("MissileSystem GroundStateStore", function()
       assert.are.equal(-5, detail.delta)
     end)
 
-    -- Boundary: clamps transloader ammo at zero
     it("should set weaponCountCurrent to 0 when reduction would go negative", function()
       local unit = {
         name = "Resupply Vehicle 1",
@@ -104,7 +93,6 @@ describe("MissileSystem GroundStateStore", function()
       assert.are.equal(0, mockSystemState.transloaders["Resupply Group Beta"].weaponCountCurrent)
     end)
 
-    -- Negative: returns false when transloader has no ammo
     it("should return false when transloader has no ammo", function()
       local unit = {
         name = "Resupply Vehicle 1",
@@ -118,7 +106,6 @@ describe("MissileSystem GroundStateStore", function()
       assert.are.equal(0, mockSystemState.transloaders["Resupply Group Empty"].weaponCountCurrent)
     end)
 
-    -- Negative: returns false for unknown units
     it("should return false when unit is not in canisterStocks or transloaders", function()
       local unit = {
         name = "Unknown Unit",
@@ -130,7 +117,6 @@ describe("MissileSystem GroundStateStore", function()
       assert.is_false(result)
     end)
 
-    -- Positive: handles multiple destructions correctly
     it("should handle multiple destructions correctly", function()
       local unit1 = {
         name = "Resupply Vehicle 1",
@@ -147,7 +133,6 @@ describe("MissileSystem GroundStateStore", function()
       assert.are.equal(10, mockSystemState.transloaders["Resupply Group Alpha"].weaponCountCurrent)
     end)
 
-    -- Positive: prioritizes canister stock match over transloader group match
     it("should prioritize canister stock match over transloader match", function()
       mockSystemConfig.transloaders["Canister Stock Alpha"] = {
         name = "Canister Stock Alpha",
@@ -165,7 +150,6 @@ describe("MissileSystem GroundStateStore", function()
       assert.are.equal(50, mockSystemState.transloaders["Canister Stock Alpha"].weaponCountCurrent)
     end)
 
-    -- Positive: ammo per vehicle follows config, so a config change reaches an old save
     it("should take each vehicle's share from the config descriptor", function()
       mockSystemConfig.transloaders["Resupply Group Alpha"].weaponCountDefault = 40
       local unit = { name = "Resupply Vehicle 1", group = { name = "Resupply Group Alpha" } }
@@ -175,7 +159,6 @@ describe("MissileSystem GroundStateStore", function()
       assert.are.equal(10, mockSystemState.transloaders["Resupply Group Alpha"].weaponCountCurrent)
     end)
 
-    -- Negative: a transloader state whose battery config dropped is left alone
     it("should return false when the transloader has no config descriptor", function()
       mockSystemConfig.transloaders["Resupply Group Alpha"] = nil
       local unit = { name = "Resupply Vehicle 1", group = { name = "Resupply Group Alpha" } }
@@ -185,10 +168,6 @@ describe("MissileSystem GroundStateStore", function()
     end)
   end)
 
-  -- ============================================================================
-  -- resolveDescriptors
-  -- ============================================================================
-
   describe("resolveDescriptors", function()
     local systemConfig = {
       launchers = { FU1 = { name = "FU1", transloader = "RU1" } },
@@ -196,7 +175,6 @@ describe("MissileSystem GroundStateStore", function()
       canisterStocks = { AD1 = { name = "AD1" } },
     }
 
-    -- Positive: either end of the battery resolves all three descriptors
     for _, unitName in ipairs({ "FU1", "RU1" }) do
       it("should resolve the battery from " .. unitName, function()
         local launcher, transloader, canisterStock = GroundStateStore.resolveDescriptors(systemConfig, unitName)
@@ -207,15 +185,10 @@ describe("MissileSystem GroundStateStore", function()
       end)
     end
 
-    -- Negative: a name config does not know resolves nothing
     it("should resolve nothing for an unknown name", function()
       assert.is_nil(GroundStateStore.resolveDescriptors(systemConfig, "nobody"))
     end)
   end)
-
-  -- ============================================================================
-  -- findUnitSystem
-  -- ============================================================================
 
   describe("findUnitSystem", function()
     local groundState, configMap
@@ -228,7 +201,6 @@ describe("MissileSystem GroundStateStore", function()
       configMap = { srbm = {}, sam = {} }
     end)
 
-    -- Positive: launcher and transloader both find their own system
     it("should find the system that tracks a launcher", function()
       local systemState, missileSystemType = GroundStateStore.findUnitSystem(groundState, configMap, "FU1")
 
@@ -242,7 +214,6 @@ describe("MissileSystem GroundStateStore", function()
       assert.are.equal("srbm", missileSystemType)
     end)
 
-    -- Negative: untracked, disabled, or config-less systems are not found
     it("should find nothing for an untracked unit", function()
       assert.is_nil(GroundStateStore.findUnitSystem(groundState, configMap, "nobody"))
     end)
@@ -259,10 +230,6 @@ describe("MissileSystem GroundStateStore", function()
       assert.is_nil(GroundStateStore.findUnitSystem(groundState, configMap, "SAM1"))
     end)
   end)
-
-  -- ============================================================================
-  -- resolvePair
-  -- ============================================================================
 
   describe("resolvePair", function()
     local systemConfig, systemState
@@ -290,10 +257,8 @@ describe("MissileSystem GroundStateStore", function()
     end)
 
     local cases = {
-      -- Positive: either end of the pair resolves the whole chain
       { desc = "launcher name", unitName = "FU1", launcher = "FU1", transloader = "RU1", canisterStock = "AD1" },
       { desc = "transloader name", unitName = "RU1", launcher = "FU1", transloader = "RU1", canisterStock = "AD1" },
-      -- Negative: an untracked state is nil, the others still resolve through config links
       { desc = "launcher whose partners have no state", unitName = "FU2", stateless = { "RU2", "AD2" }, launcher = "FU2" },
       { desc = "transloader whose launcher has no state", unitName = "RU1", stateless = { "FU1" }, transloader = "RU1", canisterStock = "AD1" },
       { desc = "unknown name", unitName = "nobody" },
@@ -317,12 +282,7 @@ describe("MissileSystem GroundStateStore", function()
     end
   end)
 
-  -- ============================================================================
-  -- ensureGroundState
-  -- ============================================================================
-
   describe("ensureGroundState", function()
-    -- Positive: every configured system gets its full default state; timers stay in config
     it("should create default state for each configured system", function()
       local missileSystemConfigMap = { srbm = { reloadTime = 300, stowTime = 60 } }
       local groundState = {}
@@ -338,7 +298,6 @@ describe("MissileSystem GroundStateStore", function()
       }, groundState.missileSystemTypes.srbm)
     end)
 
-    -- Positive: extras seeded elsewhere (Taiwan ascm.test) must survive seeding
     it("should keep fields already present on the system state", function()
       local test = { isAntishipMissionActivated = false }
       local launchers = { ["FU-1"] = { name = "FU-1" } }
@@ -352,7 +311,6 @@ describe("MissileSystem GroundStateStore", function()
       assert.are.equal(launchers, groundState.missileSystemTypes.ascm.launchers)
     end)
 
-    -- Negative: side-level keys that are not systems are left alone
     it("should not touch ground keys absent from config", function()
       local missileSystemConfigMap = {}
       local groundState = { enabled = true, fireSupportPlan = {} }
@@ -362,10 +320,6 @@ describe("MissileSystem GroundStateStore", function()
       assert.are.same({ enabled = true, fireSupportPlan = {}, missileSystemTypes = {} }, groundState)
     end)
   end)
-
-  -- ============================================================================
-  -- resetBatteryStates
-  -- ============================================================================
 
   describe("resetBatteryStates", function()
     ---One battery whose config descriptors carry the config area
@@ -391,7 +345,6 @@ describe("MissileSystem GroundStateStore", function()
       return { missileSystemTypes = { srbm = { launchers = {}, transloaders = {}, canisterStocks = {} } } }
     end
 
-    -- Positive: the three units get fresh state copies at the battery's area
     it("should copy the battery's descriptors into state at the battery's area", function()
       local battery = buildBattery("A", { name = "OPAREA-NEW" })
       local groundState = buildGroundState()
@@ -405,7 +358,6 @@ describe("MissileSystem GroundStateStore", function()
       assert.are.equal(40, systemState.canisterStocks["AMMO-A"].weaponCountCurrent)
     end)
 
-    -- Positive: state holds only what changes at runtime; everything else stays in config
     it("should keep only runtime values in state", function()
       local area = { name = "OPAREA-NEW" }
       local groundState = buildGroundState()
@@ -419,7 +371,6 @@ describe("MissileSystem GroundStateStore", function()
       }, groundState.missileSystemTypes.srbm)
     end)
 
-    -- Negative: state must not alias config or the battery, or runtime writes would leak back
     it("should not share tables with config or the battery's area", function()
       local battery = buildBattery("A")
       local groundState = buildGroundState()
@@ -433,7 +384,6 @@ describe("MissileSystem GroundStateStore", function()
       assert.are.equal(40, battery.canisterStock.weaponCountCurrent)
     end)
 
-    -- Negative: a battery that is not given keeps its runtime state
     it("should leave other batteries' state untouched", function()
       local groundState = buildGroundState()
       local untouched = { name = "FU-B", state = 3, reloadStartTime = 123 }
@@ -446,15 +396,10 @@ describe("MissileSystem GroundStateStore", function()
     end)
   end)
 
-  -- ============================================================================
-  -- resolveOperationalArea
-  -- ============================================================================
-
   describe("resolveOperationalArea", function()
     local configArea = { name = "OPAREA-CONFIG" }
     local descriptor = { name = "FU-A", operationalArea = configArea }
 
-    -- Positive: a battery with state is where its state says
     it("should return the saved state's area", function()
       local savedArea = { name = "OPAREA-SAVED" }
       local groundState = { missileSystemTypes = { srbm = { launchers = {
@@ -464,14 +409,12 @@ describe("MissileSystem GroundStateStore", function()
       assert.are.equal(savedArea, GroundStateStore.resolveOperationalArea(groundState, "srbm", descriptor))
     end)
 
-    -- Boundary: before the first deploy there is no state, so the config area is current
     it("should fall back to the config area when the battery has no state", function()
       assert.are.equal(configArea, GroundStateStore.resolveOperationalArea({}, "srbm", descriptor))
       assert.are.equal(configArea, GroundStateStore.resolveOperationalArea(
         { missileSystemTypes = { srbm = { launchers = {} } } }, "srbm", descriptor))
     end)
 
-    -- Boundary: an older save copied the config area without its name, so redeploy could not find its zones
     it("should return the config area when the state area has no name", function()
       local groundState = { missileSystemTypes = { srbm = { launchers = { ["FU-A"] = { operationalArea = {} } } } } }
       assert.are.equal(configArea, GroundStateStore.resolveOperationalArea(groundState, "srbm", descriptor))

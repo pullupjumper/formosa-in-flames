@@ -1,23 +1,12 @@
 ---@diagnostic disable: need-check-nil, assign-type-mismatch, cast-local-type, param-type-mismatch, inject-field
--- MissileSystem Concealment Unit Tests
 local stub = require("luassert.stub")
+local StubTracker = require("spec.support.stubTracker")
 local Concealment = require("src.modules.missileSystem.concealment")
 local GameApi = require("src.utils.gameApi")
-local CargoProxy = require("src.modules.missileSystem.cargoProxy")
 local Logger = require("src.utils.logger")
 
 describe("MissileSystem Concealment", function()
-  ---@type luassert.spy[]
-  local activeStubs
-  ---Track and register method stub for automatic cleanup.
-  ---@param obj table
-  ---@param method string
-  ---@return luassert.spy
-  local function trackStub(obj, method)
-    local s = stub(obj, method)
-    table.insert(activeStubs, s)
-    return s
-  end
+  local trackStub = StubTracker.stub
 
   local function makeHideUnitState()
     return {
@@ -38,24 +27,15 @@ describe("MissileSystem Concealment", function()
   end
 
   before_each(function()
-    activeStubs = {}
-    table.insert(activeStubs, stub(Logger, "log"))
-    table.insert(activeStubs, stub(Logger, "error"))
+    trackStub(Logger, "log")
+    trackStub(Logger, "error")
   end)
 
   after_each(function()
-    for i = #activeStubs, 1, -1 do
-      activeStubs[i]:revert()
-    end
-    activeStubs = {}
+    StubTracker.revertAll()
   end)
 
-  -- ============================================================================
-  -- hideUnit
-  -- ============================================================================
-
   describe("hideUnit", function()
-    -- Negative: returns false when no buildings are found
     it("should return false when no buildings found in mask area", function()
       local unitState = makeHideUnitState()
       local unit = { guid = "U1", side = "China" }
@@ -68,7 +48,6 @@ describe("MissileSystem Concealment", function()
       assert.are.equal("no_buildings_in_mask", errorFields.reason)
     end)
 
-    -- Negative: returns false when buildings cannot be retrieved
     it("should return false when no buildings can be retrieved", function()
       local unitState = makeHideUnitState()
       local unit = { guid = "U1", side = "China" }
@@ -81,7 +60,6 @@ describe("MissileSystem Concealment", function()
       assert.are.equal("no_available_building", errorFields.reason)
     end)
 
-    -- Negative: returns false when all buildings are occupied
     it("should return false when all buildings are occupied", function()
       local unitState = makeHideUnitState()
       local unit = { guid = "U1", side = "China" }
@@ -98,50 +76,55 @@ describe("MissileSystem Concealment", function()
       assert.are.equal("no_available_building", errorFields.reason)
     end)
 
-    -- Positive: loads cargo when building exists
-    it("should call loadCargo when building exists and return true", function()
+    it("should load the unit into the building and return true", function()
       local unitState = makeHideUnitState()
       local unit = { guid = "U1", side = "China" }
       local mockBuilding = { guid = "B1", name = "Building 1" }
 
       trackStub(GameApi, "VP_GetSide").returns(makeMockSide({ { guid = "B1" } }))
-      trackStub(GameApi, "ScenEdit_GetUnit").returns(mockBuilding)
+      trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(idOrName)
+        if idOrName == "B1" then return mockBuilding end
+        if idOrName == unitState.name or idOrName == unit.guid then return unit end
+        return nil
+      end)
       trackStub(math, "random").returns(1)
-      local stubLoadCargo = trackStub(CargoProxy, "loadCargo")
+      local cargoStub = trackStub(GameApi, "ScenEdit_UpdateUnitCargo")
 
       local success, errorMsg = Concealment.hideUnit(unitState, unit, 1234)
 
       assert.is_true(success)
       assert.is_nil(errorMsg)
-      assert.stub(stubLoadCargo).was.called_with(mockBuilding, unitState.name, 1234, "China")
+      assert.stub(cargoStub).was.called(1)
+      assert.are.equal("B1", cargoStub.calls[1].vals[1].guid)
+      assert.are.equal("add_cargo", cargoStub.calls[1].vals[1].mode)
     end)
 
-    -- Positive: selects a random building from the list
     it("should select a random building from the list", function()
       local unitState = makeHideUnitState()
       local unit = { guid = "U1", side = "China" }
-      local mockBuilding2 = { guid = "B2", name = "Building 2" }
+      local buildingsByGuid = {
+        B1 = { guid = "B1" }, B2 = { guid = "B2" }, B3 = { guid = "B3" },
+      }
 
       trackStub(GameApi, "VP_GetSide").returns(makeMockSide({
         { guid = "B1" }, { guid = "B2" }, { guid = "B3" }
       }))
-      trackStub(GameApi, "ScenEdit_GetUnit").returns(mockBuilding2)
+      trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(idOrName)
+        if buildingsByGuid[idOrName] then return buildingsByGuid[idOrName] end
+        if idOrName == unitState.name or idOrName == unit.guid then return unit end
+        return nil
+      end)
       trackStub(math, "random").returns(2)
-      local stubLoadCargo = trackStub(CargoProxy, "loadCargo")
+      local cargoStub = trackStub(GameApi, "ScenEdit_UpdateUnitCargo")
 
       Concealment.hideUnit(unitState, unit)
 
-      assert.stub(stubLoadCargo).was.called(1)
-      assert.are.same(mockBuilding2, stubLoadCargo.calls[1].vals[1])
+      assert.stub(cargoStub).was.called(1)
+      assert.are.equal("B2", cargoStub.calls[1].vals[1].guid)
     end)
   end)
 
-  -- ============================================================================
-  -- moveFromHideArea
-  -- ============================================================================
-
   describe("moveFromHideArea", function()
-    -- Negative: returns false when no buildings are found
     it("should return false when no buildings found in mask area", function()
       local unitState = makeHideUnitState()
       local unit = { guid = "U1", side = "China" }
@@ -154,7 +137,6 @@ describe("MissileSystem Concealment", function()
       assert.are.equal("no_buildings_in_mask", errorFields.reason)
     end)
 
-    -- Positive: unloads cargo when unit is found in building
     it("should unload cargo when unit is found in building", function()
       local unitState = makeHideUnitState()
       local unit = { guid = "U1", side = "China" }
@@ -174,7 +156,6 @@ describe("MissileSystem Concealment", function()
       assert.are.equal("B1", stubUnload.calls[1].vals[1])
     end)
 
-    -- Negative: does not unload when unit is not in building cargo
     it("should not unload when unit is not in building cargo", function()
       local unitState = makeHideUnitState()
       local unit = { guid = "U1", side = "China" }
@@ -193,7 +174,6 @@ describe("MissileSystem Concealment", function()
       assert.stub(stubUnload).was_not.called()
     end)
 
-    -- Positive: unloads all group units from buildings
     it("should unload all group units from buildings", function()
       local unitState = makeHideUnitState()
       local unit = { guid = "G1", side = "China", group = { unitlist = { "U1", "U2" } } }
@@ -223,7 +203,6 @@ describe("MissileSystem Concealment", function()
       assert.are.equal("B2", stubUnload.calls[2].vals[1])
     end)
 
-    -- Boundary: skips buildings that cannot be retrieved
     it("should skip buildings that cannot be retrieved", function()
       local unitState = makeHideUnitState()
       local unit = { guid = "U1", side = "China" }

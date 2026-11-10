@@ -1,5 +1,5 @@
 ---@diagnostic disable: need-check-nil, assign-type-mismatch, cast-local-type, param-type-mismatch, inject-field
--- MissileSystem PanelBattery Unit Tests
+local StubTracker = require("spec.support.stubTracker")
 local PanelBattery = require("src.modules.missileSystem.panelBattery")
 local GameApi = require("src.utils.gameApi")
 local Utils = require("src.utils.utils")
@@ -7,31 +7,11 @@ local constants = require("src.core.constants")
 local GameUtils = require("src.utils.gameUtils")
 
 describe("MissileSystem PanelBattery", function()
-  ---@type luassert.spy[]
-  local activeStubs
-
-  ---Track and register test stub for automatic cleanup.
-  ---@param s any
-  ---@return luassert.spy
-  local function trackStub(s)
-    table.insert(activeStubs, s)
-    return s
-  end
-
-  before_each(function()
-    activeStubs = {}
-  end)
+  local trackStub = StubTracker.stub
 
   after_each(function()
-    for i = #activeStubs, 1, -1 do
-      activeStubs[i]:revert()
-    end
-    activeStubs = {}
+    StubTracker.revertAll()
   end)
-
-  -- ============================================================================
-  -- Shared mock data builders
-  -- ============================================================================
 
   ---Create a one-waypoint control panel path
   ---@param latitude number Distinguishes paths in assertions
@@ -133,20 +113,15 @@ describe("MissileSystem PanelBattery", function()
   }
 
   before_each(function()
-    trackStub(stub(GameApi, "ScenEdit_GetReferencePoints").invokes(function(selector)
+    trackStub(GameApi, "ScenEdit_GetReferencePoints").invokes(function(selector)
       local vertex = VERTICES[selector.area[1]]
       return vertex and { { latitude = tostring(vertex.latitude), longitude = tostring(vertex.longitude) } } or nil
-    end))
+    end)
   end)
 
-  -- ============================================================================
-  -- buildOperationalArea
-  -- ============================================================================
-
   describe("buildOperationalArea", function()
-    -- Positive: every position takes the zone at its own index, and a warehouse loop ends in the reload zone
     it("should turn every path into a fast course paired with its zone", function()
-      trackStub(stub(Utils, "buildRandomText").returns("ABC"))
+      trackStub(Utils, "buildRandomText").returns("ABC")
 
       local operationalArea = PanelBattery.buildOperationalArea(makePlacement())
 
@@ -165,9 +140,8 @@ describe("MissileSystem PanelBattery", function()
       }, operationalArea)
     end)
 
-    -- Positive: each position type holds as many positions as the placement has paths
     it("should build one position per path of every type", function()
-      trackStub(stub(Utils, "buildRandomText").returns("ABC"))
+      trackStub(Utils, "buildRandomText").returns("ABC")
       local placement = makePlacement()
       placement.tacticalAreas.RL = { { "RL1" }, { "RL2" } }
       placement.paths.RL = { makePath(3), makePath(7) }
@@ -185,7 +159,6 @@ describe("MissileSystem PanelBattery", function()
       }, operationalArea.WHRL)
     end)
 
-    -- Boundary: no warehouse loop leaves WHRL out, so transloaders leave their warehouse along RL
     it("should leave WHRL out when the placement has no warehouse loop", function()
       local placement = makePlacement()
       placement.paths.WHRL = {}
@@ -193,9 +166,8 @@ describe("MissileSystem PanelBattery", function()
       assert.is_nil(PanelBattery.buildOperationalArea(placement).WHRL)
     end)
 
-    -- Positive: each call gets its own random 3-letter area name
     it("should name each area with a fresh random 3-letter suffix", function()
-      local buildRandomTextStub = trackStub(stub(Utils, "buildRandomText").returns("AAA"))
+      local buildRandomTextStub = trackStub(Utils, "buildRandomText").returns("AAA")
 
       PanelBattery.buildOperationalArea(makePlacement())
       PanelBattery.buildOperationalArea(makePlacement())
@@ -205,12 +177,7 @@ describe("MissileSystem PanelBattery", function()
     end)
   end)
 
-  -- ============================================================================
-  -- buildPlacement
-  -- ============================================================================
-
   describe("buildPlacement", function()
-    -- Positive: each stored course is drawn as the map path it came from
     it("should stitch the HA and ATP paths onto the reload course and keep the RL course as it is", function()
       local placement = PanelBattery.buildPlacement("Taiwan", makeOperationalArea())
 
@@ -223,7 +190,6 @@ describe("MissileSystem PanelBattery", function()
       }, placement.paths)
     end)
 
-    -- Positive: zone and mask names become the vertices the map draws, centered on the U-shape
     it("should resolve zones to vertices and center the placement on the U-shape", function()
       local placement = PanelBattery.buildPlacement("Taiwan", makeOperationalArea())
 
@@ -239,7 +205,6 @@ describe("MissileSystem PanelBattery", function()
       assert.are.equal(0, placement.openingAngle)
     end)
 
-    -- Positive: a warehouse loop is drawn from its own course
     it("should draw the warehouse loop course when the area has one", function()
       local placement = PanelBattery.buildPlacement(
         "Taiwan", makeOperationalArea({ WHRL = { { course = course(6), area = { "rp-rl" } } } }))
@@ -247,7 +212,6 @@ describe("MissileSystem PanelBattery", function()
       assert.are.same({ { waypoints = course(6) } }, placement.paths.WHRL)
     end)
 
-    -- Boundary: a mask whose reference points are gone falls back to the stored U-shape
     it("should fall back to the stored U-shape when the mask does not resolve", function()
       local stored = { { latitude = 1, longitude = 2 }, { latitude = 3, longitude = 4 } }
       local placement = PanelBattery.buildPlacement(
@@ -257,9 +221,8 @@ describe("MissileSystem PanelBattery", function()
       assert.are.same({ latitude = 2, longitude = 3 }, placement.center)
     end)
 
-    -- Positive: a placement the panel sends back is drawn again where the player left it
     it("should undo buildOperationalArea for a submitted placement", function()
-      trackStub(stub(GameUtils, "findAreaLocations").invokes(function(_, area) return area or {} end))
+      trackStub(GameUtils, "findAreaLocations").invokes(function(_, area) return area or {} end)
       local function point(latitude) return { latitude = latitude, longitude = 121 } end
       local tacticalAreas = {
         uShapeVertices = { point(10), point(12) },
@@ -301,10 +264,6 @@ describe("MissileSystem PanelBattery", function()
       assert.are.same(point(11), placement.center)
     end)
   end)
-
-  -- ============================================================================
-  -- buildPanelBatteries
-  -- ============================================================================
 
   describe("buildPanelBatteries", function()
     local queryDbStub
@@ -351,10 +310,9 @@ describe("MissileSystem PanelBattery", function()
     end
 
     before_each(function()
-      queryDbStub = trackStub(stub(GameApi, "ScenEdit_QueryDB").returns({ ranges = { land = { max = 150 } } }))
+      queryDbStub = trackStub(GameApi, "ScenEdit_QueryDB").returns({ ranges = { land = { max = 150 } } })
     end)
 
-    -- Positive: one battery per launcher, with what the panel lists and draws
     it("should list each launcher with its system, range and placement", function()
       local batteries = PanelBattery.buildPanelBatteries(makeMissileSystemConfigMap(), emptyGroundState(), "Taiwan", 0)
 
@@ -366,24 +324,21 @@ describe("MissileSystem PanelBattery", function()
       assert.are.same({ VERTICES["rp-1"] }, batteries[1].placement.tacticalAreas.HA[1])
     end)
 
-    -- Negative: a battery never deployed has no status to show
     it("should leave out the status before the battery's first deploy", function()
       local batteries = PanelBattery.buildPanelBatteries(makeMissileSystemConfigMap(), emptyGroundState(), "Taiwan", 0)
 
       assert.is_nil(batteries[1].status)
     end)
 
-    -- Negative: an unknown weapon must not break the panel
     it("should set weaponRange to 0 when the weapon is not in the database", function()
       queryDbStub:revert()
-      trackStub(stub(GameApi, "ScenEdit_QueryDB").returns(nil))
+      trackStub(GameApi, "ScenEdit_QueryDB").returns(nil)
 
       local batteries = PanelBattery.buildPanelBatteries(makeMissileSystemConfigMap(), emptyGroundState(), "Taiwan", 0)
 
       assert.are.equal(0, batteries[1].weaponRange)
     end)
 
-    -- Positive: after a save/load the config is the template again, but the panel must show the player's placement
     it("should place a deployed battery at its saved area", function()
       local batteries = PanelBattery.buildPanelBatteries(makeMissileSystemConfigMap(), deployedGroundState(),
         "Taiwan", 0)
@@ -391,7 +346,6 @@ describe("MissileSystem PanelBattery", function()
       assert.are.same({ VERTICES["rp-2"] }, batteries[1].placement.tacticalAreas.HA[1])
     end)
 
-    -- Positive: the launcher, its paired transloader and canister stock in one status
     it("should carry a deployed battery's status", function()
       local groundState = deployedGroundState({ state = constants.MISSILE_UNIT_POSTURE.RELOAD, reloadStartTime = 1000 })
 
@@ -408,7 +362,6 @@ describe("MissileSystem PanelBattery", function()
       }, statusAt(groundState, 1120))
     end)
 
-    -- Positive: default counts come from config, so a config change reaches an old save
     it("should report the config default ammo counts of the transloader and its canister stock", function()
       local configMap = makeMissileSystemConfigMap()
       configMap.srbm.transloaders["RS-1"].weaponCountDefault = 10
@@ -420,7 +373,6 @@ describe("MissileSystem PanelBattery", function()
       assert.are.equal(30, status.canisterMissilesDefault)
     end)
 
-    -- Negative: a system with saved state but no state for this launcher has not deployed it yet
     it("should leave out the status when the launcher has no saved state", function()
       local groundState = deployedGroundState()
       groundState.missileSystemTypes.srbm.launchers = {}
@@ -428,7 +380,6 @@ describe("MissileSystem PanelBattery", function()
       assert.is_nil(statusAt(groundState, 0))
     end)
 
-    -- Positive: every known posture has its own label
     it("should label every known posture", function()
       local labels = {
         [constants.MISSILE_UNIT_POSTURE.STATIC] = "STATIC",
@@ -444,17 +395,14 @@ describe("MissileSystem PanelBattery", function()
       end
     end)
 
-    -- Negative: an unexpected posture still renders
     it("should label an unknown posture as UNKNOWN", function()
       assert.are.equal("UNKNOWN", statusAt(deployedGroundState({ state = -99 }), 0).launcherPosture)
     end)
 
-    -- Boundary: 40 s is 0.666... minutes, which must round up rather than truncate
     it("should round elapsed reload minutes to 2 decimals", function()
       assert.are.equal(0.67, statusAt(deployedGroundState({ reloadStartTime = 1000 }), 1040).launcherReloadMinutes)
     end)
 
-    -- Boundary: a start time after now must not show a negative countdown
     it("should clamp a reload that starts in the future to 0", function()
       local status = statusAt(deployedGroundState({ reloadStartTime = 2000 }, { reloadStartTime = 3000 }), 1000)
 
@@ -462,7 +410,6 @@ describe("MissileSystem PanelBattery", function()
       assert.are.equal(0, status.transloaderReloadMinutes)
     end)
 
-    -- Negative: the config and saved state must survive for the next redeploy
     it("should leave the config and saved state untouched", function()
       local missileSystemConfigMap = makeMissileSystemConfigMap()
       local groundState = deployedGroundState()

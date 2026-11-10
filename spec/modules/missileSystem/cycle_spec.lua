@@ -1,25 +1,14 @@
 ---@diagnostic disable: need-check-nil, assign-type-mismatch, cast-local-type, param-type-mismatch, inject-field
--- MissileSystem Cycle Unit Tests
 local stub = require("luassert.stub")
+local StubTracker = require("spec.support.stubTracker")
 local Cycle = require("src.modules.missileSystem.cycle")
-local Concealment = require("src.modules.missileSystem.concealment")
 local GameApi = require("src.utils.gameApi")
 local GameUtils = require("src.utils.gameUtils")
 local Logger = require("src.utils.logger")
 local constants = require("src.core.constants")
 
 describe("MissileSystem Cycle", function()
-  ---@type luassert.spy[]
-  local activeStubs
-  ---Track and register method stub for automatic cleanup.
-  ---@param obj table
-  ---@param method string
-  ---@return luassert.spy
-  local function trackStub(obj, method)
-    local s = stub(obj, method)
-    table.insert(activeStubs, s)
-    return s
-  end
+  local trackStub = StubTracker.stub
 
   ---Create missile system config: the reload/stow timers and the Alpha battery's descriptors
   ---@param overrides? table
@@ -91,24 +80,15 @@ describe("MissileSystem Cycle", function()
   end
 
   before_each(function()
-    activeStubs = {}
-    table.insert(activeStubs, stub(Logger, "log"))
-    table.insert(activeStubs, stub(Logger, "error"))
+    trackStub(Logger, "log")
+    trackStub(Logger, "error")
   end)
 
   after_each(function()
-    for i = #activeStubs, 1, -1 do
-      activeStubs[i]:revert()
-    end
-    activeStubs = {}
+    StubTracker.revertAll()
   end)
 
-  -- ============================================================================
-  -- process
-  -- ============================================================================
-
   describe("process", function()
-    -- Positive: reloads launcher when reload conditions are met
     it("should reload launcher when reload conditions are met", function()
       local systemState = makeSystemState({
         launchers = {
@@ -167,7 +147,6 @@ describe("MissileSystem Cycle", function()
       assert.are.equal("missile_reload_finished", results[1].fields.action)
     end)
 
-    -- Positive: transfers ammo to transloader when transfer conditions are met
     it("should transfer ammo to transloader when transfer conditions are met", function()
       local systemState = makeSystemState({
         launchers = {},
@@ -220,7 +199,6 @@ describe("MissileSystem Cycle", function()
       assert.are.equal("ammo_transload_finished", results[1].fields.action)
     end)
 
-    -- Negative: skips launcher when game unit cannot be found
     it("should skip launcher when unit not found in game", function()
       local systemState = makeSystemState({
         launchers = {
@@ -241,7 +219,6 @@ describe("MissileSystem Cycle", function()
       assert.are.equal(0, #results)
     end)
 
-    -- Boundary: returns empty result list when no units are present
     it("should return empty results when no reload events occurred", function()
       local systemState = makeSystemState({
         launchers = {},
@@ -253,7 +230,6 @@ describe("MissileSystem Cycle", function()
       assert.are.equal(0, #results)
     end)
 
-    -- Positive: moves launcher to reload point when stow elapsed and low ammo in auto mode
     it("should move launcher to reload point when stow elapsed and low ammo in auto mode", function()
       local systemState = makeSystemState({
         launchers = {
@@ -301,7 +277,6 @@ describe("MissileSystem Cycle", function()
       assert.is_nil(launcherState.stowStartTime)
     end)
 
-    -- Positive: starts stow countdown without moving when low ammo first detected in auto mode
     it("should start stow countdown without moving when low ammo first detected in auto mode", function()
       local systemState = makeSystemState({
         launchers = {
@@ -351,7 +326,6 @@ describe("MissileSystem Cycle", function()
       assert.are.equal(2000, results[1].fields.startedAt)
     end)
 
-    -- Negative: returns a failure result when movement command cannot be built
     it("should return failure result when hide movement has no available HA", function()
       local systemState = makeSystemState({
         launchers = {
@@ -401,7 +375,6 @@ describe("MissileSystem Cycle", function()
       assert.is_nil(systemState.launchers["Launcher Alpha"].stowStartTime)
     end)
 
-    -- Negative: a transloader that cannot reach ATP stays STATIC so the next cycle can retry
     it("should keep an empty transloader STATIC when its ATP move fails", function()
       local systemState = makeSystemState({
         launchers = {},
@@ -429,7 +402,6 @@ describe("MissileSystem Cycle", function()
       assert.are.equal(constants.MISSILE_UNIT_POSTURE.STATIC, systemState.transloaders["Ammo Sec, Alpha"].state)
     end)
 
-    -- Positive: moves launcher to hide area when stow elapsed and ammo sufficient in auto mode
     it("should move launcher to hide area when stow elapsed and ammo sufficient in auto mode", function()
       local hideCourse = {
         { latitude = "N 25.10.00", longitude = "E 121.10.00" }
@@ -481,7 +453,6 @@ describe("MissileSystem Cycle", function()
       assert.are.same(hideCourse, stubSetUnit.calls[1].vals[1].course)
     end)
 
-    -- Negative: does not move launcher while stow countdown is still in progress
     it("should not move launcher while stow countdown still in progress", function()
       local systemState = makeSystemState({
         launchers = {
@@ -530,7 +501,6 @@ describe("MissileSystem Cycle", function()
       assert.stub(stubSetUnit).was_not.called()
     end)
 
-    -- Positive: moves non-SAM launcher to hide area after reload in auto mode
     it("should move non-SAM launcher to hide area after reload in auto mode", function()
       local hideCourse = {
         { latitude = "N 25.10.00", longitude = "E 121.10.00" }
@@ -581,23 +551,26 @@ describe("MissileSystem Cycle", function()
       trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(guidOrName)
         if guidOrName == "Launcher Alpha" then return launcher end
         if guidOrName == "F1" then return launcher end
-        if guidOrName == "Ammo Sec, Alpha" then return transloader end
+        if guidOrName == "Ammo Sec, Alpha" or guidOrName == "R1" then return transloader end
+        if guidOrName == "B1" then return { guid = "B1", name = "Building" } end
         return nil
       end)
       trackStub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 2, maxWeapons = 10 })
       trackStub(GameApi, "ScenEdit_AddReloadsToUnit")
       local stubSetUnit = trackStub(GameApi, "ScenEdit_SetUnit")
-      local stubHideUnit = trackStub(Concealment, "hideUnit").returns(true)
+      trackStub(GameApi, "VP_GetSide").returns({ unitsInArea = function() return { { guid = "B1" } } end })
+      local stubCargo = trackStub(GameApi, "ScenEdit_UpdateUnitCargo")
       trackStub(math, "random").returns(1)
 
       Cycle.process(systemState, { systemConfig = makeSystemConfig(), isAuto = true }, "Taiwan")
 
       assert.are.equal(constants.MISSILE_UNIT_POSTURE.REPOSITIONING, systemState.launchers["Launcher Alpha"].state)
-      assert.stub(stubHideUnit).was.called(1)
+      assert.stub(stubCargo).was.called(1)
+      assert.are.equal("B1", stubCargo.calls[1].vals[1].guid)
+      assert.are.equal("add_cargo", stubCargo.calls[1].vals[1].mode)
       assert.are.same(hideCourse, stubSetUnit.calls[1].vals[1].course)
     end)
 
-    -- Positive: moves SAM launcher to firing point after reload in auto mode
     it("should move SAM launcher to firing point after reload in auto mode", function()
       local fpCourse = {
         { latitude = "N 25.20.00", longitude = "E 121.20.00" }
@@ -649,23 +622,26 @@ describe("MissileSystem Cycle", function()
       trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(guidOrName)
         if guidOrName == "Launcher Alpha" then return launcher end
         if guidOrName == "F1" then return launcher end
-        if guidOrName == "Ammo Sec, Alpha" then return transloader end
+        if guidOrName == "Ammo Sec, Alpha" or guidOrName == "R1" then return transloader end
+        if guidOrName == "B1" then return { guid = "B1", name = "Building" } end
         return nil
       end)
       trackStub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 2, maxWeapons = 10 })
       trackStub(GameApi, "ScenEdit_AddReloadsToUnit")
       local stubSetUnit = trackStub(GameApi, "ScenEdit_SetUnit")
-      local stubHideUnit = trackStub(Concealment, "hideUnit").returns(true)
+      trackStub(GameApi, "VP_GetSide").returns({ unitsInArea = function() return { { guid = "B1" } } end })
+      local stubCargo = trackStub(GameApi, "ScenEdit_UpdateUnitCargo")
       trackStub(math, "random").returns(1)
 
       Cycle.process(systemState, { systemConfig = makeSystemConfig(), isAuto = true }, "Taiwan")
 
       assert.are.equal(constants.MISSILE_UNIT_POSTURE.REPOSITIONING, systemState.launchers["Launcher Alpha"].state)
-      assert.stub(stubHideUnit).was.called(1)
+      assert.stub(stubCargo).was.called(1)
+      assert.are.equal("B1", stubCargo.calls[1].vals[1].guid)
+      assert.are.equal("add_cargo", stubCargo.calls[1].vals[1].mode)
       assert.are.same(fpCourse, stubSetUnit.calls[1].vals[1].course)
     end)
 
-    -- Positive: an old save still carries copied config values; the threshold comes from config, not the save
     it("should judge low ammo by the config threshold when the saved state carries an old one", function()
       local systemConfig = makeSystemConfig()
       systemConfig.launchers["Launcher Alpha"].ammoThreshold = 30
@@ -691,7 +667,6 @@ describe("MissileSystem Cycle", function()
       assert.stub(getWeaponInfoStub).was.called_with(launcher, 1234)
     end)
 
-    -- Negative: a state whose battery config dropped is skipped with a warning, the rest of the cycle runs
     it("should skip and warn about a unit with no config descriptor", function()
       local systemConfig = makeSystemConfig({ launchers = {}, transloaders = {} })
       local systemState = makeSystemState()

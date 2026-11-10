@@ -1,14 +1,11 @@
 ---@diagnostic disable: need-check-nil, assign-type-mismatch, cast-local-type, param-type-mismatch, inject-field, missing-fields
--- MissileSystem Init Unit Tests
+-- Only the CMO boundary (GameApi) and the logger are faked. Every missile-system module runs for real,
+-- so the tests read results from the saved state, from the orders sent to CMO and from the log.
+-- The two exceptions, PositionZones.update and PanelBattery.buildOperationalArea in deployFromControlPanel,
+-- are stubbed because they draw map zones and read control-panel geometry.
 local stub = require("luassert.stub")
-local match = require("luassert.match")
+local StubTracker = require("spec.support.stubTracker")
 local MissileSystem = require("src.modules.missileSystem.init")
-local Movement = require("src.modules.missileSystem.movement")
-local Cycle = require("src.modules.missileSystem.cycle")
-local Transitions = require("src.modules.missileSystem.transitions")
-local Meeting = require("src.modules.missileSystem.meeting")
-local Concealment = require("src.modules.missileSystem.concealment")
-local Ammo = require("src.modules.missileSystem.ammo")
 local Deployment = require("src.modules.missileSystem.deployment")
 local PositionZones = require("src.modules.missileSystem.positionZones")
 local GroundStateStore = require("src.modules.missileSystem.groundStateStore")
@@ -17,63 +14,246 @@ local GameApi = require("src.utils.gameApi")
 local GameUtils = require("src.utils.gameUtils")
 local Logger = require("src.utils.logger")
 local constants = require("src.core.constants")
+local LogRows = require("spec.support.logRows")
+
+local POSTURE = constants.MISSILE_UNIT_POSTURE
 
 describe("MissileSystem", function()
-  ---@type luassert.spy[]
-  local activeStubs
   ---@type luassert.spy
   local logStub
   ---@type luassert.spy
   local errorStub
   ---@type luassert.spy
   local warnStub
+  ---@type luassert.spy
+  local setUnitStub
+  ---@type luassert.spy
+  local doctrineStub
+  ---@type luassert.spy
+  local unloadStub
+  ---@type luassert.spy
+  local cargoStub
+  ---@type luassert.spy
+  local addUnitStub
 
-  ---Track and register method stub for automatic cleanup.
-  ---@param obj table
-  ---@param method string
-  ---@return luassert.spy
-  local function trackStub(obj, method)
-    local s = stub(obj, method)
-    table.insert(activeStubs, s)
-    return s
-  end
+  ---CMO units by guid and by name, as GameApi.ScenEdit_GetUnit finds them
+  local world
+  ---Buildings the hide mask area holds; nil when the side cannot list units in an area
+  local buildings
+  local NOW = 1700000000
+
+  local RL_AREA = { "RL-1", "RL-2", "RL-3", "RL-4" }
+
+  local trackStub = StubTracker.stub
 
   before_each(function()
-    activeStubs = {}
+    world = {}
+    buildings = {}
     logStub = trackStub(Logger, "log")
     errorStub = trackStub(Logger, "error")
     warnStub = trackStub(Logger, "warn")
   end)
 
   after_each(function()
-    for i = #activeStubs, 1, -1 do
-      activeStubs[i]:revert()
-    end
-    activeStubs = {}
+    StubTracker.revertAll()
   end)
 
-  -- ============================================================================
-  -- sendToFiringPoint
-  -- ============================================================================
+  ---Fake the CMO calls that unit orders, hiding and ammunition counts go through
+  local function installWorld()
+    setUnitStub = trackStub(GameApi, "ScenEdit_SetUnit")
+    doctrineStub = trackStub(GameApi, "ScenEdit_SetDoctrine")
+    unloadStub = trackStub(GameApi, "ScenEdit_UnloadCargo")
+    cargoStub = trackStub(GameApi, "ScenEdit_UpdateUnitCargo")
+    trackStub(GameApi, "ScenEdit_CurrentTime").returns(NOW)
+    trackStub(GameApi, "ScenEdit_WeaponAllocation").returns({})
+    trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(idOrName)
+      return world[idOrName]
+    end)
+    trackStub(GameApi, "VP_GetSide").returns({
+      unitsInArea = function() return buildings end,
+    })
+  end
+
+  ---Put a CMO unit into the world
+  ---@param name string
+  ---@param fields? table
+  ---@return table
+  local function addUnit(name, fields)
+    local unit = {
+      name = name,
+      guid = "guid-" .. name:lower(),
+      side = "China",
+      dbid = 999999,
+      mounts = {},
+      inArea = function(self, area) return self.at == area end,
+    }
+    for k, v in pairs(fields or {}) do
+      unit[k] = v
+    end
+    world[unit.guid] = unit
+    world[unit.name] = unit
+    return unit
+  end
+
+  ---A launcher unit holding `current` of 10 missiles of weapon 1
+  ---@param name string
+  ---@param current integer
+  ---@param fields? table
+  ---@return table
+  local function addLauncher(name, current, fields)
+    local unit = addUnit(name, fields)
+    unit.mounts = { {
+      mount_dbid = 1,
+      mount_weapons = { { wpn_dbid = 1, wpn_current = current, wpn_maxcap = 10, wpn_default = 10 } },
+    } }
+    return unit
+  end
+
+  ---@param unit table
+  ---@return integer|nil # Weapon control status last ordered for the unit
+  local function wcsOf(unit)
+    for i = #doctrineStub.calls, 1, -1 do
+      local call = doctrineStub.calls[i]
+      if call.vals[1].guid == unit.guid then
+        return call.vals[2].weapon_control_status_land
+      end
+    end
+    return nil
+  end
+
+  ---@param unit table
+  ---@return table|nil # The last SetUnit order sent for the unit
+  local function lastOrderOf(unit)
+    for i = #setUnitStub.calls, 1, -1 do
+      if setUnitStub.calls[i].vals[1].guid == unit.guid then
+        return setUnitStub.calls[i].vals[1]
+      end
+    end
+    return nil
+  end
+
+  ---@return boolean # Whether any unit was loaded into a building
+  local function wasLoadedIntoBuilding()
+    for _, call in ipairs(cargoStub.calls) do
+      if call.vals[1].mode == "add_cargo" then
+        return true
+      end
+    end
+    return false
+  end
+
+  ---An operational area with one position of every kind; `lat` tells areas apart
+  ---@param name string
+  ---@param lat number
+  ---@return table
+  local function makeArea(name, lat)
+    local function pos(offset)
+      return { course = { { latitude = lat + offset, longitude = 121 } }, area = { name .. offset } }
+    end
+    return {
+      name = name,
+      HA = { pos(0.1) },
+      FP = { pos(0.2) },
+      RL = { { course = { { latitude = lat + 0.3, longitude = 121 } }, area = RL_AREA } },
+      ATP = { pos(0.4) },
+      mask = { area = { "MASK-" .. name } },
+      uShapeVertices = { { latitude = lat, longitude = 121 } },
+      warehousePoints = { { latitude = lat, longitude = 121 } },
+    }
+  end
+
+  ---A missile system config with one battery
+  ---@param key string Missile system type
+  ---@param launcherName string
+  ---@param area table
+  ---@return table
+  local function makeSystemConfig(key, launcherName, area)
+    local transloaderName, stockName = launcherName .. "-RS", launcherName .. "-CS"
+    return {
+      name = key,
+      reloadTime = 600,
+      stowTime = 300,
+      missileSystem = "HF-3",
+      launchers = {
+        [launcherName] = {
+          name = launcherName, state = POSTURE.STATIC, dbid = 1, weaponDBID = 1, ammoThreshold = 40,
+          transloader = transloaderName, operationalArea = area, msg = "radio " .. launcherName,
+        },
+      },
+      transloaders = {
+        [transloaderName] = {
+          name = transloaderName, state = POSTURE.STATIC, launcher = launcherName, canisterStock = stockName,
+          unitCount = 1, weaponCountDefault = 8, weaponCountCurrent = 8, operationalArea = area,
+        },
+      },
+      canisterStocks = {
+        [stockName] = { name = stockName, weaponCountDefault = 40, weaponCountCurrent = 40 },
+      },
+    }
+  end
+
+  ---China and Taiwan, each with an SRBM battery and an MRBM battery; China runs auto, Taiwan manual.
+  ---Both sides have their ground state seeded; no battery state exists yet.
+  ---@return table config, table saveData
+  local function makeSides()
+    local config = {
+      red = { ground = {
+        policy = { isAuto = true, hideOnEnterHA = true, hideTransloaderOnRLNoMeeting = true },
+        missileSystemTypes = {
+          srbm = makeSystemConfig("srbm", "FU-R", makeArea("OPAREA-R", 25)),
+          mrbm = makeSystemConfig("mrbm", "FU-R2", makeArea("OPAREA-R2", 26)),
+        },
+      } },
+      blue = { ground = {
+        policy = { isAuto = false, hideOnEnterHA = false, hideTransloaderOnRLNoMeeting = false },
+        missileSystemTypes = {
+          srbm = makeSystemConfig("srbm", "FU-B", makeArea("OPAREA-B", 23)),
+          mrbm = makeSystemConfig("mrbm", "FU-B2", makeArea("OPAREA-B2", 24)),
+        },
+      } },
+    }
+    local saveData = { red = { ground = { enabled = true } }, blue = { ground = { enabled = true } } }
+    MissileSystem.ensureGroundState(config, saveData, constants.SIDES.RED)
+    MissileSystem.ensureGroundState(config, saveData, constants.SIDES.BLUE)
+    return config, saveData
+  end
+
+  ---Let deployment add units: nothing exists yet, every add succeeds
+  local function spawnUnits()
+    trackStub(GameUtils, "resolveUnitType").returns("Coy")
+    addUnitStub = trackStub(GameApi, "ScenEdit_AddUnit").invokes(function(opts)
+      return { guid = "new-" .. opts.unitname, name = opts.unitname, mounts = {} }
+    end)
+    trackStub(GameApi, "ScenEdit_ClearAllMagazines")
+  end
+
+  ---@param unitName string
+  ---@return table|nil # The AddUnit options a unit was added with
+  local function addedUnit(unitName)
+    for _, call in ipairs(addUnitStub.calls) do
+      if call.vals[1].unitname == unitName then
+        return call.vals[1]
+      end
+    end
+    return nil
+  end
 
   describe("sendToFiringPoint", function()
-    local STATE = constants.MISSILE_UNIT_POSTURE
+    local FP_COURSE = { { latitude = 25.5, longitude = 121.5 } }
 
-    ---@type luassert.spy
-    local moveFromHideAreaStub
-
-    before_each(function()
-      moveFromHideAreaStub = trackStub(Concealment, "moveFromHideArea").returns(true)
-    end)
+    before_each(installWorld)
 
     ---Send FU1 of a China SRBM battery whose state, game unit and config descriptors are given
     ---@param launcherState table|nil
-    ---@param launcher table|nil
+    ---@param launcher table|nil Put into the world when given
     ---@param descriptorMap? table Config launchers; defaults to FU1 with a 40% threshold on weapon 1
     ---@return boolean inPosition
     ---@return boolean isMissing
     local function sendToFiringPoint(launcherState, launcher, descriptorMap)
-      trackStub(GameApi, "ScenEdit_GetUnit").returns(launcher)
+      if launcher then
+        world[launcher.name] = launcher
+        world[launcher.guid] = launcher
+      end
       local launchers = descriptorMap or { FU1 = { name = "FU1", ammoThreshold = 40, weaponDBID = 1 } }
       local config = { red = { ground = { missileSystemTypes = { srbm = { launchers = launchers } } } } }
       local groundState = { missileSystemTypes = { srbm = { launchers = { FU1 = launcherState } } } }
@@ -82,139 +262,131 @@ describe("MissileSystem", function()
       )
     end
 
-    -- Negative: a tracked unit that no longer exists in game is reported missing
+    ---A launcher state hiding in a building, with an FP to go to unless `withFp` is false
+    local function hidingState(withFp)
+      return {
+        name = "FU1",
+        state = POSTURE.HIDE,
+        operationalArea = {
+          name = "OPAREA-1",
+          mask = { area = { "MASK-1" } },
+          FP = withFp ~= false and { { course = FP_COURSE } } or nil,
+        },
+      }
+    end
+
+    ---A building that holds the launcher, found in the mask area
+    local function buildingHolding(launcher)
+      local building = addUnit("Building", { guid = "guid-bldg", cargo = { { cargo = { { guid = launcher.guid } } } } })
+      buildings = { { guid = building.guid } }
+      return building
+    end
+
     it("should report a missing unit without moving anything when the unit is gone", function()
-      local moveStub = trackStub(Movement, "moveTo")
-
-      local inPosition, isMissing = sendToFiringPoint({ name = "FU1", state = STATE.HIDE }, nil)
+      local inPosition, isMissing = sendToFiringPoint(hidingState(), nil)
 
       assert.is_false(inPosition)
       assert.is_true(isMissing)
-      assert.stub(moveStub).was_not.called()
+      assert.stub(setUnitStub).was_not.called()
     end)
 
-    -- Negative: a unit the missile system does not track is reported missing
     it("should report a missing unit when it has no runtime state", function()
-      local inPosition, isMissing = sendToFiringPoint(nil, { name = "FU1" })
+      local inPosition, isMissing = sendToFiringPoint(nil, addLauncher("FU1", 10))
 
       assert.is_false(inPosition)
       assert.is_true(isMissing)
     end)
 
-    -- Negative: a unit whose battery config dropped is reported missing, so the task lets it go
     it("should report a missing unit when it has no config descriptor", function()
-      local moveStub = trackStub(Movement, "moveTo")
-
-      local inPosition, isMissing = sendToFiringPoint({ name = "FU1", state = STATE.HIDE }, { name = "FU1" }, {})
+      local inPosition, isMissing = sendToFiringPoint(hidingState(), addLauncher("FU1", 10), {})
 
       assert.is_false(inPosition)
       assert.is_true(isMissing)
-      assert.stub(moveStub).was_not.called()
+      assert.stub(setUnitStub).was_not.called()
     end)
 
-    -- Positive: a unit with both state and game unit is not missing
     it("should report a present unit as not missing", function()
-      local _, isMissing = sendToFiringPoint({ name = "FU1", state = STATE.STATIC }, { name = "FU1" })
+      local _, isMissing = sendToFiringPoint({ name = "FU1", state = POSTURE.STATIC }, addLauncher("FU1", 10))
 
       assert.is_false(isMissing)
     end)
 
-    -- Positive: a hiding unit with ammo leaves its hide area and heads to FP
     it("should unload and move a hiding unit with enough ammo", function()
-      local launcherState = { name = "FU1", state = STATE.HIDE }
-      local launcher = { name = "FU1" }
-      local isLowAmmoStub = trackStub(Ammo, "isLowAmmo").returns(false)
-      local moveStub = trackStub(Movement, "moveTo").returns({ tag = "OK", fields = {} })
+      local launcher = addLauncher("FU1", 10)
+      local launcherState = hidingState()
+      buildingHolding(launcher)
 
       local inPosition = sendToFiringPoint(launcherState, launcher)
 
       assert.is_false(inPosition)
-      assert.stub(isLowAmmoStub).was.called_with(launcher, 40, 1)
-      assert.stub(moveFromHideAreaStub).was.called_with(match.is_ref(launcherState), launcher)
-      assert.stub(moveStub).was.called_with(match.is_ref(launcherState), launcher, Movement.ORDER.FIRING_POINT)
+      assert.stub(unloadStub).was.called_with("guid-bldg", { launcher.guid })
+      local order = lastOrderOf(launcher)
+      assert.are.same(FP_COURSE, order.course)
+      assert.is_false(order.holdposition)
+      assert.are.equal(POSTURE.REPOSITIONING, launcherState.state)
       assert.stub(errorStub).was_not.called()
-      assert.are.equal(STATE.REPOSITIONING, launcherState.state)
     end)
 
-    -- Positive: a unit already at its firing point reports in position without new commands
     it("should report in position for a STATIC unit without moving it", function()
-      local launcherState = { name = "FU1", state = STATE.STATIC }
-      local launcher = { name = "FU1" }
-      local moveStub = trackStub(Movement, "moveTo")
+      local launcher = addLauncher("FU1", 10)
+      buildingHolding(launcher)
 
-      local inPosition = sendToFiringPoint(launcherState, launcher)
+      local inPosition = sendToFiringPoint({ name = "FU1", state = POSTURE.STATIC }, launcher)
 
       assert.is_true(inPosition)
-      assert.stub(moveStub).was_not.called()
-      assert.stub(moveFromHideAreaStub).was_not.called()
+      assert.stub(setUnitStub).was_not.called()
+      assert.stub(unloadStub).was_not.called()
     end)
 
-    -- Negative: low ammo keeps the unit hidden
     it("should keep a hiding unit with low ammo in place", function()
-      local launcherState = { name = "FU1", state = STATE.HIDE }
-      local launcher = { name = "FU1" }
-
-      trackStub(Ammo, "isLowAmmo").returns(true)
-      local moveStub = trackStub(Movement, "moveTo")
+      local launcher = addLauncher("FU1", 2)
+      local launcherState = hidingState()
+      buildingHolding(launcher)
 
       local inPosition = sendToFiringPoint(launcherState, launcher)
 
       assert.is_false(inPosition)
-      assert.stub(moveStub).was_not.called()
-      assert.stub(moveFromHideAreaStub).was_not.called()
+      assert.are.equal(POSTURE.HIDE, launcherState.state)
+      assert.stub(setUnitStub).was_not.called()
+      assert.stub(unloadStub).was_not.called()
     end)
 
-    -- Negative: logs when movement fails with structured fields
-    it("should log an error when movement fails", function()
-      local launcherState = { name = "FU1", state = STATE.HIDE }
-      local launcher = { name = "FU1" }
-
-      trackStub(Ammo, "isLowAmmo").returns(false)
-      trackStub(Movement, "moveTo").returns({ tag = "FAIL", fields = {
-        unit = "FU1", action = "move_to_firing_point", reason = "no_positions_available", position = "FP", area = "OPAREA-1"
-      } })
+    it("should log an error and keep a hiding unit HIDE when it has no firing point to go to", function()
+      local launcher = addLauncher("FU1", 10)
+      local launcherState = hidingState(false)
+      buildingHolding(launcher)
 
       sendToFiringPoint(launcherState, launcher)
 
+      assert.are.equal(POSTURE.HIDE, launcherState.state)
       assert.stub(errorStub).was.called(1)
-      assert.stub(errorStub).was.called_with(
-        "[FAIL] module=missileSystem area=OPAREA-1 unit=FU1 action=move_to_firing_point position=FP" ..
-        " reason=no_positions_available")
+      local message = errorStub.calls[1].vals[1]
+      local row = LogRows.parse(message).rows[1]
+      assert.are.equal("FAIL", row.tag)
+      assert.are.equal("FU1", row.fields.unit)
+      assert.are.equal("move_to_firing_point", row.fields.action)
+      assert.are.equal("no_positions_available", row.fields.reason)
+      assert.are.equal("OPAREA-1", row.fields.area)
     end)
 
-    -- Negative: an unhide failure is logged, and the move order still goes out
     it("should warn when unloading from the hide area fails", function()
-      local launcherState = { name = "FU1", state = STATE.HIDE }
-      local launcher = { name = "FU1" }
-
-      trackStub(Ammo, "isLowAmmo").returns(false)
-      moveFromHideAreaStub.returns(false, { reason = "no_buildings_in_mask", area = "OPAREA-1" })
-      local moveStub = trackStub(Movement, "moveTo").returns({ tag = "OK", fields = {} })
+      local launcher = addLauncher("FU1", 10)
+      local launcherState = hidingState()
+      buildings = nil
 
       sendToFiringPoint(launcherState, launcher)
 
-      assert.stub(warnStub).was.called_with(
-        "[WARN] module=missileSystem area=OPAREA-1 unit=FU1 action=unload_from_hide_area reason=no_buildings_in_mask")
-      assert.stub(moveStub).was.called(1)
-    end)
-
-    -- Negative: a failed move leaves the unit HIDE instead of stuck REPOSITIONING
-    it("should keep a hiding unit HIDE when movement fails", function()
-      local launcherState = { name = "FU1", state = STATE.HIDE }
-      local launcher = { name = "FU1" }
-
-      trackStub(Ammo, "isLowAmmo").returns(false)
-      trackStub(Movement, "moveTo").returns({ tag = "FAIL", fields = { reason = "no_positions_available" } })
-
-      sendToFiringPoint(launcherState, launcher)
-
-      assert.are.equal(STATE.HIDE, launcherState.state)
+      assert.stub(warnStub).was.called(1)
+      local message = warnStub.calls[1].vals[1]
+      local row = LogRows.parse(message).rows[1]
+      assert.are.equal("WARN", row.tag)
+      assert.are.equal("FU1", row.fields.unit)
+      assert.are.equal("unload_from_hide_area", row.fields.action)
+      assert.are.equal("no_buildings_in_mask", row.fields.reason)
+      assert.are.same(FP_COURSE, lastOrderOf(launcher).course)
+      assert.are.equal(POSTURE.REPOSITIONING, launcherState.state)
     end)
   end)
-
-  -- ============================================================================
-  -- evaluateReadiness
-  -- ============================================================================
 
   describe("evaluateReadiness", function()
     local STATE = constants.MISSILE_UNIT_POSTURE
@@ -259,7 +431,6 @@ describe("MissileSystem", function()
       return spy.new(function() return unit end)
     end
 
-    -- Negative: a unit the missile system does not track is never looked up in game
     it("should report context_not_found without looking up the unit when it has no state", function()
       local getUnit = trackGetUnit(buildUnit(6, 6))
 
@@ -269,7 +440,6 @@ describe("MissileSystem", function()
       assert.spy(getUnit).was_not.called()
     end)
 
-    -- Negative: a system the side does not field has no state for any unit
     it("should report context_not_found for a missile system the side does not field", function()
       local getUnit = trackGetUnit(buildUnit(6, 6))
       local groundState = buildGroundState({ name = "FU1", state = STATE.HIDE })
@@ -279,7 +449,6 @@ describe("MissileSystem", function()
       assert.are.equal("context_not_found", readiness)
     end)
 
-    -- Negative: a unit whose battery config dropped is never looked up in game
     it("should report context_not_found without looking up the unit when it has no config descriptor", function()
       local getUnit = trackGetUnit(buildUnit(6, 6))
       local config = buildConfig()
@@ -291,7 +460,6 @@ describe("MissileSystem", function()
       assert.spy(getUnit).was_not.called()
     end)
 
-    -- Negative: a tracked unit that no longer exists in game
     it("should report unit_not_found when the tracked unit is gone from the game", function()
       local getUnit = trackGetUnit(nil)
       local groundState = buildGroundState({ name = "FU1", state = STATE.HIDE })
@@ -302,7 +470,6 @@ describe("MissileSystem", function()
       assert.spy(getUnit).was.called_with("FU1")
     end)
 
-    -- Negative: only a hiding unit can be tasked, even with full ammo
     it("should report bad_state for a unit that is not hiding", function()
       local getUnit = trackGetUnit(buildUnit(6, 6))
       local groundState = buildGroundState({ name = "FU1", state = STATE.STATIC })
@@ -312,7 +479,6 @@ describe("MissileSystem", function()
       assert.are.equal("bad_state", readiness)
     end)
 
-    -- Negative: 2 of 6 missiles left is 33%, at or below the 40% threshold
     it("should report low_ammo for a hiding unit at or below its ammo threshold", function()
       local getUnit = trackGetUnit(buildUnit(2, 6))
       local groundState = buildGroundState({ name = "FU1", state = STATE.HIDE })
@@ -322,7 +488,6 @@ describe("MissileSystem", function()
       assert.are.equal("low_ammo", readiness)
     end)
 
-    -- Positive: a hiding unit with 3 of 6 missiles (50%) is above the 40% threshold
     it("should report available for a hiding unit above its ammo threshold", function()
       local getUnit = trackGetUnit(buildUnit(3, 6))
       local groundState = buildGroundState({ name = "FU1", state = STATE.HIDE })
@@ -333,389 +498,293 @@ describe("MissileSystem", function()
     end)
   end)
 
-  -- ============================================================================
-  -- process
-  -- ============================================================================
+  describe("processSide", function()
+    before_each(installWorld)
 
-  describe("processSide reload cycle", function()
-    ---Run one reload cycle for Taiwan with the given ground slice, system config and policy mode
-    ---@param groundState table
-    ---@param missileSystemConfigMap table
-    ---@param isAuto boolean
-    local function processTaiwan(groundState, missileSystemConfigMap, isAuto)
-      local config = { blue = { ground = { missileSystemTypes = missileSystemConfigMap, policy = { isAuto = isAuto } } } }
-      local saveData = { blue = { ground = groundState } }
-      MissileSystem.processSide(config, saveData, constants.SIDES.BLUE)
+    ---Put the launcher of every battery of a side into the world, holding `current` of 10 missiles
+    ---@param names string[]
+    ---@param current integer
+    local function stockLaunchers(names, current)
+      for _, name in ipairs(names) do
+        addLauncher(name, current)
+      end
     end
 
-    -- Positive: each enabled system gets a run context with its own config and the shared isAuto, plus sideName
-    it("should call Cycle.process with each system context and its config", function()
-      local srbmState = { enabled = true, id = "srbm" }
-      local mrbmState = { enabled = true, id = "mrbm" }
-      local srbmConfig = { reloadTime = 300 }
-      local mrbmConfig = { reloadTime = 600 }
-      local groundState = {
-        missileSystemTypes = {
-          [constants.MISSILE_SYSTEM_TYPES.SRBM] = srbmState,
-          [constants.MISSILE_SYSTEM_TYPES.MRBM] = mrbmState,
-        }
-      }
-      local missileSystemConfigMap = {
-        [constants.MISSILE_SYSTEM_TYPES.SRBM] = srbmConfig,
-        [constants.MISSILE_SYSTEM_TYPES.MRBM] = mrbmConfig,
-      }
-
-      local cycleProcessStub = trackStub(Cycle, "process").returns({})
-
-      processTaiwan(groundState, missileSystemConfigMap, true)
-
-      assert.stub(cycleProcessStub).was.called(2)
-      assert.stub(cycleProcessStub).was.called_with(srbmState, match.is_same({ systemConfig = srbmConfig, isAuto = true }),
-        "Taiwan")
-      assert.stub(cycleProcessStub).was.called_with(mrbmState, match.is_same({ systemConfig = mrbmConfig, isAuto = true }),
-        "Taiwan")
-    end)
-
-    -- Positive: results from multiple systems are aggregated into one tagged log call
-    it("should aggregate per-system results into a single tagged log entry", function()
-      local srbmState = { enabled = true, id = "srbm" }
-      local mrbmState = { enabled = true, id = "mrbm" }
-      local mlrsState = { enabled = false, id = "mlrs" }
-      local groundState = {
-        missileSystemTypes = {
-          [constants.MISSILE_SYSTEM_TYPES.SRBM] = srbmState,
-          [constants.MISSILE_SYSTEM_TYPES.MRBM] = mrbmState,
-          [constants.MISSILE_SYSTEM_TYPES.MLRS] = mlrsState,
-        }
-      }
-      local missileSystemConfigMap = {}
-
-      local cycleProcessStub = trackStub(Cycle, "process").invokes(function(systemState)
-        if systemState.id == "srbm" then
-          return { { tag = "OK", fields = { unit = "SRBM1", action = "reload_done" } } }
-        elseif systemState.id == "mrbm" then
-          return { { tag = "WARN", fields = { unit = "MRBM1", action = "low_ammo" } } }
-        end
-        return {}
-      end)
-
-      processTaiwan(groundState, missileSystemConfigMap, true)
-
-      assert.stub(cycleProcessStub).was.called(2) -- MLRS disabled is skipped
-      assert.stub(logStub).was.called(1)
-
-      local tag = logStub.calls[1].vals[1]
-      local message = logStub.calls[1].vals[2]
-      assert.are.equal(constants.TAGS.MISSILE_SYSTEM, tag)
-      assert.is_truthy(string.find(message, "total=2", 1, true))
-      assert.is_truthy(string.find(message, "[OK]", 1, true))
-      assert.is_truthy(string.find(message, constants.MISSILE_SYSTEM_TYPES.SRBM, 1, true))
-      assert.is_truthy(string.find(message, "reload_done", 1, true))
-      assert.is_truthy(string.find(message, "SRBM1", 1, true))
-      assert.is_truthy(string.find(message, "[WARN]", 1, true))
-      assert.is_truthy(string.find(message, constants.MISSILE_SYSTEM_TYPES.MRBM, 1, true))
-      assert.is_truthy(string.find(message, "low_ammo", 1, true))
-      assert.is_truthy(string.find(message, "MRBM1", 1, true))
-    end)
-
-    -- Positive: the log names the run mode so auto and manual sides can be told apart
-    it("should report the run mode in the log", function()
-      local groundState = { missileSystemTypes = { [constants.MISSILE_SYSTEM_TYPES.SRBM] = { enabled = true } } }
-      local missileSystemConfigMap = {}
-      trackStub(Cycle, "process").returns({ { tag = "OK", fields = { unit = "SRBM1", action = "reload_done" } } })
-
-      processTaiwan(groundState, missileSystemConfigMap, false)
-
-      local message = logStub.calls[1].vals[2]
-      assert.is_truthy(string.find(message, "mode=manual", 1, true))
-    end)
-
-    -- Negative: failures are logged through Logger.error so they are not hidden by verbose settings
-    it("should log reload cycle failures through Logger.error", function()
-      local srbmState = { enabled = true, id = "srbm" }
-      local groundState = {
-        missileSystemTypes = {
-          [constants.MISSILE_SYSTEM_TYPES.SRBM] = srbmState,
-        }
-      }
-      local missileSystemConfigMap = {}
-
-      trackStub(Cycle, "process").returns({
-        {
-          tag = "FAIL",
-          fields = { unit = "SRBM1", action = "move_to_hide_area", reason = "no_ha_defined" }
-        }
-      })
-
-      processTaiwan(groundState, missileSystemConfigMap, true)
-
-      assert.stub(logStub).was_not.called()
-      assert.stub(errorStub).was.called(1)
-      local message = errorStub.calls[1].vals[1]
-      assert.is_truthy(string.find(message, "[FAIL]", 1, true))
-      assert.is_truthy(string.find(message, "reason=no_ha_defined", 1, true))
-    end)
-
-    -- Negative: skips disabled systems and does not log when no events occurred
-    it("should skip disabled systems and not log when no results are returned", function()
-      local srbmState = { enabled = true }
-      local srbmConfig = { reloadTime = 300 }
-      local groundState = {
-        missileSystemTypes = {
-          [constants.MISSILE_SYSTEM_TYPES.SRBM] = srbmState,
-          [constants.MISSILE_SYSTEM_TYPES.MRBM] = { enabled = false },
-        }
-      }
-      local missileSystemConfigMap = { [constants.MISSILE_SYSTEM_TYPES.SRBM] = srbmConfig }
-
-      local cycleProcessStub = trackStub(Cycle, "process").returns({})
-
-      processTaiwan(groundState, missileSystemConfigMap, false)
-
-      assert.stub(cycleProcessStub).was.called(1)
-      assert.stub(cycleProcessStub).was.called_with(srbmState, match.is_same({ systemConfig = srbmConfig, isAuto = false }),
-        "Taiwan")
-      assert.stub(logStub).was_not.called()
-    end)
-  end)
-
-  -- ============================================================================
-  -- Shared builders for side-aware entries
-  -- ============================================================================
-
-  ---Minimal config/saveData pair whose China and Taiwan sides differ only by policy
-  ---@return table config, table saveData
-  local function makeSides()
-    local config = {
-      red = {
-        ground = {
-          missileSystemTypes = { id = "c-cfg" },
-          policy = { isAuto = true, hideOnEnterHA = true, hideTransloaderOnRLNoMeeting = true }
-        }
-      },
-      blue = {
-        ground = {
-          missileSystemTypes = { id = "t-cfg" },
-          policy = { isAuto = false, hideOnEnterHA = false, hideTransloaderOnRLNoMeeting = false }
-        }
-      }
-    }
-    local saveData = { red = { ground = { id = "c-ctx" } }, blue = { ground = { id = "t-ctx" } } }
-    return config, saveData
-  end
-
-  -- ============================================================================
-  -- processSide
-  -- ============================================================================
-
-  describe("processSide", function()
-    -- Positive: each side runs with its own ground slice, ground config and isAuto from policy
-    it("should run each side's cycle on its own slice, config and policy mode", function()
+    it("should start the stow countdown of a low-ammo launcher and log it, in the side's auto mode", function()
       local config, saveData = makeSides()
-      local redState = { enabled = true }
-      local blueState = { enabled = true }
-      local redConfig = { reloadTime = 300 }
-      local blueConfig = { reloadTime = 600 }
-      config.red.ground.missileSystemTypes = { srbm = redConfig }
-      config.blue.ground.missileSystemTypes = { srbm = blueConfig }
-      saveData.red.ground.missileSystemTypes = { srbm = redState }
-      saveData.blue.ground.missileSystemTypes = { srbm = blueState }
-      local cycleProcessStub = trackStub(Cycle, "process").returns({})
+      MissileSystem.initSide(config, saveData, constants.SIDES.RED)
+      stockLaunchers({ "FU-R" }, 2)
+
+      MissileSystem.processSide(config, saveData, constants.SIDES.RED)
+
+      assert.are.equal(NOW, saveData.red.ground.missileSystemTypes.srbm.launchers["FU-R"].stowStartTime)
+      assert.stub(logStub).was.called(1)
+      assert.are.equal(constants.TAGS.MISSILE_SYSTEM, logStub.calls[1].vals[1])
+      local message = logStub.calls[1].vals[2]
+      local row = LogRows.parse(message).rows[1]
+      assert.are.equal("stow_countdown_started", row.fields.action)
+      assert.are.equal("FU-R", row.fields.unit)
+      assert.are.equal("srbm", row.fields.system)
+      assert.are.equal("auto", LogRows.header(message).mode)
+    end)
+
+    it("should leave a low-ammo launcher alone on a side that runs manually", function()
+      local config, saveData = makeSides()
+      MissileSystem.initSide(config, saveData, constants.SIDES.BLUE)
+      stockLaunchers({ "FU-B" }, 2)
+
+      MissileSystem.processSide(config, saveData, constants.SIDES.BLUE)
+
+      assert.is_nil(saveData.blue.ground.missileSystemTypes.srbm.launchers["FU-B"].stowStartTime)
+      assert.stub(logStub).was_not.called()
+    end)
+
+    it("should judge each side's launcher against that side's own ammo threshold", function()
+      local config, saveData = makeSides()
+      config.blue.ground.policy.isAuto = true
+      config.red.ground.missileSystemTypes.srbm.launchers["FU-R"].ammoThreshold = 40
+      config.blue.ground.missileSystemTypes.srbm.launchers["FU-B"].ammoThreshold = 60
+      MissileSystem.initSide(config, saveData, constants.SIDES.RED)
+      MissileSystem.initSide(config, saveData, constants.SIDES.BLUE)
+      stockLaunchers({ "FU-R", "FU-B" }, 5)
 
       MissileSystem.processSide(config, saveData, constants.SIDES.RED)
       MissileSystem.processSide(config, saveData, constants.SIDES.BLUE)
 
-      assert.stub(cycleProcessStub).was.called(2)
-      assert.stub(cycleProcessStub).was.called_with(redState, match.is_same({ systemConfig = redConfig, isAuto = true }),
-        constants.SIDES.RED)
-      assert.stub(cycleProcessStub).was.called_with(blueState, match.is_same({ systemConfig = blueConfig, isAuto = false }),
-        constants.SIDES.BLUE)
-    end)
-  end)
-
-  -- ============================================================================
-  -- initSide
-  -- ============================================================================
-
-  describe("initSide", function()
-    -- Positive: an enabled side builds states from its own ground config into its own slice
-    it("should set battery states from the side's ground config when the side is enabled", function()
-      local config, saveData = makeSides()
-      saveData.blue.ground.enabled = true
-      local batteries = { { id = "battery" } }
-      local resolveStub = trackStub(Deployment, "resolveBatteries").returns(batteries)
-      local stateStub = trackStub(GroundStateStore, "resetBatteryStates")
-
-      MissileSystem.initSide(config, saveData, constants.SIDES.BLUE)
-
-      assert.stub(resolveStub).was.called_with(config.blue.ground.missileSystemTypes)
-      assert.stub(stateStub).was.called_with(saveData.blue.ground, batteries)
+      assert.is_nil(saveData.red.ground.missileSystemTypes.srbm.launchers["FU-R"].stowStartTime)
+      assert.are.equal(NOW, saveData.blue.ground.missileSystemTypes.srbm.launchers["FU-B"].stowStartTime)
     end)
 
-    -- Negative: a disabled side builds nothing
-    it("should skip a side whose ground forces are disabled", function()
+    it("should aggregate per-system results into a single tagged log entry", function()
       local config, saveData = makeSides()
-      local stateStub = trackStub(GroundStateStore, "resetBatteryStates")
-
       MissileSystem.initSide(config, saveData, constants.SIDES.RED)
+      stockLaunchers({ "FU-R", "FU-R2" }, 2)
 
-      assert.stub(stateStub).was_not.called()
+      MissileSystem.processSide(config, saveData, constants.SIDES.RED)
+
+      assert.stub(logStub).was.called(1)
+      assert.are.equal(constants.TAGS.MISSILE_SYSTEM, logStub.calls[1].vals[1])
+      local message = logStub.calls[1].vals[2]
+      assert.are.equal("2", LogRows.header(message).total)
+      assert.are.equal("srbm", LogRows.find(message, { unit = "FU-R" }).fields.system)
+      assert.are.equal("mrbm", LogRows.find(message, { unit = "FU-R2" }).fields.system)
     end)
-  end)
 
-  -- ============================================================================
-  -- deploySide
-  -- ============================================================================
-
-  describe("deploySide", function()
-    -- Positive: units and states are built from the side's ground config into the side's slice
-    it("should deploy every battery and set its state from the side's ground config", function()
+    it("should skip a disabled system and not log when nothing happened", function()
       local config, saveData = makeSides()
-      local configArea = { name = "OPAREA-CFG" }
-      local batteries = { { missileSystemType = "srbm", launcher = { name = "FU-A", operationalArea = configArea } } }
-      local resolveStub = trackStub(Deployment, "resolveBatteries").returns(batteries)
-      local deployStub = trackStub(Deployment, "deployBatteries")
-      local stateStub = trackStub(GroundStateStore, "resetBatteryStates")
+      MissileSystem.initSide(config, saveData, constants.SIDES.RED)
+      saveData.red.ground.missileSystemTypes.srbm.enabled = false
+      stockLaunchers({ "FU-R" }, 2)
 
-      MissileSystem.deploySide(config, saveData, constants.SIDES.BLUE)
+      MissileSystem.processSide(config, saveData, constants.SIDES.RED)
 
-      assert.stub(resolveStub).was.called_with(config.blue.ground.missileSystemTypes)
-      assert.stub(deployStub).was.called_with(constants.SIDES.BLUE, batteries)
-      assert.stub(stateStub).was.called_with(saveData.blue.ground, batteries)
+      assert.is_nil(saveData.red.ground.missileSystemTypes.srbm.launchers["FU-R"].stowStartTime)
+      assert.stub(logStub).was_not.called()
+    end)
+
+    it("should log reload cycle failures through Logger.error", function()
+      local config, saveData = makeSides()
+      MissileSystem.initSide(config, saveData, constants.SIDES.RED)
+      local transloaderState = saveData.red.ground.missileSystemTypes.srbm.transloaders["FU-R-RS"]
+      transloaderState.weaponCountCurrent = 0
+      transloaderState.operationalArea.ATP = {}
+      addUnit("FU-R-RS", { at = transloaderState.operationalArea.RL[1].area })
+
+      MissileSystem.processSide(config, saveData, constants.SIDES.RED)
+
+      assert.stub(logStub).was_not.called()
+      assert.stub(errorStub).was.called(1)
+      local message = errorStub.calls[1].vals[1]
+      assert.are.equal("FAIL", LogRows.find(message, { reason = "no_positions_available" }).tag)
+    end)
+
+    it("should report the run mode in the log", function()
+      local config, saveData = makeSides()
+      MissileSystem.initSide(config, saveData, constants.SIDES.BLUE)
+      saveData.blue.ground.missileSystemTypes.srbm.launchers.Ghost = { name = "Ghost" }
+
+      MissileSystem.processSide(config, saveData, constants.SIDES.BLUE)
+
+      local message = logStub.calls[1].vals[2]
+      assert.is_not_nil(LogRows.find(message, { reason = "descriptor_not_found" }))
+      assert.are.equal("manual", LogRows.header(message).mode)
     end)
   end)
-
-  describe("deploySide placement", function()
-    ---Config battery FU-A whose config area is OPAREA-CFG; the saved state area, if any, is given
-    ---@param savedArea table|nil
-    ---@return table batteryBuiltAt The battery deploySide handed to Deployment.deployBatteries
-    local function deployWithSavedArea(savedArea)
-      local configArea = { name = "OPAREA-CFG" }
-      local launcher = { name = "FU-A", transloader = "RU-A", operationalArea = configArea }
-      local config = { blue = { ground = { missileSystemTypes = { srbm = {
-        launchers = { ["FU-A"] = launcher },
-        transloaders = { ["RU-A"] = { name = "RU-A", launcher = "FU-A", canisterStock = "AMMO-A" } },
-        canisterStocks = { ["AMMO-A"] = { name = "AMMO-A" } },
-      } } } } }
-      local saveData = { blue = { ground = { missileSystemTypes = { srbm = {
-        launchers = savedArea and { ["FU-A"] = { name = "FU-A", operationalArea = savedArea } } or {},
-      } } } } }
-      local deployStub = trackStub(Deployment, "deployBatteries")
-      trackStub(GroundStateStore, "resetBatteryStates")
-
-      MissileSystem.deploySide(config, saveData, constants.SIDES.BLUE)
-
-      return deployStub.calls[1].vals[2][1]
-    end
-
-    -- Positive: a battery the control panel moved is added back where the player put it,
-    -- because the zones of its config area were deleted by that move
-    it("should place a moved battery at its saved area", function()
-      local battery = deployWithSavedArea({ name = "#MOVED" })
-
-      assert.are.equal("#MOVED", battery.operationalArea.name)
-    end)
-
-    -- Positive: a battery never deployed has no saved area, so config says where it goes
-    it("should place a battery without a saved area at its config area", function()
-      local battery = deployWithSavedArea(nil)
-
-      assert.are.equal("OPAREA-CFG", battery.operationalArea.name)
-    end)
-  end)
-
-  -- ============================================================================
-  -- ensureGroundState
-  -- ============================================================================
 
   describe("ensureGroundState", function()
-    -- Positive: the side's own config seeds the side's own slice
     it("should seed the side's slice from the side's ground config", function()
-      local config, saveData = makeSides()
-      local seedStub = trackStub(GroundStateStore, "ensureGroundState")
+      local config = makeSides()
+      local saveData = { red = { ground = {} }, blue = { ground = {} } }
 
       MissileSystem.ensureGroundState(config, saveData, constants.SIDES.BLUE)
 
-      assert.stub(seedStub).was.called_with(config.blue.ground.missileSystemTypes, saveData.blue.ground)
+      local systemState = saveData.blue.ground.missileSystemTypes.srbm
+      assert.are.equal("srbm", systemState.name)
+      assert.is_true(systemState.enabled)
+      assert.are.same({}, systemState.launchers)
+      assert.is_not_nil(saveData.blue.ground.missileSystemTypes.mrbm)
+      assert.is_nil(saveData.red.ground.missileSystemTypes)
     end)
   end)
 
-  -- ============================================================================
-  -- buildPanelBatteries
-  -- ============================================================================
+  describe("initSide", function()
+    it("should set battery states from the side's ground config when the side is enabled", function()
+      local config, saveData = makeSides()
+
+      MissileSystem.initSide(config, saveData, constants.SIDES.BLUE)
+
+      local systemState = saveData.blue.ground.missileSystemTypes.srbm
+      assert.are.equal(POSTURE.STATIC, systemState.launchers["FU-B"].state)
+      assert.are.equal("OPAREA-B", systemState.launchers["FU-B"].operationalArea.name)
+      assert.are.equal(8, systemState.transloaders["FU-B-RS"].weaponCountCurrent)
+      assert.are.equal(40, systemState.canisterStocks["FU-B-CS"].weaponCountCurrent)
+      assert.is_nil(systemState.launchers["FU-R"])
+      assert.is_nil(next(saveData.red.ground.missileSystemTypes.srbm.launchers))
+    end)
+
+    it("should skip a side whose ground forces are disabled", function()
+      local config, saveData = makeSides()
+      saveData.red.ground.enabled = false
+
+      MissileSystem.initSide(config, saveData, constants.SIDES.RED)
+
+      assert.is_nil(next(saveData.red.ground.missileSystemTypes.srbm.launchers))
+    end)
+  end)
+
+  describe("deploySide", function()
+    before_each(function()
+      installWorld()
+      spawnUnits()
+    end)
+
+    it("should deploy every battery and set its state from the side's ground config", function()
+      local config, saveData = makeSides()
+
+      MissileSystem.deploySide(config, saveData, constants.SIDES.BLUE)
+
+      for _, name in ipairs({ "FU-B", "FU-B2", "FU-B-RS", "FU-B-CS" }) do
+        assert.are.equal(constants.SIDES.BLUE, addedUnit(name).side)
+      end
+      assert.is_nil(addedUnit("FU-R"))
+      local systemState = saveData.blue.ground.missileSystemTypes.srbm
+      assert.are.equal("OPAREA-B", systemState.launchers["FU-B"].operationalArea.name)
+      assert.are.equal(POSTURE.STATIC, systemState.launchers["FU-B"].state)
+      assert.is_nil(next(saveData.red.ground.missileSystemTypes.srbm.launchers))
+    end)
+
+    -- A battery the control panel moved is added back where the player put it,
+    -- because the zones of its config area were deleted by that move
+    it("should place a moved battery at its saved area", function()
+      local config, saveData = makeSides()
+      local savedArea = makeArea("#MOVED", 40)
+      saveData.blue.ground.missileSystemTypes.srbm.launchers["FU-B"] = { name = "FU-B", operationalArea = savedArea }
+
+      MissileSystem.deploySide(config, saveData, constants.SIDES.BLUE)
+
+      assert.are.equal(40.1, addedUnit("FU-B").latitude)
+      assert.are.equal("#MOVED", saveData.blue.ground.missileSystemTypes.srbm.launchers["FU-B"].operationalArea.name)
+    end)
+
+    it("should place a battery without a saved area at its config area", function()
+      local config, saveData = makeSides()
+
+      MissileSystem.deploySide(config, saveData, constants.SIDES.BLUE)
+
+      assert.are.equal(23.1, addedUnit("FU-B").latitude)
+    end)
+  end)
 
   describe("buildPanelBatteries", function()
-    -- Positive: batteries come from the side's ground config and saved state at the current game time
-    it("should build the batteries from the side's ground config and saved state at the current time", function()
+    before_each(function()
+      installWorld()
+      trackStub(GameApi, "ScenEdit_QueryDB").returns(nil)
+      trackStub(GameApi, "ScenEdit_GetReferencePoints").returns(nil)
+    end)
+
+    it("should list only the side's own batteries", function()
       local config, saveData = makeSides()
-      local batteries = { { name = "FU-1" } }
-      trackStub(GameApi, "ScenEdit_CurrentTime").returns(4200)
-      local batteriesStub = trackStub(PanelBattery, "buildPanelBatteries").returns(batteries)
 
-      local result = MissileSystem.buildPanelBatteries(config, saveData, constants.SIDES.BLUE)
+      local batteries = MissileSystem.buildPanelBatteries(config, saveData, constants.SIDES.BLUE)
 
-      assert.are.equal(batteries, result)
-      assert.stub(batteriesStub).was.called_with(config.blue.ground.missileSystemTypes, saveData.blue.ground,
-        constants.SIDES.BLUE, 4200)
+      local names = {}
+      for _, battery in ipairs(batteries) do
+        table.insert(names, battery.name)
+      end
+      table.sort(names)
+      assert.are.same({ "FU-B", "FU-B2" }, names)
+    end)
+
+    it("should show how long a reloading launcher has been reloading at the current time", function()
+      local config, saveData = makeSides()
+      MissileSystem.initSide(config, saveData, constants.SIDES.BLUE)
+      local launcherState = saveData.blue.ground.missileSystemTypes.srbm.launchers["FU-B"]
+      launcherState.state = POSTURE.RELOAD
+      launcherState.reloadStartTime = NOW - 120
+
+      local batteries = MissileSystem.buildPanelBatteries(config, saveData, constants.SIDES.BLUE)
+
+      for _, battery in ipairs(batteries) do
+        if battery.name == "FU-B" then
+          assert.are.equal(2, battery.status.launcherReloadMinutes)
+        end
+      end
     end)
   end)
 
-  -- ============================================================================
-  -- processArrival
-  -- ============================================================================
-
   describe("processArrival", function()
-    -- Positive: side comes from the triggering unit, switches come from that side's policy
+    before_each(installWorld)
+
     it("should run a China unit against the China slice, contacts and policy", function()
       local config, saveData = makeSides()
-      local unit = { name = "FU1", guid = "guid-fu1", side = constants.SIDES.RED }
-      local event = { triggers = { { UnitEntersArea = { Description = "(China) Arrive in HA - 1 - AreaA" } } } }
-      local launcherState = { name = "FU1" }
-      config.red.ground.missileSystemTypes = {
-        [constants.MISSILE_SYSTEM_TYPES.SRBM] = { launchers = { FU1 = { name = "FU1", weaponDBID = 1, ammoThreshold = 40 } } }
-      }
-      saveData.red.ground = {
-        missileSystemTypes = {
-          [constants.MISSILE_SYSTEM_TYPES.SRBM] = { enabled = true, launchers = { FU1 = launcherState }, transloaders = {} }
-        }
-      }
+      MissileSystem.initSide(config, saveData, constants.SIDES.RED)
+      local unit = addLauncher("FU-R", 10)
+      addUnit("Building", { guid = "guid-bldg" })
+      buildings = { { guid = "guid-bldg" } }
       local contact = { actualunitid = unit.guid, DropContact = function() end }
       local dropContactStub = trackStub(contact, "DropContact")
       local getContactsStub = trackStub(GameApi, "ScenEdit_GetContacts").returns({ contact })
-      local hideStub = trackStub(Transitions, "hide")
-      trackStub(Concealment, "hideUnit").returns(true)
+      local event = { triggers = { { UnitEntersArea = { Description = "(China) Arrive in HA - 1 - AreaA" } } } }
 
       MissileSystem.processArrival(config, saveData, unit, event)
 
       assert.stub(getContactsStub).was.called_with(constants.SIDES.RED)
       assert.stub(dropContactStub).was.called(1)
-      assert.stub(hideStub).was.called_with(launcherState, unit, true)
+      assert.are.equal(POSTURE.HIDE, saveData.red.ground.missileSystemTypes.srbm.launchers["FU-R"].state)
+      assert.is_true(wasLoadedIntoBuilding())
+      assert.is_true(lastOrderOf(unit).holdposition)
     end)
 
-    -- Positive: a Taiwan unit gets the manual policy and the Taiwan slice
     it("should use the Taiwan slice and manual policy for a Taiwan unit", function()
       local config, saveData = makeSides()
-      local unit = { name = "RS1", guid = "guid-rs1", side = constants.SIDES.BLUE }
-      local event = { triggers = { { UnitEntersArea = { Description = "(Taiwan) Arrive in ATP - 1 - AreaA" } } } }
-
-      local systemState = { enabled = true, launchers = {}, transloaders = { RS1 = { name = "RS1" } } }
-      config.blue.ground.missileSystemTypes = {
-        [constants.MISSILE_SYSTEM_TYPES.SRBM] = { transloaders = { RS1 = { name = "RS1", canisterStock = "CS1" } } }
-      }
-      saveData.blue.ground = { missileSystemTypes = { [constants.MISSILE_SYSTEM_TYPES.SRBM] = systemState } }
+      MissileSystem.initSide(config, saveData, constants.SIDES.BLUE)
+      local unit = addUnit("FU-B-RS", { side = constants.SIDES.BLUE })
+      local transloaderState = saveData.blue.ground.missileSystemTypes.srbm.transloaders["FU-B-RS"]
+      transloaderState.state = POSTURE.REPOSITIONING
       trackStub(GameApi, "ScenEdit_GetContacts").returns(nil)
-      trackStub(Meeting, "isInSameAmmunitionTransferPoint").returns(false)
-      local settleStub = trackStub(Transitions, "completeArrival")
+      local event = { triggers = { { UnitEntersArea = { Description = "(Taiwan) Arrive in ATP - 1 - AreaA" } } } }
 
       MissileSystem.processArrival(config, saveData, unit, event)
 
-      assert.stub(settleStub).was.called_with(systemState, unit, false)
+      assert.are.equal(POSTURE.STATIC, transloaderState.state)
+      assert.is_false(lastOrderOf(unit).holdposition)
+    end)
+
+    it("should not hide a Taiwan launcher on HA because Taiwan's policy does not ask for it", function()
+      local config, saveData = makeSides()
+      MissileSystem.initSide(config, saveData, constants.SIDES.BLUE)
+      local unit = addLauncher("FU-B", 10, { side = constants.SIDES.BLUE })
+      addUnit("Building", { guid = "guid-bldg" })
+      buildings = { { guid = "guid-bldg" } }
+      trackStub(GameApi, "ScenEdit_GetContacts").returns(nil)
+      local event = { triggers = { { UnitEntersArea = { Description = "(Taiwan) Arrive in HA - 1 - AreaA" } } } }
+
+      MissileSystem.processArrival(config, saveData, unit, event)
+
+      assert.are.equal(POSTURE.STATIC, saveData.blue.ground.missileSystemTypes.srbm.launchers["FU-B"].state)
+      assert.is_false(wasLoadedIntoBuilding())
     end)
   end)
-
-  -- ============================================================================
-  -- completeFireTask / abortFireTask
-  -- ============================================================================
 
   describe("completeFireTask / abortFireTask", function()
     local STATE = constants.MISSILE_UNIT_POSTURE
@@ -743,7 +812,6 @@ describe("MissileSystem", function()
       trackStub(GameApi, "ScenEdit_CurrentTime").returns(9000)
     end)
 
-    -- Positive: upper-case system name resolves and every unit without a countdown is stamped
     it("should stamp stowStartTime on every listed unit regardless of state", function()
       local groundState = makeGroundState()
       local launcherNames = { "FU-Static", "FU-Hide" }
@@ -754,7 +822,6 @@ describe("MissileSystem", function()
       assert.are.equal(9000, groundState.missileSystemTypes.srbm.launchers["FU-Hide"].stowStartTime)
     end)
 
-    -- Boundary: a running countdown is preserved
     it("should keep an existing stowStartTime", function()
       local groundState = makeGroundState()
       local launcherNames = { "FU-Stowing" }
@@ -764,7 +831,6 @@ describe("MissileSystem", function()
       assert.are.equal(500, groundState.missileSystemTypes.srbm.launchers["FU-Stowing"].stowStartTime)
     end)
 
-    -- Boundary: an aborted task leaves units still in their hide area alone
     it("should skip non-deployed units when the task is aborted", function()
       local groundState = makeGroundState()
       local launcherNames = { "FU-Static", "FU-Hide" }
@@ -775,7 +841,6 @@ describe("MissileSystem", function()
       assert.is_nil(groundState.missileSystemTypes.srbm.launchers["FU-Hide"].stowStartTime)
     end)
 
-    -- Negative: SAM stays on station when its task ends
     it("should not stamp SAM launchers", function()
       local groundState = makeGroundState()
       local launcherNames = { "SAM-1" }
@@ -786,7 +851,6 @@ describe("MissileSystem", function()
       assert.is_nil(groundState.missileSystemTypes.sam.launchers["SAM-1"].stowStartTime)
     end)
 
-    -- Negative: unknown units, unknown systems and missing inputs are ignored
     it("should ignore missing contexts and nil inputs", function()
       local groundState = makeGroundState()
       local ghostUnits = { { name = "Ghost" } }
@@ -802,12 +866,7 @@ describe("MissileSystem", function()
     end)
   end)
 
-  -- ============================================================================
-  -- processSupplyAssetDestruction
-  -- ============================================================================
-
   describe("processSupplyAssetDestruction", function()
-    -- Positive: finds the owning system on the unit's side and logs the ammunition delta
     it("should zero the canister stock of whichever system on the unit's side owns it and log the delta", function()
       local srbmState = {
         name = "srbm",
@@ -839,12 +898,12 @@ describe("MissileSystem", function()
       local tag = logStub.calls[1].vals[1]
       local message = logStub.calls[1].vals[2]
       assert.are.equal(constants.TAGS.MISSILE_SYSTEM, tag)
-      assert.is_truthy(string.find(message, "system=srbm", 1, true))
-      assert.is_truthy(string.find(message, "role=canister_stock", 1, true))
-      assert.is_truthy(string.find(message, "delta=-100", 1, true))
+      local row = LogRows.parse(message).rows[1]
+      assert.are.equal("srbm", row.fields.system)
+      assert.are.equal("canister_stock", row.fields.role)
+      assert.are.equal("-100", row.fields.delta)
     end)
 
-    -- Negative: a unit no system tracks is ignored without logging
     it("should return false and stay silent for an untracked unit", function()
       local saveData = { red = { ground = { missileSystemTypes = { srbm = { name = "srbm", transloaders = {}, canisterStocks = {} } } } } }
       local unit = { name = "Random Truck", side = constants.SIDES.RED }
@@ -857,27 +916,27 @@ describe("MissileSystem", function()
     end)
   end)
 
-  -- ============================================================================
-  -- getAmmoInventory
-  -- ============================================================================
-
   describe("getAmmoInventory", function()
-    -- Positive: delegates with the system state picked from groundState
+    before_each(installWorld)
+
     it("should report inventory for the requested system", function()
-      local srbmState = { name = "srbm" }
-      local srbmConfig = { reloadTime = 60 }
-      local groundState = { missileSystemTypes = { srbm = srbmState } }
-      local config = { red = { ground = { missileSystemTypes = { srbm = srbmConfig } } } }
+      local config, saveData = makeSides()
+      MissileSystem.initSide(config, saveData, constants.SIDES.RED)
+      local systemState = saveData.red.ground.missileSystemTypes.srbm
+      systemState.transloaders["FU-R-RS"].weaponCountCurrent = 4
+      systemState.canisterStocks["FU-R-CS"].weaponCountCurrent = 20
+      addLauncher("FU-R", 3)
 
-      local inventoryStub = trackStub(Ammo, "getInventory").returns({ total = { percentage = 80 } })
+      local report = MissileSystem.getAmmoInventory(
+        config, saveData.red.ground, constants.SIDES.RED, "srbm"
+      )
 
-      local report = MissileSystem.getAmmoInventory(config, groundState, constants.SIDES.RED, "srbm")
-
-      assert.are.equal(80, report.total.percentage)
-      assert.stub(inventoryStub).was.called_with(match.is_ref(srbmConfig), match.is_ref(srbmState), constants.SIDES.RED)
+      assert.are.same({ current = 3, max = 10, percentage = 30 }, report.launcher)
+      assert.are.same({ current = 4, max = 8, percentage = 50 }, report.transloader)
+      assert.are.same({ current = 20, max = 40, percentage = 50 }, report.canisterStock)
+      assert.are.same({ current = 27, max = 58, percentage = 47 }, report.total)
     end)
 
-    -- Negative: absent system yields nil
     it("should return nil when the system is absent", function()
       local groundState = { missileSystemTypes = {} }
       local config = { red = { ground = { missileSystemTypes = {} } } }
@@ -885,12 +944,7 @@ describe("MissileSystem", function()
     end)
   end)
 
-  -- ============================================================================
-  -- buildSigintEmitters
-  -- ============================================================================
-
   describe("buildSigintEmitters", function()
-    -- Positive: message comes from config, area from state, systems in the order asked
     it("should list each tracked launcher with its config message and saved area", function()
       local srbmArea, glcmArea = { name = "#SRBM" }, { name = "#GLCM" }
       local config = { blue = { ground = { missileSystemTypes = {
@@ -910,7 +964,6 @@ describe("MissileSystem", function()
       }, emitters)
     end)
 
-    -- Negative: a launcher whose battery config dropped is not listed
     it("should leave out a launcher with no config descriptor", function()
       local config = { blue = { ground = { missileSystemTypes = { srbm = { launchers = {} } } } } }
       local saveData = { blue = { ground = { missileSystemTypes = {
@@ -921,16 +974,12 @@ describe("MissileSystem", function()
     end)
   end)
 
-  -- ============================================================================
-  -- deployFromControlPanel
-  -- ============================================================================
-
   describe("deployFromControlPanel", function()
     ---Let deployment run against an empty map: no old units, every add succeeds
     local function stubUnitSpawning()
       trackStub(GameApi, "ScenEdit_GetUnit").returns(nil)
       trackStub(GameUtils, "resolveUnitType").returns("Coy")
-      trackStub(GameApi, "ScenEdit_AddUnit").invokes(function(opts)
+      addUnitStub = trackStub(GameApi, "ScenEdit_AddUnit").invokes(function(opts)
         return { guid = "new-" .. opts.unitname, name = opts.unitname, mounts = {} }
       end)
       trackStub(GameApi, "ScenEdit_ClearAllMagazines")
@@ -958,7 +1007,6 @@ describe("MissileSystem", function()
       return config, saveData
     end
 
-    -- Positive: after a save/load the battery sits at its saved area, so that area's zones are the ones removed
     it("should remove the zones of the battery's saved area, not its config area", function()
       local config, saveData = makeMovedBattery()
       local newArea = { name = "OPAREA-NEW", HA = { { course = { { latitude = 4, longitude = 4 } } } },
@@ -975,7 +1023,6 @@ describe("MissileSystem", function()
       assert.are.same({ "OPAREA-SAVED" }, { removedAreas[1].name })
     end)
 
-    -- Negative: config is the template for the next deploySide and must never take the player's placement
     it("should leave the side's config unchanged", function()
       local config, saveData = makeMovedBattery()
       local srbmConfig = config.blue.ground.missileSystemTypes.srbm
@@ -998,45 +1045,6 @@ describe("MissileSystem", function()
       assert.are.equal("OPAREA-NEW", saveData.blue.ground.missileSystemTypes.srbm.launchers["FU-A"].operationalArea.name)
     end)
 
-    -- Positive: zones go first so their mask lands on the new area before state copies it
-    it("should rebuild triggers, then units, then state, for the batteries the redeployments name", function()
-      local config, saveData = makeMovedBattery()
-      local redeployments = {
-        { missileSystemType = "srbm", name = "FU-A", placement = {} },
-        { missileSystemType = "srbm", name = "Ghost", placement = {} }
-      }
-      local newArea = { name = "#NEW" }
-      local buildAreaStub = trackStub(PanelBattery, "buildOperationalArea").returns(newArea)
-      local calls = {}
-      local triggersStub = trackStub(PositionZones, "update").invokes(function()
-        table.insert(calls, "rebuild")
-      end)
-      local deployStub = trackStub(Deployment, "deployBatteries").invokes(function()
-        table.insert(calls, "deployBatteries")
-      end)
-      local stateStub = trackStub(GroundStateStore, "resetBatteryStates").invokes(function()
-        table.insert(calls, "resetBatteryStates")
-      end)
-
-      MissileSystem.deployFromControlPanel(config, saveData, constants.SIDES.BLUE, redeployments)
-
-      assert.stub(buildAreaStub).was.called_with(redeployments[1].placement)
-      assert.are.same({ "rebuild", "deployBatteries", "resetBatteryStates" }, calls)
-      assert.stub(triggersStub).was.called_with("Taiwan", { newArea }, match._, {
-        constants.POSITION_TYPES.RELOAD_POINT,
-        constants.POSITION_TYPES.FIRING_POINT,
-        constants.POSITION_TYPES.HIDE_AREA,
-        constants.POSITION_TYPES.AMMUNITION_TRANSFER_POINT
-      })
-      local batteries = deployStub.calls[1].vals[2]
-      assert.are.equal(1, #batteries)
-      assert.are.equal("FU-A", batteries[1].launcher.name)
-      assert.are.same(newArea, batteries[1].operationalArea)
-      assert.stub(deployStub).was.called_with("Taiwan", batteries)
-      assert.stub(stateStub).was.called_with(saveData.blue.ground, batteries)
-    end)
-
-    -- Positive: only the redeployed battery is reset; another battery keeps its runtime state and ammo
     it("should reset only the redeployed battery and keep the other batteries' state", function()
       local function makeBattery(suffix)
         return { name = "FU-" .. suffix, state = constants.MISSILE_UNIT_POSTURE.HIDE, transloader = "RU-" .. suffix,
@@ -1066,14 +1074,20 @@ describe("MissileSystem", function()
       systemState.transloaders["RU-B"].weaponCountCurrent = 2
       systemState.canisterStocks["AMMO-B"].weaponCountCurrent = 5
 
-      local newArea = { name = "#NEW" }
+      local newArea = makeArea("#NEW", 50)
       trackStub(PanelBattery, "buildOperationalArea").returns(newArea)
       trackStub(PositionZones, "update")
       stubUnitSpawning()
-      local redeployments = { { missileSystemType = "srbm", name = "FU-A", placement = {} } }
+      local redeployments = {
+        { missileSystemType = "srbm", name = "FU-A", placement = {} },
+        { missileSystemType = "srbm", name = "Ghost", placement = {} },
+      }
 
       MissileSystem.deployFromControlPanel(config, saveData, constants.SIDES.BLUE, redeployments)
 
+      assert.is_not_nil(addedUnit("FU-A"))
+      assert.is_nil(addedUnit("FU-B"))
+      assert.is_nil(addedUnit("Ghost"))
       assert.are.same(newArea, systemState.launchers["FU-A"].operationalArea)
       assert.is_nil(systemState.launchers["FU-A"].weaponCountCurrent)
       assert.are.equal(constants.MISSILE_UNIT_POSTURE.RELOAD, systemState.launchers["FU-B"].state)

@@ -1,4 +1,3 @@
--- MissileSystem Triggers Unit Tests
 local Triggers = require("src.modules.missileSystem.triggers")
 local constants = require("src.core.constants")
 

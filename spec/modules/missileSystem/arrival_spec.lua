@@ -1,60 +1,116 @@
 ---@diagnostic disable: need-check-nil, assign-type-mismatch, cast-local-type, param-type-mismatch, inject-field, missing-fields
--- MissileSystem Arrival Unit Tests
+-- Only the CMO boundary (GameApi) and the logger are faked. Transitions, Meeting, Concealment,
+-- Movement and Ammo run for real, so the tests read their results back from the shared state,
+-- from the orders sent to CMO and from the log line.
 local stub = require("luassert.stub")
+local StubTracker = require("spec.support.stubTracker")
 local Arrival = require("src.modules.missileSystem.arrival")
-local Transitions = require("src.modules.missileSystem.transitions")
 local Triggers = require("src.modules.missileSystem.triggers")
-local Meeting = require("src.modules.missileSystem.meeting")
-local Concealment = require("src.modules.missileSystem.concealment")
+local GameApi = require("src.utils.gameApi")
 local Logger = require("src.utils.logger")
 local constants = require("src.core.constants")
+local LogRows = require("spec.support.logRows")
+
+local POSTURE = constants.MISSILE_UNIT_POSTURE
 
 describe("MissileSystem Arrival", function()
-  ---@type luassert.spy[]
-  local activeStubs
   ---@type luassert.spy
   local logStub
   ---@type luassert.spy
   local warnStub
+  ---@type luassert.spy
+  local setUnitStub
+  ---@type luassert.spy
+  local doctrineStub
+  ---@type luassert.spy
+  local cargoStub
 
-  ---Track and register method stub for automatic cleanup.
-  ---@param obj table
-  ---@param method string
-  ---@return luassert.spy
-  local function trackStub(obj, method)
-    local s = stub(obj, method)
-    table.insert(activeStubs, s)
-    return s
-  end
+  ---CMO units by guid and by name, as GameApi.ScenEdit_GetUnit finds them
+  local world
+  ---Buildings the hide mask area holds
+  local buildings
+  local NOW = 1700000000
+
+  local RL_AREA = { "RL-1", "RL-2", "RL-3", "RL-4" }
+  local OTHER_AREA = { "FAR-1", "FAR-2", "FAR-3", "FAR-4" }
+  local ATP_AREA = { "ATP-1", "ATP-2", "ATP-3", "ATP-4" }
+
+  local trackStub = StubTracker.stub
 
   before_each(function()
-    activeStubs = {}
+    world = {}
+    buildings = { { guid = "guid-bldg" } }
     logStub = trackStub(Logger, "log")
     warnStub = trackStub(Logger, "warn")
     trackStub(Logger, "error")
+
+    setUnitStub = trackStub(GameApi, "ScenEdit_SetUnit")
+    doctrineStub = trackStub(GameApi, "ScenEdit_SetDoctrine")
+    cargoStub = trackStub(GameApi, "ScenEdit_UpdateUnitCargo")
+    trackStub(GameApi, "ScenEdit_CurrentTime").returns(NOW)
+    trackStub(GameApi, "ScenEdit_WeaponAllocation").returns({})
+    trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(idOrName)
+      return world[idOrName]
+    end)
+    trackStub(GameApi, "VP_GetSide").returns({
+      unitsInArea = function() return buildings end,
+    })
   end)
 
   after_each(function()
-    for i = #activeStubs, 1, -1 do
-      activeStubs[i]:revert()
-    end
-    activeStubs = {}
+    StubTracker.revertAll()
   end)
 
   describe("process", function()
     local SYSTEM_KEY = constants.MISSILE_SYSTEM_TYPES.SRBM
+    local WEAPON_DBID = 1234
     local SYSTEM_CONFIG = {
-      launchers = { FU1 = { name = "FU1", transloader = "RS1", weaponDBID = 1234, ammoThreshold = 60 } },
+      launchers = { FU1 = { name = "FU1", transloader = "RS1", weaponDBID = WEAPON_DBID, ammoThreshold = 60 } },
       transloaders = { RS1 = { name = "RS1", launcher = "FU1", canisterStock = "CS1", weaponCountDefault = 8 } },
       canisterStocks = { CS1 = { name = "CS1", weaponCountDefault = 40 } },
     }
 
-    ---@param overrides? table Fields to override on the default launcher
-    local function makeUnit(overrides)
-      local unit = { name = "FU1", guid = "guid-fu1", side = "China" }
-      for k, v in pairs(overrides or {}) do
+    ---@return table # Operational area every unit state of a test shares
+    local function makeArea()
+      return {
+        name = "OPAREA-1",
+        mask = { area = { "MASK-1", "MASK-2", "MASK-3", "MASK-4" } },
+        RL = { { area = RL_AREA } },
+        ATP = { { area = ATP_AREA } },
+      }
+    end
+
+    ---Put a CMO unit into the world
+    ---@param name string
+    ---@param fields? table
+    ---@return table
+    local function addUnit(name, fields)
+      local unit = {
+        name = name,
+        guid = "guid-" .. name:lower(),
+        side = "China",
+        dbid = 999999,
+        mounts = {},
+        inArea = function(self, area) return self.at == area end,
+      }
+      for k, v in pairs(fields or {}) do
         unit[k] = v
       end
+      world[unit.guid] = unit
+      world[unit.name] = unit
+      return unit
+    end
+
+    ---A launcher unit holding `current` of 10 missiles
+    ---@param name string
+    ---@param current integer
+    ---@param fields? table
+    local function addLauncher(name, current, fields)
+      local unit = addUnit(name, fields)
+      unit.mounts = { {
+        mount_dbid = 1,
+        mount_weapons = { { wpn_dbid = WEAPON_DBID, wpn_current = current, wpn_maxcap = 10, wpn_default = 10 } },
+      } }
       return unit
     end
 
@@ -67,14 +123,9 @@ describe("MissileSystem Arrival", function()
       return systemState
     end
 
-    ---Move state the handlers receive when the policy overrides nothing
     ---@param overrides? table Fields to override on the default policy-derived state
     local function buildRunCtx(overrides)
-      local runCtx = {
-        isAuto = true,
-        hideOnEnterHA = false,
-        hideTransloaderOnRLNoMeeting = false
-      }
+      local runCtx = { isAuto = true, hideOnEnterHA = false, hideTransloaderOnRLNoMeeting = false }
       for k, v in pairs(overrides or {}) do
         runCtx[k] = v
       end
@@ -94,7 +145,7 @@ describe("MissileSystem Arrival", function()
         unit = params.unit,
         event = params.event,
         contacts = params.contacts,
-        runCtx = buildRunCtx(params.policy)
+        runCtx = buildRunCtx(params.policy),
       })
     end
 
@@ -107,16 +158,61 @@ describe("MissileSystem Arrival", function()
       return { triggers = { { UnitEntersArea = { Description = description } } } }
     end
 
-    -- Boundary: only the system that tracks the unit handles its arrival
+    ---@return string|nil # The arrival log line, nil when arrival logged nothing
+    local function arrivalLog()
+      for _, call in ipairs(logStub.calls) do
+        if LogRows.header(call.vals[2]).position then
+          return call.vals[2]
+        end
+      end
+      return nil
+    end
+
+    ---@return SpecLogRow|nil # The row the arrival logged, nil when arrival logged nothing
+    local function arrivalRow()
+      local message = arrivalLog()
+      return message and LogRows.parse(message).rows[1]
+    end
+
+    ---@param unit table
+    ---@return string|nil # Weapon control status last ordered for the unit
+    local function wcsOf(unit)
+      for i = #doctrineStub.calls, 1, -1 do
+        local call = doctrineStub.calls[i]
+        if call.vals[1].guid == unit.guid then
+          return call.vals[2].weapon_control_status_land
+        end
+      end
+      return nil
+    end
+
+    ---@param unit table
+    ---@return boolean|nil # Hold-position flag last ordered for the unit
+    local function holdPositionOf(unit)
+      for i = #setUnitStub.calls, 1, -1 do
+        local call = setUnitStub.calls[i]
+        if call.vals[1].guid == unit.guid then
+          return call.vals[1].holdposition
+        end
+      end
+      return nil
+    end
+
+    ---@return boolean # Whether the unit was loaded into the hide building
+    local function wasLoadedIntoBuilding()
+      for _, call in ipairs(cargoStub.calls) do
+        if call.vals[1].guid == "guid-bldg" and call.vals[1].mode == "add_cargo" then
+          return true
+        end
+      end
+      return false
+    end
+
     it("should leave other systems alone when a unit enters FP", function()
-      local unit = makeUnit()
-      local ownState = makeSystemState({
-        launchers = { FU1 = { name = "FU1", state = constants.MISSILE_UNIT_POSTURE.REPOSITIONING } }
-      })
-      local otherState = makeSystemState({
-        launchers = { OTHER = { name = "OTHER", state = constants.MISSILE_UNIT_POSTURE.REPOSITIONING } }
-      })
-      local arriveStub = trackStub(Transitions, "arriveAtFiringPoint")
+      local unit = addUnit("FU1")
+      addUnit("OTHER")
+      local ownState = makeSystemState({ launchers = { FU1 = { name = "FU1", state = POSTURE.REPOSITIONING } } })
+      local otherState = makeSystemState({ launchers = { OTHER = { name = "OTHER", state = POSTURE.REPOSITIONING } } })
 
       Arrival.process({
         missileSystemConfigMap = { [SYSTEM_KEY] = SYSTEM_CONFIG, other = SYSTEM_CONFIG },
@@ -126,65 +222,48 @@ describe("MissileSystem Arrival", function()
         runCtx = buildRunCtx(),
       })
 
-      assert.stub(arriveStub).was.called(1)
-      assert.stub(arriveStub).was.called_with(match.is_ref(ownState.launchers.FU1), unit, true)
+      assert.are.equal(POSTURE.STATIC, ownState.launchers.FU1.state)
+      assert.are.equal(POSTURE.REPOSITIONING, otherState.launchers.OTHER.state)
+      assert.is_nil(wcsOf(world.OTHER))
     end)
 
-    -- --- FP --------------------------------------------------------------
+    it("should stand still and fire freely, reported once, when entering FP while repositioning", function()
+      local unit = addUnit("FU1")
+      local launcherState = { name = "FU1", state = POSTURE.REPOSITIONING }
+      local systemState = makeSystemState({ launchers = { FU1 = launcherState } })
 
-    -- Positive: FP + repositioning triggers arriveAtFiringPoint exactly once
-    it("should set WCS to free exactly once when entering FP while repositioning", function()
-      local unit = makeUnit()
-      local launcherState = { name = "FU1", state = constants.MISSILE_UNIT_POSTURE.REPOSITIONING }
-      local systemState = makeSystemState({ launchers = { [unit.name] = launcherState } })
+      enterArea({ groundState = groundStateWith(systemState), unit = unit, event = enterEvent("FP") })
 
-      local arriveAtFiringPointStub = trackStub(Transitions, "arriveAtFiringPoint")
-
-      enterArea({
-        groundState = groundStateWith(systemState),
-        unit = unit,
-        event = enterEvent("FP"),
-      })
-
-      assert.stub(arriveAtFiringPointStub).was.called(1)
-      assert.stub(arriveAtFiringPointStub).was.called_with(launcherState, unit, buildRunCtx().isAuto)
-      assert.stub(logStub).was.called(1)
-
-      local tag = logStub.calls[1].vals[1]
-      local message = logStub.calls[1].vals[2]
-      assert.are.equal(constants.TAGS.MISSILE_SYSTEM, tag)
-      assert.is_truthy(string.find(message, "action=firing_ready", 1, true))
-      assert.is_truthy(string.find(message, "position=FP", 1, true))
+      assert.are.equal(POSTURE.STATIC, launcherState.state)
+      assert.are.equal(constants.WCS.FREE, wcsOf(unit))
+      assert.is_true(holdPositionOf(unit))
+      assert.are.equal(1, #logStub.calls)
+      assert.are.equal(constants.TAGS.MISSILE_SYSTEM, logStub.calls[1].vals[1])
+      assert.are.equal("firing_ready", arrivalRow().fields.action)
+      assert.are.equal("FP", LogRows.header(arrivalLog()).position)
     end)
 
-    -- Boundary: FP path must never drop contacts
     it("should not drop contacts when entering FP", function()
-      local unit = makeUnit()
+      local unit = addUnit("FU1")
       local contact = { actualunitid = unit.guid, DropContact = function() end }
-      local systemState = makeSystemState({ launchers = { [unit.name] = { name = "FU1" } } })
-
+      local systemState = makeSystemState({ launchers = { FU1 = { name = "FU1" } } })
       local dropContactStub = trackStub(contact, "DropContact")
 
       enterArea({
         groundState = groundStateWith(systemState),
         unit = unit,
         event = enterEvent("FP"),
-        contacts = { contact }
+        contacts = { contact },
       })
 
       assert.stub(dropContactStub).was_not.called()
     end)
 
-    -- --- HA --------------------------------------------------------------
-
-    -- Boundary: HA path drops only matching contacts
     it("should drop only contacts whose actualunitid matches the incoming unit", function()
-      local unit = makeUnit({ side = "Taiwan" })
-      local launcherState = { name = "FU1" }
+      local unit = addUnit("FU1", { side = "Taiwan" })
       local matchingContact = { actualunitid = unit.guid, DropContact = function() end }
       local otherContact = { actualunitid = "guid-other", DropContact = function() end }
-      local systemState = makeSystemState({ launchers = { [unit.name] = launcherState } })
-
+      local systemState = makeSystemState({ launchers = { FU1 = { name = "FU1" } } })
       local matchingDropContactStub = trackStub(matchingContact, "DropContact")
       local otherDropContactStub = trackStub(otherContact, "DropContact")
 
@@ -193,374 +272,366 @@ describe("MissileSystem Arrival", function()
         unit = unit,
         event = enterEvent("HA"),
         contacts = { matchingContact, otherContact },
-        policy = {
-          hideOnEnterHA = false,
-          hideTransloaderOnRLNoMeeting = false
-        }
       })
 
       assert.stub(matchingDropContactStub).was.called(1)
       assert.stub(otherDropContactStub).was_not.called()
     end)
 
-    -- Positive: HA + hideOnEnterHA enables both state change and concealment
-    it("should force hide flow on HA when hideOnEnterHA is enabled", function()
-      local unit = makeUnit()
-      local launcherState = { name = "FU1" }
-      local systemState = makeSystemState({ launchers = { [unit.name] = launcherState } })
-
-      local hideStub = trackStub(Transitions, "hide")
-      local hideUnitStub = trackStub(Concealment, "hideUnit").returns(true)
+    it("should hold fire and load the launcher into a building when hideOnEnterHA is enabled", function()
+      local unit = addLauncher("FU1", 10)
+      addUnit("Building", { guid = "guid-bldg" })
+      local launcherState = { name = "FU1", operationalArea = makeArea() }
+      local systemState = makeSystemState({ launchers = { FU1 = launcherState } })
 
       enterArea({
         groundState = groundStateWith(systemState),
         unit = unit,
         event = enterEvent("HA"),
-        policy = {
-          hideOnEnterHA = true,
-          hideTransloaderOnRLNoMeeting = false
-        }
+        policy = { hideOnEnterHA = true },
       })
 
-      assert.stub(hideStub).was.called(1)
-      assert.stub(hideStub).was.called_with(launcherState, unit,
-        buildRunCtx({ hideOnEnterHA = true }).isAuto)
-      assert.stub(hideUnitStub).was.called(1)
-      assert.stub(hideUnitStub).was.called_with(launcherState, unit, 1234)
-      assert.stub(logStub).was.called(1)
-
-      local message = logStub.calls[1].vals[2]
-      assert.is_truthy(string.find(message, "action=concealed", 1, true))
+      assert.are.equal(POSTURE.HIDE, launcherState.state)
+      assert.are.equal(constants.WCS.HOLD, wcsOf(unit))
+      assert.is_true(wasLoadedIntoBuilding())
+      assert.are.equal("concealed", arrivalRow().fields.action)
     end)
 
-    -- Negative: HA hide failure is reported as a functional warning.
-    -- WARN rows ride the info log: report routes only FAIL/ERROR to the error sink.
-    it("should log warning when HA concealment fails", function()
-      local unit = makeUnit()
-      local launcherState = { name = "FU1" }
-      local systemState = makeSystemState({ launchers = { [unit.name] = launcherState } })
-
-      trackStub(Transitions, "hide")
-      trackStub(Concealment, "hideUnit")
-          .returns(false, { reason = "no_buildings_in_mask", area = "OPAREA-1" })
+    it("should not hide a launcher on HA when hideOnEnterHA is off", function()
+      local unit = addLauncher("FU1", 10)
+      addUnit("Building", { guid = "guid-bldg" })
+      local launcherState = { name = "FU1", operationalArea = makeArea() }
+      local systemState = makeSystemState({ launchers = { FU1 = launcherState } })
 
       enterArea({
         groundState = groundStateWith(systemState),
         unit = unit,
         event = enterEvent("HA"),
-        policy = {
-          hideOnEnterHA = true,
-          hideTransloaderOnRLNoMeeting = false
-        }
+        policy = { hideOnEnterHA = false },
+      })
+
+      assert.is_nil(launcherState.state)
+      assert.is_false(wasLoadedIntoBuilding())
+    end)
+
+    it("should not hide a launcher on HA when its ammunition is low", function()
+      local unit = addLauncher("FU1", 2)
+      addUnit("Building", { guid = "guid-bldg" })
+      local launcherState = { name = "FU1", operationalArea = makeArea() }
+      local systemState = makeSystemState({ launchers = { FU1 = launcherState } })
+
+      enterArea({
+        groundState = groundStateWith(systemState),
+        unit = unit,
+        event = enterEvent("HA"),
+        policy = { hideOnEnterHA = true },
+      })
+
+      assert.is_nil(launcherState.state)
+      assert.is_false(wasLoadedIntoBuilding())
+    end)
+
+    -- WARN rows ride the info log: report routes only FAIL/ERROR to the error sink.
+    it("should log a warning with the reason when no building is free to hide in", function()
+      local unit = addLauncher("FU1", 10)
+      buildings = {}
+      local launcherState = { name = "FU1", operationalArea = makeArea() }
+      local systemState = makeSystemState({ launchers = { FU1 = launcherState } })
+
+      enterArea({
+        groundState = groundStateWith(systemState),
+        unit = unit,
+        event = enterEvent("HA"),
+        policy = { hideOnEnterHA = true },
       })
 
       assert.stub(warnStub).was_not.called()
-      assert.stub(logStub).was.called(1)
-
-      local message = logStub.calls[1].vals[2]
-      assert.is_truthy(string.find(message, "[WARN]", 1, true))
-      assert.is_truthy(string.find(message, "action=concealment_failed", 1, true))
+      assert.is_false(wasLoadedIntoBuilding())
+      local row = arrivalRow()
+      assert.are.equal("WARN", row.tag)
+      assert.are.equal("concealment_failed", row.fields.action)
+      assert.are.equal("no_available_building", row.fields.reason)
     end)
 
-    -- Negative: a unit whose battery config dropped is not hidden
     it("should leave a unit with no config descriptor alone on HA", function()
-      local unit = makeUnit({ name = "FU-GONE" })
-      local systemState = makeSystemState({ launchers = { [unit.name] = { name = "FU-GONE" } } })
-      local hideStub = trackStub(Transitions, "hide")
-      local hideUnitStub = trackStub(Concealment, "hideUnit")
+      local unit = addLauncher("FU-GONE", 10)
+      addUnit("Building", { guid = "guid-bldg" })
+      local launcherState = { name = "FU-GONE", operationalArea = makeArea() }
+      local systemState = makeSystemState({ launchers = { ["FU-GONE"] = launcherState } })
 
-      enterArea({ groundState = groundStateWith(systemState), unit = unit, event = enterEvent("HA"), policy = { hideOnEnterHA = true } })
+      enterArea({
+        groundState = groundStateWith(systemState),
+        unit = unit,
+        event = enterEvent("HA"),
+        policy = { hideOnEnterHA = true },
+      })
 
-      assert.stub(hideStub).was_not.called()
-      assert.stub(hideUnitStub).was_not.called()
+      assert.is_nil(launcherState.state)
+      assert.is_nil(wcsOf(unit))
+      assert.is_false(wasLoadedIntoBuilding())
     end)
 
-    -- --- RL --------------------------------------------------------------
-
-    ---Pair Meeting.resolveReloadPair hands to the RL rule: FU1 (the arriving unit by default) with RS1
-    ---@param overrides? table Fields to override on the default pair, which has met
-    local function buildPair(overrides)
-      local pair = {
-        launcherState = { name = "FU1", state = constants.MISSILE_UNIT_POSTURE.REPOSITIONING },
-        launcher = makeUnit(),
-        transloaderState = { name = "RS1", state = constants.MISSILE_UNIT_POSTURE.REPOSITIONING, weaponCountCurrent = 8 },
-        transloader = makeUnit({ name = "RS1", guid = "guid-rs1" }),
-        isTriggeredByLauncher = true,
-        isLauncherLowAmmo = function() return true end,
-        isInSameReloadArea = function() return true end,
+    ---A launcher and its transloader, both tracked by one system and both in game
+    ---@param opts? {launcherAmmo?: integer, transloaderAt?: table, launcherState?: integer}
+    ---@return table launcher
+    ---@return table transloader
+    ---@return table launcherState
+    ---@return table transloaderState
+    ---@return table systemState
+    local function buildPair(opts)
+      opts = opts or {}
+      local area = makeArea()
+      local launcher = addLauncher("FU1", opts.launcherAmmo or 2, { at = RL_AREA })
+      local transloader = addUnit("RS1", { at = opts.transloaderAt or RL_AREA })
+      local launcherState = {
+        name = "FU1",
+        state = opts.launcherState or POSTURE.REPOSITIONING,
+        operationalArea = area,
       }
-      for k, v in pairs(overrides or {}) do
-        pair[k] = v
-      end
-      return pair
+      local transloaderState = {
+        name = "RS1",
+        state = POSTURE.REPOSITIONING,
+        weaponCountCurrent = 8,
+        operationalArea = area,
+      }
+      local systemState = makeSystemState({
+        launchers = { FU1 = launcherState },
+        transloaders = { RS1 = transloaderState },
+      })
+      return launcher, transloader, launcherState, transloaderState, systemState
     end
 
-    -- Positive: RL + launcher + meeting confirmed starts reload
-    it("should set reload start time on RL when launcher has met transloader", function()
-      local pair = buildPair()
-      local unit = pair.launcher
-      local systemState = makeSystemState({ launchers = { [unit.name] = pair.launcherState } })
+    it("should start the reload clock and hold fire on RL when launcher has met transloader", function()
+      local launcher, _, launcherState, _, systemState = buildPair()
 
-      local resolvePairStub = trackStub(Meeting, "resolveReloadPair").returns(pair)
-      local beginReloadStub = trackStub(Transitions, "startReload")
-      local settleStub = trackStub(Transitions, "completeArrival")
+      enterArea({ groundState = groundStateWith(systemState), unit = launcher, event = enterEvent("RL") })
 
-      enterArea({
-        groundState = groundStateWith(systemState),
-        unit = unit,
-        event = enterEvent("RL"),
-      })
-
-      assert.stub(resolvePairStub).was.called_with(SYSTEM_CONFIG, systemState, unit)
-      assert.stub(beginReloadStub).was.called(1)
-      assert.stub(beginReloadStub).was.called_with(pair.launcherState, unit, buildRunCtx().isAuto)
-      assert.stub(settleStub).was_not.called()
-      assert.stub(logStub).was.called(1)
-
-      local message = logStub.calls[1].vals[2]
-      assert.is_truthy(string.find(message, "action=reload_started", 1, true))
-      assert.is_truthy(string.find(message, "system=" .. SYSTEM_KEY, 1, true))
+      assert.are.equal(POSTURE.RELOAD, launcherState.state)
+      assert.are.equal(NOW, launcherState.reloadStartTime)
+      assert.are.equal(constants.WCS.HOLD, wcsOf(launcher))
+      local row = arrivalRow()
+      assert.are.equal("reload_started", row.fields.action)
+      assert.are.equal(SYSTEM_KEY, row.fields.system)
+      assert.are.equal(os.date(constants.DATE_FORMAT, NOW), row.fields.startedAt)
     end)
 
-    -- Negative: a unit without a complete pair stops in manual mode and hides nothing
-    it("should stop in manual mode on RL when the unit has no complete pair", function()
-      local unit = makeUnit({ name = "RS1", guid = "guid-rs1" })
-      local systemState = makeSystemState({ transloaders = { [unit.name] = { name = "RS1" } } })
+    it("should start the reload when the transloader arrives and meets the launcher", function()
+      local _, transloader, launcherState, _, systemState = buildPair()
 
-      trackStub(Meeting, "resolveReloadPair").returns(nil)
-      local beginReloadStub = trackStub(Transitions, "startReload")
-      local settleStub = trackStub(Transitions, "completeArrival")
-      local hideUnitStub = trackStub(Concealment, "hideUnit")
+      enterArea({ groundState = groundStateWith(systemState), unit = transloader, event = enterEvent("RL") })
+
+      assert.are.equal(POSTURE.RELOAD, launcherState.state)
+      assert.are.equal(NOW, launcherState.reloadStartTime)
+    end)
+
+    it("should stop in manual mode on RL when the unit has no complete pair", function()
+      local transloader = addUnit("RS1", { at = RL_AREA })
+      addUnit("Building", { guid = "guid-bldg" })
+      local transloaderState = {
+        name = "RS1",
+        state = POSTURE.REPOSITIONING,
+        reloadStartTime = 5,
+        operationalArea = makeArea(),
+      }
+      local systemState = makeSystemState({ transloaders = { RS1 = transloaderState } })
 
       enterArea({
         groundState = groundStateWith(systemState),
-        unit = unit,
+        unit = transloader,
         event = enterEvent("RL"),
         policy = { hideTransloaderOnRLNoMeeting = true },
       })
 
-      assert.stub(beginReloadStub).was_not.called()
-      assert.stub(settleStub).was.called_with(systemState, unit, false)
-      assert.stub(hideUnitStub).was_not.called()
-      assert.stub(logStub).was_not.called()
+      assert.are.equal(POSTURE.STATIC, transloaderState.state)
+      assert.is_nil(transloaderState.reloadStartTime)
+      assert.is_false(holdPositionOf(transloader))
+      assert.is_false(wasLoadedIntoBuilding())
+      assert.is_nil(arrivalLog())
     end)
 
-    -- Negative: RL + launcher + meeting not detected falls back to no-meeting path.
     -- The policy mode is intentionally NOT forwarded: settle always runs in manual mode
     -- so a launcher that drifts through RL during repositioning does not halt mid-move.
-    it("should fall back to no-meeting path on RL when launcher exists but no meeting", function()
-      local pair = buildPair({ isInSameReloadArea = function() return false end })
-      local unit = pair.launcher
-      local systemState = makeSystemState({ launchers = { [unit.name] = pair.launcherState } })
+    it("should stop the launcher in manual mode on RL when the transloader is not there", function()
+      local launcher, _, launcherState, _, systemState = buildPair({ transloaderAt = OTHER_AREA })
 
-      trackStub(Meeting, "resolveReloadPair").returns(pair)
-      local beginReloadStub = trackStub(Transitions, "startReload")
-      local settleStub = trackStub(Transitions, "completeArrival")
+      enterArea({ groundState = groundStateWith(systemState), unit = launcher, event = enterEvent("RL") })
 
-      enterArea({
-        groundState = groundStateWith(systemState),
-        unit = unit,
-        event = enterEvent("RL"),
-      })
-
-      assert.stub(beginReloadStub).was_not.called()
-      assert.stub(settleStub).was.called(1)
-      assert.stub(settleStub).was.called_with(systemState, unit, false)
-      assert.stub(logStub).was_not.called()
+      assert.are.equal(POSTURE.STATIC, launcherState.state)
+      assert.is_nil(launcherState.reloadStartTime)
+      assert.is_false(holdPositionOf(launcher))
+      assert.is_nil(arrivalLog())
     end)
 
-    -- Negative: in auto mode a unit that is not on its way does not meet
     it("should not begin a reload on RL in auto mode when the arriving unit is not repositioning", function()
-      local pair = buildPair()
-      pair.launcherState.state = constants.MISSILE_UNIT_POSTURE.HIDE
-      local systemState = makeSystemState()
+      local launcher, _, launcherState, _, systemState = buildPair({ launcherState = POSTURE.HIDE })
 
-      trackStub(Meeting, "resolveReloadPair").returns(pair)
-      local beginReloadStub = trackStub(Transitions, "startReload")
-      trackStub(Transitions, "completeArrival")
+      enterArea({ groundState = groundStateWith(systemState), unit = launcher, event = enterEvent("RL") })
 
-      enterArea({ groundState = groundStateWith(systemState), unit = pair.launcher, event = enterEvent("RL") })
-
-      assert.stub(beginReloadStub).was_not.called()
+      assert.are_not.equal(POSTURE.RELOAD, launcherState.state)
+      assert.is_nil(launcherState.reloadStartTime)
     end)
 
-    -- Positive: RL no-meeting + hideTransloaderOnRLNoMeeting + ammo sufficient hides transloader
+    it("should begin a reload on RL in manual mode even when the arriving unit is not repositioning", function()
+      local launcher, _, launcherState, _, systemState = buildPair({ launcherState = POSTURE.HIDE })
+
+      enterArea({
+        groundState = groundStateWith(systemState),
+        unit = launcher,
+        event = enterEvent("RL"),
+        policy = { isAuto = false },
+      })
+
+      assert.are.equal(POSTURE.RELOAD, launcherState.state)
+    end)
+
     it("should hide transloader on RL no-meeting when launcher ammo is sufficient", function()
-      local pair = buildPair({ isTriggeredByLauncher = false, isLauncherLowAmmo = function() return false end })
-      local unit = pair.transloader
-      local systemState = makeSystemState({ transloaders = { [unit.name] = pair.transloaderState } })
-
-      trackStub(Meeting, "resolveReloadPair").returns(pair)
-      local settleStub = trackStub(Transitions, "completeArrival")
-      local hideUnitStub = trackStub(Concealment, "hideUnit").returns(true)
+      local _, transloader, _, transloaderState, systemState = buildPair({ launcherAmmo = 10 })
+      addUnit("Building", { guid = "guid-bldg" })
 
       enterArea({
         groundState = groundStateWith(systemState),
-        unit = unit,
-        event = enterEvent("RL"),
-        policy = {
-          hideOnEnterHA = false,
-          hideTransloaderOnRLNoMeeting = true
-        }
-      })
-
-      assert.stub(settleStub).was.called(1)
-      assert.stub(settleStub).was.called_with(systemState, unit, false)
-      assert.stub(hideUnitStub).was.called(1)
-      assert.stub(hideUnitStub).was.called_with(pair.transloaderState, unit)
-      assert.stub(logStub).was.called(1)
-
-      local message = logStub.calls[1].vals[2]
-      assert.is_truthy(string.find(message, "action=transloader_concealed", 1, true))
-      assert.is_truthy(string.find(message, "pairedLauncher=FU1", 1, true))
-    end)
-
-    -- Negative: RL no-meeting + low ammo must not hide the transloader
-    it("should not hide transloader on RL no-meeting when launcher ammo is low", function()
-      local pair = buildPair({ isTriggeredByLauncher = false, isInSameReloadArea = function() return false end })
-      local systemState = makeSystemState({ transloaders = { [pair.transloader.name] = pair.transloaderState } })
-
-      trackStub(Meeting, "resolveReloadPair").returns(pair)
-      local settleStub = trackStub(Transitions, "completeArrival")
-      local hideUnitStub = trackStub(Concealment, "hideUnit")
-
-      enterArea({
-        groundState = groundStateWith(systemState),
-        unit = pair.transloader,
-        event = enterEvent("RL"),
-        policy = {
-          hideOnEnterHA = false,
-          hideTransloaderOnRLNoMeeting = true
-        }
-      })
-
-      assert.stub(settleStub).was.called(1)
-      assert.stub(hideUnitStub).was_not.called()
-      assert.stub(logStub).was_not.called()
-    end)
-
-    -- Negative: a launcher arriving alone never hides its transloader
-    it("should not hide on RL no-meeting when the arriving unit is the launcher", function()
-      local pair = buildPair({ isLauncherLowAmmo = function() return false end })
-      local systemState = makeSystemState()
-
-      trackStub(Meeting, "resolveReloadPair").returns(pair)
-      trackStub(Transitions, "completeArrival")
-      local hideUnitStub = trackStub(Concealment, "hideUnit")
-
-      enterArea({
-        groundState = groundStateWith(systemState),
-        unit = pair.launcher,
+        unit = transloader,
         event = enterEvent("RL"),
         policy = { hideTransloaderOnRLNoMeeting = true },
       })
 
-      assert.stub(hideUnitStub).was_not.called()
+      assert.are.equal(POSTURE.STATIC, transloaderState.state)
+      assert.is_true(wasLoadedIntoBuilding())
+      local row = arrivalRow()
+      assert.are.equal("transloader_concealed", row.fields.action)
+      assert.are.equal("FU1", row.fields.pairedLauncher)
     end)
 
-    -- --- ATP -------------------------------------------------------------
-
-    -- Positive: ATP + meeting confirmed starts reload
-    it("should set reload start time on ATP when canister stock meeting is confirmed", function()
-      local unit = makeUnit({ name = "RS1", guid = "guid-rs1" })
-      local transloaderState = { name = "RS1", state = constants.MISSILE_UNIT_POSTURE.REPOSITIONING, weaponCountCurrent = 0 }
-      local systemState = makeSystemState({ transloaders = { [unit.name] = transloaderState } })
-
-      local isAtCanisterStockStub = trackStub(Meeting, "isInSameAmmunitionTransferPoint").returns(true)
-      local beginReloadStub = trackStub(Transitions, "startReload")
-      local settleStub = trackStub(Transitions, "completeArrival")
+    it("should not hide transloader on RL no-meeting when the policy does not ask for it", function()
+      local _, transloader, _, transloaderState, systemState = buildPair({ launcherAmmo = 10 })
+      addUnit("Building", { guid = "guid-bldg" })
 
       enterArea({
         groundState = groundStateWith(systemState),
-        unit = unit,
-        event = enterEvent("ATP"),
+        unit = transloader,
+        event = enterEvent("RL"),
+        policy = { hideTransloaderOnRLNoMeeting = false },
       })
 
-      assert.stub(isAtCanisterStockStub).was.called_with(SYSTEM_CONFIG.transloaders.RS1, transloaderState, unit)
-      assert.stub(beginReloadStub).was.called(1)
-      assert.stub(beginReloadStub).was.called_with(transloaderState, unit, buildRunCtx().isAuto)
-      assert.stub(settleStub).was_not.called()
-      assert.stub(logStub).was.called(1)
-
-      local message = logStub.calls[1].vals[2]
-      assert.is_truthy(string.find(message, "action=transload_started", 1, true))
+      assert.are.equal(POSTURE.STATIC, transloaderState.state)
+      assert.is_false(wasLoadedIntoBuilding())
     end)
 
-    -- Negative: ATP fallback resets state when meeting fails
-    it("should set state to static on ATP when canister stock meeting is not confirmed", function()
-      local unit = makeUnit({ name = "RS1", guid = "guid-rs1" })
-      local transloaderState = { name = "RS1", state = constants.MISSILE_UNIT_POSTURE.REPOSITIONING, weaponCountCurrent = 0 }
-      local systemState = makeSystemState({ transloaders = { [unit.name] = transloaderState } })
-
-      trackStub(Meeting, "isInSameAmmunitionTransferPoint").returns(false)
-      local beginReloadStub = trackStub(Transitions, "startReload")
-      local settleStub = trackStub(Transitions, "completeArrival")
+    it("should not hide transloader on RL no-meeting when launcher ammo is low", function()
+      local _, transloader, _, transloaderState, systemState = buildPair({ launcherAmmo = 2, transloaderAt = OTHER_AREA })
+      addUnit("Building", { guid = "guid-bldg" })
 
       enterArea({
         groundState = groundStateWith(systemState),
-        unit = unit,
-        event = enterEvent("ATP"),
+        unit = transloader,
+        event = enterEvent("RL"),
+        policy = { hideTransloaderOnRLNoMeeting = true },
       })
 
-      assert.stub(beginReloadStub).was_not.called()
-      assert.stub(settleStub).was.called(1)
-      assert.stub(settleStub).was.called_with(systemState, unit, buildRunCtx().isAuto)
-      assert.stub(logStub).was_not.called()
+      assert.are.equal(POSTURE.STATIC, transloaderState.state)
+      assert.is_false(wasLoadedIntoBuilding())
+      assert.is_nil(arrivalLog())
     end)
 
-    -- Negative: a transloader that still carries missiles does not meet its canister stock
+    it("should not hide on RL no-meeting when the arriving unit is the launcher", function()
+      local launcher, _, _, transloaderState, systemState = buildPair({ launcherAmmo = 10 })
+      addUnit("Building", { guid = "guid-bldg" })
+
+      enterArea({
+        groundState = groundStateWith(systemState),
+        unit = launcher,
+        event = enterEvent("RL"),
+        policy = { hideTransloaderOnRLNoMeeting = true },
+      })
+
+      assert.are.equal(POSTURE.REPOSITIONING, transloaderState.state)
+      assert.is_false(wasLoadedIntoBuilding())
+    end)
+
+    ---An empty transloader and its canister stock, both in game
+    ---@param opts? {carried?: integer, stockAt?: table|false}
+    local function buildTransload(opts)
+      opts = opts or {}
+      local transloader = addUnit("RS1", { at = ATP_AREA })
+      if opts.stockAt ~= false then
+        addUnit("CS1", { at = opts.stockAt or ATP_AREA })
+      end
+      local transloaderState = {
+        name = "RS1",
+        state = POSTURE.REPOSITIONING,
+        weaponCountCurrent = opts.carried or 0,
+        operationalArea = makeArea(),
+      }
+      local systemState = makeSystemState({ transloaders = { RS1 = transloaderState } })
+      return transloader, transloaderState, systemState
+    end
+
+    it("should start the transload clock on ATP when canister stock meeting is confirmed", function()
+      local transloader, transloaderState, systemState = buildTransload()
+
+      enterArea({ groundState = groundStateWith(systemState), unit = transloader, event = enterEvent("ATP") })
+
+      assert.are.equal(POSTURE.RELOAD, transloaderState.state)
+      assert.are.equal(NOW, transloaderState.reloadStartTime)
+      assert.are.equal(constants.WCS.HOLD, wcsOf(transloader))
+      local row = arrivalRow()
+      assert.are.equal("transload_started", row.fields.action)
+      assert.are.equal(os.date(constants.DATE_FORMAT, NOW), row.fields.startedAt)
+    end)
+
+    it("should stand still on ATP when the canister stock is not at the same transfer point", function()
+      local transloader, transloaderState, systemState = buildTransload({ stockAt = OTHER_AREA })
+
+      enterArea({ groundState = groundStateWith(systemState), unit = transloader, event = enterEvent("ATP") })
+
+      assert.are.equal(POSTURE.STATIC, transloaderState.state)
+      assert.is_nil(transloaderState.reloadStartTime)
+      assert.is_true(holdPositionOf(transloader))
+      assert.is_nil(arrivalLog())
+    end)
+
+    it("should stand still on ATP when the canister stock is not in the game", function()
+      local transloader, transloaderState, systemState = buildTransload({ stockAt = false })
+
+      enterArea({ groundState = groundStateWith(systemState), unit = transloader, event = enterEvent("ATP") })
+
+      assert.are.equal(POSTURE.STATIC, transloaderState.state)
+      assert.is_nil(transloaderState.reloadStartTime)
+    end)
+
     it("should not begin a transload on ATP when the transloader still carries missiles", function()
-      local unit = makeUnit({ name = "RS1", guid = "guid-rs1" })
-      local transloaderState = { name = "RS1", state = constants.MISSILE_UNIT_POSTURE.REPOSITIONING, weaponCountCurrent = 3 }
-      local systemState = makeSystemState({ transloaders = { [unit.name] = transloaderState } })
+      local transloader, transloaderState, systemState = buildTransload({ carried = 3 })
 
-      local isAtCanisterStockStub = trackStub(Meeting, "isInSameAmmunitionTransferPoint").returns(true)
-      local beginReloadStub = trackStub(Transitions, "startReload")
-      trackStub(Transitions, "completeArrival")
+      enterArea({ groundState = groundStateWith(systemState), unit = transloader, event = enterEvent("ATP") })
 
-      enterArea({ groundState = groundStateWith(systemState), unit = unit, event = enterEvent("ATP") })
-
-      assert.stub(beginReloadStub).was_not.called()
-      assert.stub(isAtCanisterStockStub).was_not.called()
+      assert.are_not.equal(POSTURE.RELOAD, transloaderState.state)
+      assert.is_nil(transloaderState.reloadStartTime)
     end)
 
-    -- --- Boundaries -------------------------------------------------------
-
-    -- Boundary: unrecognized position token short-circuits without side effects
     it("should return early when event description has no position type token", function()
-      local unit = makeUnit()
+      local unit = addUnit("FU1")
       local contact = { actualunitid = unit.guid, DropContact = function() end }
-      local systemState = makeSystemState({ launchers = { [unit.name] = { name = "FU1" } } })
-
+      local launcherState = { name = "FU1", state = POSTURE.REPOSITIONING }
+      local systemState = makeSystemState({ launchers = { FU1 = launcherState } })
       local dropContactStub = trackStub(contact, "DropContact")
-      local arriveAtFiringPointStub = trackStub(Transitions, "arriveAtFiringPoint")
-      local hideStub = trackStub(Transitions, "hide")
-      local beginReloadStub = trackStub(Transitions, "startReload")
-      local settleStub = trackStub(Transitions, "completeArrival")
 
       enterArea({
         groundState = groundStateWith(systemState),
         unit = unit,
         event = enterEventRaw("(China) Arrive in MASK - 1 - AreaA"),
-        contacts = { contact }
+        contacts = { contact },
       })
 
       assert.stub(dropContactStub).was_not.called()
-      assert.stub(arriveAtFiringPointStub).was_not.called()
-      assert.stub(hideStub).was_not.called()
-      assert.stub(beginReloadStub).was_not.called()
-      assert.stub(settleStub).was_not.called()
+      assert.are.equal(POSTURE.REPOSITIONING, launcherState.state)
+      assert.stub(setUnitStub).was_not.called()
+      assert.stub(logStub).was_not.called()
     end)
 
-    -- Boundary: descriptions outside the "Arrive in <TYPE> " format must not be matched
     it("should ignore descriptions that do not follow the 'Arrive in <TYPE>' format", function()
-      local unit = makeUnit()
-      local systemState = makeSystemState({ launchers = { [unit.name] = { name = "FU1", state = constants.MISSILE_UNIT_POSTURE.REPOSITIONING } } })
-
-      local arriveAtFiringPointStub = trackStub(Transitions, "arriveAtFiringPoint")
-      local hideStub = trackStub(Transitions, "hide")
-      local settleStub = trackStub(Transitions, "completeArrival")
-      local beginReloadStub = trackStub(Transitions, "startReload")
+      local unit = addUnit("FU1")
+      local launcherState = { name = "FU1", state = POSTURE.REPOSITIONING }
+      local systemState = makeSystemState({ launchers = { FU1 = launcherState } })
 
       local bogus = {
         "(China) Leaving HA - 1 - AreaA",     -- wrong verb
@@ -577,47 +648,37 @@ describe("MissileSystem Arrival", function()
         })
       end
 
-      assert.stub(arriveAtFiringPointStub).was_not.called()
-      assert.stub(hideStub).was_not.called()
-      assert.stub(settleStub).was_not.called()
-      assert.stub(beginReloadStub).was_not.called()
+      assert.are.equal(POSTURE.REPOSITIONING, launcherState.state)
+      assert.stub(setUnitStub).was_not.called()
+      assert.stub(logStub).was_not.called()
     end)
 
-    -- Boundary: real position type is preferred when areaName contains position-like substrings
     it("should match the real position type when areaName contains position-like substrings", function()
-      local unit = makeUnit()
-      local launcherState = { name = "FU1", state = constants.MISSILE_UNIT_POSTURE.REPOSITIONING }
-      local systemState = makeSystemState({ launchers = { [unit.name] = launcherState } })
-
-      local arriveAtFiringPointStub = trackStub(Transitions, "arriveAtFiringPoint")
-      local hideStub = trackStub(Transitions, "hide")
+      local unit = addLauncher("FU1", 10)
+      local launcherState = { name = "FU1", state = POSTURE.REPOSITIONING, operationalArea = makeArea() }
+      local systemState = makeSystemState({ launchers = { FU1 = launcherState } })
 
       -- areaName "HALLWAY-RL-FP" contains HA/RL/FP substrings; pos type must still be FP
       enterArea({
         groundState = groundStateWith(systemState),
         unit = unit,
         event = enterEvent("FP", "HALLWAY-RL-FP"),
+        policy = { hideOnEnterHA = true },
       })
 
-      assert.stub(arriveAtFiringPointStub).was.called(1)
-      assert.stub(arriveAtFiringPointStub).was.called_with(launcherState, unit, buildRunCtx().isAuto)
-      assert.stub(hideStub).was_not.called()
+      assert.are.equal(POSTURE.STATIC, launcherState.state)
+      assert.are.equal(constants.WCS.FREE, wcsOf(unit))
     end)
 
-    -- Boundary: disabled systems must be skipped before any delegate is invoked
     it("should skip processing when the missile system is disabled", function()
-      local unit = makeUnit()
-      local disabledState = makeSystemState({ enabled = false, launchers = { [unit.name] = { name = "FU1" } } })
+      local unit = addUnit("FU1")
+      local launcherState = { name = "FU1", state = POSTURE.REPOSITIONING }
+      local disabledState = makeSystemState({ enabled = false, launchers = { FU1 = launcherState } })
 
-      local arriveAtFiringPointStub = trackStub(Transitions, "arriveAtFiringPoint")
+      enterArea({ groundState = groundStateWith(disabledState), unit = unit, event = enterEvent("FP") })
 
-      enterArea({
-        groundState = groundStateWith(disabledState),
-        unit = unit,
-        event = enterEvent("FP"),
-      })
-
-      assert.stub(arriveAtFiringPointStub).was_not.called()
+      assert.are.equal(POSTURE.REPOSITIONING, launcherState.state)
+      assert.stub(setUnitStub).was_not.called()
     end)
   end)
 end)

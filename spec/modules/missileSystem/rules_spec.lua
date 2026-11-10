@@ -1,5 +1,4 @@
 ---@diagnostic disable: missing-fields, param-type-mismatch
--- MissileSystem Rules Unit Tests
 -- Each row: observations in, ordered steps out. Rules never calls CMO, so no stubs are needed.
 local Rules = require("src.modules.missileSystem.rules")
 local constants = require("src.core.constants")

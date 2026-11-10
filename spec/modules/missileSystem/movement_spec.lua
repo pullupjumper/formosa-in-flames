@@ -1,23 +1,13 @@
 ---@diagnostic disable: need-check-nil, assign-type-mismatch, cast-local-type, param-type-mismatch, inject-field
--- MissileSystem Movement Unit Tests
 local stub = require("luassert.stub")
+local StubTracker = require("spec.support.stubTracker")
 local Movement = require("src.modules.missileSystem.movement")
 local GameApi = require("src.utils.gameApi")
 local Logger = require("src.utils.logger")
 local constants = require("src.core.constants")
 
 describe("MissileSystem Movement", function()
-  ---@type luassert.spy[]
-  local activeStubs
-  ---Track and register method stub for automatic cleanup.
-  ---@param obj table
-  ---@param method string
-  ---@return luassert.spy
-  local function trackStub(obj, method)
-    local s = stub(obj, method)
-    table.insert(activeStubs, s)
-    return s
-  end
+  local trackStub = StubTracker.stub
 
   local function makeLauncherState(overrides)
     local ctx = {
@@ -39,24 +29,15 @@ describe("MissileSystem Movement", function()
   end
 
   before_each(function()
-    activeStubs = {}
-    table.insert(activeStubs, stub(Logger, "log"))
-    table.insert(activeStubs, stub(Logger, "error"))
+    trackStub(Logger, "log")
+    trackStub(Logger, "error")
   end)
 
   after_each(function()
-    for i = #activeStubs, 1, -1 do
-      activeStubs[i]:revert()
-    end
-    activeStubs = {}
+    StubTracker.revertAll()
   end)
 
-  -- ============================================================================
-  -- moveTo
-  -- ============================================================================
-
   describe("moveTo", function()
-    -- Positive: the state change is left to Transitions, which records it only after a successful order
     it("should leave the unit state unchanged", function()
       local launcherState = makeLauncherState()
       local launcher = { guid = "F1" }
@@ -70,7 +51,6 @@ describe("MissileSystem Movement", function()
       assert.are.equal(constants.MISSILE_UNIT_POSTURE.STATIC, launcherState.state)
     end)
 
-    -- Positive: a move that went out returns an OK row labelled with the unit and action
     it("should return an OK row when move is successful", function()
       local launcherState = makeLauncherState()
       local launcher = { guid = "F1" }
@@ -84,7 +64,6 @@ describe("MissileSystem Movement", function()
       assert.are.same({ tag = "OK", fields = { unit = "Launcher Alpha", action = "move_to_firing_point" } }, result)
     end)
 
-    -- Boundary: an empty FP list fails with no_positions_available
     it("should return a FAIL row when FP positions array is empty", function()
       local launcherState = makeLauncherState({
         operationalArea = {
@@ -101,7 +80,6 @@ describe("MissileSystem Movement", function()
       assert.are.equal(constants.POSITION_TYPES.FIRING_POINT, result.fields.position)
     end)
 
-    -- Boundary: a position without a course fails with invalid_position_data
     it("should return a FAIL row when position has no course", function()
       local launcherState = makeLauncherState({
         operationalArea = {
@@ -120,7 +98,6 @@ describe("MissileSystem Movement", function()
       assert.are.equal(1, result.fields.index)
     end)
 
-    -- Positive: sets unit properties for a single unit
     it("should set unit properties for single unit", function()
       local launcherState = makeLauncherState()
       local launcher = { guid = "F1", side = "Taiwan" }
@@ -138,7 +115,6 @@ describe("MissileSystem Movement", function()
       assert.is_false(stubSetUnit.calls[1].vals[1].holdposition)
     end)
 
-    -- Positive: sets course from selected position
     it("should set course from selected position", function()
       local expectedCourse = {
         { latitude = "N 25.00.00", longitude = "E 121.00.00" },
@@ -161,7 +137,6 @@ describe("MissileSystem Movement", function()
       assert.are.same(expectedCourse, stubSetUnit.calls[1].vals[1].course)
     end)
 
-    -- Positive: iterates through all units in group
     it("should iterate through all units in group", function()
       local launcherState = makeLauncherState()
       local launcher = {
@@ -187,7 +162,6 @@ describe("MissileSystem Movement", function()
       assert.are.equal("U3", stubSetUnit.calls[3].vals[1].guid)
     end)
 
-    -- Boundary: skips nil units in group list
     it("should skip nil units in group list", function()
       local launcherState = makeLauncherState()
       local launcher = {
@@ -212,7 +186,6 @@ describe("MissileSystem Movement", function()
       assert.are.equal("U3", stubSetUnit.calls[2].vals[1].guid)
     end)
 
-    -- Positive: uses random position from FP array
     it("should use random position from FP array", function()
       local course1 = { { latitude = "N 25.00.00", longitude = "E 121.00.00" } }
       local course2 = { { latitude = "N 26.00.00", longitude = "E 122.00.00" } }
@@ -270,7 +243,6 @@ describe("MissileSystem Movement", function()
       return result, sentCourse, doctrine
     end
 
-    -- Positive: each order drives its own position list, course trimming and weapon control
     local hold = { weapon_control_status_land = constants.WCS.HOLD }
     for _, case in ipairs({
       { "FIRING_POINT", "move_to_firing_point", course("FP"), nil },
@@ -289,7 +261,6 @@ describe("MissileSystem Movement", function()
       end)
     end
 
-    -- Boundary: an area without HA fails before any command, naming the area
     it("should fail with no_ha_defined when the area has no hide area", function()
       local result, sentCourse = send(Movement.ORDER.HIDE_AREA, { HA = false })
 
@@ -299,7 +270,6 @@ describe("MissileSystem Movement", function()
       assert.is_nil(sentCourse)
     end)
 
-    -- Boundary: a transloader leaving its warehouse takes RL when the area has no WHRL
     it("should fall back to RL when the area has no WHRL", function()
       local result, sentCourse = send(Movement.ORDER.TRANSLOADER_VIA_WHRL, { WHRL = false })
 
@@ -307,7 +277,6 @@ describe("MissileSystem Movement", function()
       assert.are.same(course("RL"), sentCourse)
     end)
 
-    -- Boundary: an empty WHRL list is defined, so it fails instead of falling back
     it("should fail rather than fall back when WHRL is empty", function()
       local result, sentCourse = send(Movement.ORDER.TRANSLOADER_VIA_WHRL, { WHRL = {} })
 
@@ -316,12 +285,7 @@ describe("MissileSystem Movement", function()
     end)
   end)
 
-  -- ============================================================================
-  -- setMode
-  -- ============================================================================
-
   describe("setMode", function()
-    -- Positive: handles a single unit without group
     it("should set a single unit without group", function()
       local unit = { guid = "SINGLE-001", side = "Taiwan" }
 
@@ -338,7 +302,6 @@ describe("MissileSystem Movement", function()
       assert.are.equal("SINGLE-001", stubSetUnit.calls[1].vals[1].guid)
     end)
 
-    -- Boundary: iterates group units and skips nil members
     it("should iterate group units and skip nil units", function()
       local unit = {
         guid = "GROUP-001",
@@ -362,7 +325,6 @@ describe("MissileSystem Movement", function()
       assert.are.equal("U3", stubSetUnit.calls[2].vals[1].guid)
     end)
 
-    -- Positive: holds position when auto mode is enabled
     it("should hold position when isAuto is true", function()
       local unit = { guid = "F1", side = "Taiwan" }
 
@@ -375,7 +337,6 @@ describe("MissileSystem Movement", function()
       assert.is_true(stubSetUnit.calls[1].vals[1].holdposition)
     end)
 
-    -- Positive: releases position when auto mode is disabled
     it("should not hold position when isAuto is false", function()
       local unit = { guid = "F1", side = "Taiwan" }
 
@@ -388,7 +349,6 @@ describe("MissileSystem Movement", function()
       assert.is_false(stubSetUnit.calls[1].vals[1].holdposition)
     end)
 
-    -- Positive: sets land WCS for ground units
     it("should set weapon_control_status_land for a ground unit", function()
       local unit = { guid = "F1", side = "Taiwan" }
 
@@ -402,7 +362,6 @@ describe("MissileSystem Movement", function()
       assert.are.equal(constants.WCS.FREE, stubSetDoctrine.calls[1].vals[2].weapon_control_status_land)
     end)
 
-    -- Positive: uses air WCS for SAM units
     it("should set weapon_control_status_air for SAM unit", function()
       local unit = { guid = "SAM-001", side = "Taiwan", dbid = constants.PLATFORMS.PAC3 }
 
