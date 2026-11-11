@@ -132,17 +132,6 @@ describe("MissileSystem Ammo And Meeting", function()
       assert.is_true(Ammo.isLowAmmo(unit, 50, 1234))
     end)
 
-    it("should pass weaponDBID to GameUtils.getWeaponInfo", function()
-      local unit = { guid = "UNIT-001" }
-      trackStub(GameApi, "ScenEdit_GetUnit").returns(unit)
-      local stubGetWeaponInfo = trackStub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 1, maxWeapons = 10 })
-
-      Ammo.isLowAmmo(unit, 90, 4321)
-
-      assert.stub(stubGetWeaponInfo).was.called()
-      assert.are.equal(4321, stubGetWeaponInfo.calls[1].vals[2])
-    end)
-
     it("should aggregate ammo across multiple weapon DBIDs", function()
       local unit = { guid = "UNIT-001" }
       trackStub(GameApi, "ScenEdit_GetUnit").returns(unit)

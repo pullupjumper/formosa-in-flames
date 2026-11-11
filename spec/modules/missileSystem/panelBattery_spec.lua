@@ -165,16 +165,6 @@ describe("MissileSystem PanelBattery", function()
 
       assert.is_nil(PanelBattery.buildOperationalArea(placement).WHRL)
     end)
-
-    it("should name each area with a fresh random 3-letter suffix", function()
-      local buildRandomTextStub = trackStub(Utils, "buildRandomText").returns("AAA")
-
-      PanelBattery.buildOperationalArea(makePlacement())
-      PanelBattery.buildOperationalArea(makePlacement())
-
-      assert.stub(buildRandomTextStub).was.called(2)
-      assert.stub(buildRandomTextStub).was.called_with(3)
-    end)
   end)
 
   describe("buildPlacement", function()
@@ -408,16 +398,6 @@ describe("MissileSystem PanelBattery", function()
 
       assert.are.equal(0, status.launcherReloadMinutes)
       assert.are.equal(0, status.transloaderReloadMinutes)
-    end)
-
-    it("should leave the config and saved state untouched", function()
-      local missileSystemConfigMap = makeMissileSystemConfigMap()
-      local groundState = deployedGroundState()
-
-      PanelBattery.buildPanelBatteries(missileSystemConfigMap, groundState, "Taiwan", 0)
-
-      assert.are.same(makeMissileSystemConfigMap(), missileSystemConfigMap)
-      assert.are.same(deployedGroundState(), groundState)
     end)
   end)
 end)

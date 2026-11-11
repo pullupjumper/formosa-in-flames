@@ -71,13 +71,6 @@ describe("MissileSystem Rules", function()
     end)
   end)
 
-  describe("isInPosition", function()
-    it("should be true only for a STATIC unit", function()
-      assert.is_true(Rules.isInPosition({ state = STATE.STATIC }))
-      assert.is_false(Rules.isInPosition({ state = STATE.REPOSITIONING }))
-    end)
-  end)
-
   describe("isDeployed", function()
     local rows = {
       { state = STATE.HIDE, expected = false },

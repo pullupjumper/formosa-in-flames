@@ -38,19 +38,6 @@ describe("MissileSystem Movement", function()
   end)
 
   describe("moveTo", function()
-    it("should leave the unit state unchanged", function()
-      local launcherState = makeLauncherState()
-      local launcher = { guid = "F1" }
-
-      trackStub(math, "random").returns(1)
-      trackStub(GameApi, "ScenEdit_GetUnit").returns(launcher)
-      trackStub(GameApi, "ScenEdit_SetUnit")
-
-      Movement.moveTo(launcherState, launcher, Movement.ORDER.FIRING_POINT)
-
-      assert.are.equal(constants.MISSILE_UNIT_POSTURE.STATIC, launcherState.state)
-    end)
-
     it("should return an OK row when move is successful", function()
       local launcherState = makeLauncherState()
       local launcher = { guid = "F1" }

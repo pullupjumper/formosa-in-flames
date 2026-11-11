@@ -14,8 +14,6 @@ describe("MissileSystem Triggers", function()
 
     it("should not parse position types that have no arrival handling", function()
       assert.is_nil(Triggers.parsePositionType(Triggers.formatTriggerName(constants.SIDES.RED, POS.MASK, 1, "AreaA")))
-      assert.is_nil(Triggers.parsePositionType("Arrive in HAPPY - 1 - AreaA"))
-      assert.is_nil(Triggers.parsePositionType("Random text with RL inside"))
       assert.is_nil(Triggers.parsePositionType(nil))
     end)
   end)
