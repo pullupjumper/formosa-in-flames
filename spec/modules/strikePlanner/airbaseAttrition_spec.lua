@@ -3,14 +3,10 @@
 local AirbaseAttrition = require("src.modules.strikePlanner.airbaseAttrition")
 local GameApi = require("src.utils.gameApi")
 local constants = require("src.core.constants")
-local StubTracker = require("spec.support.stubTracker")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("AirbaseAttrition", function()
-  local trackStub = StubTracker.track
-
-  after_each(function()
-    StubTracker.revertAll()
-  end)
+  autoRevert(before_each, after_each)
 
   -- ============================================================================
   -- Shared mock data builders
@@ -29,9 +25,9 @@ describe("AirbaseAttrition", function()
   ---Stub GameApi.ScenEdit_GetUnit with a GUID -> unit map.
   ---@param map table<string, table|nil>
   local function stubGetUnit(map)
-    trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+    stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
       return map[guid]
-    end))
+    end)
   end
 
   -- ============================================================================
@@ -61,7 +57,7 @@ describe("AirbaseAttrition", function()
         ["A3"] = { dbid = 1001, base = { guid = "BASE-A" } },
         ["B1"] = { dbid = 2001, base = { guid = "BASE-B" } }
       })
-      trackStub(stub(GameApi, "VP_GetSide").returns(makeSideMock({ "A1", "A2", "A3", "B1" })))
+      stub(GameApi, "VP_GetSide").returns(makeSideMock({ "A1", "A2", "A3", "B1" }))
 
       local result = AirbaseAttrition.calculate(deployments, { "Base A", "Base B" })
 
@@ -88,7 +84,7 @@ describe("AirbaseAttrition", function()
         ["BASE-A"] = { guid = "BASE-A" },
         ["A1"] = { dbid = 1001, base = { guid = "BASE-A" } }
       })
-      trackStub(stub(GameApi, "VP_GetSide").returns(makeSideMock({ "A1" })))
+      stub(GameApi, "VP_GetSide").returns(makeSideMock({ "A1" }))
 
       local result = AirbaseAttrition.calculate(deployments, { "Base A", "Base Z" })
 
@@ -116,7 +112,7 @@ describe("AirbaseAttrition", function()
         ["A3"] = { dbid = 1001, base = { guid = "BASE-A" } },
         ["A4"] = { dbid = 1001, base = { guid = "BASE-A" } }
       })
-      trackStub(stub(GameApi, "VP_GetSide").returns(makeSideMock({ "A1", "A2", "A3", "A4" })))
+      stub(GameApi, "VP_GetSide").returns(makeSideMock({ "A1", "A2", "A3", "A4" }))
 
       local result = AirbaseAttrition.calculate(deployments, { "Base A" })
 
@@ -142,7 +138,7 @@ describe("AirbaseAttrition", function()
         ["A3"] = { dbid = 1001, base = { guid = "BASE-A" } },
         ["A4"] = { dbid = 1001, base = { guid = "BASE-A" } }
       })
-      trackStub(stub(GameApi, "VP_GetSide").returns(makeSideMock({ "A1", "A2", "A3", "A4" })))
+      stub(GameApi, "VP_GetSide").returns(makeSideMock({ "A1", "A2", "A3", "A4" }))
 
       local result = AirbaseAttrition.calculate(deployments, { "Base A" })
 
@@ -176,7 +172,7 @@ describe("AirbaseAttrition", function()
         ["B1"] = { dbid = 1001, base = { guid = "BASE-B" } },
         ["B2"] = { dbid = 1001, base = { guid = "BASE-B" } }
       })
-      trackStub(stub(GameApi, "VP_GetSide").returns(makeSideMock({ "A1", "A2", "B1", "B2" })))
+      stub(GameApi, "VP_GetSide").returns(makeSideMock({ "A1", "A2", "B1", "B2" }))
 
       local result = AirbaseAttrition.calculate(deployments, { "Base A", "Base B" })
 
@@ -200,7 +196,7 @@ describe("AirbaseAttrition", function()
         ["A1"] = { dbid = 1001, base = { guid = "BASE-A" } },
         ["A2"] = { dbid = 9999, base = { guid = "BASE-A" } }
       })
-      trackStub(stub(GameApi, "VP_GetSide").returns(makeSideMock({ "A1", "A2" })))
+      stub(GameApi, "VP_GetSide").returns(makeSideMock({ "A1", "A2" }))
 
       local result = AirbaseAttrition.calculate(deployments, { "Base A" })
 
@@ -210,7 +206,7 @@ describe("AirbaseAttrition", function()
     end)
 
     it("should query aircraft from the red side by default and the given side when passed", function()
-      local sideStub = trackStub(stub(GameApi, "VP_GetSide").returns(makeSideMock({})))
+      local sideStub = stub(GameApi, "VP_GetSide").returns(makeSideMock({}))
       stubGetUnit({ ["BASE-A"] = { guid = "BASE-A" } })
       local deployments = { { name = "Base A", baseGUID = "BASE-A", embarkedUnits = {} } }
 
@@ -239,7 +235,7 @@ describe("AirbaseAttrition", function()
         ["B1"] = { dbid = 2001, base = { guid = "BASE-A" } },
         ["B2"] = { dbid = 2001, base = { guid = "BASE-A" } }
       })
-      trackStub(stub(GameApi, "VP_GetSide").returns(makeSideMock({ "A1", "B1", "B2" })))
+      stub(GameApi, "VP_GetSide").returns(makeSideMock({ "A1", "B1", "B2" }))
 
       local result = AirbaseAttrition.calculate(deployments, { "Base A" })
 
@@ -259,7 +255,7 @@ describe("AirbaseAttrition", function()
         ["A1"] = { dbid = 1001, base = { guid = "BASE-A" } },
         ["A2"] = { dbid = 1001, base = { guid = "BASE-A" } }
       })
-      trackStub(stub(GameApi, "VP_GetSide").returns(makeSideMock({ "A1", "A2" })))
+      stub(GameApi, "VP_GetSide").returns(makeSideMock({ "A1", "A2" }))
 
       local result = AirbaseAttrition.calculate(deployments, { "Base A" })
 
@@ -278,7 +274,7 @@ describe("AirbaseAttrition", function()
         }
       }
       stubGetUnit({ ["BASE-A"] = { guid = "BASE-A" } })
-      trackStub(stub(GameApi, "VP_GetSide").returns(makeSideMock({})))
+      stub(GameApi, "VP_GetSide").returns(makeSideMock({}))
 
       local result = AirbaseAttrition.calculate(deployments, { "Base A" })
 
@@ -296,7 +292,7 @@ describe("AirbaseAttrition", function()
         ["BASE-A"] = { guid = "BASE-A" },
         ["A1"] = { dbid = 1001, base = { guid = "BASE-A" } }
       })
-      trackStub(stub(GameApi, "VP_GetSide").returns(makeSideMock({ "A1" })))
+      stub(GameApi, "VP_GetSide").returns(makeSideMock({ "A1" }))
 
       local result = AirbaseAttrition.calculate(deployments, { "Base A" })
 
@@ -314,7 +310,7 @@ describe("AirbaseAttrition", function()
         ["A2"] = { dbid = 1001 },
         ["A3"] = { dbid = 1001, base = {} }
       })
-      trackStub(stub(GameApi, "VP_GetSide").returns(makeSideMock({ "A1", "A2", "A3", "GONE" })))
+      stub(GameApi, "VP_GetSide").returns(makeSideMock({ "A1", "A2", "A3", "GONE" }))
 
       local result = AirbaseAttrition.calculate(deployments, { "Base A" })
 
@@ -328,7 +324,7 @@ describe("AirbaseAttrition", function()
         { name = "Base C", baseGUID = "BASE-C", embarkedUnits = {} }
       }
       stubGetUnit({ ["BASE-A"] = { guid = "BASE-A" }, ["BASE-C"] = { guid = "BASE-C" } })
-      trackStub(stub(GameApi, "VP_GetSide").returns(nil))
+      stub(GameApi, "VP_GetSide").returns(nil)
 
       local result = AirbaseAttrition.calculate(deployments, { "Base C", "Base B", "Base A" })
 
@@ -343,7 +339,7 @@ describe("AirbaseAttrition", function()
         { name = "Base A", baseGUID = "BASE-A", embarkedUnits = { { dbid = 1001, loadouts = { { num = 1 } } } } }
       }
       stubGetUnit({ ["BASE-A"] = { guid = "BASE-A" } })
-      trackStub(stub(GameApi, "VP_GetSide").returns(makeSideMock({})))
+      stub(GameApi, "VP_GetSide").returns(makeSideMock({}))
 
       local result = AirbaseAttrition.calculate(deployments, { "Base A" })
 
@@ -361,7 +357,7 @@ describe("AirbaseAttrition", function()
         }
       }
       stubGetUnit({ ["BASE-A"] = { guid = "BASE-A" } })
-      trackStub(stub(GameApi, "VP_GetSide").returns(makeSideMock({})))
+      stub(GameApi, "VP_GetSide").returns(makeSideMock({}))
 
       local result = AirbaseAttrition.calculate(deployments, { "Base A" })
 

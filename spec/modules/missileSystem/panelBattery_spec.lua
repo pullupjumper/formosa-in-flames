@@ -1,17 +1,13 @@
 ---@diagnostic disable: need-check-nil, assign-type-mismatch, cast-local-type, param-type-mismatch, inject-field
-local StubTracker = require("spec.support.stubTracker")
 local PanelBattery = require("src.modules.missileSystem.panelBattery")
 local GameApi = require("src.utils.gameApi")
 local Utils = require("src.utils.utils")
 local constants = require("src.core.constants")
 local GameUtils = require("src.utils.gameUtils")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("MissileSystem PanelBattery", function()
-  local trackStub = StubTracker.stub
-
-  after_each(function()
-    StubTracker.revertAll()
-  end)
+  autoRevert(before_each, after_each)
 
   ---Create a one-waypoint control panel path
   ---@param latitude number Distinguishes paths in assertions
@@ -113,7 +109,7 @@ describe("MissileSystem PanelBattery", function()
   }
 
   before_each(function()
-    trackStub(GameApi, "ScenEdit_GetReferencePoints").invokes(function(selector)
+    stub(GameApi, "ScenEdit_GetReferencePoints").invokes(function(selector)
       local vertex = VERTICES[selector.area[1]]
       return vertex and { { latitude = tostring(vertex.latitude), longitude = tostring(vertex.longitude) } } or nil
     end)
@@ -121,7 +117,7 @@ describe("MissileSystem PanelBattery", function()
 
   describe("buildOperationalArea", function()
     it("should turn every path into a fast course paired with its zone", function()
-      trackStub(Utils, "buildRandomText").returns("ABC")
+      stub(Utils, "buildRandomText").returns("ABC")
 
       local operationalArea = PanelBattery.buildOperationalArea(makePlacement())
 
@@ -141,7 +137,7 @@ describe("MissileSystem PanelBattery", function()
     end)
 
     it("should build one position per path of every type", function()
-      trackStub(Utils, "buildRandomText").returns("ABC")
+      stub(Utils, "buildRandomText").returns("ABC")
       local placement = makePlacement()
       placement.tacticalAreas.RL = { { "RL1" }, { "RL2" } }
       placement.paths.RL = { makePath(3), makePath(7) }
@@ -212,7 +208,7 @@ describe("MissileSystem PanelBattery", function()
     end)
 
     it("should undo buildOperationalArea for a submitted placement", function()
-      trackStub(GameUtils, "findAreaLocations").invokes(function(_, area) return area or {} end)
+      stub(GameUtils, "findAreaLocations").invokes(function(_, area) return area or {} end)
       local function point(latitude) return { latitude = latitude, longitude = 121 } end
       local tacticalAreas = {
         uShapeVertices = { point(10), point(12) },
@@ -300,7 +296,7 @@ describe("MissileSystem PanelBattery", function()
     end
 
     before_each(function()
-      queryDbStub = trackStub(GameApi, "ScenEdit_QueryDB").returns({ ranges = { land = { max = 150 } } })
+      queryDbStub = stub(GameApi, "ScenEdit_QueryDB").returns({ ranges = { land = { max = 150 } } })
     end)
 
     it("should list each launcher with its system, range and placement", function()
@@ -322,7 +318,7 @@ describe("MissileSystem PanelBattery", function()
 
     it("should set weaponRange to 0 when the weapon is not in the database", function()
       queryDbStub:revert()
-      trackStub(GameApi, "ScenEdit_QueryDB").returns(nil)
+      stub(GameApi, "ScenEdit_QueryDB").returns(nil)
 
       local batteries = PanelBattery.buildPanelBatteries(makeMissileSystemConfigMap(), emptyGroundState(), "Taiwan", 0)
 

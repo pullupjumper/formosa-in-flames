@@ -1,15 +1,15 @@
 ---@diagnostic disable: need-check-nil, assign-type-mismatch, cast-local-type, param-type-mismatch, inject-field
 local stub = require("luassert.stub")
-local StubTracker = require("spec.support.stubTracker")
 local Ammo = require("src.modules.missileSystem.ammo")
 local Meeting = require("src.modules.missileSystem.meeting")
 local GameApi = require("src.utils.gameApi")
 local GameUtils = require("src.utils.gameUtils")
 local Logger = require("src.utils.logger")
 local constants = require("src.core.constants")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("MissileSystem Ammo And Meeting", function()
-  local trackStub = StubTracker.stub
+  autoRevert(before_each, after_each)
 
   local function makeSystemConfig()
     return {
@@ -62,12 +62,8 @@ describe("MissileSystem Ammo And Meeting", function()
   end
 
   before_each(function()
-    trackStub(Logger, "log")
-    trackStub(Logger, "error")
-  end)
-
-  after_each(function()
-    StubTracker.revertAll()
+    stub(Logger, "log")
+    stub(Logger, "error")
   end)
 
   describe("isLowAmmo", function()
@@ -83,36 +79,36 @@ describe("MissileSystem Ammo And Meeting", function()
 
     it("should return false when total max ammo is zero", function()
       local unit = { guid = "UNIT-001" }
-      trackStub(GameApi, "ScenEdit_GetUnit").returns(unit)
-      trackStub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 0, maxWeapons = 0 })
+      stub(GameApi, "ScenEdit_GetUnit").returns(unit)
+      stub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 0, maxWeapons = 0 })
 
       assert.is_false(Ammo.isLowAmmo(unit, 50, 1234))
     end)
 
     it("should return true when ammo percentage is equal to threshold", function()
       local unit = { guid = "UNIT-001" }
-      trackStub(GameApi, "ScenEdit_GetUnit").returns(unit)
-      trackStub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 5, maxWeapons = 10 })
+      stub(GameApi, "ScenEdit_GetUnit").returns(unit)
+      stub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 5, maxWeapons = 10 })
 
       assert.is_true(Ammo.isLowAmmo(unit, 50, 1234))
     end)
 
     it("should return false when ammo percentage is above threshold", function()
       local unit = { guid = "UNIT-001" }
-      trackStub(GameApi, "ScenEdit_GetUnit").returns(unit)
-      trackStub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 6, maxWeapons = 10 })
+      stub(GameApi, "ScenEdit_GetUnit").returns(unit)
+      stub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 6, maxWeapons = 10 })
 
       assert.is_false(Ammo.isLowAmmo(unit, 50, 1234))
     end)
 
     it("should sum ammo across group units", function()
       local unit = { guid = "GROUP-001", group = { unitlist = { "U1", "U2" } } }
-      trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
         if guid == "U1" then return { guid = "U1" } end
         if guid == "U2" then return { guid = "U2" } end
         return nil
       end)
-      trackStub(GameUtils, "getWeaponInfo").invokes(function(u)
+      stub(GameUtils, "getWeaponInfo").invokes(function(u)
         if u.guid == "U1" then return { availableWeapons = 2, maxWeapons = 10 } end
         if u.guid == "U2" then return { availableWeapons = 1, maxWeapons = 10 } end
         return { availableWeapons = 0, maxWeapons = 0 }
@@ -123,19 +119,19 @@ describe("MissileSystem Ammo And Meeting", function()
 
     it("should ignore missing units in group list", function()
       local unit = { guid = "GROUP-001", group = { unitlist = { "U1", "U2" } } }
-      trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
         if guid == "U1" then return { guid = "U1" } end
         return nil
       end)
-      trackStub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 5, maxWeapons = 10 })
+      stub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 5, maxWeapons = 10 })
 
       assert.is_true(Ammo.isLowAmmo(unit, 50, 1234))
     end)
 
     it("should aggregate ammo across multiple weapon DBIDs", function()
       local unit = { guid = "UNIT-001" }
-      trackStub(GameApi, "ScenEdit_GetUnit").returns(unit)
-      trackStub(GameUtils, "getWeaponInfo").invokes(function(_, dbid)
+      stub(GameApi, "ScenEdit_GetUnit").returns(unit)
+      stub(GameUtils, "getWeaponInfo").invokes(function(_, dbid)
         if dbid == 1111 then return { availableWeapons = 3, maxWeapons = 10 } end
         if dbid == 2222 then return { availableWeapons = 2, maxWeapons = 10 } end
         return { availableWeapons = 0, maxWeapons = 0 }
@@ -146,8 +142,8 @@ describe("MissileSystem Ammo And Meeting", function()
 
     it("should return false when multi-weapon total is above threshold", function()
       local unit = { guid = "UNIT-001" }
-      trackStub(GameApi, "ScenEdit_GetUnit").returns(unit)
-      trackStub(GameUtils, "getWeaponInfo").invokes(function(_, dbid)
+      stub(GameApi, "ScenEdit_GetUnit").returns(unit)
+      stub(GameUtils, "getWeaponInfo").invokes(function(_, dbid)
         if dbid == 1111 then return { availableWeapons = 8, maxWeapons = 10 } end
         if dbid == 2222 then return { availableWeapons = 9, maxWeapons = 10 } end
         return { availableWeapons = 0, maxWeapons = 0 }
@@ -166,8 +162,8 @@ describe("MissileSystem Ammo And Meeting", function()
         F1 = { guid = "F1", side = "Taiwan" },
         F2 = { guid = "F2", side = "Taiwan" },
       }
-      trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(guid) return members[guid] end)
-      trackStub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 10 - missing, maxWeapons = 10 })
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid) return members[guid] end)
+      stub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 10 - missing, maxWeapons = 10 })
       return { guid = "F1", side = "Taiwan", group = { unitlist = { "F1", "F2" } } }
     end
 
@@ -197,7 +193,7 @@ describe("MissileSystem Ammo And Meeting", function()
 
     it("should load every entry and take the count from the transloader", function()
       local plan = Ammo.buildReload(stubGroup(3), 1111, 10)
-      local addReloads = trackStub(GameApi, "ScenEdit_AddReloadsToUnit")
+      local addReloads = stub(GameApi, "ScenEdit_AddReloadsToUnit")
       local transloaderState = { weaponCountCurrent = 10 }
 
       local loaded = Ammo.reloadLauncher(transloaderState, plan)
@@ -246,11 +242,11 @@ describe("MissileSystem Ammo And Meeting", function()
           ["Canister stock-1"] = { name = "Canister stock-1", weaponCountCurrent = 50 },
         },
       }
-      trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(nameOrGuid)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(nameOrGuid)
         if nameOrGuid == "FU-Alpha" then return { guid = "FU-Alpha" } end
         return { guid = nameOrGuid }
       end)
-      local getWeaponInfoStub = trackStub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 8, maxWeapons = 20 })
+      local getWeaponInfoStub = stub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 8, maxWeapons = 20 })
 
       local report = Ammo.getInventory(systemConfig, systemState, "Taiwan")
 
@@ -275,8 +271,8 @@ describe("MissileSystem Ammo And Meeting", function()
         transloaders = { ["RU-Alpha"] = { name = "RU-Alpha", weaponCountCurrent = 5 } },
         canisterStocks = {},
       }
-      trackStub(GameApi, "ScenEdit_GetUnit").returns(nil)
-      trackStub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 99, maxWeapons = 99 })
+      stub(GameApi, "ScenEdit_GetUnit").returns(nil)
+      stub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 99, maxWeapons = 99 })
 
       local report = Ammo.getInventory(systemConfig, systemState, "Taiwan")
 
@@ -316,7 +312,7 @@ describe("MissileSystem Ammo And Meeting", function()
         transloaders = {},
         canisterStocks = {},
       }
-      trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(nameOrGuid)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(nameOrGuid)
         if nameOrGuid == "FU-Group" then
           return { guid = "FU-Group", group = { unitlist = { "U1", "U2" } } }
         end
@@ -324,7 +320,7 @@ describe("MissileSystem Ammo And Meeting", function()
         if nameOrGuid == "U2" then return { guid = "U2" } end
         return nil
       end)
-      trackStub(GameUtils, "getWeaponInfo").invokes(function(unit, dbid)
+      stub(GameUtils, "getWeaponInfo").invokes(function(unit, dbid)
         if unit.guid == "U1" and dbid == 1111 then return { availableWeapons = 3, maxWeapons = 10 } end
         if unit.guid == "U1" and dbid == 2222 then return { availableWeapons = 2, maxWeapons = 10 } end
         if unit.guid == "U2" and dbid == 1111 then return { availableWeapons = 4, maxWeapons = 10 } end
@@ -346,7 +342,7 @@ describe("MissileSystem Ammo And Meeting", function()
         transloaders = { ["RU-Gone"] = { name = "RU-Gone", weaponCountCurrent = 5 } },
         canisterStocks = { ["CS-Gone"] = { name = "CS-Gone", weaponCountCurrent = 50 } },
       }
-      local getUnitStub = trackStub(GameApi, "ScenEdit_GetUnit").returns({ guid = "X" })
+      local getUnitStub = stub(GameApi, "ScenEdit_GetUnit").returns({ guid = "X" })
 
       local report = Ammo.getInventory(systemConfig, systemState, "Taiwan")
 
@@ -377,7 +373,7 @@ describe("MissileSystem Ammo And Meeting", function()
         side = "Taiwan",
         inArea = function(_, area) return area[1] == "RP-001" end
       }
-      trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(guidOrName)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guidOrName)
         if guidOrName == "Ammo Sec, Alpha" then return transloader end
         if guidOrName == "Launcher Alpha" or guidOrName == "FIRING-001" then return launcher end
         return nil
@@ -434,7 +430,7 @@ describe("MissileSystem Ammo And Meeting", function()
     end)
 
     it("should read the launcher's ammo against its config threshold", function()
-      local getWeaponInfoStub = trackStub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 5, maxWeapons = 10 })
+      local getWeaponInfoStub = stub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 5, maxWeapons = 10 })
       local pair = Meeting.resolveReloadPair(mockSystemConfig, mockSystemState, launcher)
 
       assert.is_true(pair.isLauncherLowAmmo())
@@ -444,7 +440,7 @@ describe("MissileSystem Ammo And Meeting", function()
     end)
 
     it("should build the reload once from the transloader's stock", function()
-      local getWeaponInfoStub = trackStub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 2, maxWeapons = 10 })
+      local getWeaponInfoStub = stub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 2, maxWeapons = 10 })
       local pair = Meeting.resolveReloadPair(mockSystemConfig, mockSystemState, launcher)
 
       local reload = pair.buildReload()
@@ -480,7 +476,7 @@ describe("MissileSystem Ammo And Meeting", function()
         side = "China",
         inArea = function(_, area) return area[1] == "RP-101" end
       }
-      trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(guidOrName)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guidOrName)
         if guidOrName == "Ammo Revetment, Alpha" then return canisterStock end
         return nil
       end)

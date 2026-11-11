@@ -5,11 +5,10 @@ local Utils = require("src.utils.utils")
 local GameApi = require("src.utils.gameApi")
 local TankerMission = require("src.modules.strikePlanner.tankerMission")
 local BaseConfig = require("src.core.config")
-local StubTracker = require("spec.support.stubTracker")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("PackageTiming", function()
-  local trackStub = StubTracker.track
-  local revertAll = StubTracker.revertAll
+  local revertAll = autoRevert(before_each, after_each)
 
   -- ============================================================================
   -- Shared Constants
@@ -57,21 +56,17 @@ describe("PackageTiming", function()
   ---@param opts table|nil currentTime, anchor, range, weapon, point, tankerMissions overrides
   local function stubDependencies(opts)
     opts = opts or {}
-    trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(opts.currentTime or 1000))
-    trackStub(stub(GameApi, "Tool_Range").returns(opts.range or 450))
-    trackStub(stub(GameApi, "ScenEdit_QueryDB").returns(
+    stub(GameApi, "ScenEdit_CurrentTime").returns(opts.currentTime or 1000)
+    stub(GameApi, "Tool_Range").returns(opts.range or 450)
+    stub(GameApi, "ScenEdit_QueryDB").returns(
       opts.weapon == nil and { ranges = { land = { max = 50 } } } or opts.weapon or nil
-    ))
-    trackStub(stub(GameApi, "ScenEdit_GetReferencePoint").returns(
+    )
+    stub(GameApi, "ScenEdit_GetReferencePoint").returns(
       opts.point or { latitude = 25.0, longitude = 121.0 }
-    ))
-    trackStub(stub(TankerMission, "normalizeCreationParams").returns(opts.tankerMissions or {}))
-    trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(opts.anchor or ANCHOR))
+    )
+    stub(TankerMission, "normalizeCreationParams").returns(opts.tankerMissions or {})
+    stub(Utils, "parseDatetimeToTimestamp").returns(opts.anchor or ANCHOR)
   end
-
-  after_each(function()
-    revertAll()
-  end)
 
   -- ============================================================================
   -- createPackageWithTiming: Package Assembly
@@ -249,20 +244,20 @@ describe("PackageTiming", function()
   it("should time the tanker to the farthest referenced receiver arrival zone", function()
     local baseTimestamp = ANCHOR
     -- Real TankerMission.normalizeCreationParams resolves the multi-mission list here.
-    trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(baseTimestamp))
-    trackStub(stub(GameApi, "ScenEdit_GetReferencePoint").invokes(function(params)
+    stub(GameApi, "ScenEdit_CurrentTime").returns(baseTimestamp)
+    stub(GameApi, "ScenEdit_GetReferencePoint").invokes(function(params)
       if params.name == "RP-FAR" then
         return { latitude = 2, longitude = 121 }
       end
       return { latitude = 1, longitude = 121 }
-    end))
-    trackStub(stub(GameApi, "Tool_Range").invokes(function(from, destination)
+    end)
+    stub(GameApi, "Tool_Range").invokes(function(from, destination)
       if from == "BASE-2" then
         return destination.latitude == 2 and 200 or 100
       end
       return 200
-    end))
-    trackStub(stub(GameApi, "ScenEdit_QueryDB").returns({ ranges = { land = { max = 50 } } }))
+    end)
+    stub(GameApi, "ScenEdit_QueryDB").returns({ ranges = { land = { max = 50 } } })
 
     local pkg = {
       timeToReady = 5,
@@ -317,11 +312,11 @@ describe("PackageTiming", function()
     config.red.air.timing.flightTimeSafetyMargin = 2 * 60
 
     -- Real datetime parsing round-trips the takeoff anchor string set below.
-    trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(baseTimestamp))
-    trackStub(stub(GameApi, "Tool_Range").invokes(function(baseGUID)
+    stub(GameApi, "ScenEdit_CurrentTime").returns(baseTimestamp)
+    stub(GameApi, "Tool_Range").invokes(function(baseGUID)
       return baseGUID == "BASE-1" and 200 or 400
-    end))
-    trackStub(stub(GameApi, "ScenEdit_QueryDB").returns({ ranges = { land = { max = 50 } } }))
+    end)
+    stub(GameApi, "ScenEdit_QueryDB").returns({ ranges = { land = { max = 50 } } })
 
     local firstPackage = PackageTiming.createPackageWithTiming(
       config,
@@ -353,9 +348,9 @@ describe("PackageTiming", function()
   -- ============================================================================
 
   it("should format applied role timings with the UTC date format", function()
-    trackStub(stub(os, "date").invokes(function(format, timestamp)
+    stub(os, "date").invokes(function(format, timestamp)
       return string.format("%s:%s", format, tostring(timestamp))
-    end))
+    end)
     stubDependencies({ currentTime = 1000, anchor = ANCHOR })
     local pkg = makePackage({ striker = makeStriker({ timeOnStation = ANCHOR_STR }) })
 

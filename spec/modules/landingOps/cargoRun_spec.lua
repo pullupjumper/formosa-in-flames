@@ -3,16 +3,13 @@
 local CargoRun = require("src.modules.landingOps.cargoRun")
 local GameApi = require("src.utils.gameApi")
 local constants = require("src.core.constants")
-local StubTracker = require("spec.support.stubTracker")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("CargoRun", function()
-  local trackStub = StubTracker.track
+  autoRevert(before_each, after_each)
+
   local DBID = 1001
   local DROP_POINT = { latitude = 25.0, longitude = 121.0 }
-
-  after_each(function()
-    StubTracker.revertAll()
-  end)
 
   ---@param guid string
   ---@param overrides? table
@@ -38,7 +35,7 @@ describe("CargoRun", function()
     for _, unit in ipairs(units) do
       byGuid[unit.guid] = unit
     end
-    trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid) return byGuid[guid] end))
+    stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid) return byGuid[guid] end)
   end
 
   describe("findReady", function()
@@ -79,8 +76,8 @@ describe("CargoRun", function()
     it("should unload at the drop point", function()
       local unit = buildTransport("T-1")
       local run = { phase = CargoRun.PHASE.ENROUTE }
-      trackStub(stub(GameApi, "Tool_Range").returns(0.05))
-      local unloadStub = trackStub(stub(GameApi, "ScenEdit_UnloadCargo"))
+      stub(GameApi, "Tool_Range").returns(0.05)
+      local unloadStub = stub(GameApi, "ScenEdit_UnloadCargo")
 
       CargoRun.step(unit, run, DROP_POINT, 0.1)
 
@@ -90,8 +87,8 @@ describe("CargoRun", function()
 
     it("should keep going while away from the drop point", function()
       local run = { phase = CargoRun.PHASE.ENROUTE }
-      trackStub(stub(GameApi, "Tool_Range").returns(5))
-      local unloadStub = trackStub(stub(GameApi, "ScenEdit_UnloadCargo"))
+      stub(GameApi, "Tool_Range").returns(5)
+      local unloadStub = stub(GameApi, "ScenEdit_UnloadCargo")
 
       CargoRun.step(buildTransport("T-1"), run, DROP_POINT, 0.1)
 
@@ -101,7 +98,7 @@ describe("CargoRun", function()
 
     it("should keep going when the range is unknown", function()
       local run = { phase = CargoRun.PHASE.ENROUTE }
-      trackStub(stub(GameApi, "Tool_Range").returns(nil))
+      stub(GameApi, "Tool_Range").returns(nil)
 
       CargoRun.step(buildTransport("T-1"), run, DROP_POINT, 0.1)
 
@@ -143,7 +140,7 @@ describe("CargoRun", function()
     it("should do nothing once returning", function()
       local unit = buildTransport("T-1")
       local run = { phase = CargoRun.PHASE.RETURNING }
-      local rangeStub = trackStub(stub(GameApi, "Tool_Range"))
+      local rangeStub = stub(GameApi, "Tool_Range")
 
       CargoRun.step(unit, run, DROP_POINT, 0.1)
 

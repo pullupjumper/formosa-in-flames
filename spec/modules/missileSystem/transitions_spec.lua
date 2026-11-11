@@ -2,13 +2,15 @@
 -- Movement runs for real; only the CMO boundary (GameApi) is faked, so the tests read the unit's posture
 -- from its state and the orders it was given from the calls that reach CMO.
 local stub = require("luassert.stub")
-local StubTracker = require("spec.support.stubTracker")
 local Transitions = require("src.modules.missileSystem.transitions")
 local Movement = require("src.modules.missileSystem.movement")
 local GameApi = require("src.utils.gameApi")
 local constants = require("src.core.constants")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("MissileSystem Transitions", function()
+  autoRevert(before_each, after_each)
+
   local STATE = constants.MISSILE_UNIT_POSTURE
 
   ---@type luassert.spy
@@ -17,8 +19,6 @@ describe("MissileSystem Transitions", function()
   local doctrineStub
   ---CMO units by guid, as GameApi.ScenEdit_GetUnit finds them
   local world
-
-  local trackStub = StubTracker.stub
 
   ---Put a CMO unit into the world
   ---@param name string
@@ -53,14 +53,10 @@ describe("MissileSystem Transitions", function()
 
   before_each(function()
     world = {}
-    setUnitStub = trackStub(GameApi, "ScenEdit_SetUnit")
-    doctrineStub = trackStub(GameApi, "ScenEdit_SetDoctrine")
-    trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(guid) return world[guid] end)
-    trackStub(GameApi, "ScenEdit_CurrentTime").returns(9000)
-  end)
-
-  after_each(function()
-    StubTracker.revertAll()
+    setUnitStub = stub(GameApi, "ScenEdit_SetUnit")
+    doctrineStub = stub(GameApi, "ScenEdit_SetDoctrine")
+    stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid) return world[guid] end)
+    stub(GameApi, "ScenEdit_CurrentTime").returns(9000)
   end)
 
   describe("startMove", function()

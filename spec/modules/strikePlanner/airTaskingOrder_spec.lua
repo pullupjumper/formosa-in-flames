@@ -7,34 +7,19 @@ local GameUtils = require("src.utils.gameUtils")
 local Logger = require("src.utils.logger")
 local AssignMission = require("src.modules.assignMission")
 local BaseConfig = require("src.core.config")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("AirTaskingOrder", function()
-  ---@type luassert.spy[]
-  local activeStubs
+  autoRevert(before_each, after_each)
+
   ---@type luassert.spy
   local logStub
   ---@type luassert.spy
   local errorStub
 
-  ---Track and register test stub for automatic cleanup.
-  ---@param s any
-  ---@return luassert.spy
-  local function trackStub(s)
-    table.insert(activeStubs, s)
-    return s
-  end
-
   before_each(function()
-    activeStubs = {}
-    logStub = trackStub(stub(Logger, "log"))
-    errorStub = trackStub(stub(Logger, "error"))
-  end)
-
-  after_each(function()
-    for _, s in ipairs(activeStubs) do
-      s:revert()
-    end
-    activeStubs = {}
+    logStub = stub(Logger, "log")
+    errorStub = stub(Logger, "error")
   end)
 
   -- ============================================================================
@@ -118,7 +103,6 @@ describe("AirTaskingOrder", function()
     }
   end
 
-
   ---Create a full typed config for airStrike tests
   ---@return SBJ__Config
   local function makeConfig()
@@ -127,12 +111,12 @@ describe("AirTaskingOrder", function()
 
   ---Stub all dependencies needed for a package to fully launch (steps 4-8)
   local function stubMissionAndAssignment()
-    trackStub(stub(GameApi, "ScenEdit_GetMission").returns(nil))
-    trackStub(stub(GameUtils, "createMission").returns({ name = "m" }))
-    trackStub(stub(GameApi, "ScenEdit_SetDoctrine"))
-    trackStub(stub(GameApi, "ScenEdit_AssignUnitAsTarget").returns(true))
-    trackStub(stub(AssignMission, "assignEmbarkedUnitToStrikeMission").returns({ "U1" }))
-    trackStub(stub(GameApi, "ScenEdit_CreateMissionFlightPlan"))
+    stub(GameApi, "ScenEdit_GetMission").returns(nil)
+    stub(GameUtils, "createMission").returns({ name = "m" })
+    stub(GameApi, "ScenEdit_SetDoctrine")
+    stub(GameApi, "ScenEdit_AssignUnitAsTarget").returns(true)
+    stub(AssignMission, "assignEmbarkedUnitToStrikeMission").returns({ "U1" })
+    stub(GameApi, "ScenEdit_CreateMissionFlightPlan")
   end
 
   -- ============================================================================
@@ -142,7 +126,7 @@ describe("AirTaskingOrder", function()
   describe("wave filtering", function()
     it("should skip non-activated waves", function()
       local plannerState = makePlannerState({ isActivated = false })
-      local stubIsAfter = trackStub(stub(GameUtils, "isAfterStartTime"))
+      local stubIsAfter = stub(GameUtils, "isAfterStartTime")
 
       AirTaskingOrder.process(makeConfig(), plannerState)
 
@@ -151,7 +135,7 @@ describe("AirTaskingOrder", function()
 
     it("should skip already-launched waves", function()
       local plannerState = makePlannerState({ waveHasLaunched = true })
-      local stubIsAfter = trackStub(stub(GameUtils, "isAfterStartTime"))
+      local stubIsAfter = stub(GameUtils, "isAfterStartTime")
 
       AirTaskingOrder.process(makeConfig(), plannerState)
 
@@ -161,7 +145,7 @@ describe("AirTaskingOrder", function()
     it("should skip already-launched packages within active wave", function()
       local pkg = makePackage({ hasLaunched = true })
       local plannerState = makePlannerState({ packages = { pkg } })
-      local stubIsAfter = trackStub(stub(GameUtils, "isAfterStartTime"))
+      local stubIsAfter = stub(GameUtils, "isAfterStartTime")
 
       AirTaskingOrder.process(makeConfig(), plannerState)
 
@@ -184,9 +168,9 @@ describe("AirTaskingOrder", function()
       local pkg = makePackage({ loadoutStatus = { isLoadoutInitiated = false, loadoutStartTime = nil } })
       local plannerState = makePlannerState({ packages = { pkg } })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(false))
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(5000))
-      local stubGetUnit = trackStub(stub(GameApi, "ScenEdit_GetUnit"))
+      stub(GameUtils, "isAfterStartTime").returns(false)
+      stub(Utils, "parseDatetimeToTimestamp").returns(5000)
+      local stubGetUnit = stub(GameApi, "ScenEdit_GetUnit")
 
       AirTaskingOrder.process(makeConfig(), plannerState)
 
@@ -201,8 +185,8 @@ describe("AirTaskingOrder", function()
       })
       local plannerState = makePlannerState({ packages = { pkg } })
 
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(5000))
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(false))
+      stub(Utils, "parseDatetimeToTimestamp").returns(5000)
+      stub(GameUtils, "isAfterStartTime").returns(false)
 
       AirTaskingOrder.process(makeConfig(), plannerState)
 
@@ -218,8 +202,8 @@ describe("AirTaskingOrder", function()
       local config = makeConfig()
       config.red.air.timing.assignmentSafetyMargin = 900
 
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(5000))
-      local stubIsAfter = trackStub(stub(GameUtils, "isAfterStartTime").returns(false))
+      stub(Utils, "parseDatetimeToTimestamp").returns(5000)
+      local stubIsAfter = stub(GameUtils, "isAfterStartTime").returns(false)
 
       AirTaskingOrder.process(config, plannerState)
 
@@ -232,8 +216,8 @@ describe("AirTaskingOrder", function()
       })
       local plannerState = makePlannerState({ packages = { pkg } })
 
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(5000))
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(false))
+      stub(Utils, "parseDatetimeToTimestamp").returns(5000)
+      stub(GameUtils, "isAfterStartTime").returns(false)
 
       AirTaskingOrder.process(makeConfig(), plannerState)
 
@@ -252,11 +236,11 @@ describe("AirTaskingOrder", function()
       })
       local plannerState = makePlannerState({ packages = { pkg } })
 
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").invokes(function(dateStr)
+      stub(Utils, "parseDatetimeToTimestamp").invokes(function(dateStr)
         if dateStr == "2026-02-14 05:30:00" then return 4000 end
         return 5000
-      end))
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(false))
+      end)
+      stub(GameUtils, "isAfterStartTime").returns(false)
 
       AirTaskingOrder.process(makeConfig(), plannerState)
 
@@ -273,7 +257,7 @@ describe("AirTaskingOrder", function()
       })
       local plannerState = makePlannerState({ packages = { pkg } })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(false))
+      stub(GameUtils, "isAfterStartTime").returns(false)
 
       AirTaskingOrder.process(makeConfig(), plannerState)
 
@@ -300,10 +284,10 @@ describe("AirTaskingOrder", function()
       })
       local plannerState = makePlannerState({ packages = { pkg } })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(2000))
-      trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(3000))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(Utils, "parseDatetimeToTimestamp").returns(2000)
+      stub(GameApi, "ScenEdit_CurrentTime").returns(3000)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
         if guid == "BASE-1" then
           return {
             guid = "BASE-1",
@@ -312,8 +296,8 @@ describe("AirTaskingOrder", function()
           }
         end
         return { guid = guid, name = "AC-" .. guid, dbid = 100 }
-      end))
-      local stubSetLoadout = trackStub(stub(GameApi, "ScenEdit_SetLoadout").returns(true))
+      end)
+      local stubSetLoadout = stub(GameApi, "ScenEdit_SetLoadout").returns(true)
 
       AirTaskingOrder.process(makeConfig(), plannerState)
 
@@ -334,10 +318,10 @@ describe("AirTaskingOrder", function()
       })
       local plannerState = makePlannerState({ packages = { pkg } })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(2000))
-      trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(3000))
-      local stubSetLoadout = trackStub(stub(GameApi, "ScenEdit_SetLoadout"))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(Utils, "parseDatetimeToTimestamp").returns(2000)
+      stub(GameApi, "ScenEdit_CurrentTime").returns(3000)
+      local stubSetLoadout = stub(GameApi, "ScenEdit_SetLoadout")
 
       AirTaskingOrder.process(makeConfig(), plannerState)
 
@@ -353,10 +337,10 @@ describe("AirTaskingOrder", function()
       })
       local plannerState = makePlannerState({ packages = { pkg } })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(2000))
-      trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(3000))
-      local stubGetUnit = trackStub(stub(GameApi, "ScenEdit_GetUnit"))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(Utils, "parseDatetimeToTimestamp").returns(2000)
+      stub(GameApi, "ScenEdit_CurrentTime").returns(3000)
+      local stubGetUnit = stub(GameApi, "ScenEdit_GetUnit")
 
       AirTaskingOrder.process(makeConfig(), plannerState)
 
@@ -377,10 +361,10 @@ describe("AirTaskingOrder", function()
       })
       local plannerState = makePlannerState({ packages = { pkg } })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(2000))
-      trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(3000))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(Utils, "parseDatetimeToTimestamp").returns(2000)
+      stub(GameApi, "ScenEdit_CurrentTime").returns(3000)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
         if guid == "BASE-1" then
           return {
             guid = "BASE-1",
@@ -392,8 +376,8 @@ describe("AirTaskingOrder", function()
         if guid == "AC-2" then return { guid = "AC-2", name = "KJ-500", dbid = 999 } end
         if guid == "AC-3" then return { guid = "AC-3", name = "J-16-2", dbid = 100 } end
         return nil
-      end))
-      local stubSetLoadout = trackStub(stub(GameApi, "ScenEdit_SetLoadout").returns(true))
+      end)
+      local stubSetLoadout = stub(GameApi, "ScenEdit_SetLoadout").returns(true)
 
       AirTaskingOrder.process(makeConfig(), plannerState)
 
@@ -415,10 +399,10 @@ describe("AirTaskingOrder", function()
       })
       local plannerState = makePlannerState({ packages = { pkg } })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(2000))
-      trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(3000))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(Utils, "parseDatetimeToTimestamp").returns(2000)
+      stub(GameApi, "ScenEdit_CurrentTime").returns(3000)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
         if guid == "BASE-1" then
           return {
             guid = "BASE-1",
@@ -427,8 +411,8 @@ describe("AirTaskingOrder", function()
           }
         end
         return { guid = guid, name = "Aircraft", dbid = 100 }
-      end))
-      local stubSetLoadout = trackStub(stub(GameApi, "ScenEdit_SetLoadout").returns(true))
+      end)
+      local stubSetLoadout = stub(GameApi, "ScenEdit_SetLoadout").returns(true)
 
       AirTaskingOrder.process(makeConfig(), plannerState)
 
@@ -459,10 +443,10 @@ describe("AirTaskingOrder", function()
       })
       local plannerState = makePlannerState({ packages = { pkg } })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(2000))
-      trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(3000))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(Utils, "parseDatetimeToTimestamp").returns(2000)
+      stub(GameApi, "ScenEdit_CurrentTime").returns(3000)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
         if guid == "BASE-1" then
           return { guid = "BASE-1", name = "Base 1", embarkedUnits = { Aircraft = { "AC-1" } } }
         end
@@ -472,8 +456,8 @@ describe("AirTaskingOrder", function()
         if guid == "AC-1" then return { guid = "AC-1", name = "J-16", dbid = 100 } end
         if guid == "AC-2" then return { guid = "AC-2", name = "J-11", dbid = 200 } end
         return nil
-      end))
-      local stubSetLoadout = trackStub(stub(GameApi, "ScenEdit_SetLoadout").returns(true))
+      end)
+      local stubSetLoadout = stub(GameApi, "ScenEdit_SetLoadout").returns(true)
 
       AirTaskingOrder.process(makeConfig(), plannerState)
 
@@ -494,11 +478,11 @@ describe("AirTaskingOrder", function()
       })
       local plannerState = makePlannerState({ packages = { pkg } })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(2000))
-      trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(3000))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(nil))
-      local stubSetLoadout = trackStub(stub(GameApi, "ScenEdit_SetLoadout"))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(Utils, "parseDatetimeToTimestamp").returns(2000)
+      stub(GameApi, "ScenEdit_CurrentTime").returns(3000)
+      stub(GameApi, "ScenEdit_GetUnit").returns(nil)
+      local stubSetLoadout = stub(GameApi, "ScenEdit_SetLoadout")
 
       AirTaskingOrder.process(makeConfig(), plannerState)
 
@@ -519,15 +503,15 @@ describe("AirTaskingOrder", function()
       })
       local plannerState = makePlannerState({ packages = { pkg } })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(2000))
-      trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(3000))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns({
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(Utils, "parseDatetimeToTimestamp").returns(2000)
+      stub(GameApi, "ScenEdit_CurrentTime").returns(3000)
+      stub(GameApi, "ScenEdit_GetUnit").returns({
         guid = "BASE-1",
         name = "Air Base",
         embarkedUnits = { Aircraft = {} }
-      }))
-      local stubSetLoadout = trackStub(stub(GameApi, "ScenEdit_SetLoadout"))
+      })
+      local stubSetLoadout = stub(GameApi, "ScenEdit_SetLoadout")
 
       AirTaskingOrder.process(makeConfig(), plannerState)
 
@@ -547,10 +531,10 @@ describe("AirTaskingOrder", function()
       })
       local plannerState = makePlannerState({ packages = { pkg } })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(2000))
-      trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(3000))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(Utils, "parseDatetimeToTimestamp").returns(2000)
+      stub(GameApi, "ScenEdit_CurrentTime").returns(3000)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
         if guid == "BASE-1" then
           return {
             guid = "BASE-1",
@@ -559,12 +543,12 @@ describe("AirTaskingOrder", function()
           }
         end
         return { guid = guid, name = "Aircraft-" .. guid, dbid = 100 }
-      end))
+      end)
       -- First aircraft (AC-1) fails, remaining succeed
-      local stubSetLoadout = trackStub(stub(GameApi, "ScenEdit_SetLoadout").invokes(function(params)
+      local stubSetLoadout = stub(GameApi, "ScenEdit_SetLoadout").invokes(function(params)
         if params.unitname == "Aircraft-AC-1" then return nil end
         return true
-      end))
+      end)
 
       AirTaskingOrder.process(makeConfig(), plannerState)
 
@@ -588,8 +572,8 @@ describe("AirTaskingOrder", function()
       })
       local plannerState = makePlannerState({ packages = { pkg } })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(2000))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(Utils, "parseDatetimeToTimestamp").returns(2000)
       stubMissionAndAssignment()
 
       AirTaskingOrder.process(makeConfig(), plannerState)
@@ -606,8 +590,8 @@ describe("AirTaskingOrder", function()
       })
       local plannerState = makePlannerState({ packages = { pkg } })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(2000))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(Utils, "parseDatetimeToTimestamp").returns(2000)
 
       AirTaskingOrder.process(makeConfig(), plannerState)
 
@@ -624,14 +608,14 @@ describe("AirTaskingOrder", function()
       local pkg = makePackage()
       local plannerState = makePlannerState({ packages = { pkg } })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(2000))
-      trackStub(stub(GameApi, "ScenEdit_GetMission").returns(nil))
-      local stubCreate = trackStub(stub(GameUtils, "createMission").returns({ name = "m" }))
-      trackStub(stub(GameApi, "ScenEdit_SetDoctrine"))
-      trackStub(stub(GameApi, "ScenEdit_AssignUnitAsTarget").returns(true))
-      trackStub(stub(AssignMission, "assignEmbarkedUnitToStrikeMission").returns({ "U1" }))
-      trackStub(stub(GameApi, "ScenEdit_CreateMissionFlightPlan"))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(Utils, "parseDatetimeToTimestamp").returns(2000)
+      stub(GameApi, "ScenEdit_GetMission").returns(nil)
+      local stubCreate = stub(GameUtils, "createMission").returns({ name = "m" })
+      stub(GameApi, "ScenEdit_SetDoctrine")
+      stub(GameApi, "ScenEdit_AssignUnitAsTarget").returns(true)
+      stub(AssignMission, "assignEmbarkedUnitToStrikeMission").returns({ "U1" })
+      stub(GameApi, "ScenEdit_CreateMissionFlightPlan")
 
       AirTaskingOrder.process(makeConfig(), plannerState)
 
@@ -653,15 +637,15 @@ describe("AirTaskingOrder", function()
       local pkg = makePackage({ tanker = tanker })
       local plannerState = makePlannerState({ packages = { pkg } })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(2000))
-      local stubCreate = trackStub(stub(GameUtils, "createMission").invokes(function(_, params)
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(Utils, "parseDatetimeToTimestamp").returns(2000)
+      local stubCreate = stub(GameUtils, "createMission").invokes(function(_, params)
         local name = params.name
         return { name = name }
-      end))
-      trackStub(stub(GameApi, "ScenEdit_SetDoctrine"))
-      trackStub(stub(GameApi, "ScenEdit_AssignUnitAsTarget").returns(true))
-      trackStub(stub(AssignMission, "assignEmbarkedUnitToStrikeMission").returns({ "U1" }))
+      end)
+      stub(GameApi, "ScenEdit_SetDoctrine")
+      stub(GameApi, "ScenEdit_AssignUnitAsTarget").returns(true)
+      stub(AssignMission, "assignEmbarkedUnitToStrikeMission").returns({ "U1" })
 
       AirTaskingOrder.process(makeConfig(), plannerState)
 
@@ -681,19 +665,19 @@ describe("AirTaskingOrder", function()
       local pkg = makePackage({ striker = striker })
       local plannerState = makePlannerState({ packages = { pkg } })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(2000))
-      trackStub(stub(GameApi, "ScenEdit_GetMission").returns(nil))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(Utils, "parseDatetimeToTimestamp").returns(2000)
+      stub(GameApi, "ScenEdit_GetMission").returns(nil)
       local missionObj = { name = "STRIKE-PKG-1" }
-      trackStub(stub(GameUtils, "createMission").returns(missionObj))
-      local stubDoctrine = trackStub(stub(GameApi, "ScenEdit_SetDoctrine"))
-      trackStub(stub(GameApi, "ScenEdit_AssignUnitAsTarget").returns(true))
-      trackStub(stub(AssignMission, "assignEmbarkedUnitToStrikeMission").invokes(function()
+      stub(GameUtils, "createMission").returns(missionObj)
+      local stubDoctrine = stub(GameApi, "ScenEdit_SetDoctrine")
+      stub(GameApi, "ScenEdit_AssignUnitAsTarget").returns(true)
+      stub(AssignMission, "assignEmbarkedUnitToStrikeMission").invokes(function()
         assert.is_nil(missionObj.TimeOnTargetStation)
         assert.is_nil(missionObj.TakeOffTime)
         return { "U1" }
-      end))
-      trackStub(stub(GameApi, "ScenEdit_CreateMissionFlightPlan"))
+      end)
+      stub(GameApi, "ScenEdit_CreateMissionFlightPlan")
 
       AirTaskingOrder.process(makeConfig(), plannerState)
 
@@ -714,17 +698,17 @@ describe("AirTaskingOrder", function()
       local pkg = makePackage({ striker = striker })
       local plannerState = makePlannerState({ packages = { pkg } })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(2000))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(Utils, "parseDatetimeToTimestamp").returns(2000)
       local missionObj = { name = "STRIKE-PKG-1" }
-      trackStub(stub(GameUtils, "createMission").returns(missionObj))
-      trackStub(stub(GameApi, "ScenEdit_SetDoctrine"))
-      trackStub(stub(GameApi, "ScenEdit_AssignUnitAsTarget").returns(true))
-      trackStub(stub(AssignMission, "assignEmbarkedUnitToStrikeMission").invokes(function()
+      stub(GameUtils, "createMission").returns(missionObj)
+      stub(GameApi, "ScenEdit_SetDoctrine")
+      stub(GameApi, "ScenEdit_AssignUnitAsTarget").returns(true)
+      stub(AssignMission, "assignEmbarkedUnitToStrikeMission").invokes(function()
         assert.is_nil(missionObj.TakeOffTime)
         assert.is_nil(missionObj.TimeOnTargetStation)
         return { "U1" }
-      end))
+      end)
 
       AirTaskingOrder.process(makeConfig(), plannerState)
 
@@ -736,11 +720,11 @@ describe("AirTaskingOrder", function()
       local pkg = makePackage()
       local plannerState = makePlannerState({ packages = { pkg } })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(2000))
-      trackStub(stub(GameApi, "ScenEdit_GetMission").returns(nil))
-      trackStub(stub(GameUtils, "createMission").returns(nil))
-      local stubAssignTarget = trackStub(stub(GameApi, "ScenEdit_AssignUnitAsTarget"))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(Utils, "parseDatetimeToTimestamp").returns(2000)
+      stub(GameApi, "ScenEdit_GetMission").returns(nil)
+      stub(GameUtils, "createMission").returns(nil)
+      local stubAssignTarget = stub(GameApi, "ScenEdit_AssignUnitAsTarget")
 
       AirTaskingOrder.process(makeConfig(), plannerState)
 
@@ -757,19 +741,19 @@ describe("AirTaskingOrder", function()
       local pkg = makePackage({ escort = escort })
       local plannerState = makePlannerState({ packages = { pkg } })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(2000))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(Utils, "parseDatetimeToTimestamp").returns(2000)
       -- Striker found but escort not found and creation fails
-      trackStub(stub(GameApi, "ScenEdit_GetMission").returns(nil))
-      trackStub(stub(GameUtils, "createMission").invokes(function(_, params)
+      stub(GameApi, "ScenEdit_GetMission").returns(nil)
+      stub(GameUtils, "createMission").invokes(function(_, params)
         local name = params.name
         if name == "STRIKE-PKG-1" then return { name = name } end
         return nil
-      end))
-      trackStub(stub(GameApi, "ScenEdit_SetDoctrine"))
-      trackStub(stub(GameApi, "ScenEdit_AssignUnitAsTarget").returns(true))
-      trackStub(stub(AssignMission, "assignEmbarkedUnitToStrikeMission").returns({ "U1" }))
-      trackStub(stub(GameApi, "ScenEdit_CreateMissionFlightPlan"))
+      end)
+      stub(GameApi, "ScenEdit_SetDoctrine")
+      stub(GameApi, "ScenEdit_AssignUnitAsTarget").returns(true)
+      stub(AssignMission, "assignEmbarkedUnitToStrikeMission").returns({ "U1" })
+      stub(GameApi, "ScenEdit_CreateMissionFlightPlan")
 
       AirTaskingOrder.process(makeConfig(), plannerState)
 
@@ -786,14 +770,14 @@ describe("AirTaskingOrder", function()
       local pkg = makePackage({ escort = escort })
       local plannerState = makePlannerState({ packages = { pkg } })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(2000))
-      trackStub(stub(GameApi, "ScenEdit_GetMission").returns(nil))
-      trackStub(stub(GameUtils, "createMission").returns({ name = "m" }))
-      local stubDoctrine = trackStub(stub(GameApi, "ScenEdit_SetDoctrine"))
-      trackStub(stub(GameApi, "ScenEdit_AssignUnitAsTarget").returns(true))
-      trackStub(stub(AssignMission, "assignEmbarkedUnitToStrikeMission").returns({ "U1" }))
-      trackStub(stub(GameApi, "ScenEdit_CreateMissionFlightPlan"))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(Utils, "parseDatetimeToTimestamp").returns(2000)
+      stub(GameApi, "ScenEdit_GetMission").returns(nil)
+      stub(GameUtils, "createMission").returns({ name = "m" })
+      local stubDoctrine = stub(GameApi, "ScenEdit_SetDoctrine")
+      stub(GameApi, "ScenEdit_AssignUnitAsTarget").returns(true)
+      stub(AssignMission, "assignEmbarkedUnitToStrikeMission").returns({ "U1" })
+      stub(GameApi, "ScenEdit_CreateMissionFlightPlan")
 
       AirTaskingOrder.process(makeConfig(), plannerState)
 
@@ -811,12 +795,12 @@ describe("AirTaskingOrder", function()
       local pkg = makePackage({ targetList = {}, minTargetCount = 3 })
       local plannerState = makePlannerState({ packages = { pkg } })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(2000))
-      trackStub(stub(GameApi, "ScenEdit_GetMission").returns(nil))
-      trackStub(stub(GameUtils, "createMission").returns({ name = "m" }))
-      trackStub(stub(GameApi, "ScenEdit_SetDoctrine"))
-      local stubAssignTarget = trackStub(stub(GameApi, "ScenEdit_AssignUnitAsTarget"))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(Utils, "parseDatetimeToTimestamp").returns(2000)
+      stub(GameApi, "ScenEdit_GetMission").returns(nil)
+      stub(GameUtils, "createMission").returns({ name = "m" })
+      stub(GameApi, "ScenEdit_SetDoctrine")
+      local stubAssignTarget = stub(GameApi, "ScenEdit_AssignUnitAsTarget")
 
       AirTaskingOrder.process(makeConfig(), plannerState)
 
@@ -831,8 +815,8 @@ describe("AirTaskingOrder", function()
       })
       local plannerState = makePlannerState({ packages = { pkg } })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(2000))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(Utils, "parseDatetimeToTimestamp").returns(2000)
       stubMissionAndAssignment()
 
       AirTaskingOrder.process(makeConfig(), plannerState)
@@ -845,14 +829,14 @@ describe("AirTaskingOrder", function()
       local pkg = makePackage({ targetList = targets })
       local plannerState = makePlannerState({ packages = { pkg } })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(2000))
-      trackStub(stub(GameApi, "ScenEdit_GetMission").returns(nil))
-      trackStub(stub(GameUtils, "createMission").returns({ name = "m" }))
-      trackStub(stub(GameApi, "ScenEdit_SetDoctrine"))
-      local stubAssignTarget = trackStub(stub(GameApi, "ScenEdit_AssignUnitAsTarget").returns(true))
-      trackStub(stub(AssignMission, "assignEmbarkedUnitToStrikeMission").returns({ "U1" }))
-      trackStub(stub(GameApi, "ScenEdit_CreateMissionFlightPlan"))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(Utils, "parseDatetimeToTimestamp").returns(2000)
+      stub(GameApi, "ScenEdit_GetMission").returns(nil)
+      stub(GameUtils, "createMission").returns({ name = "m" })
+      stub(GameApi, "ScenEdit_SetDoctrine")
+      local stubAssignTarget = stub(GameApi, "ScenEdit_AssignUnitAsTarget").returns(true)
+      stub(AssignMission, "assignEmbarkedUnitToStrikeMission").returns({ "U1" })
+      stub(GameApi, "ScenEdit_CreateMissionFlightPlan")
 
       AirTaskingOrder.process(makeConfig(), plannerState)
 
@@ -864,13 +848,13 @@ describe("AirTaskingOrder", function()
       local pkg = makePackage()
       local plannerState = makePlannerState({ packages = { pkg } })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(2000))
-      trackStub(stub(GameApi, "ScenEdit_GetMission").returns(nil))
-      trackStub(stub(GameUtils, "createMission").returns({ name = "m" }))
-      trackStub(stub(GameApi, "ScenEdit_SetDoctrine"))
-      trackStub(stub(GameApi, "ScenEdit_AssignUnitAsTarget").returns(nil))
-      local stubAssignUnits = trackStub(stub(AssignMission, "assignEmbarkedUnitToStrikeMission"))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(Utils, "parseDatetimeToTimestamp").returns(2000)
+      stub(GameApi, "ScenEdit_GetMission").returns(nil)
+      stub(GameUtils, "createMission").returns({ name = "m" })
+      stub(GameApi, "ScenEdit_SetDoctrine")
+      stub(GameApi, "ScenEdit_AssignUnitAsTarget").returns(nil)
+      local stubAssignUnits = stub(AssignMission, "assignEmbarkedUnitToStrikeMission")
 
       AirTaskingOrder.process(makeConfig(), plannerState)
 
@@ -888,8 +872,8 @@ describe("AirTaskingOrder", function()
       local pkg = makePackage()
       local plannerState = makePlannerState({ packages = { pkg } })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(2000))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(Utils, "parseDatetimeToTimestamp").returns(2000)
       stubMissionAndAssignment()
 
       AirTaskingOrder.process(makeConfig(), plannerState)
@@ -901,14 +885,14 @@ describe("AirTaskingOrder", function()
       local pkg = makePackage()
       local plannerState = makePlannerState({ packages = { pkg } })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(2000))
-      trackStub(stub(GameApi, "ScenEdit_GetMission").returns(nil))
-      trackStub(stub(GameUtils, "createMission").returns({ name = "m" }))
-      trackStub(stub(GameApi, "ScenEdit_SetDoctrine"))
-      trackStub(stub(GameApi, "ScenEdit_AssignUnitAsTarget").returns(true))
-      trackStub(stub(AssignMission, "assignEmbarkedUnitToStrikeMission").returns({}))
-      trackStub(stub(GameApi, "ScenEdit_CreateMissionFlightPlan"))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(Utils, "parseDatetimeToTimestamp").returns(2000)
+      stub(GameApi, "ScenEdit_GetMission").returns(nil)
+      stub(GameUtils, "createMission").returns({ name = "m" })
+      stub(GameApi, "ScenEdit_SetDoctrine")
+      stub(GameApi, "ScenEdit_AssignUnitAsTarget").returns(true)
+      stub(AssignMission, "assignEmbarkedUnitToStrikeMission").returns({})
+      stub(GameApi, "ScenEdit_CreateMissionFlightPlan")
 
       AirTaskingOrder.process(makeConfig(), plannerState)
 
@@ -919,14 +903,14 @@ describe("AirTaskingOrder", function()
       local pkg = makePackage()
       local plannerState = makePlannerState({ packages = { pkg } })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(2000))
-      trackStub(stub(GameApi, "ScenEdit_GetMission").returns(nil))
-      trackStub(stub(GameUtils, "createMission").returns({ name = "m" }))
-      trackStub(stub(GameApi, "ScenEdit_SetDoctrine"))
-      trackStub(stub(GameApi, "ScenEdit_AssignUnitAsTarget").returns(true))
-      trackStub(stub(AssignMission, "assignEmbarkedUnitToStrikeMission").returns(nil))
-      trackStub(stub(GameApi, "ScenEdit_CreateMissionFlightPlan"))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(Utils, "parseDatetimeToTimestamp").returns(2000)
+      stub(GameApi, "ScenEdit_GetMission").returns(nil)
+      stub(GameUtils, "createMission").returns({ name = "m" })
+      stub(GameApi, "ScenEdit_SetDoctrine")
+      stub(GameApi, "ScenEdit_AssignUnitAsTarget").returns(true)
+      stub(AssignMission, "assignEmbarkedUnitToStrikeMission").returns(nil)
+      stub(GameApi, "ScenEdit_CreateMissionFlightPlan")
 
       AirTaskingOrder.process(makeConfig(), plannerState)
 
@@ -946,15 +930,15 @@ describe("AirTaskingOrder", function()
       local pkg = makePackage({ tanker = tanker })
       local plannerState = makePlannerState({ packages = { pkg } })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(2000))
-      trackStub(stub(GameUtils, "createMission").invokes(function(_, params)
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(Utils, "parseDatetimeToTimestamp").returns(2000)
+      stub(GameUtils, "createMission").invokes(function(_, params)
         local name = params.name
         return { name = name }
-      end))
-      trackStub(stub(GameApi, "ScenEdit_SetDoctrine"))
-      trackStub(stub(GameApi, "ScenEdit_AssignUnitAsTarget").returns(true))
-      local stubAssign = trackStub(stub(AssignMission, "assignEmbarkedUnitToStrikeMission").returns({ "U1" }))
+      end)
+      stub(GameApi, "ScenEdit_SetDoctrine")
+      stub(GameApi, "ScenEdit_AssignUnitAsTarget").returns(true)
+      local stubAssign = stub(AssignMission, "assignEmbarkedUnitToStrikeMission").returns({ "U1" })
 
       AirTaskingOrder.process(makeConfig(), plannerState)
 
@@ -980,15 +964,15 @@ describe("AirTaskingOrder", function()
       local pkg = makePackage({ escort = escort, tanker = tanker })
       local plannerState = makePlannerState({ packages = { pkg } })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(2000))
-      trackStub(stub(GameApi, "ScenEdit_GetMission").returns(nil))
-      trackStub(stub(GameUtils, "createMission").returns({ name = "m" }))
-      trackStub(stub(GameApi, "ScenEdit_SetDoctrine"))
-      trackStub(stub(GameApi, "ScenEdit_AssignUnitAsTarget").returns(true))
-      trackStub(stub(AssignMission, "assignEmbarkedUnitToStrikeMission").returns({ "U1" }))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(Utils, "parseDatetimeToTimestamp").returns(2000)
+      stub(GameApi, "ScenEdit_GetMission").returns(nil)
+      stub(GameUtils, "createMission").returns({ name = "m" })
+      stub(GameApi, "ScenEdit_SetDoctrine")
+      stub(GameApi, "ScenEdit_AssignUnitAsTarget").returns(true)
+      stub(AssignMission, "assignEmbarkedUnitToStrikeMission").returns({ "U1" })
 
-      local stubFlightPlan = trackStub(stub(GameApi, "ScenEdit_CreateMissionFlightPlan"))
+      local stubFlightPlan = stub(GameApi, "ScenEdit_CreateMissionFlightPlan")
 
       AirTaskingOrder.process(makeConfig(), plannerState)
 
@@ -1028,11 +1012,11 @@ describe("AirTaskingOrder", function()
         }
       })
       local config = { red = { ground = { missileSystemTypes = { srbm = { reloadTime = 300 } } } } }
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      -- trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(2000))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      -- stub(Utils, "parseDatetimeToTimestamp").returns(2000)
       stubMissionAndAssignment()
-      -- trackStub(stub(GameUtils, "calculatePathDistanceAndTime").returns(500, 500))
-      trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(100))
+      -- stub(GameUtils, "calculatePathDistanceAndTime").returns(500, 500)
+      stub(GameApi, "ScenEdit_CurrentTime").returns(100)
 
       AirTaskingOrder.process(config, plannerState)
 
@@ -1059,10 +1043,10 @@ describe("AirTaskingOrder", function()
       local plannerState = makePlannerState({ packages = { pkg } })
       local config = { red = { ground = { missileSystemTypes = { srbm = { reloadTime = 300 } } } } }
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(2000))
-      trackStub(stub(GameUtils, "calculatePathDistanceAndTime").returns(500, 500))
-      trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(100))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(Utils, "parseDatetimeToTimestamp").returns(2000)
+      stub(GameUtils, "calculatePathDistanceAndTime").returns(500, 500)
+      stub(GameApi, "ScenEdit_CurrentTime").returns(100)
       stubMissionAndAssignment()
 
       AirTaskingOrder.process(config, plannerState)
@@ -1082,8 +1066,8 @@ describe("AirTaskingOrder", function()
       local pkg2 = makePackage()
       local plannerState = makePlannerState({ packages = { pkg1, pkg2 } })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(2000))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(Utils, "parseDatetimeToTimestamp").returns(2000)
       stubMissionAndAssignment()
 
       AirTaskingOrder.process(makeConfig(), plannerState)
@@ -1098,8 +1082,8 @@ describe("AirTaskingOrder", function()
       local pkg2 = makePackage()
       local plannerState = makePlannerState({ packages = { pkg1, pkg2 } })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(2000))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(Utils, "parseDatetimeToTimestamp").returns(2000)
       stubMissionAndAssignment()
 
       AirTaskingOrder.process(makeConfig(), plannerState)
@@ -1116,16 +1100,16 @@ describe("AirTaskingOrder", function()
       local pkg2 = makePackage()
       local plannerState = makePlannerState({ packages = { pkg1, pkg2 } })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(2000))
-      trackStub(stub(GameApi, "ScenEdit_GetMission").returns(nil))
-      trackStub(stub(GameUtils, "createMission").returns({ name = "m" }))
-      trackStub(stub(GameApi, "ScenEdit_SetDoctrine"))
-      trackStub(stub(GameApi, "ScenEdit_AssignUnitAsTarget").returns(true))
-      trackStub(
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(Utils, "parseDatetimeToTimestamp").returns(2000)
+      stub(GameApi, "ScenEdit_GetMission").returns(nil)
+      stub(GameUtils, "createMission").returns({ name = "m" })
+      stub(GameApi, "ScenEdit_SetDoctrine")
+      stub(GameApi, "ScenEdit_AssignUnitAsTarget").returns(true)
+      
         stub(AssignMission, "assignEmbarkedUnitToStrikeMission").returns({ "U1" })
-      )
-      trackStub(stub(GameApi, "ScenEdit_CreateMissionFlightPlan"))
+      
+      stub(GameApi, "ScenEdit_CreateMissionFlightPlan")
 
       AirTaskingOrder.process(makeConfig(), plannerState)
 
@@ -1144,8 +1128,8 @@ describe("AirTaskingOrder", function()
       })
       local plannerState = makePlannerState({ packages = { pkg1, pkg2 } })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(2000))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(Utils, "parseDatetimeToTimestamp").returns(2000)
       stubMissionAndAssignment()
 
       AirTaskingOrder.process(makeConfig(), plannerState)
@@ -1175,8 +1159,8 @@ describe("AirTaskingOrder", function()
         }
       })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(2000))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(Utils, "parseDatetimeToTimestamp").returns(2000)
       stubMissionAndAssignment()
 
       AirTaskingOrder.process(makeConfig(), plannerState)
@@ -1200,8 +1184,8 @@ describe("AirTaskingOrder", function()
       })
       local plannerState = makePlannerState({ packages = { pkg1, pkg2 } })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(2000))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(Utils, "parseDatetimeToTimestamp").returns(2000)
       stubMissionAndAssignment()
 
       AirTaskingOrder.process(makeConfig(), plannerState)
@@ -1220,12 +1204,12 @@ describe("AirTaskingOrder", function()
       local pkg = makePackage()
       local plannerState = makePlannerState({ packages = { pkg } })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(2000))
-      trackStub(stub(GameApi, "ScenEdit_GetMission").returns(nil))
-      trackStub(stub(GameUtils, "createMission").returns({ name = "m" }))
-      trackStub(stub(GameApi, "ScenEdit_SetDoctrine"))
-      trackStub(stub(GameApi, "ScenEdit_AssignUnitAsTarget").returns(nil))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(Utils, "parseDatetimeToTimestamp").returns(2000)
+      stub(GameApi, "ScenEdit_GetMission").returns(nil)
+      stub(GameUtils, "createMission").returns({ name = "m" })
+      stub(GameApi, "ScenEdit_SetDoctrine")
+      stub(GameApi, "ScenEdit_AssignUnitAsTarget").returns(nil)
 
       AirTaskingOrder.process(makeConfig(), plannerState)
 
@@ -1259,21 +1243,21 @@ describe("AirTaskingOrder", function()
       })
       local plannerState = makePlannerState({ packages = { pkg } })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(2000))
-      trackStub(stub(GameApi, "ScenEdit_GetMission").returns(nil))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(Utils, "parseDatetimeToTimestamp").returns(2000)
+      stub(GameApi, "ScenEdit_GetMission").returns(nil)
 
       local createdMissions = {}
-      trackStub(stub(GameUtils, "createMission").invokes(function(_, params)
+      stub(GameUtils, "createMission").invokes(function(_, params)
         local name = params.name
         local m = { name = name }
         createdMissions[name] = m
         return m
-      end))
-      trackStub(stub(GameApi, "ScenEdit_SetDoctrine"))
-      trackStub(stub(GameApi, "ScenEdit_AssignUnitAsTarget").returns(true))
-      trackStub(stub(AssignMission, "assignEmbarkedUnitToStrikeMission").returns({ "U1", "U2" }))
-      trackStub(stub(GameApi, "ScenEdit_CreateMissionFlightPlan"))
+      end)
+      stub(GameApi, "ScenEdit_SetDoctrine")
+      stub(GameApi, "ScenEdit_AssignUnitAsTarget").returns(true)
+      stub(AssignMission, "assignEmbarkedUnitToStrikeMission").returns({ "U1", "U2" })
+      stub(GameApi, "ScenEdit_CreateMissionFlightPlan")
 
       AirTaskingOrder.process(makeConfig(), plannerState)
 
@@ -1314,21 +1298,21 @@ describe("AirTaskingOrder", function()
       })
       local plannerState = makePlannerState({ packages = { pkg } })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(2000))
-      trackStub(stub(GameApi, "ScenEdit_GetMission").returns(nil))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(Utils, "parseDatetimeToTimestamp").returns(2000)
+      stub(GameApi, "ScenEdit_GetMission").returns(nil)
 
       local createdMissions = {}
-      trackStub(stub(GameUtils, "createMission").invokes(function(_, params)
+      stub(GameUtils, "createMission").invokes(function(_, params)
         local name = params.name
         local m = { name = name }
         createdMissions[name] = m
         return m
-      end))
-      trackStub(stub(GameApi, "ScenEdit_SetDoctrine"))
-      trackStub(stub(GameApi, "ScenEdit_AssignUnitAsTarget").returns(true))
-      trackStub(stub(AssignMission, "assignEmbarkedUnitToStrikeMission").returns({ "U1" }))
-      trackStub(stub(GameApi, "ScenEdit_CreateMissionFlightPlan"))
+      end)
+      stub(GameApi, "ScenEdit_SetDoctrine")
+      stub(GameApi, "ScenEdit_AssignUnitAsTarget").returns(true)
+      stub(AssignMission, "assignEmbarkedUnitToStrikeMission").returns({ "U1" })
+      stub(GameApi, "ScenEdit_CreateMissionFlightPlan")
 
       AirTaskingOrder.process(makeConfig(), plannerState)
 

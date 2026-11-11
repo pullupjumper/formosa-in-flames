@@ -1,24 +1,21 @@
 ---@diagnostic disable: need-check-nil, assign-type-mismatch, cast-local-type, param-type-mismatch, inject-field
 local stub = require("luassert.stub")
-local StubTracker = require("spec.support.stubTracker")
 local CargoProxy = require("src.modules.missileSystem.cargoProxy")
 local GameApi = require("src.utils.gameApi")
 local Logger = require("src.utils.logger")
 local constants = require("src.core.constants")
 local LogRows = require("spec.support.logRows")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("MissileSystem CargoProxy", function()
+  autoRevert(before_each, after_each)
+
   ---@type luassert.spy
   local logStub
-  local trackStub = StubTracker.stub
 
   before_each(function()
-    logStub = trackStub(Logger, "log")
-    trackStub(Logger, "error")
-  end)
-
-  after_each(function()
-    StubTracker.revertAll()
+    logStub = stub(Logger, "log")
+    stub(Logger, "error")
   end)
 
   describe("loadCargo", function()
@@ -82,11 +79,11 @@ describe("MissileSystem CargoProxy", function()
     end
 
     before_each(function()
-      stubUpdateCargo = trackStub(GameApi, "ScenEdit_UpdateUnitCargo")
-      stubClearMags = trackStub(GameApi, "ScenEdit_ClearAllMagazines")
-      stubUpdateUnit = trackStub(GameApi, "ScenEdit_UpdateUnit")
-      stubAddReloads = trackStub(GameApi, "ScenEdit_AddReloadsToUnit")
-      stubDeleteUnit = trackStub(GameApi, "ScenEdit_DeleteUnit")
+      stubUpdateCargo = stub(GameApi, "ScenEdit_UpdateUnitCargo")
+      stubClearMags = stub(GameApi, "ScenEdit_ClearAllMagazines")
+      stubUpdateUnit = stub(GameApi, "ScenEdit_UpdateUnit")
+      stubAddReloads = stub(GameApi, "ScenEdit_AddReloadsToUnit")
+      stubDeleteUnit = stub(GameApi, "ScenEdit_DeleteUnit")
     end)
 
     it("should convert single unit (no group) to cargo", function()
@@ -121,7 +118,7 @@ describe("MissileSystem CargoProxy", function()
         cargo = { [1] = { cargo = { [1] = { guid = "CARGO-001" } } } },
       })
 
-      trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(identifier, side)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(identifier, side)
         if identifier == "Infantry-1" and side == "Red" then return sourceUnit end
         if identifier == "SRC-001" then return sourceUnit end
         if identifier == "CARGO-001" then return cargoProxy end
@@ -171,7 +168,7 @@ describe("MissileSystem CargoProxy", function()
           }
         },
       })
-      trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(identifier, side)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(identifier, side)
         if identifier == "Infantry-1" and side == "Red" then return member1 end
         if identifier == "MEM-001" then return member1 end
         if identifier == "MEM-002" then return member2 end
@@ -187,7 +184,7 @@ describe("MissileSystem CargoProxy", function()
     end)
 
     it("should return early when unit not found", function()
-      trackStub(GameApi, "ScenEdit_GetUnit").returns(nil)
+      stub(GameApi, "ScenEdit_GetUnit").returns(nil)
 
       CargoProxy.loadCargo(makeBase({ guid = "BASE-001" }), "NonExistent", nil, "Red")
 
@@ -212,7 +209,7 @@ describe("MissileSystem CargoProxy", function()
         cargo = { [1] = { cargo = { [1] = { guid = "CARGO-001" } } } },
       })
 
-      trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(identifier, side)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(identifier, side)
         if identifier == "Infantry-1" and side == "Red" then return member1 end
         if identifier == "MEM-001" then return member1 end
         if identifier == "CARGO-001" then return cargo1 end
@@ -230,7 +227,7 @@ describe("MissileSystem CargoProxy", function()
       local sourceUnit = makeLoadCargoUnit({ guid = "SRC-001", name = "Infantry-1", dbid = 7001, mounts = {} })
       local base = makeBase({ guid = "BASE-001", name = "BaseShip", cargo = nil })
 
-      trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(identifier, side)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(identifier, side)
         if identifier == "Infantry-1" and side == "Red" then return sourceUnit end
         if identifier == "SRC-001" then return sourceUnit end
         return nil
@@ -272,7 +269,7 @@ describe("MissileSystem CargoProxy", function()
         cargo = { [1] = { cargo = { [1] = { guid = "CARGO-001" } } } },
       })
 
-      trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(identifier, side)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(identifier, side)
         if identifier == "Infantry-1" and side == "Red" then return sourceUnit end
         if identifier == "SRC-001" then return sourceUnit end
         if identifier == "CARGO-001" then return cargoProxy end
@@ -326,7 +323,7 @@ describe("MissileSystem CargoProxy", function()
         cargo = { [1] = { cargo = { [1] = { guid = "CARGO-001" } } } },
       })
 
-      trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(identifier, side)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(identifier, side)
         if identifier == "Infantry-1" and side == "Red" then return sourceUnit end
         if identifier == "SRC-001" then return sourceUnit end
         if identifier == "CARGO-001" then return cargoProxy end
@@ -359,7 +356,7 @@ describe("MissileSystem CargoProxy", function()
         cargo = { [1] = { cargo = { [1] = { guid = "CARGO-001" } } } },
       })
 
-      trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(identifier, side)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(identifier, side)
         if identifier == "Infantry-1" and side == "Red" then return sourceUnit end
         if identifier == "SRC-001" then return sourceUnit end
         if identifier == "CARGO-001" then return cargoProxy end
@@ -386,7 +383,7 @@ describe("MissileSystem CargoProxy", function()
         cargo = { [1] = { cargo = { [1] = { guid = "CARGO-001" } } } },
       })
 
-      trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(identifier, side)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(identifier, side)
         if identifier == "Infantry-1" and side == "Red" then return sourceUnit end
         if identifier == "SRC-001" then return sourceUnit end
         if identifier == "CARGO-001" then return cargoProxy end
@@ -413,7 +410,7 @@ describe("MissileSystem CargoProxy", function()
         cargo = { [1] = { cargo = { [1] = { guid = "CARGO-001" } } } },
       })
 
-      trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(identifier, side)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(identifier, side)
         if identifier == "Infantry-1" and side == "Red" then return sourceUnit end
         if identifier == "SRC-001" then return sourceUnit end
         if identifier == "CARGO-001" then return cargoProxy end
@@ -440,7 +437,7 @@ describe("MissileSystem CargoProxy", function()
         cargo = { [1] = { cargo = { [1] = { guid = "CARGO-001" } } } },
       })
 
-      trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(identifier, side)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(identifier, side)
         if identifier == "Infantry-1" and side == "Red" then return sourceUnit end
         if identifier == "SRC-001" then return sourceUnit end
         if identifier == "CARGO-001" then return cargoProxy end

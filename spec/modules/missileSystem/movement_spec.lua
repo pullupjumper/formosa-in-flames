@@ -1,13 +1,13 @@
 ---@diagnostic disable: need-check-nil, assign-type-mismatch, cast-local-type, param-type-mismatch, inject-field
 local stub = require("luassert.stub")
-local StubTracker = require("spec.support.stubTracker")
 local Movement = require("src.modules.missileSystem.movement")
 local GameApi = require("src.utils.gameApi")
 local Logger = require("src.utils.logger")
 local constants = require("src.core.constants")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("MissileSystem Movement", function()
-  local trackStub = StubTracker.stub
+  autoRevert(before_each, after_each)
 
   local function makeLauncherState(overrides)
     local ctx = {
@@ -29,12 +29,8 @@ describe("MissileSystem Movement", function()
   end
 
   before_each(function()
-    trackStub(Logger, "log")
-    trackStub(Logger, "error")
-  end)
-
-  after_each(function()
-    StubTracker.revertAll()
+    stub(Logger, "log")
+    stub(Logger, "error")
   end)
 
   describe("moveTo", function()
@@ -42,9 +38,9 @@ describe("MissileSystem Movement", function()
       local launcherState = makeLauncherState()
       local launcher = { guid = "F1" }
 
-      trackStub(math, "random").returns(1)
-      trackStub(GameApi, "ScenEdit_GetUnit").returns(launcher)
-      trackStub(GameApi, "ScenEdit_SetUnit")
+      stub(math, "random").returns(1)
+      stub(GameApi, "ScenEdit_GetUnit").returns(launcher)
+      stub(GameApi, "ScenEdit_SetUnit")
 
       local result = Movement.moveTo(launcherState, launcher, Movement.ORDER.FIRING_POINT)
 
@@ -76,7 +72,7 @@ describe("MissileSystem Movement", function()
       })
       local launcher = { guid = "F1" }
 
-      trackStub(math, "random").returns(1)
+      stub(math, "random").returns(1)
 
       local result = Movement.moveTo(launcherState, launcher, Movement.ORDER.FIRING_POINT)
 
@@ -89,9 +85,9 @@ describe("MissileSystem Movement", function()
       local launcherState = makeLauncherState()
       local launcher = { guid = "F1", side = "Taiwan" }
 
-      trackStub(math, "random").returns(1)
-      trackStub(GameApi, "ScenEdit_GetUnit").returns(launcher)
-      local stubSetUnit = trackStub(GameApi, "ScenEdit_SetUnit")
+      stub(math, "random").returns(1)
+      stub(GameApi, "ScenEdit_GetUnit").returns(launcher)
+      local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
 
       Movement.moveTo(launcherState, launcher, Movement.ORDER.FIRING_POINT)
 
@@ -115,9 +111,9 @@ describe("MissileSystem Movement", function()
       })
       local launcher = { guid = "F1", side = "Taiwan" }
 
-      trackStub(math, "random").returns(1)
-      trackStub(GameApi, "ScenEdit_GetUnit").returns(launcher)
-      local stubSetUnit = trackStub(GameApi, "ScenEdit_SetUnit")
+      stub(math, "random").returns(1)
+      stub(GameApi, "ScenEdit_GetUnit").returns(launcher)
+      local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
 
       Movement.moveTo(launcherState, launcher, Movement.ORDER.FIRING_POINT)
 
@@ -132,14 +128,14 @@ describe("MissileSystem Movement", function()
         group = { unitlist = { "U1", "U2", "U3" } }
       }
 
-      trackStub(math, "random").returns(1)
-      trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+      stub(math, "random").returns(1)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
         if guid == "U1" then return { guid = "U1", side = "Taiwan" } end
         if guid == "U2" then return { guid = "U2", side = "Taiwan" } end
         if guid == "U3" then return { guid = "U3", side = "Taiwan" } end
         return nil
       end)
-      local stubSetUnit = trackStub(GameApi, "ScenEdit_SetUnit")
+      local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
 
       Movement.moveTo(launcherState, launcher, Movement.ORDER.FIRING_POINT)
 
@@ -157,14 +153,14 @@ describe("MissileSystem Movement", function()
         group = { unitlist = { "U1", "U2", "U3" } }
       }
 
-      trackStub(math, "random").returns(1)
-      trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+      stub(math, "random").returns(1)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
         if guid == "U1" then return { guid = "U1", side = "Taiwan" } end
         if guid == "U2" then return nil end
         if guid == "U3" then return { guid = "U3", side = "Taiwan" } end
         return nil
       end)
-      local stubSetUnit = trackStub(GameApi, "ScenEdit_SetUnit")
+      local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
 
       Movement.moveTo(launcherState, launcher, Movement.ORDER.FIRING_POINT)
 
@@ -187,9 +183,9 @@ describe("MissileSystem Movement", function()
       })
       local launcher = { guid = "F1", side = "Taiwan" }
 
-      trackStub(math, "random").returns(2)
-      trackStub(GameApi, "ScenEdit_GetUnit").returns(launcher)
-      local stubSetUnit = trackStub(GameApi, "ScenEdit_SetUnit")
+      stub(math, "random").returns(2)
+      stub(GameApi, "ScenEdit_GetUnit").returns(launcher)
+      local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
 
       Movement.moveTo(launcherState, launcher, Movement.ORDER.FIRING_POINT)
 
@@ -218,10 +214,10 @@ describe("MissileSystem Movement", function()
     ---Send a ground unit on an order and report what CMO received
     local function send(order, overrides)
       local unit = { guid = "U1", side = "Taiwan", dbid = 1 }
-      trackStub(math, "random").returns(1)
-      trackStub(GameApi, "ScenEdit_GetUnit").returns(unit)
-      local setUnit = trackStub(GameApi, "ScenEdit_SetUnit")
-      local setDoctrine = trackStub(GameApi, "ScenEdit_SetDoctrine")
+      stub(math, "random").returns(1)
+      stub(GameApi, "ScenEdit_GetUnit").returns(unit)
+      local setUnit = stub(GameApi, "ScenEdit_SetUnit")
+      local setDoctrine = stub(GameApi, "ScenEdit_SetDoctrine")
 
       local result = Movement.moveTo(makeAreaState(overrides), unit, order)
 
@@ -276,12 +272,12 @@ describe("MissileSystem Movement", function()
     it("should set a single unit without group", function()
       local unit = { guid = "SINGLE-001", side = "Taiwan" }
 
-      trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
         if guid == "SINGLE-001" then return unit end
         return nil
       end)
-      local stubSetUnit = trackStub(GameApi, "ScenEdit_SetUnit")
-      trackStub(GameApi, "ScenEdit_SetDoctrine")
+      local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
+      stub(GameApi, "ScenEdit_SetDoctrine")
 
       Movement.setMode(unit, true, constants.WCS.HOLD)
 
@@ -296,14 +292,14 @@ describe("MissileSystem Movement", function()
         group = { unitlist = { "U1", "U2", "U3" } }
       }
 
-      trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
         if guid == "U1" then return { guid = "U1", side = "Taiwan" } end
         if guid == "U2" then return nil end
         if guid == "U3" then return { guid = "U3", side = "Taiwan" } end
         return nil
       end)
-      local stubSetUnit = trackStub(GameApi, "ScenEdit_SetUnit")
-      trackStub(GameApi, "ScenEdit_SetDoctrine")
+      local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
+      stub(GameApi, "ScenEdit_SetDoctrine")
 
       Movement.setMode(unit, true, constants.WCS.HOLD)
 
@@ -315,9 +311,9 @@ describe("MissileSystem Movement", function()
     it("should hold position when isAuto is true", function()
       local unit = { guid = "F1", side = "Taiwan" }
 
-      trackStub(GameApi, "ScenEdit_GetUnit").returns(unit)
-      local stubSetUnit = trackStub(GameApi, "ScenEdit_SetUnit")
-      trackStub(GameApi, "ScenEdit_SetDoctrine")
+      stub(GameApi, "ScenEdit_GetUnit").returns(unit)
+      local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
+      stub(GameApi, "ScenEdit_SetDoctrine")
 
       Movement.setMode(unit, true, constants.WCS.HOLD)
 
@@ -327,9 +323,9 @@ describe("MissileSystem Movement", function()
     it("should not hold position when isAuto is false", function()
       local unit = { guid = "F1", side = "Taiwan" }
 
-      trackStub(GameApi, "ScenEdit_GetUnit").returns(unit)
-      local stubSetUnit = trackStub(GameApi, "ScenEdit_SetUnit")
-      trackStub(GameApi, "ScenEdit_SetDoctrine")
+      stub(GameApi, "ScenEdit_GetUnit").returns(unit)
+      local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
+      stub(GameApi, "ScenEdit_SetDoctrine")
 
       Movement.setMode(unit, false, constants.WCS.HOLD)
 
@@ -339,9 +335,9 @@ describe("MissileSystem Movement", function()
     it("should set weapon_control_status_land for a ground unit", function()
       local unit = { guid = "F1", side = "Taiwan" }
 
-      trackStub(GameApi, "ScenEdit_GetUnit").returns(unit)
-      trackStub(GameApi, "ScenEdit_SetUnit")
-      local stubSetDoctrine = trackStub(GameApi, "ScenEdit_SetDoctrine")
+      stub(GameApi, "ScenEdit_GetUnit").returns(unit)
+      stub(GameApi, "ScenEdit_SetUnit")
+      local stubSetDoctrine = stub(GameApi, "ScenEdit_SetDoctrine")
 
       Movement.setMode(unit, true, constants.WCS.FREE)
 
@@ -352,9 +348,9 @@ describe("MissileSystem Movement", function()
     it("should set weapon_control_status_air for SAM unit", function()
       local unit = { guid = "SAM-001", side = "Taiwan", dbid = constants.PLATFORMS.PAC3 }
 
-      trackStub(GameApi, "ScenEdit_GetUnit").returns(unit)
-      trackStub(GameApi, "ScenEdit_SetUnit")
-      local stubSetDoctrine = trackStub(GameApi, "ScenEdit_SetDoctrine")
+      stub(GameApi, "ScenEdit_GetUnit").returns(unit)
+      stub(GameApi, "ScenEdit_SetUnit")
+      local stubSetDoctrine = stub(GameApi, "ScenEdit_SetDoctrine")
 
       Movement.setMode(unit, true, constants.WCS.FREE)
 

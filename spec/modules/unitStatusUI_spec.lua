@@ -13,31 +13,16 @@ local gKH = require("src.core.gKH_State_Standalone")
 local PersistentState = require("src.core.persistentState")
 local constants = require("src.core.constants")
 local Utils = require("src.utils.utils")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("UnitStatusUI", function()
-  ---@type luassert.spy[]
-  local activeStubs
+  autoRevert(before_each, after_each)
+
   ---@type luassert.spy
   local dialogStub
 
-  ---Track and register test stub for automatic cleanup.
-  ---@param s any
-  ---@return luassert.spy
-  local function trackStub(s)
-    table.insert(activeStubs, s)
-    return s
-  end
-
   before_each(function()
-    activeStubs = {}
-    dialogStub = trackStub(stub(GameApi, "UI_CallAdvancedHTMLDialog"))
-  end)
-
-  after_each(function()
-    for i = #activeStubs, 1, -1 do
-      activeStubs[i]:revert()
-    end
-    activeStubs = {}
+    dialogStub = stub(GameApi, "UI_CallAdvancedHTMLDialog")
   end)
 
   -- ============================================================================
@@ -105,17 +90,17 @@ describe("UnitStatusUI", function()
 
     before_each(function()
       saveData = makeSaveData()
-      trackStub(stub(PersistentState, "read").invokes(function(fn) fn(saveData) return true end))
-      trackStub(stub(PersistentState, "update").invokes(function(fn) fn(saveData) end))
-      addAircraftStub = trackStub(stub(UnitGenerator, "addAircraft"))
-      sagStub = trackStub(stub(UnitGenerator, "createSAGs"))
-      trackStub(stub(MissileSystem, "buildPanelBatteries").returns({}))
-      countUnitsStub = trackStub(stub(LandingOps, "countUnitsInEachArea").returns({}))
-      scheduleStub = trackStub(stub(StrikePlanner, "buildScheduleDebugData").returns({ currentTime = 0 }))
-      sigintSpy = trackStub(spy.on(PersistentState, "sigint"))
+      stub(PersistentState, "read").invokes(function(fn) fn(saveData) return true end)
+      stub(PersistentState, "update").invokes(function(fn) fn(saveData) end)
+      addAircraftStub = stub(UnitGenerator, "addAircraft")
+      sagStub = stub(UnitGenerator, "createSAGs")
+      stub(MissileSystem, "buildPanelBatteries").returns({})
+      countUnitsStub = stub(LandingOps, "countUnitsInEachArea").returns({})
+      scheduleStub = stub(StrikePlanner, "buildScheduleDebugData").returns({ currentTime = 0 })
+      sigintSpy = spy.on(PersistentState, "sigint")
       dialogStub.returns({})
-      trackStub(stub(CommsJamming, "updateTargetAircraft"))
-      currentTimeStub = trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(scenBeginTimestamp - 60))
+      stub(CommsJamming, "updateTargetAircraft")
+      currentTimeStub = stub(GameApi, "ScenEdit_CurrentTime").returns(scenBeginTimestamp - 60)
     end)
 
     -- Positive: China's page adds landed units
@@ -208,7 +193,7 @@ describe("UnitStatusUI", function()
 
     -- Positive: EMCON stays adjustable after the deployment is locked
     it("should still apply SAM doctrine once locked", function()
-      local doctrineStub = trackStub(stub(IntegratedAirDefenseSystem, "setSamDoctrine"))
+      local doctrineStub = stub(IntegratedAirDefenseSystem, "setSamDoctrine")
       saveData.blue.isDeploymentLocked = true
       submit({
         summaryData = AIRCRAFT_FORM.summaryData,
@@ -252,7 +237,7 @@ describe("UnitStatusUI", function()
     end)
 
     it("should hand the submitted C2 nodes to the IADS of the side", function()
-      local reassignStub = trackStub(stub(IntegratedAirDefenseSystem, "reassignSamUnits"))
+      local reassignStub = stub(IntegratedAirDefenseSystem, "reassignSamUnits")
       submit({
         summaryData = AIRCRAFT_FORM.summaryData,
         emconData = "'{\"c2Nodes\":[{\"guid\":\"C2-1\",\"type\":\"rocc\",\"name\":\"ROCC-1\",\"sam\":{}}]}'",
@@ -267,7 +252,7 @@ describe("UnitStatusUI", function()
     end)
 
     it("should leave the IADS alone when the submission has no C2 nodes", function()
-      local reassignStub = trackStub(stub(IntegratedAirDefenseSystem, "reassignSamUnits"))
+      local reassignStub = stub(IntegratedAirDefenseSystem, "reassignSamUnits")
       submit({ summaryData = AIRCRAFT_FORM.summaryData, emconData = "'{\"c2Nodes\":[]}'" })
 
       UnitStatusUI.createControlPanel(configFor(true), constants.SIDES.BLUE)
@@ -311,7 +296,7 @@ describe("UnitStatusUI", function()
       end
 
       before_each(function()
-        stringifySpy = trackStub(spy.on(gKH.json, "stringify"))
+        stringifySpy = spy.on(gKH.json, "stringify")
         saveData.blue.iads = {
           rocc = {
             {
@@ -352,13 +337,13 @@ describe("UnitStatusUI", function()
           ["SAM-1"] = buildUnit("SAM-1", 25.0),
           ["RAD-1"] = buildUnit("RAD-1", 26.0),
         }
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid) return unitMap[guid] end))
-        doctrineStub = trackStub(stub(GameApi, "ScenEdit_GetDoctrine"))
+        stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid) return unitMap[guid] end)
+        doctrineStub = stub(GameApi, "ScenEdit_GetDoctrine")
         doctrineStub.returns({ weapon_control_status_air = constants.WCS.HOLD })
-        trackStub(stub(GameApi, "ScenEdit_GetReferencePoints").returns({
+        stub(GameApi, "ScenEdit_GetReferencePoints").returns({
           { latitude = "24.5", longitude = "121.25" },
           { latitude = "24.75", longitude = "121.5" },
-        }))
+        })
       end)
 
       it("should key each node by guid and carry its type, name and position", function()

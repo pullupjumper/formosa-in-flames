@@ -3,28 +3,10 @@
 local DynamicPlan = require("src.modules.strikePlanner.dynamicPlan")
 local TargetingProcess = require("src.modules.strikePlanner.targetingProcess")
 local Recon = require("src.modules.strikePlanner.recon")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("DynamicPlan", function()
-  local activeStubs
-
-  ---Track and register test stub for automatic cleanup.
-  ---@param stubObject any
-  ---@return luassert.spy
-  local function trackStub(stubObject)
-    table.insert(activeStubs, stubObject)
-    return stubObject
-  end
-
-  before_each(function()
-    activeStubs = {}
-  end)
-
-  after_each(function()
-    for _, s in ipairs(activeStubs) do
-      s:revert()
-    end
-    activeStubs = {}
-  end)
+  autoRevert(before_each, after_each)
 
   ---Create minimal plannerState with both plan tables and the name registry
   ---@param overrides? table
@@ -53,9 +35,9 @@ describe("DynamicPlan", function()
   ---@param targetsByTag table<string, string[]> Targets returned for each tag
   ---@return luassert.spy
   local function stubTargets(targetsByTag)
-    return trackStub(stub(TargetingProcess, "processTargets").invokes(function(_, _, params)
+    return stub(TargetingProcess, "processTargets").invokes(function(_, _, params)
       return targetsByTag[params.targetConfig.objs[1].baseName] or {}
-    end))
+    end)
   end
 
   -- ============================================================================
@@ -168,12 +150,12 @@ describe("DynamicPlan", function()
         SHORT = { { platformDBID = 1, target = { guid = "S1" } } },
         ENOUGH = { { platformDBID = 2, target = { guid = "E1" } } },
       }
-      trackStub(stub(TargetingProcess, "processTargets").invokes(function(_, _, params)
+      stub(TargetingProcess, "processTargets").invokes(function(_, _, params)
         local targetConfig = params.targetConfig
         local tag = targetConfig.objs[1].baseName
         return { tag }, requestsByTag[tag]
-      end))
-      local trackTargetsStub = trackStub(stub(Recon, "trackTargets"))
+      end)
+      local trackTargetsStub = stub(Recon, "trackTargets")
 
       local _, qualifiedCount = DynamicPlan.evaluateTargets(config, plannerState, { contacts = {}, operationType = "air", template = template })
 
@@ -189,7 +171,7 @@ describe("DynamicPlan", function()
       local template = { name = "AIR/STRIKE/AB/W/1", isFirstWave = false, packages = { { target = makeTarget("ONLY", 1) } } }
       local config = {}
       stubTargets({ ONLY = { "T1" } })
-      local trackTargetsStub = trackStub(stub(Recon, "trackTargets"))
+      local trackTargetsStub = stub(Recon, "trackTargets")
 
       DynamicPlan.evaluateTargets(config, makePlannerState(), { contacts = {}, operationType = "air", template = template })
 

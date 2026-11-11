@@ -5,18 +5,14 @@ local LaneGeometry = require("src.modules.landingOps.laneGeometry")
 local GameApi = require("src.utils.gameApi")
 local Logger = require("src.utils.logger")
 local constants = require("src.core.constants")
-local StubTracker = require("spec.support.stubTracker")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("AssaultBoat", function()
-  local trackStub = StubTracker.track
+  autoRevert(before_each, after_each)
 
   before_each(function()
-    trackStub(stub(Logger, "log"))
-    trackStub(stub(Logger, "error"))
-  end)
-
-  after_each(function()
-    StubTracker.revertAll()
+    stub(Logger, "log")
+    stub(Logger, "error")
   end)
 
   local ORIGIN = { latitude = 25.0, longitude = 121.0 }
@@ -94,7 +90,7 @@ describe("AssaultBoat", function()
 
   ---@param unitMap table<string, table>
   local function stubUnits(unitMap)
-    trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid) return unitMap[guid] end))
+    stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid) return unitMap[guid] end)
   end
 
   ---@param boats table<string, SBJ__AssaultBoatState>
@@ -383,7 +379,7 @@ describe("AssaultBoat", function()
   describe("updateBoats", function()
     it("should finish when every boat has arrived or is no longer found", function()
       stubUnits({ ["BOAT-1"] = { guid = "BOAT-1" } })
-      trackStub(stub(GameApi, "Tool_Range").returns(0.05))
+      stub(GameApi, "Tool_Range").returns(0.05)
       local zoneState = {
         boats = {
           ["BOAT-1"] = { beachLaneId = "W1-B1", status = "launched", finalPoint = FINAL_POINT },
@@ -399,8 +395,8 @@ describe("AssaultBoat", function()
 
     it("should remove a boat that is no longer found during fast-forward without touching it", function()
       stubUnits({})
-      local setUnit = trackStub(stub(GameApi, "ScenEdit_SetUnit"))
-      trackStub(stub(GameApi, "Tool_Range").returns(2))
+      local setUnit = stub(GameApi, "ScenEdit_SetUnit")
+      stub(GameApi, "Tool_Range").returns(2)
       local config = buildConfig()
       config.debug = { enabled = true }
       local zoneState = {
@@ -427,8 +423,8 @@ describe("AssaultBoat", function()
 
     it("should teleport a live boat to its final point during fast-forward", function()
       stubUnits({ ["BOAT-1"] = { guid = "BOAT-1" } })
-      local setUnit = trackStub(stub(GameApi, "ScenEdit_SetUnit"))
-      trackStub(stub(GameApi, "Tool_Range").returns(2))
+      local setUnit = stub(GameApi, "ScenEdit_SetUnit")
+      stub(GameApi, "Tool_Range").returns(2)
       local config = buildConfig()
       config.debug = { enabled = true }
       local zoneState = {
@@ -444,8 +440,8 @@ describe("AssaultBoat", function()
     it("should clear the course of a live boat that is moved to its final point in fast-forward", function()
       local boat = { guid = "BOAT-1", course = { { latitude = 25.1, longitude = 121.1 } } }
       stubUnits({ ["BOAT-1"] = boat })
-      trackStub(stub(GameApi, "ScenEdit_SetUnit"))
-      trackStub(stub(GameApi, "Tool_Range").returns(2))
+      stub(GameApi, "ScenEdit_SetUnit")
+      stub(GameApi, "Tool_Range").returns(2)
       local config = buildConfig()
       config.debug = { enabled = true }
       local zoneState = {
@@ -460,7 +456,7 @@ describe("AssaultBoat", function()
 
     it("should leave an arrived boat alone and not hold the zone back for it", function()
       stubUnits({ ["BOAT-1"] = { guid = "BOAT-1" } })
-      trackStub(stub(GameApi, "Tool_Range").returns(2))
+      stub(GameApi, "Tool_Range").returns(2)
       local zoneState = {
         boats = { ["BOAT-1"] = { beachLaneId = "W1-B1", status = "arrived", finalPoint = FINAL_POINT } },
       }
@@ -471,7 +467,7 @@ describe("AssaultBoat", function()
 
     it("should not finish while a boat is still under way or pending", function()
       stubUnits({ ["BOAT-1"] = { guid = "BOAT-1" }, ["BOAT-2"] = { guid = "BOAT-2" } })
-      trackStub(stub(GameApi, "Tool_Range").returns(2))
+      stub(GameApi, "Tool_Range").returns(2)
       local zoneState = {
         boats = {
           ["BOAT-1"] = { beachLaneId = "W1-B1", status = "launched", finalPoint = FINAL_POINT },
@@ -620,7 +616,7 @@ describe("AssaultBoat", function()
 
   describe("findLandedLaneIdSet", function()
     it("should stop looking up a landed boat that is no longer found", function()
-      local getUnit = trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(nil))
+      local getUnit = stub(GameApi, "ScenEdit_GetUnit").returns(nil)
       local zoneState = { boats = { ["BOAT-1"] = { beachLaneId = "W1-B1", status = "arrived" } } }
 
       assert.are.same({}, AssaultBoat.findLandedLaneIdSet(zoneState))
@@ -630,7 +626,7 @@ describe("AssaultBoat", function()
     end)
 
     it("should free the parking slot of a landed boat that is no longer found", function()
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(nil))
+      stub(GameApi, "ScenEdit_GetUnit").returns(nil)
       local zoneState = {
         boats = { ["BOAT-1"] = { beachLaneId = "W1-B1", status = "arrived" } },
         laneSlots = { ["W1-B1"] = { false, "BOAT-1" } },

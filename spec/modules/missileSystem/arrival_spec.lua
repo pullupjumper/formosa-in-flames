@@ -3,7 +3,6 @@
 -- Movement and Ammo run for real, so the tests read their results back from the shared state,
 -- from the orders sent to CMO and from the log line.
 local stub = require("luassert.stub")
-local StubTracker = require("spec.support.stubTracker")
 local Arrival = require("src.modules.missileSystem.arrival")
 local Triggers = require("src.modules.missileSystem.triggers")
 local GameApi = require("src.utils.gameApi")
@@ -13,7 +12,11 @@ local LogRows = require("spec.support.logRows")
 
 local POSTURE = constants.MISSILE_UNIT_POSTURE
 
+local autoRevert = require("spec.support.autoRevert")
+
 describe("MissileSystem Arrival", function()
+  autoRevert(before_each, after_each)
+
   ---@type luassert.spy
   local logStub
   ---@type luassert.spy
@@ -35,30 +38,24 @@ describe("MissileSystem Arrival", function()
   local OTHER_AREA = { "FAR-1", "FAR-2", "FAR-3", "FAR-4" }
   local ATP_AREA = { "ATP-1", "ATP-2", "ATP-3", "ATP-4" }
 
-  local trackStub = StubTracker.stub
-
   before_each(function()
     world = {}
     buildings = { { guid = "guid-bldg" } }
-    logStub = trackStub(Logger, "log")
-    warnStub = trackStub(Logger, "warn")
-    trackStub(Logger, "error")
+    logStub = stub(Logger, "log")
+    warnStub = stub(Logger, "warn")
+    stub(Logger, "error")
 
-    setUnitStub = trackStub(GameApi, "ScenEdit_SetUnit")
-    doctrineStub = trackStub(GameApi, "ScenEdit_SetDoctrine")
-    cargoStub = trackStub(GameApi, "ScenEdit_UpdateUnitCargo")
-    trackStub(GameApi, "ScenEdit_CurrentTime").returns(NOW)
-    trackStub(GameApi, "ScenEdit_WeaponAllocation").returns({})
-    trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(idOrName)
+    setUnitStub = stub(GameApi, "ScenEdit_SetUnit")
+    doctrineStub = stub(GameApi, "ScenEdit_SetDoctrine")
+    cargoStub = stub(GameApi, "ScenEdit_UpdateUnitCargo")
+    stub(GameApi, "ScenEdit_CurrentTime").returns(NOW)
+    stub(GameApi, "ScenEdit_WeaponAllocation").returns({})
+    stub(GameApi, "ScenEdit_GetUnit").invokes(function(idOrName)
       return world[idOrName]
     end)
-    trackStub(GameApi, "VP_GetSide").returns({
+    stub(GameApi, "VP_GetSide").returns({
       unitsInArea = function() return buildings end,
     })
-  end)
-
-  after_each(function()
-    StubTracker.revertAll()
   end)
 
   describe("process", function()
@@ -247,7 +244,7 @@ describe("MissileSystem Arrival", function()
       local unit = addUnit("FU1")
       local contact = { actualunitid = unit.guid, DropContact = function() end }
       local systemState = makeSystemState({ launchers = { FU1 = { name = "FU1" } } })
-      local dropContactStub = trackStub(contact, "DropContact")
+      local dropContactStub = stub(contact, "DropContact")
 
       enterArea({
         groundState = groundStateWith(systemState),
@@ -264,8 +261,8 @@ describe("MissileSystem Arrival", function()
       local matchingContact = { actualunitid = unit.guid, DropContact = function() end }
       local otherContact = { actualunitid = "guid-other", DropContact = function() end }
       local systemState = makeSystemState({ launchers = { FU1 = { name = "FU1" } } })
-      local matchingDropContactStub = trackStub(matchingContact, "DropContact")
-      local otherDropContactStub = trackStub(otherContact, "DropContact")
+      local matchingDropContactStub = stub(matchingContact, "DropContact")
+      local otherDropContactStub = stub(otherContact, "DropContact")
 
       enterArea({
         groundState = groundStateWith(systemState),
@@ -613,7 +610,7 @@ describe("MissileSystem Arrival", function()
       local contact = { actualunitid = unit.guid, DropContact = function() end }
       local launcherState = { name = "FU1", state = POSTURE.REPOSITIONING }
       local systemState = makeSystemState({ launchers = { FU1 = launcherState } })
-      local dropContactStub = trackStub(contact, "DropContact")
+      local dropContactStub = stub(contact, "DropContact")
 
       enterArea({
         groundState = groundStateWith(systemState),

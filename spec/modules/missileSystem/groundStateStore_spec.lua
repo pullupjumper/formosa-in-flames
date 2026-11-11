@@ -1,20 +1,15 @@
 ---@diagnostic disable: need-check-nil, assign-type-mismatch, cast-local-type, param-type-mismatch, inject-field, missing-fields
 local stub = require("luassert.stub")
-local StubTracker = require("spec.support.stubTracker")
 local GroundStateStore = require("src.modules.missileSystem.groundStateStore")
 local Logger = require("src.utils.logger")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("MissileSystem GroundStateStore", function()
-  local trackStub = StubTracker.stub
-
+  autoRevert(before_each, after_each)
 
   before_each(function()
-    trackStub(Logger, "log")
-    trackStub(Logger, "error")
-  end)
-
-  after_each(function()
-    StubTracker.revertAll()
+    stub(Logger, "log")
+    stub(Logger, "error")
   end)
 
   describe("updateSupplyAssetAmmo", function()

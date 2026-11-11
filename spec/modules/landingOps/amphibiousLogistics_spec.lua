@@ -4,23 +4,20 @@ local AmphibiousLogistics = require("src.modules.landingOps.amphibiousLogistics"
 local GameApi = require("src.utils.gameApi")
 local Logger = require("src.utils.logger")
 local constants = require("src.core.constants")
-local StubTracker = require("spec.support.stubTracker")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("AmphibiousLogistics", function()
+  autoRevert(before_each, after_each)
+
   ---@type luassert.spy
   local logStub
   ---@type luassert.spy
   local errorStub
-  local trackStub = StubTracker.track
 
   before_each(function()
-    logStub = trackStub(stub(Logger, "log"))
-    trackStub(stub(Logger, "warn"))
-    errorStub = trackStub(stub(Logger, "error"))
-  end)
-
-  after_each(function()
-    StubTracker.revertAll()
+    logStub = stub(Logger, "log")
+    stub(Logger, "warn")
+    errorStub = stub(Logger, "error")
   end)
 
   ---Create a cargo element (as stored in unit.cargo[1].cargo)
@@ -172,9 +169,9 @@ describe("AmphibiousLogistics", function()
   ---@return luassert.spy
   local function stubUnitLookup()
     unitMap = {}
-    return trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+    return stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
       return unitMap[guid]
-    end))
+    end)
   end
 
   ---Create a registered amphibious ship carrying one boat and two transport helicopters
@@ -198,9 +195,9 @@ describe("AmphibiousLogistics", function()
     registerUnits({ ship, boat, helo, heloAlt })
 
     return ship, {
-      boat = trackStub(stub(boat, "createUnitCargo")),
-      helo = trackStub(stub(helo, "createUnitCargo")),
-      heloAlt = trackStub(stub(heloAlt, "createUnitCargo")),
+      boat = stub(boat, "createUnitCargo"),
+      helo = stub(helo, "createUnitCargo"),
+      heloAlt = stub(heloAlt, "createUnitCargo"),
     }
   end
 
@@ -209,7 +206,7 @@ describe("AmphibiousLogistics", function()
       local fromUnit = buildUnit()
       local cargoItem = buildCargoItem({ num = 2 })
 
-      trackStub(stub(fromUnit, "deleteUnitCargo").returns(true))
+      stub(fromUnit, "deleteUnitCargo").returns(true)
 
       local result = AmphibiousLogistics.removeCargo(fromUnit, cargoItem)
 
@@ -221,10 +218,10 @@ describe("AmphibiousLogistics", function()
       local cargoItem = buildCargoItem({ num = 2 })
 
       local callCount = 0
-      trackStub(stub(fromUnit, "deleteUnitCargo").invokes(function()
+      stub(fromUnit, "deleteUnitCargo").invokes(function()
         callCount = callCount + 1
         return callCount == 1
-      end))
+      end)
 
       local result = AmphibiousLogistics.removeCargo(fromUnit, cargoItem)
 
@@ -270,7 +267,7 @@ describe("AmphibiousLogistics", function()
       local fromUnit = buildUnit()
       local cargoItem = buildCargoItem({ num = 2 })
 
-      trackStub(stub(fromUnit, "deleteUnitCargo").returns(nil))
+      stub(fromUnit, "deleteUnitCargo").returns(nil)
 
       local result = AmphibiousLogistics.removeCargo(fromUnit, cargoItem)
 
@@ -289,7 +286,7 @@ describe("AmphibiousLogistics", function()
       })
       local cargoItem = buildCargoItem({ num = 5 })
 
-      trackStub(stub(fromUnit, "deleteUnitCargo").returns(true))
+      stub(fromUnit, "deleteUnitCargo").returns(true)
 
       local result = AmphibiousLogistics.removeCargo(fromUnit, cargoItem)
 
@@ -300,7 +297,7 @@ describe("AmphibiousLogistics", function()
       local fromUnit = buildUnit()
       local cargoItem = buildCargoItem({ num = 1.5 })
 
-      trackStub(stub(fromUnit, "deleteUnitCargo").returns(true))
+      stub(fromUnit, "deleteUnitCargo").returns(true)
 
       local result = AmphibiousLogistics.removeCargo(fromUnit, cargoItem)
 
@@ -323,7 +320,7 @@ describe("AmphibiousLogistics", function()
       })
       local filteredUnits = { { guid = "SHIP-001" } }
 
-      stubGetUnit = trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(unit))
+      stubGetUnit = stub(GameApi, "ScenEdit_GetUnit").returns(unit)
 
       local zone = buildOperationalZone()
       local result = AmphibiousLogistics.getUnitsInHoldingAreas(zone, filteredUnits)
@@ -346,7 +343,7 @@ describe("AmphibiousLogistics", function()
       })
       local filteredUnits = { { guid = "SHIP-001" } }
 
-      stubGetUnit = trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(unit))
+      stubGetUnit = stub(GameApi, "ScenEdit_GetUnit").returns(unit)
 
       local result = AmphibiousLogistics.getUnitsInHoldingAreas(zone, filteredUnits)
 
@@ -380,9 +377,9 @@ describe("AmphibiousLogistics", function()
         })
       end
 
-      stubGetUnit = trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+      stubGetUnit = stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
         return shipUnitMap[guid]
-      end))
+      end)
 
       local zone = buildOperationalZone()
       local result = AmphibiousLogistics.getUnitsInHoldingAreas(zone, filteredUnits)
@@ -398,9 +395,9 @@ describe("AmphibiousLogistics", function()
         unitstate = "Unassigned",
         inArea = function() return true end,
       })
-      stubGetUnit = trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+      stubGetUnit = stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
         if guid == "SHIP-082" then return sweeper end
-      end))
+      end)
 
       local filteredUnits = { { guid = "SHIP-082" } }
 
@@ -418,7 +415,7 @@ describe("AmphibiousLogistics", function()
       })
       local filteredUnits = { { guid = "SHIP-001" } }
 
-      stubGetUnit = trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(unit))
+      stubGetUnit = stub(GameApi, "ScenEdit_GetUnit").returns(unit)
 
       local zone = buildOperationalZone()
       local result = AmphibiousLogistics.getUnitsInHoldingAreas(zone, filteredUnits)
@@ -436,7 +433,7 @@ describe("AmphibiousLogistics", function()
       })
       local filteredUnits = { { guid = "SHIP-OTHER" } }
 
-      stubGetUnit = trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(otherZoneShip))
+      stubGetUnit = stub(GameApi, "ScenEdit_GetUnit").returns(otherZoneShip)
 
       local result = AmphibiousLogistics.getUnitsInHoldingAreas(buildOperationalZone(), filteredUnits)
 
@@ -459,11 +456,11 @@ describe("AmphibiousLogistics", function()
       })
       local filteredUnits = { { guid = "SHIP-001" }, { guid = "SHIP-002" } }
 
-      stubGetUnit = trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+      stubGetUnit = stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
         if guid == "SHIP-001" then return movingUnit end
         if guid == "SHIP-002" then return stationaryUnit end
         return nil
-      end))
+      end)
 
       local zone = buildOperationalZone()
       local result = AmphibiousLogistics.getUnitsInHoldingAreas(zone, filteredUnits)
@@ -481,7 +478,7 @@ describe("AmphibiousLogistics", function()
       })
       local filteredUnits = { { guid = "SHIP-001" } }
 
-      stubGetUnit = trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(unit))
+      stubGetUnit = stub(GameApi, "ScenEdit_GetUnit").returns(unit)
 
       local zone = buildOperationalZone()
       local result = AmphibiousLogistics.getUnitsInHoldingAreas(zone, filteredUnits)
@@ -493,7 +490,7 @@ describe("AmphibiousLogistics", function()
     it("should skip units that cannot be retrieved from API", function()
       local filteredUnits = { { guid = "GHOST-001" } }
 
-      stubGetUnit = trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(nil))
+      stubGetUnit = stub(GameApi, "ScenEdit_GetUnit").returns(nil)
 
       local zone = buildOperationalZone()
       local result = AmphibiousLogistics.getUnitsInHoldingAreas(zone, filteredUnits)
@@ -511,7 +508,7 @@ describe("AmphibiousLogistics", function()
       })
       local filteredUnits = { { guid = "SHIP-001" } }
 
-      stubGetUnit = trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(unit))
+      stubGetUnit = stub(GameApi, "ScenEdit_GetUnit").returns(unit)
 
       local zone = buildOperationalZone()
       local result = AmphibiousLogistics.getUnitsInHoldingAreas(zone, filteredUnits)
@@ -585,7 +582,7 @@ describe("AmphibiousLogistics", function()
     end)
 
     it("should assign no mission to the helicopters", function()
-      local stubAssignMission = trackStub(stub(GameApi, "ScenEdit_AssignUnitToMission"))
+      local stubAssignMission = stub(GameApi, "ScenEdit_AssignUnitToMission")
       local ship = buildFleetShip("SHIP-075", constants.PLATFORMS.TYPE_075)
 
       AmphibiousLogistics.transfer(buildOperationalZone(), { ship })
@@ -660,8 +657,8 @@ describe("AmphibiousLogistics", function()
     it("should move matching cargo from the base onto a matching aircraft", function()
       local aircraft = buildAircraft()
       local base = buildAirBase({ aircraft })
-      local stubDelete = trackStub(stub(base, "deleteUnitCargo"))
-      local stubCreate = trackStub(stub(aircraft, "createUnitCargo"))
+      local stubDelete = stub(base, "deleteUnitCargo")
+      local stubCreate = stub(aircraft, "createUnitCargo")
       local item = buildTransportAircraftItem()
 
       local result = AmphibiousLogistics.transferTransportAircraftCargo(item)
@@ -677,8 +674,8 @@ describe("AmphibiousLogistics", function()
     it("should only transfer up to the requested quantity", function()
       local aircraft = buildAircraft()
       local base = buildAirBase({ aircraft })
-      local stubDelete = trackStub(stub(base, "deleteUnitCargo"))
-      local stubCreate = trackStub(stub(aircraft, "createUnitCargo"))
+      local stubDelete = stub(base, "deleteUnitCargo")
+      local stubCreate = stub(aircraft, "createUnitCargo")
 
       AmphibiousLogistics.transferTransportAircraftCargo(
         buildItemWithCargo({ [1] = { buildCargoItem({ num = 1 }) } })
@@ -701,8 +698,8 @@ describe("AmphibiousLogistics", function()
           },
         },
       })
-      local stubDelete = trackStub(stub(base, "deleteUnitCargo"))
-      local stubCreate = trackStub(stub(aircraft, "createUnitCargo"))
+      local stubDelete = stub(base, "deleteUnitCargo")
+      local stubCreate = stub(aircraft, "createUnitCargo")
 
       AmphibiousLogistics.transferTransportAircraftCargo(
         buildItemWithCargo({ [1] = { buildCargoItem({ num = 1 }) } })
@@ -717,8 +714,8 @@ describe("AmphibiousLogistics", function()
       local ac1 = buildAircraft({ guid = "AC-001" })
       local ac2 = buildAircraft({ guid = "AC-002" })
       buildAirBase({ ac1, ac2 })
-      local stubCreate1 = trackStub(stub(ac1, "createUnitCargo"))
-      local stubCreate2 = trackStub(stub(ac2, "createUnitCargo"))
+      local stubCreate1 = stub(ac1, "createUnitCargo")
+      local stubCreate2 = stub(ac2, "createUnitCargo")
 
       AmphibiousLogistics.transferTransportAircraftCargo(
         buildItemWithCargo({
@@ -736,7 +733,7 @@ describe("AmphibiousLogistics", function()
     it("should not transfer cargo when the base unit is not found", function()
       local aircraft = buildAircraft()
       registerUnits({ aircraft })
-      local stubCreate = trackStub(stub(aircraft, "createUnitCargo"))
+      local stubCreate = stub(aircraft, "createUnitCargo")
 
       local result = AmphibiousLogistics.transferTransportAircraftCargo(buildTransportAircraftItem())
 
@@ -747,7 +744,7 @@ describe("AmphibiousLogistics", function()
     it("should skip aircraft that do not match platform DBID", function()
       local aircraft = buildAircraft({ dbid = 9999 })
       buildAirBase({ aircraft })
-      local stubCreate = trackStub(stub(aircraft, "createUnitCargo"))
+      local stubCreate = stub(aircraft, "createUnitCargo")
 
       AmphibiousLogistics.transferTransportAircraftCargo(buildTransportAircraftItem())
 
@@ -757,7 +754,7 @@ describe("AmphibiousLogistics", function()
     it("should skip aircraft that do not match loadout DBID", function()
       local aircraft = buildAircraft({ loadoutdbid = 999 })
       buildAirBase({ aircraft })
-      local stubCreate = trackStub(stub(aircraft, "createUnitCargo"))
+      local stubCreate = stub(aircraft, "createUnitCargo")
 
       AmphibiousLogistics.transferTransportAircraftCargo(buildTransportAircraftItem())
 
@@ -768,7 +765,7 @@ describe("AmphibiousLogistics", function()
       local aircraft = buildAircraft({ guid = "AC-002" })
       buildAirBase({ aircraft })
       unitMap["BASE-001"].embarkedUnits.Aircraft = { "GHOST-001", "AC-002" }
-      local stubCreate = trackStub(stub(aircraft, "createUnitCargo"))
+      local stubCreate = stub(aircraft, "createUnitCargo")
 
       AmphibiousLogistics.transferTransportAircraftCargo(
         buildItemWithCargo({ [1] = { buildCargoItem({ num = 1 }) } })
@@ -789,7 +786,7 @@ describe("AmphibiousLogistics", function()
     it("should not transfer when the base cargo list is nil", function()
       local aircraft = buildAircraft()
       buildAirBase({ aircraft }, { cargo = { [1] = { cargo = nil } } })
-      local stubCreate = trackStub(stub(aircraft, "createUnitCargo"))
+      local stubCreate = stub(aircraft, "createUnitCargo")
 
       AmphibiousLogistics.transferTransportAircraftCargo(buildTransportAircraftItem())
 
@@ -799,7 +796,7 @@ describe("AmphibiousLogistics", function()
     it("should not transfer when the base has no cargo at all", function()
       local aircraft = buildAircraft()
       buildAirBase({ aircraft }, { cargo = false })
-      local stubCreate = trackStub(stub(aircraft, "createUnitCargo"))
+      local stubCreate = stub(aircraft, "createUnitCargo")
 
       local result = AmphibiousLogistics.transferTransportAircraftCargo(buildTransportAircraftItem())
 
@@ -810,7 +807,7 @@ describe("AmphibiousLogistics", function()
     it("should not transfer when the base has an empty cargo table", function()
       local aircraft = buildAircraft()
       buildAirBase({ aircraft }, { cargo = {} })
-      local stubCreate = trackStub(stub(aircraft, "createUnitCargo"))
+      local stubCreate = stub(aircraft, "createUnitCargo")
 
       local result = AmphibiousLogistics.transferTransportAircraftCargo(buildTransportAircraftItem())
 
@@ -823,8 +820,8 @@ describe("AmphibiousLogistics", function()
       local base = buildAirBase({ aircraft }, {
         cargo = { [1] = { cargo = { buildCargoElement({ guid = "C-ONLY", dbid = 1001 }) } } },
       })
-      local stubDelete = trackStub(stub(base, "deleteUnitCargo"))
-      local stubCreate = trackStub(stub(aircraft, "createUnitCargo"))
+      local stubDelete = stub(base, "deleteUnitCargo")
+      local stubCreate = stub(aircraft, "createUnitCargo")
 
       AmphibiousLogistics.transferTransportAircraftCargo(
         buildItemWithCargo({ [1] = { buildCargoItem({ num = 5 }) } })

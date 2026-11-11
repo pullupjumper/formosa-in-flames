@@ -5,14 +5,10 @@ local GameApi = require("src.utils.gameApi")
 local AttackManager = require("src.modules.attackManager")
 local StrikePlanner = require("src.modules.strikePlanner.init")
 local constants = require("src.core.constants")
-local StubTracker = require("spec.support.stubTracker")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("DirectFirePrep", function()
-  local trackStub = StubTracker.track
-
-  after_each(function()
-    StubTracker.revertAll()
-  end)
+  autoRevert(before_each, after_each)
 
   ---Create a SAG ship unit with sensible defaults
   ---@param overrides? table
@@ -75,9 +71,9 @@ describe("DirectFirePrep", function()
           typed = constants.CONTACT_TYPES.AIR,
         }),
       }
-      local stubSetDoctrine = trackStub(stub(GameApi, "ScenEdit_SetDoctrine"))
-      local stubAttackContacts = trackStub(stub(AttackManager, "attackContacts"))
-      trackStub(stub(GameApi, "ScenEdit_GetContacts").returns(contacts))
+      local stubSetDoctrine = stub(GameApi, "ScenEdit_SetDoctrine")
+      local stubAttackContacts = stub(AttackManager, "attackContacts")
+      stub(GameApi, "ScenEdit_GetContacts").returns(contacts)
 
       local result = DirectFirePrep.attackAirlandingZone(
         buildAmphibOps(),
@@ -101,7 +97,7 @@ describe("DirectFirePrep", function()
     it("should return false for ships outside the supported SAG destroyer context", function()
       local ship = buildShip({ dbid = constants.PLATFORMS.TYPE_054A })
 
-      local stubAttackContacts = trackStub(stub(AttackManager, "attackContacts"))
+      local stubAttackContacts = stub(AttackManager, "attackContacts")
 
       local result = DirectFirePrep.attackAirlandingZone({ zones = {} }, {}, ship)
 
@@ -111,8 +107,8 @@ describe("DirectFirePrep", function()
 
     for _, phase in ipairs({ "WAITING_ARRIVAL", "MOVING" }) do
       it("should hold fire in " .. phase .. " before the zone reaches WAITING_ASSAULT", function()
-        local stubGetContacts = trackStub(stub(GameApi, "ScenEdit_GetContacts").returns({ buildContact() }))
-        local stubAttackContacts = trackStub(stub(AttackManager, "attackContacts"))
+        local stubGetContacts = stub(GameApi, "ScenEdit_GetContacts").returns({ buildContact() })
+        local stubAttackContacts = stub(AttackManager, "attackContacts")
 
         local result = DirectFirePrep.attackAirlandingZone(
           buildAmphibOps(),
@@ -127,8 +123,8 @@ describe("DirectFirePrep", function()
     end
 
     it("should hold fire once the zone moves on to administrative offloading", function()
-      trackStub(stub(GameApi, "ScenEdit_GetContacts").returns({ buildContact() }))
-      local stubAttackContacts = trackStub(stub(AttackManager, "attackContacts"))
+      stub(GameApi, "ScenEdit_GetContacts").returns({ buildContact() })
+      local stubAttackContacts = stub(AttackManager, "attackContacts")
 
       local result = DirectFirePrep.attackAirlandingZone(
         buildAmphibOps(),
@@ -147,8 +143,8 @@ describe("DirectFirePrep", function()
           inArea = function() return false end,
         }),
       }
-      local stubSetDoctrine = trackStub(stub(GameApi, "ScenEdit_SetDoctrine"))
-      trackStub(stub(GameApi, "ScenEdit_GetContacts").returns(contacts))
+      local stubSetDoctrine = stub(GameApi, "ScenEdit_SetDoctrine")
+      stub(GameApi, "ScenEdit_GetContacts").returns(contacts)
 
       local result = DirectFirePrep.attackAirlandingZone(
         buildAmphibOps(),
@@ -166,7 +162,7 @@ describe("DirectFirePrep", function()
       local template = { templateId = "GJ11_RECON" }
       local config = { red = { recon = { templates = { GJ11_RECON = template } } } }
       local reconState = {}
-      local stubAddReconEntry = trackStub(stub(StrikePlanner, "addReconEntry"))
+      local stubAddReconEntry = stub(StrikePlanner, "addReconEntry")
 
       DirectFirePrep.scheduleAirRecon(config, reconState, { air = { reconTemplate = "GJ11_RECON" } })
 
@@ -174,7 +170,7 @@ describe("DirectFirePrep", function()
     end)
 
     it("should skip zones without a recon template", function()
-      local stubAddReconEntry = trackStub(stub(StrikePlanner, "addReconEntry"))
+      local stubAddReconEntry = stub(StrikePlanner, "addReconEntry")
 
       DirectFirePrep.scheduleAirRecon({ red = { recon = { templates = {} } } }, {}, { air = {} })
 

@@ -7,10 +7,10 @@ local LaneGeometry = require("src.modules.landingOps.laneGeometry")
 local GameApi = require("src.utils.gameApi")
 local Logger = require("src.utils.logger")
 local constants = require("src.core.constants")
-local StubTracker = require("spec.support.stubTracker")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("HeliWave", function()
-  local trackStub = StubTracker.track
+  autoRevert(before_each, after_each)
 
   local TRANSPORT_DBID, ATTACK_DBID, AIRLIFT_DBID = 1001, 1002, 1003
   local FRAME = { origin = { latitude = 25.0, longitude = 121.0 }, bearing = 150 }
@@ -224,25 +224,21 @@ describe("HeliWave", function()
 
   before_each(function()
     units, ranges = {}, {}
-    stubLog = trackStub(stub(Logger, "log"))
-    trackStub(stub(Logger, "warn"))
-    trackStub(stub(Logger, "error"))
-    stubGetUnit = trackStub(stub(GameApi, "ScenEdit_GetUnit", function(guid) return units[guid] end))
+    stubLog = stub(Logger, "log")
+    stub(Logger, "warn")
+    stub(Logger, "error")
+    stubGetUnit = stub(GameApi, "ScenEdit_GetUnit", function(guid) return units[guid] end)
     -- No boat pending by default: the boats are on the shore now
-    stubBoatArrival = trackStub(stub(AssaultBoat, "estimateShoreArrival", function(_, _, _, currentTime) return currentTime end))
-    trackStub(stub(GameApi, "Tool_Range", function(guid) return ranges[guid] or FAR end))
-    stubUnload = trackStub(stub(GameApi, "ScenEdit_UnloadCargo"))
-    stubAddMission = trackStub(stub(GameApi, "ScenEdit_AddMission", function() return {} end))
-    stubAssign = trackStub(stub(GameApi, "ScenEdit_AssignUnitToMission").returns(true))
-    stubCurrentTime = trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(AFTER_LAUNCH))
-    stubReferencePoints = trackStub(stub(GameApi, "ScenEdit_GetReferencePoints").returns({
+    stubBoatArrival = stub(AssaultBoat, "estimateShoreArrival", function(_, _, _, currentTime) return currentTime end)
+    stub(GameApi, "Tool_Range", function(guid) return ranges[guid] or FAR end)
+    stubUnload = stub(GameApi, "ScenEdit_UnloadCargo")
+    stubAddMission = stub(GameApi, "ScenEdit_AddMission", function() return {} end)
+    stubAssign = stub(GameApi, "ScenEdit_AssignUnitToMission").returns(true)
+    stubCurrentTime = stub(GameApi, "ScenEdit_CurrentTime").returns(AFTER_LAUNCH)
+    stubReferencePoints = stub(GameApi, "ScenEdit_GetReferencePoints").returns({
       LaneGeometry.buildPoint(FRAME, 5000, -200),
       LaneGeometry.buildPoint(FRAME, 6000, 200),
-    }))
-  end)
-
-  after_each(function()
-    StubTracker.revertAll()
+    })
   end)
 
   describe("schedule", function()
@@ -906,7 +902,7 @@ describe("HeliWave", function()
 
     it("should turn automatic evasion off for every launched aircraft", function()
       addFleet(2, 1)
-      local stubDoctrine = trackStub(stub(GameApi, "ScenEdit_SetDoctrine"))
+      local stubDoctrine = stub(GameApi, "ScenEdit_SetDoctrine")
 
       buildLaunchedZoneState()
 

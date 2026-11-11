@@ -6,7 +6,6 @@ local GameApi = require("src.utils.gameApi")
 local Logger = require("src.utils.logger")
 local TargetingProcess = require("src.modules.strikePlanner.targetingProcess")
 local BaseConfig = require("src.core.config")
-local StubTracker = require("spec.support.stubTracker")
 local LogRows = require("spec.support.logRows")
 
 -- Note: package timing math (flight time, lead times, durations, tanker coordination)
@@ -18,7 +17,11 @@ local LogRows = require("spec.support.logRows")
 -- same timestamp, which puts every operation inside its window. Tests that need
 -- pre-trigger or expired states stub the two values apart.
 
+local autoRevert = require("spec.support.autoRevert")
+
 describe("AtoBuilder", function()
+  autoRevert(before_each, after_each)
+
   -- The two reports AtoBuilder emits, told apart by scope rather than tag
   local OPERATIONS_LOG_SCOPE = "dynamicAirOperations"
   local TIMING_LOG_SCOPE = "dynamicAirTiming"
@@ -30,16 +33,10 @@ describe("AtoBuilder", function()
   ---@type luassert.spy
   local warnStub
 
-  local trackStub = StubTracker.track
-
   before_each(function()
-    logStub = trackStub(stub(Logger, "log"))
-    errorStub = trackStub(stub(Logger, "error"))
-    warnStub = trackStub(stub(Logger, "warn"))
-  end)
-
-  after_each(function()
-    StubTracker.revertAll()
+    logStub = stub(Logger, "log")
+    errorStub = stub(Logger, "error")
+    warnStub = stub(Logger, "warn")
   end)
 
   -- ============================================================================
@@ -151,8 +148,8 @@ describe("AtoBuilder", function()
   ---@param timestamp? integer Defaults to 1000
   local function stubClock(timestamp)
     timestamp = timestamp or 1000
-    trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(timestamp))
-    trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(timestamp))
+    stub(GameApi, "ScenEdit_CurrentTime").returns(timestamp)
+    stub(Utils, "parseDatetimeToTimestamp").returns(timestamp)
   end
 
   ---Attach a single recon-triggered operation to its batch
@@ -166,7 +163,7 @@ describe("AtoBuilder", function()
   ---Stub target evaluation to return a fixed target list
   ---@param targets? string[] Defaults to a single "TGT-1"
   local function stubTargets(targets)
-    trackStub(stub(TargetingProcess, "processTargets").returns(targets or { "TGT-1" }))
+    stub(TargetingProcess, "processTargets").returns(targets or { "TGT-1" })
   end
 
   ---Stub aircraft availability for every base and aircraft read in one pass
@@ -174,7 +171,7 @@ describe("AtoBuilder", function()
   ---@param aircraftResolver? fun(guid: string): table|nil Resolves a single aircraft; defaults to dbid 100, unassigned
   ---@return luassert.spy # The ScenEdit_GetUnit stub, for counting base reads
   local function stubBases(bases, aircraftResolver)
-    return trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+    return stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
       if bases and bases[guid] then
         return { guid = guid, embarkedUnits = { Aircraft = bases[guid] } }
       end
@@ -182,7 +179,7 @@ describe("AtoBuilder", function()
         return aircraftResolver(guid)
       end
       return { dbid = 100, mission = nil }
-    end))
+    end)
   end
 
   ---Count how many times a base unit was read through the given ScenEdit_GetUnit stub
@@ -364,14 +361,14 @@ describe("AtoBuilder", function()
     stubClock(1000)
     attachOperation(reconEntry, operation)
     -- Package 1 (TAOYUAN) gets 3 targets, Package 2 (HSINCHU) gets 1 target (needs 10)
-    trackStub(stub(TargetingProcess, "processTargets").invokes(function(_, _, params)
+    stub(TargetingProcess, "processTargets").invokes(function(_, _, params)
       local targetConfig = params.targetConfig
       if targetConfig and targetConfig.objs and targetConfig.objs[1]
           and targetConfig.objs[1].baseName == "TAOYUAN" then
         return { "TGT-1", "TGT-2", "TGT-3" }
       end
       return { "TGT-4" }
-    end))
+    end)
     stubBases({
       ["BASE-1"] = { "AC-1", "AC-2", "AC-3", "AC-4" },
       ["BASE-2"] = { "AC-1", "AC-2", "AC-3", "AC-4" }
@@ -404,22 +401,22 @@ describe("AtoBuilder", function()
 
     local plannerState = makePlannerState({ reconEntry })
 
-    trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(1000))
-    trackStub(stub(Utils, "parseDatetimeToTimestamp").invokes(function(datetime)
+    stub(GameApi, "ScenEdit_CurrentTime").returns(1000)
+    stub(Utils, "parseDatetimeToTimestamp").invokes(function(datetime)
       if type(datetime) ~= "string" then
         error("expected datetime string")
       end
       return 1000
-    end))
+    end)
     attachOperation(reconEntry, operation)
-    trackStub(stub(TargetingProcess, "processTargets").invokes(function(_, _, params)
+    stub(TargetingProcess, "processTargets").invokes(function(_, _, params)
       local targetConfig = params.targetConfig
       if targetConfig and targetConfig.objs and targetConfig.objs[1]
           and targetConfig.objs[1].baseName == "TAOYUAN" then
         return { "TGT-1" }
       end
       return { "TGT-2" }
-    end))
+    end)
     stubBases({ ["BASE-2"] = { "AC-1", "AC-2" } })
 
     local result = AtoBuilder.build(makeConfig(), plannerState, {})
@@ -455,9 +452,9 @@ describe("AtoBuilder", function()
       if string.sub(guid, 1, 1) == "S" then return { dbid = 100, mission = nil } end
       return { dbid = 102, mission = nil }
     end)
-    trackStub(stub(GameApi, "ScenEdit_GetReferencePoint").returns(nil))
-    trackStub(stub(GameApi, "Tool_Range").returns(200))
-    trackStub(stub(GameApi, "ScenEdit_QueryDB").returns({ ranges = { land = { max = 50 } } }))
+    stub(GameApi, "ScenEdit_GetReferencePoint").returns(nil)
+    stub(GameApi, "Tool_Range").returns(200)
+    stub(GameApi, "ScenEdit_QueryDB").returns({ ranges = { land = { max = 50 } } })
 
     return AtoBuilder.build(makeConfig(), plannerState, {}), plannerState
   end
@@ -559,9 +556,9 @@ describe("AtoBuilder", function()
 
     local plannerState = makePlannerState({ reconEntry })
 
-    trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(2000))
+    stub(GameApi, "ScenEdit_CurrentTime").returns(2000)
     -- parseDatetimeToTimestamp returns 1000, plus delay 500 = window opens at 1500
-    trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(1000))
+    stub(Utils, "parseDatetimeToTimestamp").returns(1000)
     attachOperation(reconEntry, operation)
     stubTargets({ "TGT-1" })
     stubBases({ ["BASE-1"] = { "AC-1", "AC-2" } })
@@ -587,7 +584,7 @@ describe("AtoBuilder", function()
     local plannerState = {
       dynamicOperations = { enabled = true, reconTriggeredOperationBatches = {} }
     }
-    trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(1000))
+    stub(GameApi, "ScenEdit_CurrentTime").returns(1000)
 
     assert.is_false(AtoBuilder.build(makeConfig(), plannerState, {}))
   end)
@@ -624,9 +621,9 @@ describe("AtoBuilder", function()
       }
     }
 
-    trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(100))
+    stub(GameApi, "ScenEdit_CurrentTime").returns(100)
     -- parseDatetimeToTimestamp returns 50, plus delay 600 => window opens at 650 > 100
-    trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(50))
+    stub(Utils, "parseDatetimeToTimestamp").returns(50)
     attachOperation(reconEntry, operation)
 
     assert.is_false(AtoBuilder.build(makeConfig(), plannerState, {}))
@@ -850,11 +847,11 @@ describe("AtoBuilder", function()
     attachOperation(reconEntry, operation)
     stubTargets({ "TGT-1" })
     -- Base exists but has no embarked aircraft
-    trackStub(stub(GameApi, "ScenEdit_GetUnit").returns({
+    stub(GameApi, "ScenEdit_GetUnit").returns({
       guid = "BASE-1",
       name = "Empty Air Base",
       embarkedUnits = nil
-    }))
+    })
 
     local result = AtoBuilder.build(makeConfig(), plannerState, {})
 
@@ -873,7 +870,7 @@ describe("AtoBuilder", function()
     attachOperation(reconEntry, operation)
     stubTargets({ "TGT-1" })
     -- Base not found
-    trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(nil))
+    stub(GameApi, "ScenEdit_GetUnit").returns(nil)
 
     local result = AtoBuilder.build(makeConfig(), plannerState, {})
 
@@ -1034,8 +1031,8 @@ describe("AtoBuilder", function()
       if guid == "E1" or guid == "E2" then return { dbid = 101, mission = nil } end
       return { dbid = 100, mission = nil }
     end)
-    trackStub(stub(GameApi, "Tool_Range").returns(200))
-    trackStub(stub(GameApi, "ScenEdit_QueryDB").returns({ ranges = { land = { max = 50 } } }))
+    stub(GameApi, "Tool_Range").returns(200)
+    stub(GameApi, "ScenEdit_QueryDB").returns({ ranges = { land = { max = 50 } } })
 
     local result = AtoBuilder.build(makeConfig(), plannerState, {})
 
@@ -1065,16 +1062,16 @@ describe("AtoBuilder", function()
 
     local plannerState = makePlannerState({ reconEntry })
 
-    trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(1000))
-    trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(1000))
+    stub(GameApi, "ScenEdit_CurrentTime").returns(1000)
+    stub(Utils, "parseDatetimeToTimestamp").returns(1000)
     attachOperation(reconEntry, operation)
-    trackStub(stub(TargetingProcess, "processTargets").invokes(function(_, _, params)
+    stub(TargetingProcess, "processTargets").invokes(function(_, _, params)
       local targetConfig = params.targetConfig
       return { targetConfig.objs[1].baseName }
-    end))
+    end)
     stubBases({ ["BASE-1"] = { "S1", "S2" } })
-    trackStub(stub(GameApi, "Tool_Range").returns(200))
-    trackStub(stub(GameApi, "ScenEdit_QueryDB").returns({ ranges = { land = { max = 50 } } }))
+    stub(GameApi, "Tool_Range").returns(200)
+    stub(GameApi, "ScenEdit_QueryDB").returns({ ranges = { land = { max = 50 } } })
 
     local result = AtoBuilder.build(makeConfig(), plannerState, {})
 
@@ -1145,9 +1142,9 @@ describe("AtoBuilder", function()
       if guid == "AC-S1" then return { dbid = 100, mission = nil } end
       return { dbid = 102, mission = nil }
     end)
-    trackStub(stub(GameApi, "ScenEdit_GetReferencePoint").returns(nil))
-    trackStub(stub(GameApi, "Tool_Range").returns(200))
-    trackStub(stub(GameApi, "ScenEdit_QueryDB").returns({ ranges = { land = { max = 50 } } }))
+    stub(GameApi, "ScenEdit_GetReferencePoint").returns(nil)
+    stub(GameApi, "Tool_Range").returns(200)
+    stub(GameApi, "ScenEdit_QueryDB").returns({ ranges = { land = { max = 50 } } })
 
     local result = AtoBuilder.build(makeConfig(), plannerState, {})
 
@@ -1181,9 +1178,9 @@ describe("AtoBuilder", function()
       if guid == "AC-S1" then return { dbid = 100, mission = nil } end
       return { dbid = 103, mission = nil }
     end)
-    trackStub(stub(GameApi, "ScenEdit_GetReferencePoint").returns(nil))
-    trackStub(stub(GameApi, "Tool_Range").returns(200))
-    trackStub(stub(GameApi, "ScenEdit_QueryDB").returns({ ranges = { land = { max = 50 } } }))
+    stub(GameApi, "ScenEdit_GetReferencePoint").returns(nil)
+    stub(GameApi, "Tool_Range").returns(200)
+    stub(GameApi, "ScenEdit_QueryDB").returns({ ranges = { land = { max = 50 } } })
 
     local result = AtoBuilder.build(makeConfig(), plannerState, {})
 
@@ -1313,7 +1310,7 @@ describe("AtoBuilder", function()
     stubClock(1000)
     attachOperation(reconEntry, operation)
     stubTargets({ "TGT-1" })
-    local deepCopyStub = trackStub(stub(Utils, "deepCopy").invokes(function(value) return value end))
+    local deepCopyStub = stub(Utils, "deepCopy").invokes(function(value) return value end)
 
     assert.is_false(AtoBuilder.build(config, plannerState, {}))
 
@@ -1440,9 +1437,9 @@ describe("AtoBuilder", function()
       if guid == "S1" or guid == "S2" then return { dbid = 100, mission = nil } end
       return { dbid = 102, mission = nil }
     end)
-    trackStub(stub(GameApi, "ScenEdit_GetReferencePoint").returns(nil))
-    trackStub(stub(GameApi, "Tool_Range").returns(200))
-    trackStub(stub(GameApi, "ScenEdit_QueryDB").returns({ ranges = { land = { max = 50 } } }))
+    stub(GameApi, "ScenEdit_GetReferencePoint").returns(nil)
+    stub(GameApi, "Tool_Range").returns(200)
+    stub(GameApi, "ScenEdit_QueryDB").returns({ ranges = { land = { max = 50 } } })
 
     assert.is_true(AtoBuilder.build(makeConfig(), plannerState, {}))
 
@@ -1484,9 +1481,9 @@ describe("AtoBuilder", function()
       if guid == "T1" or guid == "T2" then return { dbid = 102, mission = nil } end
       return { dbid = 100, mission = nil }
     end)
-    trackStub(stub(GameApi, "ScenEdit_GetReferencePoint").returns(nil))
-    trackStub(stub(GameApi, "Tool_Range").returns(200))
-    trackStub(stub(GameApi, "ScenEdit_QueryDB").returns({ ranges = { land = { max = 50 } } }))
+    stub(GameApi, "ScenEdit_GetReferencePoint").returns(nil)
+    stub(GameApi, "Tool_Range").returns(200)
+    stub(GameApi, "ScenEdit_QueryDB").returns({ ranges = { land = { max = 50 } } })
 
     assert.is_true(AtoBuilder.build(makeConfig(), plannerState, {}))
 
@@ -1521,17 +1518,17 @@ describe("AtoBuilder", function()
 
     stubClock(1000)
     attachOperation(reconEntry, operation)
-    trackStub(stub(TargetingProcess, "processTargets").invokes(function(_, _, params)
+    stub(TargetingProcess, "processTargets").invokes(function(_, _, params)
       local targetConfig = params.targetConfig
       return { targetConfig.objs[1].baseName }
-    end))
+    end)
     -- 2 packages x 2 roles all draw from BASE-1; without the cache that is 4 reads
     local getUnitStub = stubBases({ ["BASE-1"] = { "S1", "S2", "E1", "E2" } }, function(guid)
       if guid == "E1" or guid == "E2" then return { dbid = 101, mission = nil } end
       return { dbid = 100, mission = nil }
     end)
-    trackStub(stub(GameApi, "Tool_Range").returns(200))
-    trackStub(stub(GameApi, "ScenEdit_QueryDB").returns({ ranges = { land = { max = 50 } } }))
+    stub(GameApi, "Tool_Range").returns(200)
+    stub(GameApi, "ScenEdit_QueryDB").returns({ ranges = { land = { max = 50 } } })
 
     assert.is_true(AtoBuilder.build(makeConfig(), plannerState, {}))
 
@@ -1599,12 +1596,12 @@ describe("AtoBuilder", function()
     stubClock(1000)
     attachOperation(reconEntry, operation)
     stubTargets({ "TGT-1" })
-    local getUnitStub = trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+    local getUnitStub = stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
       if guid == "BASE-1" then
         return { guid = guid, embarkedUnits = { Aircraft = { "AC-1" } } }
       end
       return { dbid = 100, mission = nil }
-    end))
+    end)
     -- Tick 1: not enough aircraft, operation stays queued
     assert.is_false(AtoBuilder.build(makeConfig(), plannerState, {}))
     assert.is_false(operation.executed)
@@ -1625,9 +1622,9 @@ describe("AtoBuilder", function()
     local plannerState = makePlannerState({ reconEntry })
     local config = makeConfig()
 
-    trackStub(stub(GameApi, "ScenEdit_CurrentTime")
-      .returns(1000 + config.red.recon.observationWindowSec + 1))
-    trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(1000))
+    stub(GameApi, "ScenEdit_CurrentTime")
+      .returns(1000 + config.red.recon.observationWindowSec + 1)
+    stub(Utils, "parseDatetimeToTimestamp").returns(1000)
     attachOperation(reconEntry, operation)
 
     assert.is_false(AtoBuilder.build(config, plannerState, {}))

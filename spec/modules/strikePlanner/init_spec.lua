@@ -13,29 +13,10 @@ local AttackManager = require("src.modules.attackManager")
 local Logger = require("src.utils.logger")
 local PersistentState = require("src.core.persistentState")
 local constants = require("src.core.constants")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("StrikePlanner", function()
-  ---@type luassert.spy[]
-  local activeStubs
-
-  ---Track and register test stub for automatic cleanup.
-  ---@param s any
-  ---@return luassert.spy
-  local function trackStub(s)
-    table.insert(activeStubs, s)
-    return s
-  end
-
-  before_each(function()
-    activeStubs = {}
-  end)
-
-  after_each(function()
-    for i = #activeStubs, 1, -1 do
-      activeStubs[i]:revert()
-    end
-    activeStubs = {}
-  end)
+  autoRevert(before_each, after_each)
 
   -- ============================================================================
   -- Shared mock data builders
@@ -72,7 +53,7 @@ describe("StrikePlanner", function()
   ---@param plannerState table
   local function runInit(config, plannerState)
     local saveData = {}
-    trackStub(stub(PersistentState, "strikePlanner").returns(plannerState))
+    stub(PersistentState, "strikePlanner").returns(plannerState)
     StrikePlanner.init(config, saveData)
   end
 
@@ -82,8 +63,8 @@ describe("StrikePlanner", function()
   ---@param contacts table[]|nil
   local function runProcess(config, plannerState, contacts)
     local saveData = {}
-    trackStub(stub(PersistentState, "strikePlanner").returns(plannerState))
-    trackStub(stub(GameApi, "ScenEdit_GetContacts").returns(contacts))
+    stub(PersistentState, "strikePlanner").returns(plannerState)
+    stub(GameApi, "ScenEdit_GetContacts").returns(contacts)
     StrikePlanner.process(config, saveData)
   end
 
@@ -114,9 +95,9 @@ describe("StrikePlanner", function()
   ---Stub GameApi.ScenEdit_GetUnit with a selector -> unit map.
   ---@param map table<string, table|nil>
   local function stubGetUnit(map)
-    trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(selector)
+    stub(GameApi, "ScenEdit_GetUnit").invokes(function(selector)
       return map[selector]
-    end))
+    end)
   end
 
   ---Stub the CSG with one Type 055 and one other ship.
@@ -131,9 +112,9 @@ describe("StrikePlanner", function()
   ---Stub GameUtils.isAfterStartTime so only the listed start times have passed.
   ---@param passed table<string, boolean>
   local function stubStartTimesPassed(passed)
-    trackStub(stub(GameUtils, "isAfterStartTime").invokes(function(startTime)
+    stub(GameUtils, "isAfterStartTime").invokes(function(startTime)
       return passed[startTime] == true
-    end))
+    end)
   end
 
   -- ============================================================================
@@ -147,8 +128,8 @@ describe("StrikePlanner", function()
     local initQueueStub
 
     before_each(function()
-      findTargetsStub = trackStub(stub(TargetingProcess, "findTargets"))
-      initQueueStub = trackStub(stub(Recon, "initQueue"))
+      findTargetsStub = stub(TargetingProcess, "findTargets")
+      initQueueStub = stub(Recon, "initQueue")
     end)
 
     it("should build the target list against the enemy side", function()
@@ -193,8 +174,8 @@ describe("StrikePlanner", function()
       local atoBuildStub
 
       before_each(function()
-        fsemBuildStub = trackStub(stub(FsemBuilder, "build"))
-        atoBuildStub = trackStub(stub(AtoBuilder, "build"))
+        fsemBuildStub = stub(FsemBuilder, "build")
+        atoBuildStub = stub(AtoBuilder, "build")
       end)
 
       it("should pass contacts to both builders", function()
@@ -209,7 +190,7 @@ describe("StrikePlanner", function()
       end)
 
       it("should skip both builders when contacts are unavailable", function()
-        trackStub(stub(Logger, "error"))
+        stub(Logger, "error")
 
         runProcess(makeConfig(), makePlannerState({ dynamicOperations = true }), nil)
 
@@ -236,12 +217,12 @@ describe("StrikePlanner", function()
       local addEntryStub
 
       before_each(function()
-        processQueueStub = trackStub(stub(Recon, "processQueue"))
-        addEntryStub = trackStub(stub(Recon, "addEntry"))
+        processQueueStub = stub(Recon, "processQueue")
+        addEntryStub = stub(Recon, "addEntry")
       end)
 
       it("should hand recon a processing context built from plannerState slices", function()
-        trackStub(stub(math, "random").returns(0))
+        stub(math, "random").returns(0)
         local config = makeConfig()
         local plannerState = makePlannerState({ recon = true })
         plannerState.fireSupportOnHold = true
@@ -258,7 +239,7 @@ describe("StrikePlanner", function()
       end)
 
       it("should schedule the extra WZ-8 sortie when the roll passes", function()
-        trackStub(stub(math, "random").returns(0.9))
+        stub(math, "random").returns(0.9)
         local config = makeConfig()
         local plannerState = makePlannerState({ recon = true })
 
@@ -268,7 +249,7 @@ describe("StrikePlanner", function()
       end)
 
       it("should not schedule the extra WZ-8 sortie when the roll fails", function()
-        trackStub(stub(math, "random").returns(0.1))
+        stub(math, "random").returns(0.1)
 
         runProcess(makeConfig(), makePlannerState({ recon = true }), {})
 
@@ -282,7 +263,7 @@ describe("StrikePlanner", function()
       end)
 
       it("should not schedule the extra WZ-8 sortie when the roll equals the chance", function()
-        trackStub(stub(math, "random").returns(0.5))
+        stub(math, "random").returns(0.5)
 
         runProcess(makeConfig(), makePlannerState({ recon = true }), {})
 
@@ -290,7 +271,7 @@ describe("StrikePlanner", function()
       end)
 
       it("should report fire support as not on hold when the flag is false", function()
-        trackStub(stub(math, "random").returns(0))
+        stub(math, "random").returns(0)
         local config = makeConfig()
         local plannerState = makePlannerState({ recon = true })
         plannerState.fireSupportOnHold = false
@@ -310,7 +291,7 @@ describe("StrikePlanner", function()
       local attackContactsStub
 
       before_each(function()
-        attackContactsStub = trackStub(stub(AttackManager, "attackContacts"))
+        attackContactsStub = stub(AttackManager, "attackContacts")
       end)
 
       it("should fire the salvo from Type 055s only", function()
@@ -379,7 +360,7 @@ describe("StrikePlanner", function()
       local attackContactsStub
 
       before_each(function()
-        attackContactsStub = trackStub(stub(AttackManager, "attackContacts"))
+        attackContactsStub = stub(AttackManager, "attackContacts")
       end)
 
       it("should set the submarine course to launch depth", function()
@@ -451,8 +432,8 @@ describe("StrikePlanner", function()
       local atoProcessStub
 
       before_each(function()
-        fireSupportProcessStub = trackStub(stub(FireSupportPlan, "process"))
-        atoProcessStub = trackStub(stub(AirTaskingOrder, "process"))
+        fireSupportProcessStub = stub(FireSupportPlan, "process")
+        atoProcessStub = stub(AirTaskingOrder, "process")
       end)
 
       it("should advance fire support plans when ground is enabled", function()
@@ -496,16 +477,16 @@ describe("StrikePlanner", function()
         local function record(label)
           return function() table.insert(order, label) end
         end
-        trackStub(stub(FsemBuilder, "build").invokes(record("fsem")))
-        trackStub(stub(AtoBuilder, "build").invokes(record("ato")))
-        trackStub(stub(Recon, "processQueue").invokes(record("recon")))
-        trackStub(stub(Recon, "addEntry").invokes(record("wz8")))
-        trackStub(stub(AttackManager, "attackContacts").invokes(function(args)
+        stub(FsemBuilder, "build").invokes(record("fsem"))
+        stub(AtoBuilder, "build").invokes(record("ato"))
+        stub(Recon, "processQueue").invokes(record("recon"))
+        stub(Recon, "addEntry").invokes(record("wz8"))
+        stub(AttackManager, "attackContacts").invokes(function(args)
           table.insert(order, args.weaponDBID == 101 and "lacm" or "slcm")
-        end))
-        trackStub(stub(FireSupportPlan, "process").invokes(record("fsp")))
-        trackStub(stub(AirTaskingOrder, "process").invokes(record("atoWaves")))
-        trackStub(stub(math, "random").returns(0.9))
+        end)
+        stub(FireSupportPlan, "process").invokes(record("fsp"))
+        stub(AirTaskingOrder, "process").invokes(record("atoWaves"))
+        stub(math, "random").returns(0.9)
         stubCsg()
         stubStartTimesPassed({ LACM_START = true, SLCM_START = true })
         local plannerState = makePlannerState({

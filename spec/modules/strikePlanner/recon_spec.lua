@@ -9,32 +9,18 @@ local OperationScheduler = require("src.modules.strikePlanner.operationScheduler
 local Utils = require("src.utils.utils")
 local constants = require("src.core.constants")
 local BaseConfig = require("src.core.config")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("Recon", function()
-  local activeStubs
+  autoRevert(before_each, after_each)
+
   ---@type luassert.spy
   local logStub
   ---@type luassert.spy
   local errorStub
-  ---Register a stub or spy so after_each reverts it
-  ---@param testDouble luassert.spy Stub or spy to track
-  ---@return luassert.spy # The same double, so calls can be chained inline
-  local function trackStub(testDouble)
-    table.insert(activeStubs, testDouble)
-    return testDouble
-  end
-
   before_each(function()
-    activeStubs = {}
-    logStub = trackStub(stub(Logger, "log"))
-    errorStub = trackStub(stub(Logger, "error"))
-  end)
-
-  after_each(function()
-    for _, testDouble in ipairs(activeStubs) do
-      testDouble:revert()
-    end
-    activeStubs = {}
+    logStub = stub(Logger, "log")
+    errorStub = stub(Logger, "error")
   end)
 
   -- ============================================================================
@@ -235,10 +221,10 @@ describe("Recon", function()
     it("should create WZ-8, add sensor, set EMCON, and RTB the H-6N", function()
       local wz8 = makeUnit({ guid = "WZ8-001", name = "WZ-8" })
 
-      local addUnitStub = trackStub(stub(GameApi, "ScenEdit_AddUnit").returns(wz8))
-      local updateUnitStub = trackStub(stub(GameApi, "ScenEdit_UpdateUnit").returns(wz8))
-      local setUnitStub = trackStub(stub(GameApi, "ScenEdit_SetUnit"))
-      local setEMCONStub = trackStub(stub(GameApi, "ScenEdit_SetEMCON").returns(true))
+      local addUnitStub = stub(GameApi, "ScenEdit_AddUnit").returns(wz8)
+      local updateUnitStub = stub(GameApi, "ScenEdit_UpdateUnit").returns(wz8)
+      local setUnitStub = stub(GameApi, "ScenEdit_SetUnit")
+      local setEMCONStub = stub(GameApi, "ScenEdit_SetEMCON").returns(true)
       local rtbSpy = spy.on(h6n, "RTB")
 
       local result = Recon.launchWZ8(reconState, h6n)
@@ -269,9 +255,9 @@ describe("Recon", function()
 
     it("should delete the WZ-8 and leave the H-6N alone when add_sensor fails", function()
       local wz8 = makeUnit({ guid = "WZ8-001" })
-      trackStub(stub(GameApi, "ScenEdit_AddUnit").returns(wz8))
-      trackStub(stub(GameApi, "ScenEdit_UpdateUnit").returns(nil))
-      local deleteUnitStub = trackStub(stub(GameApi, "ScenEdit_DeleteUnit"))
+      stub(GameApi, "ScenEdit_AddUnit").returns(wz8)
+      stub(GameApi, "ScenEdit_UpdateUnit").returns(nil)
+      local deleteUnitStub = stub(GameApi, "ScenEdit_DeleteUnit")
       local rtbSpy = spy.on(h6n, "RTB")
 
       local result = Recon.launchWZ8(reconState, h6n)
@@ -285,11 +271,11 @@ describe("Recon", function()
 
     it("should delete the WZ-8 when SetEMCON fails", function()
       local wz8 = makeUnit({ guid = "WZ8-001" })
-      trackStub(stub(GameApi, "ScenEdit_AddUnit").returns(wz8))
-      trackStub(stub(GameApi, "ScenEdit_UpdateUnit").returns(wz8))
-      trackStub(stub(GameApi, "ScenEdit_SetUnit"))
-      trackStub(stub(GameApi, "ScenEdit_SetEMCON").returns(nil))
-      local deleteUnitStub = trackStub(stub(GameApi, "ScenEdit_DeleteUnit"))
+      stub(GameApi, "ScenEdit_AddUnit").returns(wz8)
+      stub(GameApi, "ScenEdit_UpdateUnit").returns(wz8)
+      stub(GameApi, "ScenEdit_SetUnit")
+      stub(GameApi, "ScenEdit_SetEMCON").returns(nil)
+      local deleteUnitStub = stub(GameApi, "ScenEdit_DeleteUnit")
       local rtbSpy = spy.on(h6n, "RTB")
 
       local result = Recon.launchWZ8(reconState, h6n)
@@ -301,8 +287,8 @@ describe("Recon", function()
     end)
 
     it("should not attempt deletion when AddUnit fails", function()
-      trackStub(stub(GameApi, "ScenEdit_AddUnit").returns(nil))
-      local deleteUnitStub = trackStub(stub(GameApi, "ScenEdit_DeleteUnit"))
+      stub(GameApi, "ScenEdit_AddUnit").returns(nil)
+      local deleteUnitStub = stub(GameApi, "ScenEdit_DeleteUnit")
 
       local result = Recon.launchWZ8(reconState, h6n)
 
@@ -312,10 +298,10 @@ describe("Recon", function()
 
     it("should hand the entry over to the launched WZ-8", function()
       local wz8 = makeUnit({ guid = "WZ8-001" })
-      trackStub(stub(GameApi, "ScenEdit_AddUnit").returns(wz8))
-      trackStub(stub(GameApi, "ScenEdit_UpdateUnit").returns(wz8))
-      trackStub(stub(GameApi, "ScenEdit_SetUnit"))
-      trackStub(stub(GameApi, "ScenEdit_SetEMCON").returns(true))
+      stub(GameApi, "ScenEdit_AddUnit").returns(wz8)
+      stub(GameApi, "ScenEdit_UpdateUnit").returns(wz8)
+      stub(GameApi, "ScenEdit_SetUnit")
+      stub(GameApi, "ScenEdit_SetEMCON").returns(true)
 
       Recon.launchWZ8(reconState, h6n)
 
@@ -323,7 +309,7 @@ describe("Recon", function()
     end)
 
     it("should keep the entry on the H-6N when the launch fails", function()
-      trackStub(stub(GameApi, "ScenEdit_AddUnit").returns(nil))
+      stub(GameApi, "ScenEdit_AddUnit").returns(nil)
 
       Recon.launchWZ8(reconState, h6n)
 
@@ -331,7 +317,7 @@ describe("Recon", function()
     end)
 
     it("should not create a WZ-8 when no entry is flying the H-6N", function()
-      local addUnitStub = trackStub(stub(GameApi, "ScenEdit_AddUnit"))
+      local addUnitStub = stub(GameApi, "ScenEdit_AddUnit")
       entry.unitGUID = "OTHER-001"
 
       local result = Recon.launchWZ8(reconState, h6n)
@@ -342,10 +328,10 @@ describe("Recon", function()
 
     it("should skip a settled entry and launch only for the active one", function()
       local wz8 = makeUnit({ guid = "WZ8-001" })
-      local addUnitStub = trackStub(stub(GameApi, "ScenEdit_AddUnit").returns(wz8))
-      trackStub(stub(GameApi, "ScenEdit_UpdateUnit").returns(wz8))
-      trackStub(stub(GameApi, "ScenEdit_SetUnit"))
-      trackStub(stub(GameApi, "ScenEdit_SetEMCON").returns(true))
+      local addUnitStub = stub(GameApi, "ScenEdit_AddUnit").returns(wz8)
+      stub(GameApi, "ScenEdit_UpdateUnit").returns(wz8)
+      stub(GameApi, "ScenEdit_SetUnit")
+      stub(GameApi, "ScenEdit_SetEMCON").returns(true)
       local settledEntry = { type = "UAV", unitGUID = "H6N-001", isFinished = true }
       reconState.queue = { settledEntry, entry }
 
@@ -393,13 +379,13 @@ describe("Recon", function()
       local base = makeBase({ embarkedUnits = { Aircraft = { "UAV-001" } } })
       local entry = makeUAVEntry()
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
         if guid == "BASE-001" then return base end
         if guid == "UAV-001" then return uav end
         return nil
-      end))
-      trackStub(stub(GameApi, "ScenEdit_SetDoctrine"))
+      end)
+      stub(GameApi, "ScenEdit_SetDoctrine")
 
       local reconState = makeReconState({ entry })
       Recon.processQueue(makeProcessingContext(reconState))
@@ -411,7 +397,7 @@ describe("Recon", function()
     it("should not launch UAV before takeoff time", function()
       local entry = makeUAVEntry()
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(false))
+      stub(GameUtils, "isAfterStartTime").returns(false)
 
       local reconState = makeReconState({ entry })
       Recon.processQueue(makeProcessingContext(reconState))
@@ -424,8 +410,8 @@ describe("Recon", function()
       local base = makeBase({ embarkedUnits = { Aircraft = {} } })
       local entry = makeUAVEntry()
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(base))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(GameApi, "ScenEdit_GetUnit").returns(base)
 
       local reconState = makeReconState({ entry })
       Recon.processQueue(makeProcessingContext(reconState))
@@ -440,13 +426,13 @@ describe("Recon", function()
       local base = makeBase({ embarkedUnits = { Aircraft = { "UAV-001" } } })
       local entry = makeUAVEntry()
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
         if guid == "BASE-001" then return base end
         if guid == "UAV-001" then return uav end
         return nil
-      end))
-      trackStub(stub(GameApi, "ScenEdit_SetDoctrine"))
+      end)
+      stub(GameApi, "ScenEdit_SetDoctrine")
       local launchSpy = spy.on(uav, "Launch")
 
       local reconState = makeReconState({ entry })
@@ -466,12 +452,12 @@ describe("Recon", function()
       local base = makeBase()
       local entry = makeUAVEntry()
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
         if guid == "BASE-001" then return base end
         return aircraft[guid]
-      end))
-      trackStub(stub(GameApi, "ScenEdit_SetDoctrine"))
+      end)
+      stub(GameApi, "ScenEdit_SetDoctrine")
       local launchSpies = {
         ["UAV-001"] = spy.on(aircraft["UAV-001"], "Launch"),
         ["UAV-002"] = spy.on(aircraft["UAV-002"], "Launch"),
@@ -495,13 +481,13 @@ describe("Recon", function()
       local base = makeBase({ embarkedUnits = { Aircraft = { "UAV-001" } } })
       local entry = makeUAVEntry()
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      local getUnitStub = trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      local getUnitStub = stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
         if guid == "BASE-001" then return base end
         if guid == "UAV-001" then return uav end
         return nil
-      end))
-      trackStub(stub(GameApi, "ScenEdit_SetDoctrine"))
+      end)
+      stub(GameApi, "ScenEdit_SetDoctrine")
 
       local reconState = makeReconState({ entry })
       Recon.processQueue(makeProcessingContext(reconState))
@@ -519,8 +505,8 @@ describe("Recon", function()
     it("should report launch failure when the base cannot be resolved", function()
       local entry = makeUAVEntry()
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      local getUnitStub = trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(nil))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      local getUnitStub = stub(GameApi, "ScenEdit_GetUnit").returns(nil)
 
       local reconState = makeReconState({ entry })
       Recon.processQueue(makeProcessingContext(reconState))
@@ -540,8 +526,8 @@ describe("Recon", function()
       base.embarkedUnits = nil
       local entry = makeUAVEntry()
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(base))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(GameApi, "ScenEdit_GetUnit").returns(base)
 
       local reconState = makeReconState({ entry })
       assert.has_no.Error(function()
@@ -557,8 +543,8 @@ describe("Recon", function()
       base.embarkedUnits = { Boats = {} }
       local entry = makeUAVEntry()
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(base))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(GameApi, "ScenEdit_GetUnit").returns(base)
 
       local reconState = makeReconState({ entry })
       assert.has_no.Error(function()
@@ -573,8 +559,8 @@ describe("Recon", function()
       local entry = makeUAVEntry({ hasLaunched = true, unitGUID = "UAV-001" })
       local uav = makeUnit({ guid = "UAV-001", course = { { latitude = 24.5 } } })
 
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(uav))
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(false))
+      stub(GameApi, "ScenEdit_GetUnit").returns(uav)
+      stub(GameUtils, "isAfterStartTime").returns(false)
 
       local reconState = makeReconState({ entry })
       Recon.processQueue(makeProcessingContext(reconState))
@@ -589,8 +575,8 @@ describe("Recon", function()
       local entry = makeUAVEntry({ hasLaunched = true, unitGUID = "UAV-001" })
       local uav = makeUnit({ guid = "UAV-001", course = {} })
 
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(uav))
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(false))
+      stub(GameApi, "ScenEdit_GetUnit").returns(uav)
+      stub(GameUtils, "isAfterStartTime").returns(false)
 
       local reconState = makeReconState({ entry })
       Recon.processQueue(makeProcessingContext(reconState))
@@ -610,8 +596,8 @@ describe("Recon", function()
       local entry = makeUAVEntry({ hasLaunched = true, unitGUID = "UAV-001" })
 
       -- GetUnit returns nil (destroyed), isAfterStartTime returns false (before endTime)
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(nil))
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(false))
+      stub(GameApi, "ScenEdit_GetUnit").returns(nil)
+      stub(GameUtils, "isAfterStartTime").returns(false)
 
       local reconState = makeReconState({ entry })
       Recon.processQueue(makeProcessingContext(reconState))
@@ -628,9 +614,9 @@ describe("Recon", function()
     it("should mark mission as successful when UAV destroyed after endTime", function()
       local entry = makeUAVEntry({ hasLaunched = true, unitGUID = "UAV-001" })
 
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(nil))
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      local scheduleStub = trackStub(stub(OperationScheduler, "schedule"))
+      stub(GameApi, "ScenEdit_GetUnit").returns(nil)
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      local scheduleStub = stub(OperationScheduler, "schedule")
 
       local reconState = makeReconState({ entry })
       Recon.processQueue(makeProcessingContext(reconState))
@@ -648,9 +634,9 @@ describe("Recon", function()
       local entry = makeUAVEntry({ hasLaunched = true, unitGUID = "UAV-001" })
       local uav = makeUnit({ guid = "UAV-001", course = {} })
 
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(uav))
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      local scheduleStub = trackStub(stub(OperationScheduler, "schedule"))
+      stub(GameApi, "ScenEdit_GetUnit").returns(uav)
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      local scheduleStub = stub(OperationScheduler, "schedule")
 
       local reconState = makeReconState({ entry })
       Recon.processQueue(makeProcessingContext(reconState))
@@ -675,9 +661,9 @@ describe("Recon", function()
       local uav = makeUnit({ guid = "UAV-001", course = {} })
       local target = { guid = "CONTACT-001", latitude = 23.0, longitude = 119.0 }
 
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(uav))
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(GameApi, "ScenEdit_GetContact").returns(target))
+      stub(GameApi, "ScenEdit_GetUnit").returns(uav)
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(GameApi, "ScenEdit_GetContact").returns(target)
 
       local reconState = makeReconState({ entry })
       Recon.processQueue(makeProcessingContext(reconState))
@@ -705,9 +691,9 @@ describe("Recon", function()
       local uav = makeUnit({ guid = "UAV-001", course = {} })
       local target = { guid = "CONTACT-001", latitude = 23.0, longitude = 119.0 }
 
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(uav))
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(GameApi, "ScenEdit_GetContact").returns(target))
+      stub(GameApi, "ScenEdit_GetUnit").returns(uav)
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(GameApi, "ScenEdit_GetContact").returns(target)
 
       local reconState = makeReconState({ entry })
       Recon.processQueue(makeProcessingContext(reconState))
@@ -729,9 +715,9 @@ describe("Recon", function()
       local uav = makeUnit({ guid = "UAV-001", course = {} })
       local target = { guid = "CONTACT-001", latitude = 23.0, longitude = 119.0 }
 
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(uav))
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(GameApi, "ScenEdit_GetContact").returns(target))
+      stub(GameApi, "ScenEdit_GetUnit").returns(uav)
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(GameApi, "ScenEdit_GetContact").returns(target)
 
       local reconState = makeReconState({ entry })
       Recon.processQueue(makeProcessingContext(reconState))
@@ -750,10 +736,10 @@ describe("Recon", function()
       })
       local uav = makeUnit({ guid = "UAV-001", course = {} })
 
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(uav))
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(GameApi, "ScenEdit_GetContact").returns(nil))
-      local scheduleStub = trackStub(stub(OperationScheduler, "schedule"))
+      stub(GameApi, "ScenEdit_GetUnit").returns(uav)
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(GameApi, "ScenEdit_GetContact").returns(nil)
+      local scheduleStub = stub(OperationScheduler, "schedule")
 
       local reconState = makeReconState({ entry })
       Recon.processQueue(makeProcessingContext(reconState))
@@ -776,9 +762,9 @@ describe("Recon", function()
       })
       local uav = makeUnit({ guid = "UAV-001", course = {} })
 
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(uav))
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      local scheduleStub = trackStub(stub(OperationScheduler, "schedule"))
+      stub(GameApi, "ScenEdit_GetUnit").returns(uav)
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      local scheduleStub = stub(OperationScheduler, "schedule")
 
       local reconState = makeReconState({ entry })
       Recon.processQueue(makeProcessingContext(reconState))
@@ -800,9 +786,9 @@ describe("Recon", function()
       entry.speed = nil
       local uav = makeUnit({ guid = "UAV-001", course = {} })
 
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(uav))
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      local scheduleStub = trackStub(stub(OperationScheduler, "schedule"))
+      stub(GameApi, "ScenEdit_GetUnit").returns(uav)
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      local scheduleStub = stub(OperationScheduler, "schedule")
 
       local reconState = makeReconState({ entry })
       Recon.processQueue(makeProcessingContext(reconState))
@@ -817,13 +803,13 @@ describe("Recon", function()
       local entry = makeUAVEntry({ hasLaunched = true, unitGUID = "UAV-001", isTracking = true })
       local uav = makeUnit({ guid = "UAV-001", course = {} })
 
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(uav))
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(GameApi, "Tool_Range").returns(50))
-      trackStub(stub(GameApi, "VP_GetSide").returns({
+      stub(GameApi, "ScenEdit_GetUnit").returns(uav)
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(GameApi, "Tool_Range").returns(50)
+      stub(GameApi, "VP_GetSide").returns({
         unitsBy = function() return { { name = "", guid = "UAV-001" } } end,
-      }))
-      local scheduleStub = trackStub(stub(OperationScheduler, "schedule"))
+      })
+      local scheduleStub = stub(OperationScheduler, "schedule")
 
       local reconState = makeReconState({ entry })
 
@@ -839,7 +825,7 @@ describe("Recon", function()
       assert.is_false(entry.isFinished)
 
       -- Tick 2: the contact is lost, re-settling the entry
-      trackStub(stub(GameApi, "ScenEdit_GetContact").returns(nil))
+      stub(GameApi, "ScenEdit_GetContact").returns(nil)
       Recon.processQueue(makeProcessingContext(reconState))
 
       assert.is_true(entry.isFinished)
@@ -853,8 +839,8 @@ describe("Recon", function()
     it("should finish satellite mission when endTime reached", function()
       local entry = makeSatelliteEntry()
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      local scheduleStub = trackStub(stub(OperationScheduler, "schedule"))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      local scheduleStub = stub(OperationScheduler, "schedule")
 
       local reconState = makeReconState({ entry })
       Recon.processQueue(makeProcessingContext(reconState))
@@ -866,7 +852,7 @@ describe("Recon", function()
     it("should not finish satellite mission before endTime", function()
       local entry = makeSatelliteEntry()
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(false))
+      stub(GameUtils, "isAfterStartTime").returns(false)
 
       local reconState = makeReconState({ entry })
       Recon.processQueue(makeProcessingContext(reconState))
@@ -877,8 +863,8 @@ describe("Recon", function()
     it("should finish SIGINT mission when endTime reached", function()
       local entry = makeSIGINTEntry()
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      local scheduleStub = trackStub(stub(OperationScheduler, "schedule"))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      local scheduleStub = stub(OperationScheduler, "schedule")
 
       local reconState = makeReconState({ entry })
       Recon.processQueue(makeProcessingContext(reconState))
@@ -897,13 +883,13 @@ describe("Recon", function()
       -- the builder default collides with makeUAVEntry's endTime
       local satEntry = makeSatelliteEntry({ endTime = "2026-02-14 09:00:00" })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").invokes(function(time)
+      stub(GameUtils, "isAfterStartTime").invokes(function(time)
         -- UAV takeoff time not reached, satellite endTime reached
         if time == uavEntry.takeoffTime then return false end
         if time == satEntry.endTime then return true end
         return false
-      end))
-      local scheduleStub = trackStub(stub(OperationScheduler, "schedule"))
+      end)
+      local scheduleStub = stub(OperationScheduler, "schedule")
 
       local reconState = makeReconState({ uavEntry, satEntry })
       Recon.processQueue(makeProcessingContext(reconState))
@@ -919,11 +905,11 @@ describe("Recon", function()
     -- ========================================================================
 
     it("should emit a RESUME row when frontline redirect activates", function()
-      trackStub(stub(FrontlineRedirect, "evaluate").returns(true, {
+      stub(FrontlineRedirect, "evaluate").returns(true, {
         action = "activate",
         reason = "attrition_threshold_reached",
         attritionPct = "62.5",
-      }))
+      })
 
       local reconState = makeReconState({})
       Recon.processQueue(makeProcessingContext(reconState))
@@ -957,9 +943,9 @@ describe("Recon", function()
 
     before_each(function()
       aircraft = {}
-      vpGetSideStub = trackStub(stub(GameApi, "VP_GetSide").invokes(function()
+      vpGetSideStub = stub(GameApi, "VP_GetSide").invokes(function()
         return { unitsBy = function() return aircraft end }
-      end))
+      end)
     end)
 
     ---Build a tracking request for a target
@@ -977,9 +963,9 @@ describe("Recon", function()
     it("should assign an airborne UAV of the requested platform to an untracked target", function()
       local queueEntry = makeUAVEntry({ hasLaunched = true, unitGUID = "UAV-001" })
       aircraft = { { guid = "UAV-001" } }
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(
-        makeUnit({ guid = "UAV-001", dbid = UAVDBID, condition = "Airborne" })))
-      trackStub(stub(GameApi, "Tool_Range").returns(50))
+      stub(GameApi, "ScenEdit_GetUnit").returns(
+        makeUnit({ guid = "UAV-001", dbid = UAVDBID, condition = "Airborne" }))
+      stub(GameApi, "Tool_Range").returns(50)
 
       Recon.trackTargets(makeReconState({ queueEntry }), { makeRequest(target) })
 
@@ -991,10 +977,10 @@ describe("Recon", function()
       local entry1 = makeUAVEntry({ hasLaunched = true, unitGUID = "UAV-001" })
       local entry2 = makeUAVEntry({ hasLaunched = true, unitGUID = "UAV-002" })
       aircraft = { { guid = "UAV-001" }, { guid = "UAV-002" } }
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
         return makeUnit({ guid = guid, dbid = UAVDBID, condition = "Airborne" })
-      end))
-      trackStub(stub(GameApi, "Tool_Range").returns(50))
+      end)
+      stub(GameApi, "Tool_Range").returns(50)
 
       Recon.trackTargets(makeReconState({ entry1, entry2 }), {
         makeRequest({ guid = "CONTACT-001" }),
@@ -1009,7 +995,7 @@ describe("Recon", function()
 
     it("should skip the side sweep when the target is already tracked", function()
       local entry = makeUAVEntry({ hasLaunched = true, unitGUID = "UAV-001", trackingTargetGUID = "CONTACT-001" })
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(makeUnit({ guid = "UAV-001" })))
+      stub(GameApi, "ScenEdit_GetUnit").returns(makeUnit({ guid = "UAV-001" }))
 
       Recon.trackTargets(makeReconState({ entry }), { makeRequest(target) })
 
@@ -1022,7 +1008,7 @@ describe("Recon", function()
         unitGUID = "UAV-001",
         trackingTargetGUID = "CONTACT-001",
       })
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(nil))
+      stub(GameApi, "ScenEdit_GetUnit").returns(nil)
 
       Recon.trackTargets(makeReconState({ entry }), { makeRequest(target) })
 
@@ -1068,12 +1054,12 @@ describe("Recon", function()
       local freeUAV = makeUnit({ guid = "UAV-FREE", dbid = UAVDBID, condition = "Airborne" })
       aircraft = { { name = "", guid = "UAV-FREE" } }
 
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
         if guid == "UAV-OLD" then return oldUAV end
         if guid == "UAV-FREE" then return freeUAV end
         return nil
-      end))
-      trackStub(stub(GameApi, "Tool_Range").returns(50))
+      end)
+      stub(GameApi, "Tool_Range").returns(50)
 
       Recon.trackTargets(makeReconState({ settledEntry, freeEntry }), { makeRequest(target) })
 
@@ -1088,7 +1074,7 @@ describe("Recon", function()
         trackingTargetGUID = "CONTACT-001",
         unitGUID = "SAT-001",
       })
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(makeUnit({ guid = "SAT-001" })))
+      stub(GameApi, "ScenEdit_GetUnit").returns(makeUnit({ guid = "SAT-001" }))
 
       Recon.trackTargets(makeReconState({ satEntry }), { makeRequest(target) })
 
@@ -1120,15 +1106,15 @@ describe("Recon", function()
       })
       aircraft = { { guid = "UAV-FAR" }, { guid = "UAV-CLOSE" } }
 
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
         if guid == "UAV-FAR" then return farUAV end
         if guid == "UAV-CLOSE" then return closeUAV end
         return nil
-      end))
-      trackStub(stub(GameApi, "Tool_Range").invokes(function(pos)
+      end)
+      stub(GameApi, "Tool_Range").invokes(function(pos)
         if pos.latitude == 28.0 then return 500 end -- farUAV
         return 100                                  -- closeUAV
-      end))
+      end)
 
       Recon.trackTargets(makeReconState({ farEntry, queueEntry }), { makeRequest(target) })
 
@@ -1141,9 +1127,9 @@ describe("Recon", function()
     it("should not assign a UAV that is not airborne", function()
       local queueEntry = makeUAVEntry({ hasLaunched = true, unitGUID = "UAV-001" })
       aircraft = { { guid = "UAV-001" } }
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(
-        makeUnit({ guid = "UAV-001", dbid = UAVDBID, condition = "Landed" })))
-      trackStub(stub(GameApi, "Tool_Range").returns(50))
+      stub(GameApi, "ScenEdit_GetUnit").returns(
+        makeUnit({ guid = "UAV-001", dbid = UAVDBID, condition = "Landed" }))
+      stub(GameApi, "Tool_Range").returns(50)
 
       Recon.trackTargets(makeReconState({ queueEntry }), { makeRequest(target) })
 
@@ -1154,9 +1140,9 @@ describe("Recon", function()
     it("should not assign a UAV of a different platform", function()
       local queueEntry = makeUAVEntry({ hasLaunched = true, unitGUID = "UAV-001" })
       aircraft = { { guid = "UAV-001" } }
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(
-        makeUnit({ guid = "UAV-001", dbid = 9999, condition = "Airborne" })))
-      trackStub(stub(GameApi, "Tool_Range").returns(50))
+      stub(GameApi, "ScenEdit_GetUnit").returns(
+        makeUnit({ guid = "UAV-001", dbid = 9999, condition = "Airborne" }))
+      stub(GameApi, "Tool_Range").returns(50)
 
       Recon.trackTargets(makeReconState({ queueEntry }), { makeRequest(target) })
 
@@ -1165,9 +1151,9 @@ describe("Recon", function()
 
     it("should report an error when the closest UAV is not in the recon queue", function()
       aircraft = { { guid = "UAV-NOTINQUEUE" } }
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(
-        makeUnit({ guid = "UAV-NOTINQUEUE", dbid = UAVDBID, condition = "Airborne" })))
-      trackStub(stub(GameApi, "Tool_Range").returns(50))
+      stub(GameApi, "ScenEdit_GetUnit").returns(
+        makeUnit({ guid = "UAV-NOTINQUEUE", dbid = UAVDBID, condition = "Airborne" }))
+      stub(GameApi, "Tool_Range").returns(50)
 
       Recon.trackTargets(makeReconState({}), { makeRequest(target) })
 
@@ -1177,9 +1163,9 @@ describe("Recon", function()
     it("should not select UAV beyond max distance threshold", function()
       local queueEntry = makeUAVEntry({ hasLaunched = true, unitGUID = "UAV-001" })
       aircraft = { { guid = "UAV-001" } }
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(
-        makeUnit({ guid = "UAV-001", dbid = UAVDBID, condition = "Airborne" })))
-      trackStub(stub(GameApi, "Tool_Range").returns(1500))
+      stub(GameApi, "ScenEdit_GetUnit").returns(
+        makeUnit({ guid = "UAV-001", dbid = UAVDBID, condition = "Airborne" }))
+      stub(GameApi, "Tool_Range").returns(1500)
 
       Recon.trackTargets(makeReconState({ queueEntry }), { makeRequest(target) })
 
@@ -1189,9 +1175,9 @@ describe("Recon", function()
     it("should skip UAV when Tool_Range returns nil", function()
       local queueEntry = makeUAVEntry({ hasLaunched = true, unitGUID = "UAV-001" })
       aircraft = { { guid = "UAV-001" } }
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(
-        makeUnit({ guid = "UAV-001", dbid = UAVDBID, condition = "Airborne" })))
-      trackStub(stub(GameApi, "Tool_Range").returns(nil))
+      stub(GameApi, "ScenEdit_GetUnit").returns(
+        makeUnit({ guid = "UAV-001", dbid = UAVDBID, condition = "Airborne" }))
+      stub(GameApi, "Tool_Range").returns(nil)
 
       Recon.trackTargets(makeReconState({ queueEntry }), { makeRequest(target) })
 
@@ -1201,7 +1187,7 @@ describe("Recon", function()
     it("should skip units that return nil from GetUnit", function()
       local queueEntry = makeUAVEntry({ hasLaunched = true, unitGUID = "UAV-001" })
       aircraft = { { guid = "UAV-001" } }
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(nil))
+      stub(GameApi, "ScenEdit_GetUnit").returns(nil)
 
       Recon.trackTargets(makeReconState({ queueEntry }), { makeRequest(target) })
 
@@ -1226,16 +1212,16 @@ describe("Recon", function()
       local freeEntry = makeUAVEntry({ hasLaunched = true, unitGUID = "UAV-FREE" })
       aircraft = { { guid = "UAV-BUSY" }, { guid = "UAV-FREE" } }
 
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
         if guid == "UAV-BUSY" then return busyUAV end
         if guid == "UAV-FREE" then return freeUAV end
         return nil
-      end))
+      end)
       -- The busy one is nearer, so distance alone would pick it
-      trackStub(stub(GameApi, "Tool_Range").invokes(function(pos)
+      stub(GameApi, "Tool_Range").invokes(function(pos)
         if pos.latitude == 23.1 then return 10 end
         return 100
-      end))
+      end)
 
       Recon.trackTargets(makeReconState({ busyEntry, freeEntry }), { makeRequest(target) })
 
@@ -1253,9 +1239,9 @@ describe("Recon", function()
       })
       aircraft = { { name = "", guid = "UAV-BUSY" } }
 
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(
-        makeUnit({ guid = "UAV-BUSY", dbid = UAVDBID, condition = "Airborne" })))
-      trackStub(stub(GameApi, "Tool_Range").returns(10))
+      stub(GameApi, "ScenEdit_GetUnit").returns(
+        makeUnit({ guid = "UAV-BUSY", dbid = UAVDBID, condition = "Airborne" }))
+      stub(GameApi, "Tool_Range").returns(10)
 
       Recon.trackTargets(makeReconState({ busyEntry }), { makeRequest(target) })
 
@@ -1273,9 +1259,9 @@ describe("Recon", function()
       })
       aircraft = { { name = "", guid = "UAV-SETTLED" } }
 
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(
-        makeUnit({ guid = "UAV-SETTLED", dbid = UAVDBID, condition = "Airborne" })))
-      trackStub(stub(GameApi, "Tool_Range").returns(10))
+      stub(GameApi, "ScenEdit_GetUnit").returns(
+        makeUnit({ guid = "UAV-SETTLED", dbid = UAVDBID, condition = "Airborne" }))
+      stub(GameApi, "Tool_Range").returns(10)
 
       Recon.trackTargets(makeReconState({ settledEntry }), { makeRequest(target) })
 
@@ -1321,13 +1307,13 @@ describe("Recon", function()
       -- And it launches like any other entry on the next tick
       local uav = makeUnit({ guid = "UAV-001" })
       local base = makeBase({ embarkedUnits = { Aircraft = { "UAV-001" } } })
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
         if guid == "BASE-001" then return base end
         if guid == "UAV-001" then return uav end
         return nil
-      end))
-      trackStub(stub(GameApi, "ScenEdit_SetDoctrine"))
+      end)
+      stub(GameApi, "ScenEdit_SetDoctrine")
 
       Recon.processQueue({
         config = makeConfig(),
@@ -1392,7 +1378,7 @@ describe("Recon", function()
     it("should deep copy the config queue to avoid mutating the original", function()
       local reconConfig = { queue = { { type = "satellite", endTime = "2026-02-14 08:00:00" } } }
       local reconState = {}
-      local deepCopySpy = trackStub(spy.on(Utils, "deepCopy"))
+      local deepCopySpy = spy.on(Utils, "deepCopy")
       Recon.initQueue(reconConfig, reconState)
 
       assert.spy(deepCopySpy).was.called()
@@ -1440,15 +1426,15 @@ describe("Recon", function()
     ---Stub time helpers so addEntry sees the fixed timeline above
     ---@param flightTime number Flight time (seconds) returned for the template course
     local function stubTimeline(flightTime)
-      trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(CURRENT_TIMESTAMP))
-      trackStub(stub(GameUtils, "calculatePathDistanceAndTime").returns(100, flightTime))
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").invokes(function(datetimeStr)
+      stub(GameApi, "ScenEdit_CurrentTime").returns(CURRENT_TIMESTAMP)
+      stub(GameUtils, "calculatePathDistanceAndTime").returns(100, flightTime)
+      stub(Utils, "parseDatetimeToTimestamp").invokes(function(datetimeStr)
         local timestamp = TIMESTAMPS[datetimeStr]
         if not timestamp then
           error("No test timestamp mapping for: " .. tostring(datetimeStr))
         end
         return timestamp
-      end))
+      end)
     end
 
     it("should insert UAV entry when flight ends by the next pass", function()
@@ -1711,15 +1697,15 @@ describe("Recon", function()
         ["2026-02-14 08:30:00"] = 8500,  -- inserted UAV end (before next satellite)
         ["2026-02-14 12:00:00"] = 12000, -- next satellite pass end
       }
-      trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(8100))
-      trackStub(stub(GameUtils, "calculatePathDistanceAndTime").returns(100, 500)) -- end = 8600
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").invokes(function(datetimeStr)
+      stub(GameApi, "ScenEdit_CurrentTime").returns(8100)
+      stub(GameUtils, "calculatePathDistanceAndTime").returns(100, 500) -- end = 8600
+      stub(Utils, "parseDatetimeToTimestamp").invokes(function(datetimeStr)
         local timestamp = TS[datetimeStr]
         if not timestamp then
           error("No test timestamp mapping for: " .. tostring(datetimeStr))
         end
         return timestamp
-      end))
+      end)
 
       local template = makeUAVTemplate()
       local insertedUAV = makeUAVEntry({

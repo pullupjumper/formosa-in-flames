@@ -5,18 +5,14 @@ local LaneGeometry = require("src.modules.landingOps.laneGeometry")
 local GameApi = require("src.utils.gameApi")
 local Logger = require("src.utils.logger")
 local constants = require("src.core.constants")
-local StubTracker = require("spec.support.stubTracker")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("ObstacleClearing", function()
-  local trackStub = StubTracker.track
+  autoRevert(before_each, after_each)
 
   before_each(function()
-    trackStub(stub(Logger, "log"))
-    trackStub(stub(Logger, "error"))
-  end)
-
-  after_each(function()
-    StubTracker.revertAll()
+    stub(Logger, "log")
+    stub(Logger, "error")
   end)
 
   local CENTER = { latitude = 25.0, longitude = 121.0 }
@@ -44,15 +40,15 @@ describe("ObstacleClearing", function()
   end
 
   before_each(function()
-    trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+    stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
       return guid == "BOAT-ALIVE" and { guid = guid } or nil
-    end))
-    trackStub(stub(GameApi, "ScenEdit_GetReferencePoints").returns({
+    end)
+    stub(GameApi, "ScenEdit_GetReferencePoints").returns({
       LaneGeometry.buildPoint(frame, 0, -500),
       LaneGeometry.buildPoint(frame, 0, 500),
       LaneGeometry.buildPoint(frame, 300, 500),
       LaneGeometry.buildPoint(frame, 300, -500),
-    }))
+    })
   end)
 
   ---@param cells SBJ__ObstacleCellEntry[]

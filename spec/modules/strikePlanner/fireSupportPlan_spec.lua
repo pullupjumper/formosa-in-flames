@@ -7,33 +7,18 @@ local Logger = require("src.utils.logger")
 local AttackManager = require("src.modules.attackManager")
 local MissileSystem = require("src.modules.missileSystem.init")
 local constants = require("src.core.constants")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("FireSupportPlan", function()
-  ---@type luassert.spy[]
-  local activeStubs
+  autoRevert(before_each, after_each)
+
   ---@type luassert.spy
   local logStub
   ---@type luassert.spy
   local currentTimeStub
-  ---Track and register test stub for automatic cleanup.
-  ---@param s any
-  ---@return luassert.spy
-  local function trackStub(s)
-    table.insert(activeStubs, s)
-    return s
-  end
-
   before_each(function()
-    activeStubs = {}
-    logStub = trackStub(stub(Logger, "log"))
-    currentTimeStub = trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(0))
-  end)
-
-  after_each(function()
-    for _, s in ipairs(activeStubs) do
-      s:revert()
-    end
-    activeStubs = {}
+    logStub = stub(Logger, "log")
+    currentTimeStub = stub(GameApi, "ScenEdit_CurrentTime").returns(0)
   end)
 
   -- ============================================================================
@@ -97,8 +82,8 @@ describe("FireSupportPlan", function()
   describe("matrix filtering", function()
     it("should skip finished matrices", function()
       local plannerState = makePlannerState({ matrixFinished = true })
-      local stubIsAfter = trackStub(stub(GameUtils, "isAfterStartTime"))
-      local stubGetUnit = trackStub(stub(GameApi, "ScenEdit_GetUnit"))
+      local stubIsAfter = stub(GameUtils, "isAfterStartTime")
+      local stubGetUnit = stub(GameApi, "ScenEdit_GetUnit")
 
       FireSupportPlan.process(CONFIG, plannerState)
 
@@ -108,8 +93,8 @@ describe("FireSupportPlan", function()
 
     it("should skip non-activated matrices", function()
       local plannerState = makePlannerState({ isActivated = false })
-      local stubIsAfter = trackStub(stub(GameUtils, "isAfterStartTime"))
-      local stubGetUnit = trackStub(stub(GameApi, "ScenEdit_GetUnit"))
+      local stubIsAfter = stub(GameUtils, "isAfterStartTime")
+      local stubGetUnit = stub(GameApi, "ScenEdit_GetUnit")
 
       FireSupportPlan.process(CONFIG, plannerState)
 
@@ -133,8 +118,8 @@ describe("FireSupportPlan", function()
   describe("task processing", function()
     it("should skip finished tasks", function()
       local plannerState = makePlannerState({ taskFinished = true })
-      local stubIsAfter = trackStub(stub(GameUtils, "isAfterStartTime"))
-      local stubGetUnit = trackStub(stub(GameApi, "ScenEdit_GetUnit"))
+      local stubIsAfter = stub(GameUtils, "isAfterStartTime")
+      local stubGetUnit = stub(GameApi, "ScenEdit_GetUnit")
 
       FireSupportPlan.process(CONFIG, plannerState)
 
@@ -144,8 +129,8 @@ describe("FireSupportPlan", function()
 
     it("should skip tasks whose start time has not been reached", function()
       local plannerState = makePlannerState({})
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(false))
-      local stubGetUnit = trackStub(stub(GameApi, "ScenEdit_GetUnit"))
+      stub(GameUtils, "isAfterStartTime").returns(false)
+      local stubGetUnit = stub(GameApi, "ScenEdit_GetUnit")
 
       FireSupportPlan.process(CONFIG, plannerState)
 
@@ -161,8 +146,8 @@ describe("FireSupportPlan", function()
     it("should send each launcher to its firing point through MissileSystem", function()
       local plannerState = makePlannerState({ launcherState = constants.MISSILE_UNIT_POSTURE.HIDE })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      local stubSend = trackStub(stub(MissileSystem, "sendToFiringPoint").returns(false, false))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      local stubSend = stub(MissileSystem, "sendToFiringPoint").returns(false, false)
 
       FireSupportPlan.process(CONFIG, plannerState)
 
@@ -176,9 +161,9 @@ describe("FireSupportPlan", function()
       local plannerState = makePlannerState({ launcherState = constants.MISSILE_UNIT_POSTURE.STATIC })
       local mockUnit = { guid = "UNIT-1", name = "Battery-1" }
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(mockUnit))
-      trackStub(stub(AttackManager, "attackContacts").returns(0))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(GameApi, "ScenEdit_GetUnit").returns(mockUnit)
+      stub(AttackManager, "attackContacts").returns(0)
 
       FireSupportPlan.process(CONFIG, plannerState)
 
@@ -188,9 +173,9 @@ describe("FireSupportPlan", function()
 
     it("should remove destroyed unit, close emptied task and finish matrix", function()
       local plannerState = makePlannerState({})
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(nil))
-      local stubAttack = trackStub(stub(AttackManager, "attackContacts"))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(GameApi, "ScenEdit_GetUnit").returns(nil)
+      local stubAttack = stub(AttackManager, "attackContacts")
 
       FireSupportPlan.process(CONFIG, plannerState)
 
@@ -206,8 +191,8 @@ describe("FireSupportPlan", function()
     it("should remove a launcher that has no runtime context", function()
       local plannerState = makePlannerState({})
       plannerState.ground.missileSystemTypes.srbm.launchers["Battery-1"] = nil
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns({ guid = "UNIT-1", name = "Battery-1" }))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(GameApi, "ScenEdit_GetUnit").returns({ guid = "UNIT-1", name = "Battery-1" })
 
       FireSupportPlan.process(CONFIG, plannerState)
 
@@ -220,8 +205,8 @@ describe("FireSupportPlan", function()
       local plannerState = makePlannerState({ launcherState = constants.MISSILE_UNIT_POSTURE.REPOSITIONING })
       local mockUnit = { guid = "UNIT-1", name = "Battery-1" }
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(mockUnit))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(GameApi, "ScenEdit_GetUnit").returns(mockUnit)
 
       FireSupportPlan.process(CONFIG, plannerState)
 
@@ -237,13 +222,13 @@ describe("FireSupportPlan", function()
         state = constants.MISSILE_UNIT_POSTURE.REPOSITIONING
       }
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(name)
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(name)
         if name == "Battery-1" then return { guid = "U1", name = "Battery-1" } end
         if name == "Battery-2" then return { guid = "U2", name = "Battery-2" } end
         return nil
-      end))
-      trackStub(stub(MissileSystem, "sendToFiringPoint").returns(false, false))
+      end)
+      stub(MissileSystem, "sendToFiringPoint").returns(false, false)
 
       FireSupportPlan.process(CONFIG, plannerState)
 
@@ -265,12 +250,12 @@ describe("FireSupportPlan", function()
         state = constants.MISSILE_UNIT_POSTURE.STATIC
       }
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(name)
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(name)
         if name == "Battery-2" then return { guid = "U2", name = "Battery-2" } end
         return nil
-      end))
-      local stubAttack = trackStub(stub(AttackManager, "attackContacts").returns(2))
+      end)
+      local stubAttack = stub(AttackManager, "attackContacts").returns(2)
 
       FireSupportPlan.process(CONFIG, plannerState)
 
@@ -303,12 +288,12 @@ describe("FireSupportPlan", function()
         state = constants.MISSILE_UNIT_POSTURE.STATIC
       }
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(name)
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(name)
         if name == "Battery-2" then return { guid = "U2", name = "Battery-2" } end
         return nil
-      end))
-      local stubAttack = trackStub(stub(AttackManager, "attackContacts").returns(1))
+      end)
+      local stubAttack = stub(AttackManager, "attackContacts").returns(1)
 
       FireSupportPlan.process(CONFIG, plannerState)
 
@@ -329,9 +314,9 @@ describe("FireSupportPlan", function()
     it("should call attackContacts and mark task finished when result > 0", function()
       local plannerState = makePlannerState({ launcherState = constants.MISSILE_UNIT_POSTURE.STATIC })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns({ guid = "U1", name = "Battery-1" }))
-      local stubAttack = trackStub(stub(AttackManager, "attackContacts").returns(4))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(GameApi, "ScenEdit_GetUnit").returns({ guid = "U1", name = "Battery-1" })
+      local stubAttack = stub(AttackManager, "attackContacts").returns(4)
 
       FireSupportPlan.process(CONFIG, plannerState)
 
@@ -352,9 +337,9 @@ describe("FireSupportPlan", function()
         state = constants.MISSILE_UNIT_POSTURE.STATIC
       }
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns({ guid = "U1", name = "Battery-1" }))
-      local stubAttack = trackStub(stub(AttackManager, "attackContacts").returns(2))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(GameApi, "ScenEdit_GetUnit").returns({ guid = "U1", name = "Battery-1" })
+      local stubAttack = stub(AttackManager, "attackContacts").returns(2)
 
       FireSupportPlan.process(CONFIG, plannerState)
 
@@ -368,9 +353,9 @@ describe("FireSupportPlan", function()
     it("should not mark task finished when attackContacts returns 0", function()
       local plannerState = makePlannerState({ launcherState = constants.MISSILE_UNIT_POSTURE.STATIC })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns({ guid = "U1", name = "Battery-1" }))
-      trackStub(stub(AttackManager, "attackContacts").returns(0))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(GameApi, "ScenEdit_GetUnit").returns({ guid = "U1", name = "Battery-1" })
+      stub(AttackManager, "attackContacts").returns(0)
 
       FireSupportPlan.process(CONFIG, plannerState)
 
@@ -385,9 +370,9 @@ describe("FireSupportPlan", function()
         minTargetCount = 2
       })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns({ guid = "U1", name = "Battery-1" }))
-      local stubAttack = trackStub(stub(AttackManager, "attackContacts").returns(0))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(GameApi, "ScenEdit_GetUnit").returns({ guid = "U1", name = "Battery-1" })
+      local stubAttack = stub(AttackManager, "attackContacts").returns(0)
 
       FireSupportPlan.process(CONFIG, plannerState)
 
@@ -402,10 +387,10 @@ describe("FireSupportPlan", function()
       local plannerState = makePlannerState({ launcherState = constants.MISSILE_UNIT_POSTURE.HIDE })
       local mockUnit = { guid = "UNIT-1", name = "Battery-1" }
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(mockUnit))
-      trackStub(stub(MissileSystem, "sendToFiringPoint").returns(false, false))
-      local stubAttack = trackStub(stub(AttackManager, "attackContacts"))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(GameApi, "ScenEdit_GetUnit").returns(mockUnit)
+      stub(MissileSystem, "sendToFiringPoint").returns(false, false)
+      local stubAttack = stub(AttackManager, "attackContacts")
 
       FireSupportPlan.process(CONFIG, plannerState)
 
@@ -422,9 +407,9 @@ describe("FireSupportPlan", function()
       local plannerState = makePlannerState({ launcherState = constants.MISSILE_UNIT_POSTURE.STATIC })
       currentTimeStub.returns(5000)
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns({ guid = "U1", name = "Battery-1" }))
-      trackStub(stub(AttackManager, "attackContacts").returns(4))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(GameApi, "ScenEdit_GetUnit").returns({ guid = "U1", name = "Battery-1" })
+      stub(AttackManager, "attackContacts").returns(4)
 
       FireSupportPlan.process(CONFIG, plannerState)
 
@@ -445,9 +430,9 @@ describe("FireSupportPlan", function()
       }
       currentTimeStub.returns(5000)
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns({ guid = "U1", name = "Battery-1" }))
-      trackStub(stub(AttackManager, "attackContacts").returns(4))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(GameApi, "ScenEdit_GetUnit").returns({ guid = "U1", name = "Battery-1" })
+      stub(AttackManager, "attackContacts").returns(4)
 
       FireSupportPlan.process(CONFIG, plannerState)
 
@@ -458,9 +443,9 @@ describe("FireSupportPlan", function()
       local plannerState = makePlannerState({ launcherState = constants.MISSILE_UNIT_POSTURE.STATIC })
       currentTimeStub.returns(5000)
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns({ guid = "U1", name = "Battery-1" }))
-      trackStub(stub(AttackManager, "attackContacts").returns(0))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(GameApi, "ScenEdit_GetUnit").returns({ guid = "U1", name = "Battery-1" })
+      stub(AttackManager, "attackContacts").returns(0)
 
       FireSupportPlan.process(CONFIG, plannerState)
 
@@ -472,9 +457,9 @@ describe("FireSupportPlan", function()
       plannerState.ground.missileSystemTypes.srbm.launchers["Battery-1"].stowStartTime = 1000
       currentTimeStub.returns(5000)
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns({ guid = "U1", name = "Battery-1" }))
-      trackStub(stub(AttackManager, "attackContacts").returns(4))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(GameApi, "ScenEdit_GetUnit").returns({ guid = "U1", name = "Battery-1" })
+      stub(AttackManager, "attackContacts").returns(4)
 
       FireSupportPlan.process(CONFIG, plannerState)
 
@@ -491,13 +476,13 @@ describe("FireSupportPlan", function()
       }
       currentTimeStub.returns(7777)
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(name)
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(name)
         if name == "Battery-1" then return { guid = "U1", name = "Battery-1" } end
         if name == "Battery-2" then return { guid = "U2", name = "Battery-2" } end
         return nil
-      end))
-      trackStub(stub(AttackManager, "attackContacts").returns(4))
+      end)
+      stub(AttackManager, "attackContacts").returns(4)
 
       FireSupportPlan.process(CONFIG, plannerState)
 
@@ -514,11 +499,11 @@ describe("FireSupportPlan", function()
     it("should mark matrix as finished when all tasks are finished", function()
       local plannerState = makePlannerState({ launcherState = constants.MISSILE_UNIT_POSTURE.STATIC })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns({ guid = "U1", name = "Battery-1" }))
-      trackStub(stub(AttackManager, "attackContacts").invokes(function(opts)
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(GameApi, "ScenEdit_GetUnit").returns({ guid = "U1", name = "Battery-1" })
+      stub(AttackManager, "attackContacts").invokes(function(opts)
         return #opts.contacts > 0 and 2 or 0
-      end))
+      end)
 
       FireSupportPlan.process(CONFIG, plannerState)
 
@@ -552,11 +537,11 @@ describe("FireSupportPlan", function()
         }
       })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns({ guid = "U1", name = "Battery-1" }))
-      trackStub(stub(AttackManager, "attackContacts").invokes(function(opts)
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(GameApi, "ScenEdit_GetUnit").returns({ guid = "U1", name = "Battery-1" })
+      stub(AttackManager, "attackContacts").invokes(function(opts)
         return #opts.contacts > 0 and 2 or 0
-      end))
+      end)
 
       FireSupportPlan.process(CONFIG, plannerState)
 
@@ -595,9 +580,9 @@ describe("FireSupportPlan", function()
         }
       }
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns({ guid = "U1", name = "Battery-1" }))
-      trackStub(stub(AttackManager, "attackContacts").returns(2))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(GameApi, "ScenEdit_GetUnit").returns({ guid = "U1", name = "Battery-1" })
+      stub(AttackManager, "attackContacts").returns(2)
 
       FireSupportPlan.process(CONFIG, plannerState)
 
@@ -614,9 +599,9 @@ describe("FireSupportPlan", function()
     it("should log strike results when attacks are executed", function()
       local plannerState = makePlannerState({ launcherState = constants.MISSILE_UNIT_POSTURE.STATIC })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns({ guid = "U1", name = "Battery-1" }))
-      trackStub(stub(AttackManager, "attackContacts").returns(4))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(GameApi, "ScenEdit_GetUnit").returns({ guid = "U1", name = "Battery-1" })
+      stub(AttackManager, "attackContacts").returns(4)
 
       FireSupportPlan.process(CONFIG, plannerState)
 
@@ -632,9 +617,9 @@ describe("FireSupportPlan", function()
       local plannerState = makePlannerState({ launcherState = constants.MISSILE_UNIT_POSTURE.HIDE })
       local mockUnit = { guid = "UNIT-1", name = "Battery-1" }
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(mockUnit))
-      trackStub(stub(MissileSystem, "sendToFiringPoint").returns(false, false))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(GameApi, "ScenEdit_GetUnit").returns(mockUnit)
+      stub(MissileSystem, "sendToFiringPoint").returns(false, false)
 
       FireSupportPlan.process(CONFIG, plannerState)
 
@@ -670,9 +655,9 @@ describe("FireSupportPlan", function()
     it("should not log when attack returns zero and units are in position", function()
       local plannerState = makePlannerState({ launcherState = constants.MISSILE_UNIT_POSTURE.STATIC })
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns({ guid = "U1", name = "Battery-1" }))
-      trackStub(stub(AttackManager, "attackContacts").returns(0))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(GameApi, "ScenEdit_GetUnit").returns({ guid = "U1", name = "Battery-1" })
+      stub(AttackManager, "attackContacts").returns(0)
 
       FireSupportPlan.process(CONFIG, plannerState)
 
@@ -681,9 +666,9 @@ describe("FireSupportPlan", function()
 
     it("should log WARN dead_unit_cleanup with removed unit names and taskClosed", function()
       local plannerState = makePlannerState({})
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(nil))
-      trackStub(stub(AttackManager, "attackContacts").returns(0))
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(GameApi, "ScenEdit_GetUnit").returns(nil)
+      stub(AttackManager, "attackContacts").returns(0)
 
       FireSupportPlan.process(CONFIG, plannerState)
 
@@ -703,12 +688,12 @@ describe("FireSupportPlan", function()
         state = constants.MISSILE_UNIT_POSTURE.STATIC
       }
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(name)
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(name)
         if name == "Battery-2" then return { guid = "U2", name = "Battery-2" } end
         return nil
-      end))
-      trackStub(stub(AttackManager, "attackContacts").returns(0))
+      end)
+      stub(AttackManager, "attackContacts").returns(0)
 
       FireSupportPlan.process(CONFIG, plannerState)
 
@@ -728,11 +713,11 @@ describe("FireSupportPlan", function()
         state = constants.MISSILE_UNIT_POSTURE.HIDE
       }
 
-      trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(name)
+      stub(GameUtils, "isAfterStartTime").returns(true)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(name)
         return { guid = "U-" .. name, name = name }
-      end))
-      trackStub(stub(MissileSystem, "sendToFiringPoint").returns(false, false))
+      end)
+      stub(MissileSystem, "sendToFiringPoint").returns(false, false)
 
       FireSupportPlan.process(CONFIG, plannerState)
 

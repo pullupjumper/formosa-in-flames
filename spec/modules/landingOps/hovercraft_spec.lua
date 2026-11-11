@@ -5,19 +5,15 @@ local LaneGeometry = require("src.modules.landingOps.laneGeometry")
 local GameApi = require("src.utils.gameApi")
 local Logger = require("src.utils.logger")
 local constants = require("src.core.constants")
-local StubTracker = require("spec.support.stubTracker")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("Hovercraft", function()
-  local trackStub = StubTracker.track
+  autoRevert(before_each, after_each)
 
   before_each(function()
-    trackStub(stub(Logger, "log"))
-    trackStub(stub(Logger, "error"))
-    trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(0))
-  end)
-
-  after_each(function()
-    StubTracker.revertAll()
+    stub(Logger, "log")
+    stub(Logger, "error")
+    stub(GameApi, "ScenEdit_CurrentTime").returns(0)
   end)
 
   local ORIGIN = { latitude = 25.0, longitude = 121.0 }
@@ -99,11 +95,11 @@ describe("Hovercraft", function()
       embarkedUnits = { [constants.PLATFORM_TYPES.BOATS] = { craft.guid } },
       inArea = function() return true end,
     }
-    trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+    stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
       if guid == "LHD-1" then return ship end
       if guid == craft.guid then return craft end
       return nil
-    end))
+    end)
   end
 
   describe("launchHovercraft", function()
@@ -207,7 +203,7 @@ describe("Hovercraft", function()
     local stubUnload
 
     before_each(function()
-      stubUnload = trackStub(stub(GameApi, "ScenEdit_UnloadCargo"))
+      stubUnload = stub(GameApi, "ScenEdit_UnloadCargo")
     end)
 
     ---@param phase string
@@ -217,8 +213,8 @@ describe("Hovercraft", function()
     end
 
     it("should unload a hovercraft that reaches its parking slot", function()
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns({ guid = "LCAC-1", RTB = spy.new(function() end) }))
-      trackStub(stub(GameApi, "Tool_Range").returns(0.05))
+      stub(GameApi, "ScenEdit_GetUnit").returns({ guid = "LCAC-1", RTB = spy.new(function() end) })
+      stub(GameApi, "Tool_Range").returns(0.05)
       local zoneState = buildState("enroute")
 
       Hovercraft.updateHovercraft(CONFIG, zoneState)
@@ -238,14 +234,14 @@ describe("Hovercraft", function()
       ---@return table craft
       local function stubCraft(course)
         local craft = { guid = "LCAC-1", course = course, RTB = spy.new(function() end) }
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(craft))
-        trackStub(stub(GameApi, "Tool_Range").returns(2))
+        stub(GameApi, "ScenEdit_GetUnit").returns(craft)
+        stub(GameApi, "Tool_Range").returns(2)
         return craft
       end
 
       it("should teleport an en-route hovercraft to its parking slot and clear its course", function()
         local craft = stubCraft({ { latitude = 25.5, longitude = 121.5 } })
-        local stubSetUnit = trackStub(stub(GameApi, "ScenEdit_SetUnit"))
+        local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
         local zoneState = buildState("enroute")
 
         Hovercraft.updateHovercraft(buildTeleportConfig({ enabled = true, teleportLanding = true }), zoneState)
@@ -256,7 +252,7 @@ describe("Hovercraft", function()
 
       it("should not teleport when landing teleport is off", function()
         local craft = stubCraft({ { latitude = 25.5, longitude = 121.5 } })
-        local stubSetUnit = trackStub(stub(GameApi, "ScenEdit_SetUnit"))
+        local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
 
         Hovercraft.updateHovercraft(buildTeleportConfig({ enabled = true, teleportLanding = false }), buildState("enroute"))
 
@@ -266,7 +262,7 @@ describe("Hovercraft", function()
 
       it("should not teleport a hovercraft that is no longer en route", function()
         stubCraft({ { latitude = 25.5, longitude = 121.5 } })
-        local stubSetUnit = trackStub(stub(GameApi, "ScenEdit_SetUnit"))
+        local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
 
         Hovercraft.updateHovercraft(buildTeleportConfig({ enabled = true, teleportLanding = true }), buildState("unloading"))
 
@@ -276,8 +272,8 @@ describe("Hovercraft", function()
 
     it("should neither unload nor return a hovercraft still under way", function()
       local craft = { guid = "LCAC-1", condition = constants.UNIT_CONDITIONS.UNDERWAY, RTB = spy.new(function() end) }
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(craft))
-      trackStub(stub(GameApi, "Tool_Range").returns(2))
+      stub(GameApi, "ScenEdit_GetUnit").returns(craft)
+      stub(GameApi, "Tool_Range").returns(2)
       local zoneState = buildState("enroute")
 
       Hovercraft.updateHovercraft(CONFIG, zoneState)
@@ -289,7 +285,7 @@ describe("Hovercraft", function()
 
     it("should keep waiting while the cargo is still transferring", function()
       local craft = { guid = "LCAC-1", condition = constants.UNIT_CONDITIONS.TRANSFERRING_CARGO, RTB = spy.new(function() end) }
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(craft))
+      stub(GameApi, "ScenEdit_GetUnit").returns(craft)
       local zoneState = buildState("unloading")
 
       Hovercraft.updateHovercraft(CONFIG, zoneState)
@@ -300,7 +296,7 @@ describe("Hovercraft", function()
 
     it("should send a hovercraft home once its cargo is out", function()
       local craft = { guid = "LCAC-1", condition = constants.UNIT_CONDITIONS.UNDERWAY, RTB = spy.new(function() end) }
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(craft))
+      stub(GameApi, "ScenEdit_GetUnit").returns(craft)
       local zoneState = buildState("unloading")
 
       Hovercraft.updateHovercraft(CONFIG, zoneState)
@@ -312,7 +308,7 @@ describe("Hovercraft", function()
 
     it("should not touch a hovercraft already returning", function()
       local craft = { guid = "LCAC-1", condition = constants.UNIT_CONDITIONS.UNDERWAY, RTB = spy.new(function() end) }
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(craft))
+      stub(GameApi, "ScenEdit_GetUnit").returns(craft)
       local zoneState = buildState("returning")
 
       Hovercraft.updateHovercraft(CONFIG, zoneState)
@@ -322,7 +318,7 @@ describe("Hovercraft", function()
     end)
 
     it("should stop looking up a hovercraft that is no longer found", function()
-      local getUnit = trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(nil))
+      local getUnit = stub(GameApi, "ScenEdit_GetUnit").returns(nil)
       local zoneState = buildState("enroute")
 
       Hovercraft.updateHovercraft(CONFIG, zoneState)
@@ -332,7 +328,7 @@ describe("Hovercraft", function()
     end)
 
     it("should free the parking slot of a hovercraft that is no longer found", function()
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(nil))
+      stub(GameApi, "ScenEdit_GetUnit").returns(nil)
       local zoneState = buildState("enroute")
       zoneState.laneSlots = { ["W1-B1"] = { "LCAC-1" } }
 
@@ -374,10 +370,10 @@ describe("Hovercraft", function()
         inArea = function() return false end,
         embarkedUnits = { [constants.PLATFORM_TYPES.BOATS] = { craft.guid } },
       }
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
         if guid == "LHD-1" then return outside end
         return craft
-      end))
+      end)
       local zoneState = {}
 
       assert.is_false(Hovercraft.hasUnlaunchedHovercraft(zone, zoneState, ships))

@@ -5,21 +5,18 @@ local AcvWave = require("src.modules.landingOps.acvWave")
 local GameApi = require("src.utils.gameApi")
 local Logger = require("src.utils.logger")
 local constants = require("src.core.constants")
-local StubTracker = require("spec.support.stubTracker")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("AmphibiousAssault", function()
+  autoRevert(before_each, after_each)
+
   ---@type luassert.spy
   local logStub
-  local trackStub = StubTracker.track
 
   before_each(function()
-    logStub = trackStub(stub(Logger, "log"))
-    trackStub(stub(Logger, "warn"))
-    trackStub(stub(Logger, "error"))
-  end)
-
-  after_each(function()
-    StubTracker.revertAll()
+    logStub = stub(Logger, "log")
+    stub(Logger, "warn")
+    stub(Logger, "error")
   end)
 
   ---Create a landing mission descriptor
@@ -183,8 +180,8 @@ describe("AmphibiousAssault", function()
     end
 
     before_each(function()
-      stubGetUnit = trackStub(stub(GameApi, "ScenEdit_GetUnit"))
-      stubGetReferencePoints = trackStub(stub(GameApi, "ScenEdit_GetReferencePoints").returns({ center }))
+      stubGetUnit = stub(GameApi, "ScenEdit_GetUnit")
+      stubGetReferencePoints = stub(GameApi, "ScenEdit_GetReferencePoints").returns({ center })
     end)
 
     it("should move the formation to the middle of the 2-4 nm band keeping its shape", function()
@@ -314,8 +311,8 @@ describe("AmphibiousAssault", function()
       stubGetUnit.invokes(function(id)
         return ({ ["SAG Alpha"] = sagUnit, ["D-1"] = destroyer, ["F-1"] = frigate })[id]
       end)
-      trackStub(stub(GameApi, "World_GetPointFromBearing").returns({ latitude = 24.01, longitude = 120.01 }))
-      local setUnit = trackStub(stub(GameApi, "ScenEdit_SetUnit"))
+      stub(GameApi, "World_GetPointFromBearing").returns({ latitude = 24.01, longitude = 120.01 })
+      local setUnit = stub(GameApi, "ScenEdit_SetUnit")
 
       local zone = buildZone()
       zone.sags = { { groupName = "SAG Alpha", to = { amphibiousVehicleStagingArea = sagCourse } } }
@@ -408,8 +405,8 @@ describe("AmphibiousAssault", function()
         byGuid[overrides.guid] = buildUnit(overrides)
         table.insert(sideUnits, { guid = overrides.guid })
       end
-      trackStub(stub(GameApi, "VP_GetSide").returns({ units = sideUnits }))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid) return byGuid[guid] end))
+      stub(GameApi, "VP_GetSide").returns({ units = sideUnits })
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid) return byGuid[guid] end)
     end
 
     ---Build an inArea method true only for the given CAS area
@@ -445,8 +442,8 @@ describe("AmphibiousAssault", function()
 
     -- A unit listed on the side but already gone must not break the count
     it("should skip side units that no longer resolve", function()
-      trackStub(stub(GameApi, "VP_GetSide").returns({ units = { { guid = "GONE" } } }))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(nil))
+      stub(GameApi, "VP_GetSide").returns({ units = { { guid = "GONE" } } })
+      stub(GameApi, "ScenEdit_GetUnit").returns(nil)
 
       local result = AmphibiousAssault.countUnitsInEachArea(config.red.amphibOps.zones)
 
@@ -527,7 +524,7 @@ describe("AmphibiousAssault", function()
       local ship = buildLaunchShip()
       local amphibOps = buildAmphibOpsConfig()
       local zoneStates, zoneState = buildZoneStates(constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING)
-      local stubRelease = trackStub(stub(AcvWave, "release").returns({ count = 2, isEmpty = false, isPaused = false }))
+      local stubRelease = stub(AcvWave, "release").returns({ count = 2, isEmpty = false, isPaused = false })
 
       local result = AmphibiousAssault.launchACV(amphibOps, zoneStates, ship)
 
@@ -537,7 +534,7 @@ describe("AmphibiousAssault", function()
 
     it("should not release before the zone reaches ASSAULT_LANDING", function()
       local zoneStates = buildZoneStates(constants.AMPHIBIOUS_PHASES.OBSTACLE_CLEARING)
-      local stubRelease = trackStub(stub(AcvWave, "release"))
+      local stubRelease = stub(AcvWave, "release")
 
       local result = AmphibiousAssault.launchACV(buildAmphibOpsConfig(), zoneStates, buildLaunchShip())
 
@@ -547,7 +544,7 @@ describe("AmphibiousAssault", function()
 
     it("should return false when the ship is in no zone's ACV area", function()
       local zoneStates = buildZoneStates(constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING)
-      local stubRelease = trackStub(stub(AcvWave, "release"))
+      local stubRelease = stub(AcvWave, "release")
 
       local result = AmphibiousAssault.launchACV(buildAmphibOpsConfig(), zoneStates,
         buildLaunchShip({ inArea = function() return false end }))
@@ -570,7 +567,7 @@ describe("AmphibiousAssault", function()
     for _, case in ipairs(SHIP_CASES) do
       it("should " .. (case.isReleased and "" or "not ") .. "release ACVs from " .. case.label, function()
         local zoneStates = buildZoneStates(constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING)
-        local stubRelease = trackStub(stub(AcvWave, "release").returns({ count = 1, isEmpty = false, isPaused = false }))
+        local stubRelease = stub(AcvWave, "release").returns({ count = 1, isEmpty = false, isPaused = false })
 
         local result = AmphibiousAssault.launchACV(buildAmphibOpsConfig(), zoneStates, buildLaunchShip(case.overrides))
 
@@ -588,7 +585,7 @@ describe("AmphibiousAssault", function()
         ZoneBravo = { phase = constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING },
       }
       local ship = buildLaunchShip({ inArea = function(_, area) return area == zone2.landing.acv.area end })
-      local stubRelease = trackStub(stub(AcvWave, "release").returns({ count = 1, isEmpty = false, isPaused = false }))
+      local stubRelease = stub(AcvWave, "release").returns({ count = 1, isEmpty = false, isPaused = false })
 
       AmphibiousAssault.launchACV(amphibOps, zoneStates, ship)
 
@@ -603,7 +600,7 @@ describe("AmphibiousAssault", function()
         ZoneBravo = { phase = constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING },
       }
       local ship = buildLaunchShip()
-      local stubRelease = trackStub(stub(AcvWave, "release").returns({ count = 1, isEmpty = false, isPaused = false }))
+      local stubRelease = stub(AcvWave, "release").returns({ count = 1, isEmpty = false, isPaused = false })
 
       AmphibiousAssault.launchACV(amphibOps, zoneStates, ship)
 
@@ -611,7 +608,7 @@ describe("AmphibiousAssault", function()
     end)
 
     it("should return false when there are no operational zones", function()
-      local stubRelease = trackStub(stub(AcvWave, "release"))
+      local stubRelease = stub(AcvWave, "release")
 
       local result = AmphibiousAssault.launchACV(buildAmphibOpsConfig({ zones = {} }), {}, buildLaunchShip())
 
@@ -624,8 +621,8 @@ describe("AmphibiousAssault", function()
       local ship = buildLaunchShip({ RTB = function(_, force) wasRTB = force end })
       local amphibOps = buildAmphibOpsConfig({ zones = { buildZone({ movement = { baseGUID = "BASE-001" } }) } })
       local zoneStates = buildZoneStates(constants.AMPHIBIOUS_PHASES.COMPLETED)
-      trackStub(stub(AcvWave, "release").returns({ count = 0, isEmpty = true, isPaused = false }))
-      local stubHost = trackStub(stub(GameApi, "ScenEdit_HostUnitToParent").returns(true))
+      stub(AcvWave, "release").returns({ count = 0, isEmpty = true, isPaused = false })
+      local stubHost = stub(GameApi, "ScenEdit_HostUnitToParent").returns(true)
 
       local result = AmphibiousAssault.launchACV(amphibOps, zoneStates, ship)
 
@@ -638,8 +635,8 @@ describe("AmphibiousAssault", function()
       local wasRTB = false
       local ship = buildLaunchShip({ RTB = function() wasRTB = true end })
       local zoneStates = buildZoneStates(constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING)
-      trackStub(stub(AcvWave, "release").returns({ count = 0, isEmpty = false, isPaused = true }))
-      local stubHost = trackStub(stub(GameApi, "ScenEdit_HostUnitToParent"))
+      stub(AcvWave, "release").returns({ count = 0, isEmpty = false, isPaused = true })
+      local stubHost = stub(GameApi, "ScenEdit_HostUnitToParent")
 
       local result = AmphibiousAssault.launchACV(buildAmphibOpsConfig(), zoneStates, ship)
 
@@ -654,7 +651,7 @@ describe("AmphibiousAssault", function()
 
     ---@param units table<string, table>
     local function stubUnits(units)
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid) return units[guid] end))
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid) return units[guid] end)
     end
 
     it("should return true when a ship in the ACV area still carries ACVs", function()

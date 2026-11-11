@@ -3,14 +3,10 @@
 local OperationBatch = require("src.modules.strikePlanner.operationBatch")
 local GameApi = require("src.utils.gameApi")
 local Utils = require("src.utils.utils")
-local StubTracker = require("spec.support.stubTracker")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("OperationBatch", function()
-  local trackStub = StubTracker.track
-
-  after_each(function()
-    StubTracker.revertAll()
-  end)
+  autoRevert(before_each, after_each)
 
   local BATCH_TIME = "2026-02-14 08:00:00"
   local TRIGGER_TIME = Utils.parseDatetimeToTimestamp(BATCH_TIME)
@@ -433,7 +429,7 @@ describe("OperationBatch", function()
         makeOperationBatch({ time = "2026-02-14 06:00:00", operations = { makeOperation({ type = "air" }) } }),
         makeOperationBatch({ time = "2026-02-14 08:00:00", operations = { airOperation, groundOperation } }),
       }
-      trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(Utils.parseDatetimeToTimestamp("2026-02-14 10:00:00")))
+      stub(GameApi, "ScenEdit_CurrentTime").returns(Utils.parseDatetimeToTimestamp("2026-02-14 10:00:00"))
 
       local snapshot = OperationBatch.findMostRecentSnapshot(batches)
 
@@ -450,7 +446,7 @@ describe("OperationBatch", function()
         makeOperationBatch({ time = "2026-02-14 12:00:00" }),
         makeOperationBatch({ time = "2026-02-14 18:00:00" }),
       }
-      trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(Utils.parseDatetimeToTimestamp("2026-02-14 08:00:00")))
+      stub(GameApi, "ScenEdit_CurrentTime").returns(Utils.parseDatetimeToTimestamp("2026-02-14 08:00:00"))
 
       local snapshot = OperationBatch.findMostRecentSnapshot(batches)
 
@@ -465,7 +461,7 @@ describe("OperationBatch", function()
         makeOperationBatch({ time = "2026-02-14 06:00:00", operations = { makeOperation() } }),
         makeOperationBatch({ time = "2026-02-14 08:00:00", operations = { makeOperation() } }),
       }
-      trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(Utils.parseDatetimeToTimestamp("2026-02-14 12:00:00")))
+      stub(GameApi, "ScenEdit_CurrentTime").returns(Utils.parseDatetimeToTimestamp("2026-02-14 12:00:00"))
 
       local snapshot = OperationBatch.findMostRecentSnapshot(batches)
 
@@ -480,7 +476,7 @@ describe("OperationBatch", function()
         makeOperationBatch({ time = "2026-02-14 14:00:00" }),
         makeOperationBatch({ time = "2026-02-14 06:00:00" }),
       }
-      trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(Utils.parseDatetimeToTimestamp("2026-02-14 10:00:00")))
+      stub(GameApi, "ScenEdit_CurrentTime").returns(Utils.parseDatetimeToTimestamp("2026-02-14 10:00:00"))
 
       local snapshot = OperationBatch.findMostRecentSnapshot(batches)
 
@@ -489,7 +485,7 @@ describe("OperationBatch", function()
     end)
 
     it("should return empty snapshot for an empty batch list", function()
-      trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(1000))
+      stub(GameApi, "ScenEdit_CurrentTime").returns(1000)
 
       local snapshot = OperationBatch.findMostRecentSnapshot({})
 
@@ -500,7 +496,7 @@ describe("OperationBatch", function()
     end)
 
     it("should return empty snapshot when GameApi returns nil", function()
-      trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(nil))
+      stub(GameApi, "ScenEdit_CurrentTime").returns(nil)
 
       local snapshot = OperationBatch.findMostRecentSnapshot({ makeOperationBatch() })
 
@@ -514,7 +510,7 @@ describe("OperationBatch", function()
         makeOperationBatch({ time = "2026-02-14 12:00:00" }),
         makeOperationBatch({ time = "2026-02-14 18:00:00" }),
       }
-      trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(Utils.parseDatetimeToTimestamp("2026-02-14 06:00:00")))
+      stub(GameApi, "ScenEdit_CurrentTime").returns(Utils.parseDatetimeToTimestamp("2026-02-14 06:00:00"))
 
       local snapshot = OperationBatch.findMostRecentSnapshot(batches)
 
@@ -529,7 +525,7 @@ describe("OperationBatch", function()
         makeOperationBatch({ time = "2026-02-14 06:00:00" }),
         makeOperationBatch({ time = "2026-02-14 08:00:00" }),
       }
-      trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(Utils.parseDatetimeToTimestamp("2026-02-14 20:00:00")))
+      stub(GameApi, "ScenEdit_CurrentTime").returns(Utils.parseDatetimeToTimestamp("2026-02-14 20:00:00"))
 
       local snapshot = OperationBatch.findMostRecentSnapshot(batches)
 
@@ -540,7 +536,7 @@ describe("OperationBatch", function()
     it("should handle a batch with nil operations", function()
       local batch = makeOperationBatch({ time = "2026-02-14 08:00:00" })
       batch.operations = nil
-      trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(Utils.parseDatetimeToTimestamp("2026-02-14 10:00:00")))
+      stub(GameApi, "ScenEdit_CurrentTime").returns(Utils.parseDatetimeToTimestamp("2026-02-14 10:00:00"))
 
       local snapshot = OperationBatch.findMostRecentSnapshot({ batch })
 
@@ -552,7 +548,7 @@ describe("OperationBatch", function()
     it("should treat a batch at exactly current time as past", function()
       local operation = makeOperation({ type = "ground" })
       local exactTime = "2026-02-14 08:00:00"
-      trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(Utils.parseDatetimeToTimestamp(exactTime)))
+      stub(GameApi, "ScenEdit_CurrentTime").returns(Utils.parseDatetimeToTimestamp(exactTime))
 
       local snapshot = OperationBatch.findMostRecentSnapshot({
         makeOperationBatch({ time = exactTime, operations = { operation } }),

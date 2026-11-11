@@ -4,23 +4,20 @@ local ShipMovement = require("src.modules.landingOps.shipMovement")
 local GameApi = require("src.utils.gameApi")
 local Logger = require("src.utils.logger")
 local constants = require("src.core.constants")
-local StubTracker = require("spec.support.stubTracker")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("ShipMovement", function()
+  autoRevert(before_each, after_each)
+
   ---@type luassert.spy
   local logStub
   ---@type luassert.spy
   local errorStub
-  local trackStub = StubTracker.track
 
   before_each(function()
-    logStub = trackStub(stub(Logger, "log"))
-    trackStub(stub(Logger, "warn"))
-    errorStub = trackStub(stub(Logger, "error"))
-  end)
-
-  after_each(function()
-    StubTracker.revertAll()
+    logStub = stub(Logger, "log")
+    stub(Logger, "warn")
+    errorStub = stub(Logger, "error")
   end)
 
   ---Create a ship unit with sensible defaults
@@ -204,7 +201,7 @@ describe("ShipMovement", function()
       local filteredUnits = { { guid = "SHIP-001" } }
       local calculationResult = buildCalculationResult(shipRowMap)
 
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(unit))
+      stub(GameApi, "ScenEdit_GetUnit").returns(unit)
 
       local config = buildAmphibOpsConfig()
       local zone = config.zones[1]
@@ -226,7 +223,7 @@ describe("ShipMovement", function()
       local filteredUnits = { { guid = "SHIP-001" } }
       local calculationResult = buildCalculationResult(shipRowMap)
 
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(unit))
+      stub(GameApi, "ScenEdit_GetUnit").returns(unit)
 
       local config = buildAmphibOpsConfig()
       local zone = config.zones[1]
@@ -251,7 +248,7 @@ describe("ShipMovement", function()
       local filteredUnits = { { guid = "SHIP-001" } }
       local calculationResult = buildCalculationResult(shipRowMap)
 
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(unit))
+      stub(GameApi, "ScenEdit_GetUnit").returns(unit)
 
       local config = buildAmphibOpsConfig()
       local zone = config.zones[1]
@@ -271,7 +268,7 @@ describe("ShipMovement", function()
       local filteredUnits = { { guid = "SHIP-001" } }
       local calculationResult = buildCalculationResult(shipRowMap)
 
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(unit))
+      stub(GameApi, "ScenEdit_GetUnit").returns(unit)
 
       local config = buildAmphibOpsConfig()
       local zone = config.zones[1]
@@ -291,7 +288,7 @@ describe("ShipMovement", function()
       local filteredUnits = { { guid = "SHIP-001" } }
       local calculationResult = buildCalculationResult(shipRowMap)
 
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(unit))
+      stub(GameApi, "ScenEdit_GetUnit").returns(unit)
 
       local config = buildAmphibOpsConfig()
       local zone = config.zones[1]
@@ -311,7 +308,7 @@ describe("ShipMovement", function()
       local filteredUnits = { { guid = "SHIP-001" } }
       local calculationResult = buildCalculationResult(shipRowMap)
 
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(unit))
+      stub(GameApi, "ScenEdit_GetUnit").returns(unit)
 
       local config = buildAmphibOpsConfig()
       local zone = config.zones[1]
@@ -329,7 +326,7 @@ describe("ShipMovement", function()
       local filteredUnits = { { guid = "SHIP-001" }, { guid = "SHIP-002" } }
       local calculationResult = buildCalculationResult(shipRowMap)
 
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(unit))
+      stub(GameApi, "ScenEdit_GetUnit").returns(unit)
 
       local config = buildAmphibOpsConfig()
       local zone = config.zones[1]
@@ -348,8 +345,8 @@ describe("ShipMovement", function()
       local filteredUnits = { { guid = "SHIP-001" } }
       local calculationResult = buildCalculationResult(shipRowMap)
 
-      local stubSetUnit = trackStub(stub(GameApi, "ScenEdit_SetUnit"))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(unit))
+      local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
+      stub(GameApi, "ScenEdit_GetUnit").returns(unit)
 
       local config = buildAmphibOpsConfig({ debug = { enabled = true } })
       local zone = config.zones[1]
@@ -373,7 +370,7 @@ describe("ShipMovement", function()
       local filteredUnits = {}
       local calculationResult = buildCalculationResult()
 
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(sagUnit))
+      stub(GameApi, "ScenEdit_GetUnit").returns(sagUnit)
 
       local config = buildAmphibOpsConfig({ sags = { sagDesc } })
       local zone = config.zones[1]
@@ -394,12 +391,12 @@ describe("ShipMovement", function()
       })
       local filteredUnits = {}
       local calculationResult = buildCalculationResult()
-      local stubSetUnit = trackStub(stub(GameApi, "ScenEdit_SetUnit"))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(id)
+      local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(id)
         if id == "SAG Alpha" then return sagUnit end
         if id == "DDG-001" then return destroyer end
         return nil
-      end))
+      end)
 
       local config = buildAmphibOpsConfig({ sags = { sagDesc }, debug = { enabled = true } })
       local zone = config.zones[1]
@@ -424,14 +421,14 @@ describe("ShipMovement", function()
       local filteredUnits = {}
       local calculationResult = buildCalculationResult()
       local behindPoint = buildLocation({ latitude = 24.5, longitude = 120.5 })
-      local stubSetUnit = trackStub(stub(GameApi, "ScenEdit_SetUnit"))
-      local stubGetPoint = trackStub(stub(GameApi, "World_GetPointFromBearing").returns(behindPoint))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(id)
+      local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
+      stub(GameApi, "World_GetPointFromBearing").returns(behindPoint)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(id)
         if id == "SAG Alpha" then return sagUnit end
         if id == "DDG-001" then return ddg1 end
         if id == "DDG-002" then return ddg2 end
         return nil
-      end))
+      end)
 
       local config = buildAmphibOpsConfig({ sags = { sagDesc }, debug = { enabled = true } })
       local zone = config.zones[1]
@@ -455,14 +452,14 @@ describe("ShipMovement", function()
       local filteredUnits = {}
       local calculationResult = buildCalculationResult()
       local flankPoint = buildLocation({ latitude = 24.3, longitude = 120.3 })
-      local stubSetUnit = trackStub(stub(GameApi, "ScenEdit_SetUnit"))
-      local stubGetPoint = trackStub(stub(GameApi, "World_GetPointFromBearing").returns(flankPoint))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(id)
+      local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
+      local stubGetPoint = stub(GameApi, "World_GetPointFromBearing").returns(flankPoint)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(id)
         if id == "SAG Alpha" then return sagUnit end
         if id == "FFG-001" then return frigate1 end
         if id == "FFG-002" then return frigate2 end
         return nil
-      end))
+      end)
 
       local config = buildAmphibOpsConfig({ sags = { sagDesc }, debug = { enabled = true } })
       local zone = config.zones[1]
@@ -481,7 +478,7 @@ describe("ShipMovement", function()
       local filteredUnits = { { guid = "MISSING-001" } }
       local calculationResult = buildCalculationResult()
 
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(nil))
+      stub(GameApi, "ScenEdit_GetUnit").returns(nil)
 
       local config = buildAmphibOpsConfig()
       local zone = config.zones[1]
@@ -499,7 +496,7 @@ describe("ShipMovement", function()
       local filteredUnits = { { guid = "SHIP-001" } }
       local calculationResult = buildCalculationResult(shipRowMap)
 
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(unit))
+      stub(GameApi, "ScenEdit_GetUnit").returns(unit)
 
       local config = buildAmphibOpsConfig()
       local zone = config.zones[1]
@@ -513,7 +510,7 @@ describe("ShipMovement", function()
       local filteredUnits = {}
       local calculationResult = buildCalculationResult()
 
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(nil))
+      stub(GameApi, "ScenEdit_GetUnit").returns(nil)
 
       local config = buildAmphibOpsConfig({ sags = { sagDesc } })
       local zone = config.zones[1]
@@ -532,7 +529,7 @@ describe("ShipMovement", function()
       local filteredUnits = { { guid = "SHIP-001" } }
       local calculationResult = {}
 
-      local stubGetUnit = trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(unit))
+      local stubGetUnit = stub(GameApi, "ScenEdit_GetUnit").returns(unit)
 
       local config = buildAmphibOpsConfig()
       local zone = config.zones[1]
@@ -548,7 +545,7 @@ describe("ShipMovement", function()
     it("should fail and log when calculationResult is nil", function()
       local filteredUnits = { { guid = "SHIP-001" } }
 
-      local stubGetUnit = trackStub(stub(GameApi, "ScenEdit_GetUnit"))
+      local stubGetUnit = stub(GameApi, "ScenEdit_GetUnit")
 
       local config = buildAmphibOpsConfig()
       local zone = config.zones[1]
@@ -570,7 +567,7 @@ describe("ShipMovement", function()
       local filteredUnits = { { guid = "SHIP-001" } }
       local calculationResult = buildCalculationResult(shipRowMap)
 
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(unit))
+      stub(GameApi, "ScenEdit_GetUnit").returns(unit)
 
       local config = buildAmphibOpsConfig()
       local zone = config.zones[1]
@@ -590,7 +587,7 @@ describe("ShipMovement", function()
       local filteredUnits = {}
       local calculationResult = buildCalculationResult()
 
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(sagUnit))
+      stub(GameApi, "ScenEdit_GetUnit").returns(sagUnit)
 
       local config = buildAmphibOpsConfig({ sags = { sagDesc }, debug = { enabled = true } })
       local zone = config.zones[1]
@@ -606,7 +603,7 @@ describe("ShipMovement", function()
       local filteredUnits = {}
       local calculationResult = buildCalculationResult()
 
-      trackStub(stub(GameApi, "ScenEdit_GetUnit"))
+      stub(GameApi, "ScenEdit_GetUnit")
 
       local config = buildAmphibOpsConfig({ sags = { sagDesc } })
       local zone = config.zones[1]
@@ -626,11 +623,11 @@ describe("ShipMovement", function()
       local filteredUnits = {}
       local calculationResult = buildCalculationResult()
 
-      local stubSetUnit = trackStub(stub(GameApi, "ScenEdit_SetUnit"))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(id)
+      local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(id)
         if id == "SAG Alpha" then return sagUnit end
         return nil
-      end))
+      end)
 
       local config = buildAmphibOpsConfig({ sags = { sagDesc }, debug = { enabled = true } })
       local zone = config.zones[1]
@@ -651,13 +648,13 @@ describe("ShipMovement", function()
       local filteredUnits = {}
       local calculationResult = buildCalculationResult()
 
-      local stubSetUnit = trackStub(stub(GameApi, "ScenEdit_SetUnit"))
-      trackStub(stub(GameApi, "World_GetPointFromBearing").returns(nil))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(id)
+      local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
+      stub(GameApi, "World_GetPointFromBearing").returns(nil)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(id)
         if id == "SAG Alpha" then return sagUnit end
         if id == "FFG-001" then return frigate end
         return nil
-      end))
+      end)
 
       local config = buildAmphibOpsConfig({ sags = { sagDesc }, debug = { enabled = true } })
       local zone = config.zones[1]
@@ -677,8 +674,8 @@ describe("ShipMovement", function()
       local filteredUnits = { { guid = "SHIP-001" } }
       local calculationResult = buildCalculationResult(shipRowMap)
 
-      local stubSetUnit = trackStub(stub(GameApi, "ScenEdit_SetUnit"))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(unit))
+      local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
+      stub(GameApi, "ScenEdit_GetUnit").returns(unit)
 
       local config = buildAmphibOpsConfig()
       local zone = config.zones[1]
@@ -696,8 +693,8 @@ describe("ShipMovement", function()
       local filteredUnits = {}
       local calculationResult = buildCalculationResult()
 
-      local stubSetUnit = trackStub(stub(GameApi, "ScenEdit_SetUnit"))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(sagUnit))
+      local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
+      stub(GameApi, "ScenEdit_GetUnit").returns(sagUnit)
 
       local config = buildAmphibOpsConfig({ sags = { sagDesc } })
       local zone = config.zones[1]
@@ -712,8 +709,8 @@ describe("ShipMovement", function()
     local stubGetRPs, stubGetPoint
 
     before_each(function()
-      stubGetRPs = trackStub(stub(GameApi, "ScenEdit_GetReferencePoints"))
-      stubGetPoint = trackStub(stub(GameApi, "World_GetPointFromBearing"))
+      stubGetRPs = stub(GameApi, "ScenEdit_GetReferencePoints")
+      stubGetPoint = stub(GameApi, "World_GetPointFromBearing")
     end)
 
     it("should create the operation entry in calculationResult when it does not exist", function()
@@ -935,7 +932,7 @@ describe("ShipMovement", function()
   describe("movement details", function()
     ---@param unitMap table<string, table>
     local function stubUnits(unitMap)
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(id) return unitMap[id] end))
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(id) return unitMap[id] end)
     end
 
     it("should send successive ships of one type to successive locations", function()
@@ -953,8 +950,8 @@ describe("ShipMovement", function()
     end)
 
     it("should start every ship type at its first location after the positions are built", function()
-      trackStub(stub(GameApi, "ScenEdit_GetReferencePoints").returns({ buildLocation() }))
-      trackStub(stub(GameApi, "World_GetPointFromBearing").returns(buildLocation()))
+      stub(GameApi, "ScenEdit_GetReferencePoints").returns({ buildLocation() })
+      stub(GameApi, "World_GetPointFromBearing").returns(buildLocation())
       local config = buildAmphibOpsConfig()
       local calculationResult = {}
 
@@ -974,8 +971,8 @@ describe("ShipMovement", function()
         D2 = buildUnit({ guid = "D2", dbid = constants.PLATFORMS.TYPE_052D }),
         D3 = buildUnit({ guid = "D3", dbid = constants.PLATFORMS.TYPE_052D }),
       })
-      trackStub(stub(GameApi, "ScenEdit_SetUnit"))
-      local stubGetPoint = trackStub(stub(GameApi, "World_GetPointFromBearing").returns(buildLocation()))
+      stub(GameApi, "ScenEdit_SetUnit")
+      local stubGetPoint = stub(GameApi, "World_GetPointFromBearing").returns(buildLocation())
       local config = buildAmphibOpsConfig({ sags = { sagDesc }, debug = { enabled = true } })
 
       ShipMovement.moveToHoldingAreas(config.zones[1], buildCalculationResult(), {}, config)
@@ -996,8 +993,8 @@ describe("ShipMovement", function()
       local sagDesc = buildSAGDescriptor()
       local sagUnit = buildUnit({ guid = "SAG-001", group = { unitlist = { "F1" } } })
       stubUnits({ ["SAG Alpha"] = sagUnit, F1 = buildUnit({ guid = "F1", dbid = constants.PLATFORMS.TYPE_054A }) })
-      trackStub(stub(GameApi, "ScenEdit_SetUnit"))
-      local stubGetPoint = trackStub(stub(GameApi, "World_GetPointFromBearing").returns(buildLocation()))
+      stub(GameApi, "ScenEdit_SetUnit")
+      local stubGetPoint = stub(GameApi, "World_GetPointFromBearing").returns(buildLocation())
       local config = buildAmphibOpsConfig({ sags = { sagDesc }, debug = { enabled = true } })
 
       ShipMovement.moveToHoldingAreas(config.zones[1], buildCalculationResult(), {}, config)
@@ -1011,8 +1008,8 @@ describe("ShipMovement", function()
         F1 = buildUnit({ guid = "F1", dbid = constants.PLATFORMS.TYPE_054A }),
         OTHER = buildUnit({ guid = "OTHER", dbid = constants.PLATFORMS.FERRY }),
       })
-      trackStub(stub(GameApi, "ScenEdit_SetUnit"))
-      trackStub(stub(GameApi, "World_GetPointFromBearing").returns(buildLocation()))
+      stub(GameApi, "ScenEdit_SetUnit")
+      stub(GameApi, "World_GetPointFromBearing").returns(buildLocation())
       local sagUnit = buildUnit({ guid = "SAG-001", group = { unitlist = { "D1", "GONE", "F1", "OTHER" } } })
 
       local positioned, skipped = ShipMovement.teleportSagToFormation(sagUnit, buildLocation(), 180)
@@ -1056,7 +1053,7 @@ describe("ShipMovement", function()
     it("should clear the SAG course once its ships are teleported in fast-forward", function()
       local sagUnit = buildUnit({ guid = "SAG-001", group = { unitlist = { "D1" } } })
       stubUnits({ ["SAG Alpha"] = sagUnit, D1 = buildUnit({ guid = "D1", dbid = constants.PLATFORMS.TYPE_052D }) })
-      trackStub(stub(GameApi, "ScenEdit_SetUnit"))
+      stub(GameApi, "ScenEdit_SetUnit")
       local config = buildAmphibOpsConfig({ sags = { buildSAGDescriptor() }, debug = { enabled = true } })
 
       ShipMovement.moveToHoldingAreas(config.zones[1], buildCalculationResult(), {}, config)

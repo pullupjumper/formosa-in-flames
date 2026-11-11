@@ -1,6 +1,5 @@
 ---@diagnostic disable: need-check-nil, assign-type-mismatch, cast-local-type, param-type-mismatch, inject-field, missing-fields
 local stub = require("luassert.stub")
-local StubTracker = require("spec.support.stubTracker")
 local PositionZones = require("src.modules.missileSystem.positionZones")
 local Triggers = require("src.modules.missileSystem.triggers")
 local GameApi = require("src.utils.gameApi")
@@ -8,22 +7,19 @@ local GameUtils = require("src.utils.gameUtils")
 local Logger = require("src.utils.logger")
 local constants = require("src.core.constants")
 local LogRows = require("spec.support.logRows")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("MissileSystem PositionZones", function()
+  autoRevert(before_each, after_each)
+
   ---@type luassert.spy
   local logStub
   ---@type luassert.spy
   local errorStub
 
-  local trackStub = StubTracker.stub
-
   before_each(function()
-    logStub = trackStub(Logger, "log")
-    errorStub = trackStub(Logger, "error")
-  end)
-
-  after_each(function()
-    StubTracker.revertAll()
+    logStub = stub(Logger, "log")
+    errorStub = stub(Logger, "error")
   end)
 
   describe("rebuild", function()
@@ -39,14 +35,14 @@ describe("MissileSystem PositionZones", function()
       }
       local createdZones = {}
 
-      trackStub(GameApi, "ScenEdit_GetEvent").returns({ triggers = {} })
-      trackStub(GameApi, "VP_GetSide").returns({ standardzones = {} })
-      trackStub(GameUtils, "normalizeToRPArray").invokes(function(zone)
+      stub(GameApi, "ScenEdit_GetEvent").returns({ triggers = {} })
+      stub(GameApi, "VP_GetSide").returns({ standardzones = {} })
+      stub(GameUtils, "normalizeToRPArray").invokes(function(zone)
         return zone.area
       end)
-      trackStub(GameApi, "ScenEdit_SetTrigger").returns(true)
-      trackStub(GameApi, "ScenEdit_SetEventTrigger").returns(true)
-      trackStub(GameApi, "ScenEdit_AddZone").invokes(function(_, zoneType, opts)
+      stub(GameApi, "ScenEdit_SetTrigger").returns(true)
+      stub(GameApi, "ScenEdit_SetEventTrigger").returns(true)
+      stub(GameApi, "ScenEdit_AddZone").invokes(function(_, zoneType, opts)
         local zone = {
           description = opts.description,
           area = opts.area,
@@ -80,14 +76,14 @@ describe("MissileSystem PositionZones", function()
       local maskZoneType
       local maskZone
 
-      trackStub(GameApi, "ScenEdit_GetEvent").returns({ triggers = {} })
-      trackStub(GameApi, "VP_GetSide").returns({ standardzones = {} })
-      trackStub(GameUtils, "normalizeToRPArray").invokes(function(zone)
+      stub(GameApi, "ScenEdit_GetEvent").returns({ triggers = {} })
+      stub(GameApi, "VP_GetSide").returns({ standardzones = {} })
+      stub(GameUtils, "normalizeToRPArray").invokes(function(zone)
         return { zone.description .. "-RP-1", zone.description .. "-RP-2" }
       end)
-      trackStub(GameApi, "ScenEdit_SetTrigger").returns(true)
-      trackStub(GameApi, "ScenEdit_SetEventTrigger").returns(true)
-      trackStub(GameApi, "ScenEdit_AddZone").invokes(function(_, zoneType, opts)
+      stub(GameApi, "ScenEdit_SetTrigger").returns(true)
+      stub(GameApi, "ScenEdit_SetEventTrigger").returns(true)
+      stub(GameApi, "ScenEdit_AddZone").invokes(function(_, zoneType, opts)
         local zone = {
           description = opts.description,
           area = opts.area,
@@ -127,15 +123,15 @@ describe("MissileSystem PositionZones", function()
         }
       }
 
-      trackStub(GameApi, "ScenEdit_GetEvent").returns({ triggers = {} })
-      trackStub(GameApi, "VP_GetSide").returns({ standardzones = {} })
-      trackStub(GameUtils, "normalizeToRPArray").invokes(function(zone)
+      stub(GameApi, "ScenEdit_GetEvent").returns({ triggers = {} })
+      stub(GameApi, "VP_GetSide").returns({ standardzones = {} })
+      stub(GameUtils, "normalizeToRPArray").invokes(function(zone)
         return zone.area
       end)
-      trackStub(GameApi, "ScenEdit_SetTrigger").returns(true)
-      trackStub(GameApi, "ScenEdit_SetEventTrigger").returns(nil)
-      trackStub(GameApi, "ScenEdit_AddUnit").returns({ guid = "WAREHOUSE-1" })
-      trackStub(GameApi, "ScenEdit_AddZone").invokes(function(_, zoneType, opts)
+      stub(GameApi, "ScenEdit_SetTrigger").returns(true)
+      stub(GameApi, "ScenEdit_SetEventTrigger").returns(nil)
+      stub(GameApi, "ScenEdit_AddUnit").returns({ guid = "WAREHOUSE-1" })
+      stub(GameApi, "ScenEdit_AddZone").invokes(function(_, zoneType, opts)
         return {
           description = opts.description,
           area = opts.area,
@@ -182,18 +178,18 @@ describe("MissileSystem PositionZones", function()
         mask = { area = { "LEFT-MASK-1", "LEFT-MASK-2" } },
       }
 
-      trackStub(GameApi, "VP_GetSide").returns(sideObj)
-      trackStub(GameApi, "ScenEdit_GetEvent").returns({
+      stub(GameApi, "VP_GetSide").returns(sideObj)
+      stub(GameApi, "ScenEdit_GetEvent").returns({
         triggers = {
           { UnitEntersArea = { Description = leftTrigger, Area = zones["RL/1/LEFT"].area } },
           { UnitEntersArea = { Description = keptTrigger, Area = zones["RL/1/KEPT"].area } },
         },
       })
-      local removeZoneStub = trackStub(GameApi, "ScenEdit_RemoveZone").returns(true)
-      local setTriggerStub = trackStub(GameApi, "ScenEdit_SetTrigger").returns(true)
-      local setEventTriggerStub = trackStub(GameApi, "ScenEdit_SetEventTrigger").returns(true)
-      local deleteRPStub = trackStub(GameApi, "ScenEdit_DeleteReferencePoint").returns(true)
-      local deleteUnitStub = trackStub(GameApi, "ScenEdit_DeleteUnit").returns(true)
+      local removeZoneStub = stub(GameApi, "ScenEdit_RemoveZone").returns(true)
+      local setTriggerStub = stub(GameApi, "ScenEdit_SetTrigger").returns(true)
+      local setEventTriggerStub = stub(GameApi, "ScenEdit_SetEventTrigger").returns(true)
+      local deleteRPStub = stub(GameApi, "ScenEdit_DeleteReferencePoint").returns(true)
+      local deleteUnitStub = stub(GameApi, "ScenEdit_DeleteUnit").returns(true)
 
       PositionZones.update(side, {}, { leftArea }, { POS.RELOAD_POINT })
 
@@ -252,16 +248,16 @@ describe("MissileSystem PositionZones", function()
     ---Zones, triggers and warehouses all succeed unless `zoneOutcome` says a description fails
     before_each(function()
       zoneOutcome = {}
-      trackStub(GameApi, "ScenEdit_DeleteReferencePoint").returns(true)
-      trackStub(GameApi, "VP_GetSide").returns({ standardzones = {} })
-      trackStub(GameApi, "ScenEdit_GetEvent").returns({ triggers = {} })
-      trackStub(GameUtils, "normalizeToRPArray").invokes(function(zone)
+      stub(GameApi, "ScenEdit_DeleteReferencePoint").returns(true)
+      stub(GameApi, "VP_GetSide").returns({ standardzones = {} })
+      stub(GameApi, "ScenEdit_GetEvent").returns({ triggers = {} })
+      stub(GameUtils, "normalizeToRPArray").invokes(function(zone)
         return { zone.description .. "-RP" }
       end)
-      setTriggerStub = trackStub(GameApi, "ScenEdit_SetTrigger").returns(true)
-      setEventTriggerStub = trackStub(GameApi, "ScenEdit_SetEventTrigger").returns(true)
-      addUnitStub = trackStub(GameApi, "ScenEdit_AddUnit").returns({ guid = "WAREHOUSE-1" })
-      trackStub(GameApi, "ScenEdit_AddZone").invokes(function(_, _, opts)
+      setTriggerStub = stub(GameApi, "ScenEdit_SetTrigger").returns(true)
+      setEventTriggerStub = stub(GameApi, "ScenEdit_SetEventTrigger").returns(true)
+      addUnitStub = stub(GameApi, "ScenEdit_AddUnit").returns({ guid = "WAREHOUSE-1" })
+      stub(GameApi, "ScenEdit_AddZone").invokes(function(_, _, opts)
         if zoneOutcome[opts.description] == false then
           return nil
         end
@@ -351,8 +347,8 @@ describe("MissileSystem PositionZones", function()
       it("should name the reason when " .. case.name .. " fails", function()
         setTriggerStub:revert()
         setEventTriggerStub:revert()
-        trackStub(GameApi, "ScenEdit_SetTrigger").returns(case.trigger or nil)
-        trackStub(GameApi, "ScenEdit_SetEventTrigger").returns(case.event or nil)
+        stub(GameApi, "ScenEdit_SetTrigger").returns(case.trigger or nil)
+        stub(GameApi, "ScenEdit_SetEventTrigger").returns(case.event or nil)
 
         PositionZones.update(SIDE, { makeArea(1) }, {}, { POS.RELOAD_POINT })
 
@@ -376,7 +372,7 @@ describe("MissileSystem PositionZones", function()
 
     it("should report warehouses that cannot be added", function()
       addUnitStub:revert()
-      trackStub(GameApi, "ScenEdit_AddUnit").returns(nil)
+      stub(GameApi, "ScenEdit_AddUnit").returns(nil)
 
       PositionZones.update(SIDE, { makeArea(1) }, {}, { POS.RELOAD_POINT })
 
@@ -389,15 +385,15 @@ describe("MissileSystem PositionZones", function()
       local leftTrigger = Triggers.formatTriggerName(SIDE, POS.RELOAD_POINT, 1, "LEFT")
       local zoneName = Triggers.formatZoneName(POS.RELOAD_POINT, 1, "LEFT")
       local zone = { description = zoneName, area = { { name = "LEFT-RP-1" } } }
-      trackStub(GameApi, "VP_GetSide").returns({
+      stub(GameApi, "VP_GetSide").returns({
         standardzones = { { description = zoneName } },
         getstandardzone = function() return zone end,
         unitsInArea = function() return {} end,
       })
-      trackStub(GameApi, "ScenEdit_GetEvent").returns({
+      stub(GameApi, "ScenEdit_GetEvent").returns({
         triggers = { { UnitEntersArea = { Description = leftTrigger } } },
       })
-      trackStub(GameApi, "ScenEdit_RemoveZone").returns(true)
+      stub(GameApi, "ScenEdit_RemoveZone").returns(true)
 
       PositionZones.update(SIDE, {}, { { name = "LEFT", RL = { { area = {} } } } }, { POS.RELOAD_POINT })
 
@@ -407,7 +403,7 @@ describe("MissileSystem PositionZones", function()
     end)
 
     it("should fail the cleanup when the side's event is missing", function()
-      trackStub(GameApi, "ScenEdit_GetEvent").returns(nil)
+      stub(GameApi, "ScenEdit_GetEvent").returns(nil)
 
       PositionZones.update(SIDE, {}, { { name = "LEFT", RL = { { area = {} } } } }, { POS.RELOAD_POINT })
 
@@ -417,12 +413,12 @@ describe("MissileSystem PositionZones", function()
 
     it("should fail the cleanup when a zone cannot be removed", function()
       local zoneName = Triggers.formatZoneName(POS.RELOAD_POINT, 1, "LEFT")
-      trackStub(GameApi, "VP_GetSide").returns({
+      stub(GameApi, "VP_GetSide").returns({
         standardzones = { { description = zoneName } },
         getstandardzone = function() return { description = zoneName, area = { { name = "LEFT-RP-1" } } } end,
         unitsInArea = function() return {} end,
       })
-      trackStub(GameApi, "ScenEdit_RemoveZone").returns(false)
+      stub(GameApi, "ScenEdit_RemoveZone").returns(false)
 
       PositionZones.update(SIDE, {}, { { name = "LEFT", RL = { { area = {} } } } }, { POS.RELOAD_POINT })
 

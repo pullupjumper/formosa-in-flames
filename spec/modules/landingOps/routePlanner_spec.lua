@@ -4,14 +4,10 @@ local RoutePlanner = require("src.modules.landingOps.routePlanner")
 local LaneGeometry = require("src.modules.landingOps.laneGeometry")
 local GameApi = require("src.utils.gameApi")
 local constants = require("src.core.constants")
-local StubTracker = require("spec.support.stubTracker")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("RoutePlanner", function()
-  local trackStub = StubTracker.track
-
-  after_each(function()
-    StubTracker.revertAll()
-  end)
+  autoRevert(before_each, after_each)
 
   local ORIGIN = { latitude = 25.0, longitude = 121.0 }
   local BEARING = 150
@@ -398,7 +394,7 @@ describe("RoutePlanner", function()
       for _, beachLane in ipairs(zoneState.lanes.waterLanes[1].beachLanes) do
         zoneState.laneSlots[beachLane.id] = { "ACV-DEAD" }
       end
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(nil))
+      stub(GameApi, "ScenEdit_GetUnit").returns(nil)
 
       local plan = RoutePlanner.reserveCourse(zoneState, buildRequest("ACV-1"))
 

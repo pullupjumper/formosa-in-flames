@@ -7,34 +7,19 @@ local config = require("src.core.config")
 local Logger = require("src.utils.logger")
 local constants = require("src.core.constants")
 local MissileSystem = require("src.modules.missileSystem.init")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("Sigint", function()
-  ---@type luassert.spy[]
-  local activeStubs
+  autoRevert(before_each, after_each)
+
   ---@type luassert.spy
   local warnStub
   ---@type luassert.spy
   local errorStub
-  ---Track and register test stub for automatic cleanup.
-  ---@param s any
-  ---@return luassert.spy
-  local function trackStub(s)
-    table.insert(activeStubs, s)
-    return s
-  end
-
   before_each(function()
-    activeStubs = {}
-    trackStub(stub(Logger, "log"))
-    warnStub = trackStub(stub(Logger, "warn"))
-    errorStub = trackStub(stub(Logger, "error"))
-  end)
-
-  after_each(function()
-    for _, s in ipairs(activeStubs) do
-      s:revert()
-    end
-    activeStubs = {}
+    stub(Logger, "log")
+    warnStub = stub(Logger, "warn")
+    stub(Logger, "error")
   end)
 
   -- ============================================================================
@@ -212,14 +197,14 @@ describe("Sigint", function()
         byKey[u.guid] = u
         byKey[u.name] = u
       end
-      return trackStub(stub(GameApi, "ScenEdit_GetUnit")).invokes(function(guidOrName)
+      return stub(GameApi, "ScenEdit_GetUnit").invokes(function(guidOrName)
         return byKey[guidOrName]
       end)
     end
 
     ---math.random() returns 0 (never skip, always pass the roll); math.random(a, b) returns a
     local function stubLowRandom()
-      trackStub(stub(math, "random")).invokes(function(a, b)
+      stub(math, "random").invokes(function(a, b)
         if a == nil and b == nil then return 0.0 end
         if a and b then return a end
         return 0
@@ -229,21 +214,21 @@ describe("Sigint", function()
     ---Stub the recon-to-target range and the clock
     ---@param distance number|fun(enemyGuid: string): number
     local function stubRange(distance)
-      local rangeStub = trackStub(stub(GameApi, "Tool_Range"))
+      local rangeStub = stub(GameApi, "Tool_Range")
       if type(distance) == "function" then
         rangeStub.invokes(distance)
       else
         rangeStub.returns(distance)
       end
-      trackStub(stub(GameApi, "ScenEdit_CurrentTime")).returns(1000)
+      stub(GameApi, "ScenEdit_CurrentTime").returns(1000)
     end
 
     ---Stub the triangulated fix position and the map notification
     ---@param pos? table
     ---@return luassert.spy barkStub
     local function stubFix(pos)
-      trackStub(stub(GameApi, "World_GetPointFromBearing")).returns(pos or { latitude = 25.01, longitude = 121.01 })
-      return trackStub(stub(GameApi, "ScenEdit_CreateBarkNotification_Geo"))
+      stub(GameApi, "World_GetPointFromBearing").returns(pos or { latitude = 25.01, longitude = 121.01 })
+      return stub(GameApi, "ScenEdit_CreateBarkNotification_Geo")
     end
 
     ---Run China's SIGINT collection: launcher emitters come from missileSystem, C2 states sit in Taiwan's ROCC slice
@@ -259,7 +244,7 @@ describe("Sigint", function()
         end
       end
       saveData.blue = { iads = { rocc = roccStates, taaoc = {} } }
-      local emittersStub = trackStub(stub(MissileSystem, "buildSigintEmitters")).returns(launcherEmitters)
+      local emittersStub = stub(MissileSystem, "buildSigintEmitters").returns(launcherEmitters)
       Sigint.processSide(cfg, saveData, "China")
       return emittersStub
     end
@@ -275,7 +260,7 @@ describe("Sigint", function()
         Taiwan = { field = "blue", enemySide = "China" },
         US = { field = "ally", enemySide = "China" },
       }
-      trackStub(stub(GameUtils, "getCachedSideConfig")).invokes(function(sideName)
+      stub(GameUtils, "getCachedSideConfig").invokes(function(sideName)
         return sideConfigs[sideName]
       end)
     end)
@@ -289,7 +274,7 @@ describe("Sigint", function()
       it("should collect Taiwan's launchers and C2 nodes for the China collector", function()
         local getUnitStub = stubUnits({})
         saveData.blue = { iads = { rocc = { R = makeC2State({ guid = "R" }) }, taaoc = { T = makeC2State({ guid = "T" }) } } }
-        local emittersStub = trackStub(stub(MissileSystem, "buildSigintEmitters")).returns({ makeLauncherEmitter() })
+        local emittersStub = stub(MissileSystem, "buildSigintEmitters").returns({ makeLauncherEmitter() })
 
         Sigint.processSide(cfg, saveData, "China")
 
@@ -308,7 +293,7 @@ describe("Sigint", function()
         saveData.ally = { sigint = usSigint }
         saveData.red.iads = { c2 = { C = makeC2State({ guid = "C" }) } }
         local getUnitStub = stubUnits({})
-        local emittersStub = trackStub(stub(MissileSystem, "buildSigintEmitters")).returns({})
+        local emittersStub = stub(MissileSystem, "buildSigintEmitters").returns({})
 
         Sigint.processSide(cfg, saveData, "US")
 
@@ -372,7 +357,7 @@ describe("Sigint", function()
       -- Positive: should detect mobile unit that is leaving restricted area
       it("should record a mobile unit that is leaving its restricted launch area", function()
         stubUnits({ makeUnit({ guid = "TEL-001", name = "TEL Battery Alpha" }) })
-        trackStub(stub(GameUtils, "isInArea")).returns(false)
+        stub(GameUtils, "isInArea").returns(false)
         stubRange(50)
         stubFix()
         stubLowRandom()
@@ -385,7 +370,7 @@ describe("Sigint", function()
       -- Positive: launchers carry no GUID, so they are resolved by name on the enemy side
       it("should look up launcher by name and enemy side", function()
         local getUnitStub = stubUnits({ makeUnit({ guid = "FU-LOOKUP-001", name = "TEL Lookup" }) })
-        trackStub(stub(GameUtils, "isInArea")).returns(false)
+        stub(GameUtils, "isInArea").returns(false)
         stubRange(50)
         stubFix()
         stubLowRandom()
@@ -448,7 +433,7 @@ describe("Sigint", function()
       -- Negative: should not detect mobile unit that is within restricted area
       it("should not record a mobile unit that stays within its restricted area", function()
         stubUnits({ makeUnit({ guid = "TEL-003", name = "TEL Battery Charlie" }) })
-        trackStub(stub(GameUtils, "isInArea")).returns(true)
+        stub(GameUtils, "isInArea").returns(true)
         stubRange(50)
         stubLowRandom()
 
@@ -460,7 +445,7 @@ describe("Sigint", function()
       -- Negative: should skip unit when actual unit is not found
       it("should not range or record a unit that cannot be found", function()
         stubUnits({})
-        local rangeStub = trackStub(stub(GameApi, "Tool_Range"))
+        local rangeStub = stub(GameApi, "Tool_Range")
         stubLowRandom()
 
         runRed({ ["MISSING-001"] = makeLauncherEmitter({ name = "Missing Unit" }) })
@@ -472,7 +457,7 @@ describe("Sigint", function()
       -- Negative: should not detect when recon aircraft is not airborne
       it("should not record when the recon aircraft is not airborne", function()
         stubUnits({ makeUnit({ guid = "C2-UNIT-002", dbid = constants.PLATFORMS.C2 }) }, "On Ground")
-        trackStub(stub(GameApi, "ScenEdit_CurrentTime")).returns(1000)
+        stub(GameApi, "ScenEdit_CurrentTime").returns(1000)
         stubLowRandom()
 
         runRed({ ["C2-UNIT-002"] = makeC2State({ guid = "C2-UNIT-002" }) })
@@ -577,7 +562,7 @@ describe("Sigint", function()
         stubRange(50)
         stubFix()
         stubLowRandom()
-        return trackStub(stub(GameApi, "ScenEdit_SetUnit"))
+        return stub(GameApi, "ScenEdit_SetUnit")
       end
 
       -- Positive: should create transmission record on first detection
@@ -650,7 +635,7 @@ describe("Sigint", function()
       -- Positive: everything else is a mobile emitter
       it("should classify non-C2 unit as mobile type in transmission record", function()
         stubUnits({ makeUnit({ guid = "MOB-TYPE-001", name = "TEL Mobile Type" }) })
-        trackStub(stub(GameUtils, "isInArea")).returns(false)
+        stub(GameUtils, "isInArea").returns(false)
         stubRange(50)
         stubFix()
         stubLowRandom()
@@ -663,7 +648,7 @@ describe("Sigint", function()
       -- Positive: should decrement detection level when unit is not detected
       it("should decrement detection level when unit is not detected", function()
         stubUnits({ makeUnit({ guid = "C2-DEC-001", dbid = constants.PLATFORMS.C2 }) })
-        trackStub(stub(GameApi, "ScenEdit_CurrentTime")).returns(1000)
+        stub(GameApi, "ScenEdit_CurrentTime").returns(1000)
         stubLowRandom()
         sigintState.transmissions["C2-DEC-001"] = makeTransmission({ guid = "C2-DEC-001", currentDetectionLevel = 3 })
         -- No recon aircraft means no detection is possible
@@ -677,9 +662,9 @@ describe("Sigint", function()
       -- Positive: should reset autodetectable to false when undetected and was autodetectable
       it("should reset autodetectable to false when undetected", function()
         stubUnits({ makeUnit({ guid = "C2-RESET-001", dbid = constants.PLATFORMS.C2 }) })
-        trackStub(stub(GameApi, "ScenEdit_CurrentTime")).returns(1000)
+        stub(GameApi, "ScenEdit_CurrentTime").returns(1000)
         stubLowRandom()
-        local setUnitStub = trackStub(stub(GameApi, "ScenEdit_SetUnit"))
+        local setUnitStub = stub(GameApi, "ScenEdit_SetUnit")
         sigintState.transmissions["C2-RESET-001"] = makeTransmission({
           guid = "C2-RESET-001", currentDetectionLevel = 4, autodetectable = true,
         })
@@ -724,8 +709,8 @@ describe("Sigint", function()
         end,
       }
 
-      trackStub(stub(GameApi, "VP_GetSide")).returns(mockSide)
-      trackStub(stub(GameApi, "ScenEdit_GetUnit")).invokes(function(guid)
+      stub(GameApi, "VP_GetSide").returns(mockSide)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
         if guid == "RC135-001" then return rc135v end
         return nil
       end)
@@ -753,8 +738,8 @@ describe("Sigint", function()
         end,
       }
 
-      trackStub(stub(GameApi, "VP_GetSide")).returns(mockSide)
-      trackStub(stub(GameApi, "ScenEdit_GetUnit")).invokes(function(guid)
+      stub(GameApi, "VP_GetSide").returns(mockSide)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
         if guid == "Y9DZ-001" then return y9dz end
         return nil
       end)
@@ -786,8 +771,8 @@ describe("Sigint", function()
         end,
       }
 
-      trackStub(stub(GameApi, "VP_GetSide")).returns(mockSide)
-      trackStub(stub(GameApi, "ScenEdit_GetUnit")).invokes(function(guid)
+      stub(GameApi, "VP_GetSide").returns(mockSide)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
         if guid == "RC135-002" then return rc135v end
         if guid == "Y9DZ-002" then return y9dz end
         return nil
@@ -815,8 +800,8 @@ describe("Sigint", function()
         end,
       }
 
-      trackStub(stub(GameApi, "VP_GetSide")).returns(mockSide)
-      trackStub(stub(GameApi, "ScenEdit_GetUnit")).invokes(function(guid)
+      stub(GameApi, "VP_GetSide").returns(mockSide)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
         if guid == "J20-001" then return fighter end
         return nil
       end)
@@ -842,8 +827,8 @@ describe("Sigint", function()
         end,
       }
 
-      trackStub(stub(GameApi, "VP_GetSide")).returns(mockSide)
-      trackStub(stub(GameApi, "ScenEdit_GetUnit")).invokes(function(guid)
+      stub(GameApi, "VP_GetSide").returns(mockSide)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
         if guid == "FAC-001" then return facility end
         return nil
       end)
@@ -862,7 +847,7 @@ describe("Sigint", function()
         end,
       }
 
-      trackStub(stub(GameApi, "VP_GetSide")).returns(mockSide)
+      stub(GameApi, "VP_GetSide").returns(mockSide)
 
       local count = Sigint.initSide(config, makeSaveData("US", sigintState), "US")
       assert.are.equal(0, count)
@@ -879,8 +864,8 @@ describe("Sigint", function()
         end,
       }
 
-      trackStub(stub(GameApi, "VP_GetSide")).returns(mockSide)
-      trackStub(stub(GameApi, "ScenEdit_GetUnit")).returns(nil)
+      stub(GameApi, "VP_GetSide").returns(mockSide)
+      stub(GameApi, "ScenEdit_GetUnit").returns(nil)
 
       local count = Sigint.initSide(config, makeSaveData("US", sigintState), "US")
       assert.are.equal(0, count)
@@ -904,8 +889,8 @@ describe("Sigint", function()
         end,
       }
 
-      trackStub(stub(GameApi, "VP_GetSide")).returns(mockSide)
-      trackStub(stub(GameApi, "ScenEdit_GetUnit")).invokes(function(guid)
+      stub(GameApi, "VP_GetSide").returns(mockSide)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
         if guid == "RC135-OODA" then return rc135v end
         return nil
       end)

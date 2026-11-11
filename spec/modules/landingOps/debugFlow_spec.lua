@@ -3,18 +3,10 @@
 local DebugFlow = require("src.modules.landingOps.debugFlow")
 local GameApi = require("src.utils.gameApi")
 local constants = require("src.core.constants")
-local StubTracker = require("spec.support.stubTracker")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("DebugFlow", function()
-
-  local trackStub = StubTracker.track
-
-  before_each(function()
-  end)
-
-  after_each(function()
-    StubTracker.revertAll()
-  end)
+  autoRevert(before_each, after_each)
 
   ---@param debug table|nil
   ---@return SBJ__AmphibOpsConfig
@@ -92,7 +84,7 @@ describe("DebugFlow", function()
 
   describe("teleport", function()
     it("should move the unit to the given location", function()
-      local setUnitStub = trackStub(stub(GameApi, "ScenEdit_SetUnit"))
+      local setUnitStub = stub(GameApi, "ScenEdit_SetUnit")
 
       DebugFlow.teleport("SHIP-1", { latitude = 24.5, longitude = 120.25 })
 

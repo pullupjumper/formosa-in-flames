@@ -6,33 +6,18 @@ local GameApi = require("src.utils.gameApi")
 local GameUtils = require("src.utils.gameUtils")
 local Logger = require("src.utils.logger")
 local constants = require("src.core.constants")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("GnssJamming", function()
-  ---@type luassert.spy[]
-  local activeStubs
+  autoRevert(before_each, after_each)
+
   ---@type luassert.spy
   local logStub
   ---@type luassert.spy
   local errorStub
-  ---Track and register test stub for automatic cleanup.
-  ---@param s any
-  ---@return luassert.spy
-  local function trackStub(s)
-    table.insert(activeStubs, s)
-    return s
-  end
-
   before_each(function()
-    activeStubs = {}
-    logStub = trackStub(stub(Logger, "log"))
-    errorStub = trackStub(stub(Logger, "error"))
-  end)
-
-  after_each(function()
-    for _, s in ipairs(activeStubs) do
-      s:revert()
-    end
-    activeStubs = {}
+    logStub = stub(Logger, "log")
+    errorStub = stub(Logger, "error")
   end)
 
   -- ============================================================================
@@ -153,10 +138,10 @@ describe("GnssJamming", function()
   describe("jamming", function()
     local cachedSideConfigStub
     before_each(function()
-      cachedSideConfigStub = trackStub(stub(GameUtils, "getCachedSideConfig").returns({
+      cachedSideConfigStub = stub(GameUtils, "getCachedSideConfig").returns({
         field = "blue",
         enemySide = "China",
-      }))
+      })
     end)
 
     -- ============================================================================
@@ -166,7 +151,7 @@ describe("GnssJamming", function()
     describe("weapon resolution", function()
       -- Negative: returns false when no weapon unit found in event
       it("should return false when ScenEdit_UnitX returns nil", function()
-        trackStub(stub(GameApi, "ScenEdit_UnitX").returns(nil))
+        stub(GameApi, "ScenEdit_UnitX").returns(nil)
 
         local result = GnssJamming.processJamming(makeConfig(), "Taiwan")
 
@@ -176,8 +161,8 @@ describe("GnssJamming", function()
 
       -- Negative: returns false when weapon unit wrapper fails
       it("should return false when ScenEdit_GetUnit returns nil", function()
-        trackStub(stub(GameApi, "ScenEdit_UnitX").returns({ guid = "WPN-001" }))
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(nil))
+        stub(GameApi, "ScenEdit_UnitX").returns({ guid = "WPN-001" })
+        stub(GameApi, "ScenEdit_GetUnit").returns(nil)
 
         local result = GnssJamming.processJamming(makeConfig(), "Taiwan")
 
@@ -194,8 +179,8 @@ describe("GnssJamming", function()
       -- Negative: returns false when weapon is not in gnssGuidedWeapons list
       it("should return false when weapon dbid does not match any guided weapon", function()
         local weapon = makeWeaponUnit({ dbid = 9999 })
-        trackStub(stub(GameApi, "ScenEdit_UnitX").returns({ guid = weapon.guid }))
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(weapon))
+        stub(GameApi, "ScenEdit_UnitX").returns({ guid = weapon.guid })
+        stub(GameApi, "ScenEdit_GetUnit").returns(weapon)
 
         local result = GnssJamming.processJamming(makeConfig(), "Taiwan")
 
@@ -211,15 +196,15 @@ describe("GnssJamming", function()
       -- Positive: jams weapon with single waypoint (count == 1)
       it("should modify terminal point for weapon with single waypoint", function()
         local weapon = makeWeaponUnit({ dbid = 1001 })
-        trackStub(stub(GameApi, "ScenEdit_UnitX").returns({ guid = weapon.guid }))
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(weapon))
+        stub(GameApi, "ScenEdit_UnitX").returns({ guid = weapon.guid })
+        stub(GameApi, "ScenEdit_GetUnit").returns(weapon)
         -- jamChance > jammingResistance(30): random(100) returns 50
-        trackStub(stub(math, "random").invokes(function(a, b)
+        stub(math, "random").invokes(function(a, b)
           if a == 100 and b == nil then return 50 end
           if a == -100 and b == 100 then return 10 end
           if a and b then return a end
           return 50
-        end))
+        end)
 
         local result = GnssJamming.processJamming(makeConfig(), "Taiwan")
 
@@ -235,14 +220,14 @@ describe("GnssJamming", function()
           course = {},
           target = { latitude = 24.0, longitude = 120.0 },
         })
-        trackStub(stub(GameApi, "ScenEdit_UnitX").returns({ guid = weapon.guid }))
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(weapon))
-        trackStub(stub(math, "random").invokes(function(a, b)
+        stub(GameApi, "ScenEdit_UnitX").returns({ guid = weapon.guid })
+        stub(GameApi, "ScenEdit_GetUnit").returns(weapon)
+        stub(math, "random").invokes(function(a, b)
           if a == 100 and b == nil then return 50 end
           if a == -100 and b == 100 then return 10 end
           if a and b then return a end
           return 50
-        end))
+        end)
 
         local result = GnssJamming.processJamming(makeConfig(), "Taiwan")
 
@@ -261,14 +246,14 @@ describe("GnssJamming", function()
           },
           target = { latitude = 24.5, longitude = 120.5 },
         })
-        trackStub(stub(GameApi, "ScenEdit_UnitX").returns({ guid = weapon.guid }))
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(weapon))
-        trackStub(stub(math, "random").invokes(function(a, b)
+        stub(GameApi, "ScenEdit_UnitX").returns({ guid = weapon.guid })
+        stub(GameApi, "ScenEdit_GetUnit").returns(weapon)
+        stub(math, "random").invokes(function(a, b)
           if a == 100 and b == nil then return 50 end
           if a == -100 and b == 100 then return 10 end
           if a and b then return a end
           return 50
-        end))
+        end)
 
         local result = GnssJamming.processJamming(makeConfig(), "Taiwan")
 
@@ -292,13 +277,13 @@ describe("GnssJamming", function()
       -- Negative: weapon resists jamming when jamChance <= jammingResistance
       it("should return false when weapon resists jamming", function()
         local weapon = makeWeaponUnit({ dbid = 1001 })
-        trackStub(stub(GameApi, "ScenEdit_UnitX").returns({ guid = weapon.guid }))
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(weapon))
+        stub(GameApi, "ScenEdit_UnitX").returns({ guid = weapon.guid })
+        stub(GameApi, "ScenEdit_GetUnit").returns(weapon)
         -- jamChance(20) <= jammingResistance(30) -> resist
-        trackStub(stub(math, "random").invokes(function(a, b)
+        stub(math, "random").invokes(function(a, b)
           if a == 100 and b == nil then return 20 end
           return 0
-        end))
+        end)
 
         local result = GnssJamming.processJamming(makeConfig(), "Taiwan")
 
@@ -309,13 +294,13 @@ describe("GnssJamming", function()
       -- Boundary: high-resistance weapon almost always resists
       it("should resist jamming for high-resistance weapon", function()
         local weapon = makeWeaponUnit({ dbid = 1002 }) -- jammingResistance = 80
-        trackStub(stub(GameApi, "ScenEdit_UnitX").returns({ guid = weapon.guid }))
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(weapon))
+        stub(GameApi, "ScenEdit_UnitX").returns({ guid = weapon.guid })
+        stub(GameApi, "ScenEdit_GetUnit").returns(weapon)
         -- jamChance(75) <= jammingResistance(80) -> resist
-        trackStub(stub(math, "random").invokes(function(a, b)
+        stub(math, "random").invokes(function(a, b)
           if a == 100 and b == nil then return 75 end
           return 0
-        end))
+        end)
 
         local result = GnssJamming.processJamming(makeConfig(), "Taiwan")
 
@@ -336,12 +321,12 @@ describe("GnssJamming", function()
           dbid = 1001,
           target = { latitude = 24.5, longitude = 120.5 },
         }
-        trackStub(stub(GameApi, "ScenEdit_UnitX").returns({ guid = weapon.guid }))
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(weapon))
-        trackStub(stub(math, "random").invokes(function(a, b)
+        stub(GameApi, "ScenEdit_UnitX").returns({ guid = weapon.guid })
+        stub(GameApi, "ScenEdit_GetUnit").returns(weapon)
+        stub(math, "random").invokes(function(a, b)
           if a == 100 and b == nil then return 50 end
           return 0
-        end))
+        end)
 
         local result = GnssJamming.processJamming(makeConfig(), "Taiwan")
 
@@ -363,14 +348,14 @@ describe("GnssJamming", function()
         })
 
         local weapon = makeWeaponUnit({ dbid = 1001 })
-        trackStub(stub(GameApi, "ScenEdit_UnitX").returns({ guid = weapon.guid }))
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(weapon))
-        trackStub(stub(math, "random").invokes(function(a, b)
+        stub(GameApi, "ScenEdit_UnitX").returns({ guid = weapon.guid })
+        stub(GameApi, "ScenEdit_GetUnit").returns(weapon)
+        stub(math, "random").invokes(function(a, b)
           if a == 100 and b == nil then return 50 end
           if a == -100 and b == 100 then return 10 end
           if a and b then return a end
           return 50
-        end))
+        end)
 
         local config = makeConfig("red")
         local result = GnssJamming.processJamming(config, "China")
@@ -396,11 +381,11 @@ describe("GnssJamming", function()
       }
       local sideObj = makeSideObj({ zone }, standardZone)
 
-      trackStub(stub(GameApi, "VP_GetSide").returns(sideObj))
-      local deleteReferencePointStub = trackStub(stub(GameApi, "ScenEdit_DeleteReferencePoint"))
-      local removeZoneStub = trackStub(stub(GameApi, "ScenEdit_RemoveZone"))
-      local deleteUnitStub = trackStub(stub(GameApi, "ScenEdit_DeleteUnit"))
-      local unitEntersAreaEventStub = trackStub(stub(GameUtils, "setUnitEntersAreaEvent").returns(true))
+      stub(GameApi, "VP_GetSide").returns(sideObj)
+      local deleteReferencePointStub = stub(GameApi, "ScenEdit_DeleteReferencePoint")
+      local removeZoneStub = stub(GameApi, "ScenEdit_RemoveZone")
+      local deleteUnitStub = stub(GameApi, "ScenEdit_DeleteUnit")
+      local unitEntersAreaEventStub = stub(GameUtils, "setUnitEntersAreaEvent").returns(true)
 
       local count = GnssJamming.removeJammers("China", jammerDescriptors)
 
@@ -413,7 +398,7 @@ describe("GnssJamming", function()
 
     -- Negative: returns 0 when VP_GetSide returns nil
     it("should return 0 when side object is nil", function()
-      trackStub(stub(GameApi, "VP_GetSide").returns(nil))
+      stub(GameApi, "VP_GetSide").returns(nil)
 
       local count = GnssJamming.removeJammers("China", { alpha = makeDescriptor() })
 
@@ -426,7 +411,7 @@ describe("GnssJamming", function()
         makeZone({ description = "Unrelated Zone" }),
       })
 
-      trackStub(stub(GameApi, "VP_GetSide").returns(sideObj))
+      stub(GameApi, "VP_GetSide").returns(sideObj)
 
       local count = GnssJamming.removeJammers("China", { alpha = makeDescriptor() })
 
@@ -455,11 +440,11 @@ describe("GnssJamming", function()
         end,
       }
 
-      trackStub(stub(GameApi, "VP_GetSide").returns(sideObj))
-      trackStub(stub(GameApi, "ScenEdit_DeleteReferencePoint"))
-      trackStub(stub(GameApi, "ScenEdit_RemoveZone"))
-      trackStub(stub(GameApi, "ScenEdit_DeleteUnit"))
-      trackStub(stub(GameUtils, "setUnitEntersAreaEvent").returns(true))
+      stub(GameApi, "VP_GetSide").returns(sideObj)
+      stub(GameApi, "ScenEdit_DeleteReferencePoint")
+      stub(GameApi, "ScenEdit_RemoveZone")
+      stub(GameApi, "ScenEdit_DeleteUnit")
+      stub(GameUtils, "setUnitEntersAreaEvent").returns(true)
 
       local count = GnssJamming.removeJammers("China", jammerDescriptors)
 
@@ -472,7 +457,7 @@ describe("GnssJamming", function()
       local zone = makeZone({ description = "GNSS Zone Alpha" })
       local sideObj = makeSideObj({ zone }, nil)
 
-      trackStub(stub(GameApi, "VP_GetSide").returns(sideObj))
+      stub(GameApi, "VP_GetSide").returns(sideObj)
 
       local count = GnssJamming.removeJammers("China", { alpha = descriptor })
 
@@ -486,10 +471,10 @@ describe("GnssJamming", function()
 
   describe("addGnssJammer", function()
     before_each(function()
-      trackStub(stub(GameUtils, "getCachedSideConfig").returns({
+      stub(GameUtils, "getCachedSideConfig").returns({
         field = "red",
         enemySide = "Taiwan",
-      }))
+      })
     end)
 
     -- Positive: creates jammer unit and jamming zone successfully
@@ -497,11 +482,11 @@ describe("GnssJamming", function()
       local descriptor = makeDescriptor()
       local createdUnit = makeUnit({ guid = "NEW-JAMMER", name = "GNSS Jammer Alpha" })
 
-      local addUnitStub = trackStub(stub(GameApi, "ScenEdit_AddUnit").returns(createdUnit))
-      local setEMCONStub = trackStub(stub(GameApi, "ScenEdit_SetEMCON"))
-      trackStub(stub(GameUtils, "createArea").returns({ "RP-001", "RP-002" }))
-      local addZoneStub = trackStub(stub(GameApi, "ScenEdit_AddZone"))
-      trackStub(stub(GameUtils, "setUnitEntersAreaEvent").returns(true))
+      local addUnitStub = stub(GameApi, "ScenEdit_AddUnit").returns(createdUnit)
+      local setEMCONStub = stub(GameApi, "ScenEdit_SetEMCON")
+      stub(GameUtils, "createArea").returns({ "RP-001", "RP-002" })
+      local addZoneStub = stub(GameApi, "ScenEdit_AddZone")
+      stub(GameUtils, "setUnitEntersAreaEvent").returns(true)
 
       local success, unit = GnssJamming.addGnssJammer("China", descriptor)
 
@@ -519,7 +504,7 @@ describe("GnssJamming", function()
         pos = { latitude = 26.0, longitude = 122.0 },
       })
 
-      local addUnitStub = trackStub(stub(GameApi, "ScenEdit_AddUnit").invokes(function(params)
+      local addUnitStub = stub(GameApi, "ScenEdit_AddUnit").invokes(function(params)
         assert.are.equal("China", params.side)
         assert.are.equal("GNSS Jammer Alpha", params.unitname)
         assert.are.equal(constants.PLATFORMS.GPS_JAMMER, params.dbid)
@@ -527,11 +512,11 @@ describe("GnssJamming", function()
         assert.are.equal(26.0, params.latitude)
         assert.are.equal(122.0, params.longitude)
         return makeUnit({ guid = "UNIT-NEW" })
-      end))
-      trackStub(stub(GameApi, "ScenEdit_SetEMCON"))
-      trackStub(stub(GameUtils, "createArea").returns({ "RP-001" }))
-      trackStub(stub(GameApi, "ScenEdit_AddZone"))
-      trackStub(stub(GameUtils, "setUnitEntersAreaEvent").returns(true))
+      end)
+      stub(GameApi, "ScenEdit_SetEMCON")
+      stub(GameUtils, "createArea").returns({ "RP-001" })
+      stub(GameApi, "ScenEdit_AddZone")
+      stub(GameUtils, "setUnitEntersAreaEvent").returns(true)
 
       GnssJamming.addGnssJammer("China", descriptor)
 
@@ -540,7 +525,7 @@ describe("GnssJamming", function()
 
     -- Negative: returns false when unit creation fails
     it("should return false and nil when ScenEdit_AddUnit returns nil", function()
-      trackStub(stub(GameApi, "ScenEdit_AddUnit").returns(nil))
+      stub(GameApi, "ScenEdit_AddUnit").returns(nil)
 
       local success, unit = GnssJamming.addGnssJammer("China", makeDescriptor())
 
@@ -551,9 +536,9 @@ describe("GnssJamming", function()
     -- Negative: returns false when area creation fails
     it("should return false when createArea returns non-table result", function()
       local createdUnit = makeUnit({ guid = "NEW-JAMMER" })
-      trackStub(stub(GameApi, "ScenEdit_AddUnit").returns(createdUnit))
-      trackStub(stub(GameApi, "ScenEdit_SetEMCON"))
-      trackStub(stub(GameUtils, "createArea").returns(false))
+      stub(GameApi, "ScenEdit_AddUnit").returns(createdUnit)
+      stub(GameApi, "ScenEdit_SetEMCON")
+      stub(GameUtils, "createArea").returns(false)
 
       local success, unit = GnssJamming.addGnssJammer("China", makeDescriptor())
 
@@ -568,21 +553,21 @@ describe("GnssJamming", function()
 
   describe("deploySide", function()
     before_each(function()
-      trackStub(stub(GameUtils, "getCachedSideConfig").returns({
+      stub(GameUtils, "getCachedSideConfig").returns({
         field = "red",
         enemySide = "Taiwan",
-      }))
+      })
     end)
 
     -- Positive: the side's old jammers are cleared before the new ones go in
     it("should remove the side's existing jammer zone and unit before adding new ones", function()
       local descriptor = makeDescriptor({ name = "Jammer A", zoneName = "Zone A" })
       local sideObj = makeSideObj({ makeZone({ description = "Zone A" }) }, { description = "Zone A", area = {} })
-      trackStub(stub(GameApi, "VP_GetSide").returns(sideObj))
-      local removeZoneStub = trackStub(stub(GameApi, "ScenEdit_RemoveZone"))
-      local deleteUnitStub = trackStub(stub(GameApi, "ScenEdit_DeleteUnit"))
-      trackStub(stub(GameUtils, "tryAddUnit").returns(nil, nil))
-      trackStub(stub(GameUtils, "setUnitEntersAreaEvent").returns(true))
+      stub(GameApi, "VP_GetSide").returns(sideObj)
+      local removeZoneStub = stub(GameApi, "ScenEdit_RemoveZone")
+      local deleteUnitStub = stub(GameApi, "ScenEdit_DeleteUnit")
+      stub(GameUtils, "tryAddUnit").returns(nil, nil)
+      stub(GameUtils, "setUnitEntersAreaEvent").returns(true)
 
       GnssJamming.deploySide(makeConfig("red", { jammers = { ["Jammer A"] = descriptor } }), "China")
 
@@ -597,15 +582,15 @@ describe("GnssJamming", function()
         bravo = makeDescriptor({ name = "Jammer B", zoneName = "Zone B" }),
       }
 
-      trackStub(stub(GameApi, "VP_GetSide").returns(makeSideObj()))
-      trackStub(stub(GameUtils, "tryAddUnit", function(params)
+      stub(GameApi, "VP_GetSide").returns(makeSideObj())
+      stub(GameUtils, "tryAddUnit", function(params)
         local name = params.name
         return makeUnit({ name = name }), { latitude = 25.0, longitude = 121.0 }
-      end))
-      trackStub(stub(GameApi, "ScenEdit_SetEMCON"))
-      trackStub(stub(GameUtils, "createArea").returns({ "RP-001" }))
-      trackStub(stub(GameApi, "ScenEdit_AddZone"))
-      trackStub(stub(GameUtils, "setUnitEntersAreaEvent").returns(true))
+      end)
+      stub(GameApi, "ScenEdit_SetEMCON")
+      stub(GameUtils, "createArea").returns({ "RP-001" })
+      stub(GameApi, "ScenEdit_AddZone")
+      stub(GameUtils, "setUnitEntersAreaEvent").returns(true)
 
       local count = GnssJamming.deploySide(makeConfig("red", { jammers = descriptors }), "China")
 
@@ -619,18 +604,18 @@ describe("GnssJamming", function()
         bravo = makeDescriptor({ name = "Jammer B", zoneName = "Zone B" }),
       }
 
-      trackStub(stub(GameApi, "VP_GetSide").returns(makeSideObj()))
-      trackStub(stub(GameUtils, "tryAddUnit", function(params)
+      stub(GameApi, "VP_GetSide").returns(makeSideObj())
+      stub(GameUtils, "tryAddUnit", function(params)
         local name = params.name
         if name == "Jammer A" then
           return makeUnit({ name = name }), { latitude = 25.0, longitude = 121.0 }
         end
         return nil, nil
-      end))
-      trackStub(stub(GameApi, "ScenEdit_SetEMCON"))
-      trackStub(stub(GameUtils, "createArea").returns({ "RP-001" }))
-      trackStub(stub(GameApi, "ScenEdit_AddZone"))
-      trackStub(stub(GameUtils, "setUnitEntersAreaEvent").returns(true))
+      end)
+      stub(GameApi, "ScenEdit_SetEMCON")
+      stub(GameUtils, "createArea").returns({ "RP-001" })
+      stub(GameApi, "ScenEdit_AddZone")
+      stub(GameUtils, "setUnitEntersAreaEvent").returns(true)
 
       local count = GnssJamming.deploySide(makeConfig("red", { jammers = descriptors }), "China")
 
@@ -643,12 +628,12 @@ describe("GnssJamming", function()
         alpha = makeDescriptor({ name = "Jammer A", zoneName = "Zone A" }),
       }
 
-      trackStub(stub(GameApi, "VP_GetSide").returns(makeSideObj()))
-      trackStub(stub(GameUtils, "tryAddUnit").returns(
+      stub(GameApi, "VP_GetSide").returns(makeSideObj())
+      stub(GameUtils, "tryAddUnit").returns(
         makeUnit(), { latitude = 25.0, longitude = 121.0 }
-      ))
-      trackStub(stub(GameApi, "ScenEdit_SetEMCON"))
-      trackStub(stub(GameUtils, "createArea").returns(false))
+      )
+      stub(GameApi, "ScenEdit_SetEMCON")
+      stub(GameUtils, "createArea").returns(false)
 
       local count = GnssJamming.deploySide(makeConfig("red", { jammers = descriptors }), "China")
 
@@ -657,8 +642,8 @@ describe("GnssJamming", function()
 
     -- Boundary: empty descriptors returns 0
     it("should return 0 for empty descriptors table", function()
-      trackStub(stub(GameApi, "VP_GetSide").returns(makeSideObj()))
-      local tryAddUnitStub = trackStub(stub(GameUtils, "tryAddUnit"))
+      stub(GameApi, "VP_GetSide").returns(makeSideObj())
+      local tryAddUnitStub = stub(GameUtils, "tryAddUnit")
 
       local count = GnssJamming.deploySide(makeConfig("red", { jammers = {} }), "China")
 
@@ -691,10 +676,10 @@ describe("GnssJamming", function()
       }
       local sideObj = makeSideObj({ zone }, standardZone)
 
-      trackStub(stub(GameApi, "VP_GetSide").returns(sideObj))
-      local deleteReferencePointStub = trackStub(stub(GameApi, "ScenEdit_DeleteReferencePoint"))
-      local removeZoneStub = trackStub(stub(GameApi, "ScenEdit_RemoveZone"))
-      trackStub(stub(GameUtils, "setUnitEntersAreaEvent").returns(true))
+      stub(GameApi, "VP_GetSide").returns(sideObj)
+      local deleteReferencePointStub = stub(GameApi, "ScenEdit_DeleteReferencePoint")
+      local removeZoneStub = stub(GameApi, "ScenEdit_RemoveZone")
+      stub(GameUtils, "setUnitEntersAreaEvent").returns(true)
 
       local result = GnssJamming.processJammerDestruction(makeJammerConfig({ alpha = descriptor }), destroyedJammer)
 
@@ -714,11 +699,11 @@ describe("GnssJamming", function()
       }
       local sideObj = makeSideObj({ zone }, standardZone)
 
-      trackStub(stub(GameApi, "VP_GetSide").returns(sideObj))
-      trackStub(stub(GameApi, "ScenEdit_DeleteReferencePoint"))
-      trackStub(stub(GameApi, "ScenEdit_RemoveZone"))
-      local deleteUnitStub = trackStub(stub(GameApi, "ScenEdit_DeleteUnit"))
-      trackStub(stub(GameUtils, "setUnitEntersAreaEvent").returns(true))
+      stub(GameApi, "VP_GetSide").returns(sideObj)
+      stub(GameApi, "ScenEdit_DeleteReferencePoint")
+      stub(GameApi, "ScenEdit_RemoveZone")
+      local deleteUnitStub = stub(GameApi, "ScenEdit_DeleteUnit")
+      stub(GameUtils, "setUnitEntersAreaEvent").returns(true)
 
       GnssJamming.processJammerDestruction(makeJammerConfig({ alpha = descriptor }), destroyedJammer)
 
@@ -727,7 +712,7 @@ describe("GnssJamming", function()
 
     -- Negative: returns false when VP_GetSide returns nil
     it("should return false when side object is nil", function()
-      trackStub(stub(GameApi, "VP_GetSide").returns(nil))
+      stub(GameApi, "VP_GetSide").returns(nil)
 
       local result = GnssJamming.processJammerDestruction(makeJammerConfig({ alpha = makeDescriptor() }), destroyedJammer)
 
@@ -738,7 +723,7 @@ describe("GnssJamming", function()
     it("should return false when the destroyed unit is not a configured jammer", function()
       local sideObj = makeSideObj()
       local unit = { side = "China", name = "nonexistent" }
-      trackStub(stub(GameApi, "VP_GetSide").returns(sideObj))
+      stub(GameApi, "VP_GetSide").returns(sideObj)
 
       local result = GnssJamming.processJammerDestruction(makeJammerConfig({ alpha = makeDescriptor() }), unit)
 
@@ -751,7 +736,7 @@ describe("GnssJamming", function()
         makeZone({ description = "Some Other Zone" }),
       })
 
-      trackStub(stub(GameApi, "VP_GetSide").returns(sideObj))
+      stub(GameApi, "VP_GetSide").returns(sideObj)
 
       local result = GnssJamming.processJammerDestruction(makeJammerConfig({ alpha = makeDescriptor() }), destroyedJammer)
 
@@ -763,7 +748,7 @@ describe("GnssJamming", function()
       local zone = makeZone({ description = "GNSS Zone Alpha" })
       local sideObj = makeSideObj({ zone }, nil)
 
-      trackStub(stub(GameApi, "VP_GetSide").returns(sideObj))
+      stub(GameApi, "VP_GetSide").returns(sideObj)
 
       local result = GnssJamming.processJammerDestruction(makeJammerConfig({ alpha = makeDescriptor() }), destroyedJammer)
 

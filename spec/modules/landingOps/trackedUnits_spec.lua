@@ -2,14 +2,10 @@
 -- LandingOps TrackedUnits Unit Tests
 local TrackedUnits = require("src.modules.landingOps.trackedUnits")
 local GameApi = require("src.utils.gameApi")
-local StubTracker = require("spec.support.stubTracker")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("TrackedUnits", function()
-  local trackStub = StubTracker.track
-
-  after_each(function()
-    StubTracker.revertAll()
-  end)
+  autoRevert(before_each, after_each)
 
   ---Build a zone state where one GUID sits in every record that can hold it
   ---@param guid string
@@ -64,7 +60,7 @@ describe("TrackedUnits", function()
   describe("findUnit", function()
     it("should return a unit that is still found and keep its records", function()
       local unit = { guid = "X-1" }
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(unit))
+      stub(GameApi, "ScenEdit_GetUnit").returns(unit)
       local zoneState = buildZoneStateHolding("X-1")
 
       assert.are.equal(unit, TrackedUnits.findUnit(zoneState, "X-1"))
@@ -72,7 +68,7 @@ describe("TrackedUnits", function()
     end)
 
     it("should remove a unit that is no longer found from every record, so it is looked up only once", function()
-      local getUnit = trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(nil))
+      local getUnit = stub(GameApi, "ScenEdit_GetUnit").returns(nil)
       local zoneState = buildZoneStateHolding("X-1")
 
       assert.is_nil(TrackedUnits.findUnit(zoneState, "X-1"))
@@ -84,7 +80,7 @@ describe("TrackedUnits", function()
 
   describe("removeMissing", function()
     it("should keep a unit that is still found and return false", function()
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns({ guid = "X-1" }))
+      stub(GameApi, "ScenEdit_GetUnit").returns({ guid = "X-1" })
       local zoneState = buildZoneStateHolding("X-1")
 
       assert.is_false(TrackedUnits.removeMissing(zoneState, "X-1"))
@@ -92,7 +88,7 @@ describe("TrackedUnits", function()
     end)
 
     it("should remove a unit that is no longer found and return true", function()
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(nil))
+      stub(GameApi, "ScenEdit_GetUnit").returns(nil)
       local zoneState = buildZoneStateHolding("X-1")
 
       assert.is_true(TrackedUnits.removeMissing(zoneState, "X-1"))

@@ -3,23 +3,20 @@
 local AdminOffloading = require("src.modules.landingOps.adminOffloading")
 local GameApi = require("src.utils.gameApi")
 local Logger = require("src.utils.logger")
-local StubTracker = require("spec.support.stubTracker")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("AdminOffloading", function()
+  autoRevert(before_each, after_each)
+
   ---@type luassert.spy
   local logStub
   ---@type luassert.spy
   local errorStub
-  local trackStub = StubTracker.track
 
   before_each(function()
-    logStub = trackStub(stub(Logger, "log"))
-    trackStub(stub(Logger, "warn"))
-    errorStub = trackStub(stub(Logger, "error"))
-  end)
-
-  after_each(function()
-    StubTracker.revertAll()
+    logStub = stub(Logger, "log")
+    stub(Logger, "warn")
+    errorStub = stub(Logger, "error")
   end)
 
   ---Create an operational zone descriptor
@@ -161,11 +158,11 @@ describe("AdminOffloading", function()
     local stubGetPointFromBearing
 
     before_each(function()
-      stubGetUnit = trackStub(stub(GameApi, "ScenEdit_GetUnit"))
-      stubGetRefPoints = trackStub(stub(GameApi, "ScenEdit_GetReferencePoints"))
-      stubToolRange = trackStub(stub(GameApi, "Tool_Range"))
-      stubToolBearing = trackStub(stub(GameApi, "Tool_Bearing"))
-      stubGetPointFromBearing = trackStub(stub(GameApi, "World_GetPointFromBearing"))
+      stubGetUnit = stub(GameApi, "ScenEdit_GetUnit")
+      stubGetRefPoints = stub(GameApi, "ScenEdit_GetReferencePoints")
+      stubToolRange = stub(GameApi, "Tool_Range")
+      stubToolBearing = stub(GameApi, "Tool_Bearing")
+      stubGetPointFromBearing = stub(GameApi, "World_GetPointFromBearing")
     end)
 
     it("should set barge course and speed toward offload area", function()
@@ -627,8 +624,8 @@ describe("AdminOffloading", function()
     it("should stop the barge and extend a bridge when no bridge exists", function()
       local barge = buildUnit({ guid = "BARGE-001", name = "Barge", course = { { latitude = 25.1, longitude = 121.1 } } })
       local barges = { [barge.guid] = { guid = barge.guid, roros = {} } }
-      local stubAddUnit = trackStub(stub(GameApi, "ScenEdit_AddUnit").returns({ guid = "BRIDGE-001" }))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns({ guid = "BRIDGE-001" }))
+      local stubAddUnit = stub(GameApi, "ScenEdit_AddUnit").returns({ guid = "BRIDGE-001" })
+      stub(GameApi, "ScenEdit_GetUnit").returns({ guid = "BRIDGE-001" })
 
       local result = AdminOffloading.handleShipArrival(buildAmphibOpsConfig(), barges, barge)
 
@@ -642,7 +639,7 @@ describe("AdminOffloading", function()
 
     it("should return false and create no bridge for a barge missing from the registry", function()
       local barge = buildUnit({ guid = "BARGE-UNKNOWN", name = "Barge" })
-      local stubAddUnit = trackStub(stub(GameApi, "ScenEdit_AddUnit").returns({ guid = "BRIDGE-001" }))
+      local stubAddUnit = stub(GameApi, "ScenEdit_AddUnit").returns({ guid = "BRIDGE-001" })
 
       local result = AdminOffloading.handleShipArrival(buildAmphibOpsConfig(), {}, barge)
 
@@ -653,7 +650,7 @@ describe("AdminOffloading", function()
     it("should return false when the bridge cannot be created", function()
       local barge = buildUnit({ guid = "BARGE-001", name = "Barge" })
       local barges = { [barge.guid] = { guid = barge.guid, roros = {} } }
-      trackStub(stub(GameApi, "ScenEdit_AddUnit").returns(nil))
+      stub(GameApi, "ScenEdit_AddUnit").returns(nil)
 
       local result = AdminOffloading.handleShipArrival(buildAmphibOpsConfig(), barges, barge)
 
@@ -664,8 +661,8 @@ describe("AdminOffloading", function()
     it("should not create a second bridge when the barge already has one", function()
       local barge = buildUnit({ guid = "BARGE-001", name = "Barge" })
       local barges = { [barge.guid] = { guid = barge.guid, bridgeGUID = "BRIDGE-001", roros = {} } }
-      local stubAddUnit = trackStub(stub(GameApi, "ScenEdit_AddUnit"))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns({ guid = "BRIDGE-001" }))
+      local stubAddUnit = stub(GameApi, "ScenEdit_AddUnit")
+      stub(GameApi, "ScenEdit_GetUnit").returns({ guid = "BRIDGE-001" })
 
       local result = AdminOffloading.handleShipArrival(buildAmphibOpsConfig(), barges, barge)
 
@@ -727,14 +724,14 @@ describe("AdminOffloading", function()
 
         roroLookup = roro
         bridgeLookup = { guid = "BRIDGE-001" }
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+        stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
           if guid == "BRIDGE-001" then return bridgeLookup end
           if guid == "RORO-001" then return roroLookup end
-        end))
-        stubToolRange = trackStub(stub(GameApi, "Tool_Range").returns(0.5))
-        stubGetPoint = trackStub(stub(GameApi, "World_GetPointFromBearing"))
-        stubAddUnit = trackStub(stub(GameApi, "ScenEdit_AddUnit").returns({ guid = "CREATED-001" }))
-        trackStub(stub(roro, "deleteUnitCargo"))
+        end)
+        stubToolRange = stub(GameApi, "Tool_Range").returns(0.5)
+        stubGetPoint = stub(GameApi, "World_GetPointFromBearing")
+        stubAddUnit = stub(GameApi, "ScenEdit_AddUnit").returns({ guid = "CREATED-001" })
+        stub(roro, "deleteUnitCargo")
         placeAt({
           { latitude = 25.1, longitude = 121.1 },
           { latitude = 25.2, longitude = 121.2 },
@@ -907,16 +904,16 @@ describe("AdminOffloading", function()
     local stubGetUnit, stubGetRefPoints, stubToolRange, stubToolBearing, stubGetPoint
 
     before_each(function()
-      stubGetUnit = trackStub(stub(GameApi, "ScenEdit_GetUnit"))
-      stubGetRefPoints = trackStub(stub(GameApi, "ScenEdit_GetReferencePoints").returns({
+      stubGetUnit = stub(GameApi, "ScenEdit_GetUnit")
+      stubGetRefPoints = stub(GameApi, "ScenEdit_GetReferencePoints").returns({
         { latitude = 25.1, longitude = 121.1 },
         { latitude = 25.1, longitude = 120.9 },
         { latitude = 24.9, longitude = 120.9 },
         { latitude = 24.9, longitude = 121.1 },
-      }))
-      stubToolRange = trackStub(stub(GameApi, "Tool_Range").returns(10))
-      stubToolBearing = trackStub(stub(GameApi, "Tool_Bearing"))
-      stubGetPoint = trackStub(stub(GameApi, "World_GetPointFromBearing").returns({ latitude = 24.8, longitude = 120.8 }))
+      })
+      stubToolRange = stub(GameApi, "Tool_Range").returns(10)
+      stubToolBearing = stub(GameApi, "Tool_Bearing")
+      stubGetPoint = stub(GameApi, "World_GetPointFromBearing").returns({ latitude = 24.8, longitude = 120.8 })
     end)
 
     ---@param zone table

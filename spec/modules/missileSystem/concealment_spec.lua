@@ -1,12 +1,12 @@
 ---@diagnostic disable: need-check-nil, assign-type-mismatch, cast-local-type, param-type-mismatch, inject-field
 local stub = require("luassert.stub")
-local StubTracker = require("spec.support.stubTracker")
 local Concealment = require("src.modules.missileSystem.concealment")
 local GameApi = require("src.utils.gameApi")
 local Logger = require("src.utils.logger")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("MissileSystem Concealment", function()
-  local trackStub = StubTracker.stub
+  autoRevert(before_each, after_each)
 
   local function makeHideUnitState()
     return {
@@ -27,12 +27,8 @@ describe("MissileSystem Concealment", function()
   end
 
   before_each(function()
-    trackStub(Logger, "log")
-    trackStub(Logger, "error")
-  end)
-
-  after_each(function()
-    StubTracker.revertAll()
+    stub(Logger, "log")
+    stub(Logger, "error")
   end)
 
   describe("hideUnit", function()
@@ -40,7 +36,7 @@ describe("MissileSystem Concealment", function()
       local unitState = makeHideUnitState()
       local unit = { guid = "U1", side = "China" }
 
-      trackStub(GameApi, "VP_GetSide").returns(makeMockSide(nil))
+      stub(GameApi, "VP_GetSide").returns(makeMockSide(nil))
 
       local success, errorFields = Concealment.hideUnit(unitState, unit)
 
@@ -52,8 +48,8 @@ describe("MissileSystem Concealment", function()
       local unitState = makeHideUnitState()
       local unit = { guid = "U1", side = "China" }
 
-      trackStub(GameApi, "VP_GetSide").returns(makeMockSide({ { guid = "B1" } }))
-      trackStub(GameApi, "ScenEdit_GetUnit").returns(nil)
+      stub(GameApi, "VP_GetSide").returns(makeMockSide({ { guid = "B1" } }))
+      stub(GameApi, "ScenEdit_GetUnit").returns(nil)
 
       local success, errorFields = Concealment.hideUnit(unitState, unit)
       assert.is_false(success)
@@ -68,8 +64,8 @@ describe("MissileSystem Concealment", function()
         cargo = { { cargo = { { guid = "OTHER" } } } }
       }
 
-      trackStub(GameApi, "VP_GetSide").returns(makeMockSide({ { guid = "B1" } }))
-      trackStub(GameApi, "ScenEdit_GetUnit").returns(mockBuilding)
+      stub(GameApi, "VP_GetSide").returns(makeMockSide({ { guid = "B1" } }))
+      stub(GameApi, "ScenEdit_GetUnit").returns(mockBuilding)
 
       local success, errorFields = Concealment.hideUnit(unitState, unit)
       assert.is_false(success)
@@ -81,14 +77,14 @@ describe("MissileSystem Concealment", function()
       local unit = { guid = "U1", side = "China" }
       local mockBuilding = { guid = "B1", name = "Building 1" }
 
-      trackStub(GameApi, "VP_GetSide").returns(makeMockSide({ { guid = "B1" } }))
-      trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(idOrName)
+      stub(GameApi, "VP_GetSide").returns(makeMockSide({ { guid = "B1" } }))
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(idOrName)
         if idOrName == "B1" then return mockBuilding end
         if idOrName == unitState.name or idOrName == unit.guid then return unit end
         return nil
       end)
-      trackStub(math, "random").returns(1)
-      local cargoStub = trackStub(GameApi, "ScenEdit_UpdateUnitCargo")
+      stub(math, "random").returns(1)
+      local cargoStub = stub(GameApi, "ScenEdit_UpdateUnitCargo")
 
       local success, errorMsg = Concealment.hideUnit(unitState, unit, 1234)
 
@@ -106,16 +102,16 @@ describe("MissileSystem Concealment", function()
         B1 = { guid = "B1" }, B2 = { guid = "B2" }, B3 = { guid = "B3" },
       }
 
-      trackStub(GameApi, "VP_GetSide").returns(makeMockSide({
+      stub(GameApi, "VP_GetSide").returns(makeMockSide({
         { guid = "B1" }, { guid = "B2" }, { guid = "B3" }
       }))
-      trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(idOrName)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(idOrName)
         if buildingsByGuid[idOrName] then return buildingsByGuid[idOrName] end
         if idOrName == unitState.name or idOrName == unit.guid then return unit end
         return nil
       end)
-      trackStub(math, "random").returns(2)
-      local cargoStub = trackStub(GameApi, "ScenEdit_UpdateUnitCargo")
+      stub(math, "random").returns(2)
+      local cargoStub = stub(GameApi, "ScenEdit_UpdateUnitCargo")
 
       Concealment.hideUnit(unitState, unit)
 
@@ -129,7 +125,7 @@ describe("MissileSystem Concealment", function()
       local unitState = makeHideUnitState()
       local unit = { guid = "U1", side = "China" }
 
-      trackStub(GameApi, "VP_GetSide").returns(makeMockSide(nil))
+      stub(GameApi, "VP_GetSide").returns(makeMockSide(nil))
 
       local success, errorFields = Concealment.moveFromHideArea(unitState, unit)
 
@@ -145,9 +141,9 @@ describe("MissileSystem Concealment", function()
         cargo = { { cargo = { { guid = "U1" } } } }
       }
 
-      trackStub(GameApi, "VP_GetSide").returns(makeMockSide({ { guid = "B1" } }))
-      trackStub(GameApi, "ScenEdit_GetUnit").returns(mockBuilding)
-      local stubUnload = trackStub(GameApi, "ScenEdit_UnloadCargo")
+      stub(GameApi, "VP_GetSide").returns(makeMockSide({ { guid = "B1" } }))
+      stub(GameApi, "ScenEdit_GetUnit").returns(mockBuilding)
+      local stubUnload = stub(GameApi, "ScenEdit_UnloadCargo")
 
       local success = Concealment.moveFromHideArea(unitState, unit)
 
@@ -164,9 +160,9 @@ describe("MissileSystem Concealment", function()
         cargo = { { cargo = { { guid = "OTHER" } } } }
       }
 
-      trackStub(GameApi, "VP_GetSide").returns(makeMockSide({ { guid = "B1" } }))
-      trackStub(GameApi, "ScenEdit_GetUnit").returns(mockBuilding)
-      local stubUnload = trackStub(GameApi, "ScenEdit_UnloadCargo")
+      stub(GameApi, "VP_GetSide").returns(makeMockSide({ { guid = "B1" } }))
+      stub(GameApi, "ScenEdit_GetUnit").returns(mockBuilding)
+      local stubUnload = stub(GameApi, "ScenEdit_UnloadCargo")
 
       local success = Concealment.moveFromHideArea(unitState, unit)
 
@@ -187,13 +183,13 @@ describe("MissileSystem Concealment", function()
         cargo = { { cargo = { { guid = "U2" } } } }
       }
 
-      trackStub(GameApi, "VP_GetSide").returns(makeMockSide({ { guid = "B1" }, { guid = "B2" } }))
-      trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+      stub(GameApi, "VP_GetSide").returns(makeMockSide({ { guid = "B1" }, { guid = "B2" } }))
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
         if guid == "B1" then return mockBuilding1 end
         if guid == "B2" then return mockBuilding2 end
         return nil
       end)
-      local stubUnload = trackStub(GameApi, "ScenEdit_UnloadCargo")
+      local stubUnload = stub(GameApi, "ScenEdit_UnloadCargo")
 
       local success = Concealment.moveFromHideArea(unitState, unit)
 
@@ -207,9 +203,9 @@ describe("MissileSystem Concealment", function()
       local unitState = makeHideUnitState()
       local unit = { guid = "U1", side = "China" }
 
-      trackStub(GameApi, "VP_GetSide").returns(makeMockSide({ { guid = "B1" }, { guid = "B2" } }))
-      trackStub(GameApi, "ScenEdit_GetUnit").returns(nil)
-      local stubUnload = trackStub(GameApi, "ScenEdit_UnloadCargo")
+      stub(GameApi, "VP_GetSide").returns(makeMockSide({ { guid = "B1" }, { guid = "B2" } }))
+      stub(GameApi, "ScenEdit_GetUnit").returns(nil)
+      local stubUnload = stub(GameApi, "ScenEdit_UnloadCargo")
 
       local success = Concealment.moveFromHideArea(unitState, unit)
 

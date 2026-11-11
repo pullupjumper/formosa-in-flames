@@ -4,28 +4,10 @@ local FrontlineRedirect = require("src.modules.strikePlanner.frontlineRedirect")
 local AirbaseAttrition = require("src.modules.strikePlanner.airbaseAttrition")
 local Utils = require("src.utils.utils")
 local BaseConfig = require("src.core.config")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("FrontlineRedirect", function()
-  local activeStubs
-
-  ---Track and register test stub for automatic cleanup.
-  ---@param s any
-  ---@return luassert.spy
-  local function trackStub(s)
-    table.insert(activeStubs, s)
-    return s
-  end
-
-  before_each(function()
-    activeStubs = {}
-  end)
-
-  after_each(function()
-    for _, s in ipairs(activeStubs) do
-      s:revert()
-    end
-    activeStubs = {}
-  end)
+  autoRevert(before_each, after_each)
 
   -- ============================================================================
   -- Shared mock data builders
@@ -84,12 +66,12 @@ describe("FrontlineRedirect", function()
   describe("evaluate", function()
     it("should not activate when frontline redirect is disabled", function()
       local cfg = makeConfig({ enabled = false })
-      local calculateStub = trackStub(stub(AirbaseAttrition, "calculate").returns({
+      local calculateStub = stub(AirbaseAttrition, "calculate").returns({
         expectedTotal = 4,
         currentTotal = 0,
         lossTotal = 4,
         attritionPct = 100,
-      }))
+      })
 
       local isRedirected, message = FrontlineRedirect.evaluate(cfg, makeReconState())
 
@@ -101,12 +83,12 @@ describe("FrontlineRedirect", function()
     it("should keep redirect inactive when attrition is below threshold", function()
       local cfg = makeConfig({ attritionThresholdPct = 50 })
       local reconState = makeReconState()
-      trackStub(stub(AirbaseAttrition, "calculate").returns({
+      stub(AirbaseAttrition, "calculate").returns({
         expectedTotal = 4,
         currentTotal = 4,
         lossTotal = 0,
         attritionPct = 0,
-      }))
+      })
 
       local isRedirected, message = FrontlineRedirect.evaluate(cfg, reconState)
 
@@ -118,12 +100,12 @@ describe("FrontlineRedirect", function()
     it("should set sticky flag and return activation message when attrition reaches threshold", function()
       local cfg = makeConfig({ attritionThresholdPct = 50 })
       local reconState = makeReconState()
-      trackStub(stub(AirbaseAttrition, "calculate").returns({
+      stub(AirbaseAttrition, "calculate").returns({
         expectedTotal = 4,
         currentTotal = 0,
         lossTotal = 4,
         attritionPct = 100,
-      }))
+      })
 
       local isRedirected, activationFields = FrontlineRedirect.evaluate(cfg, reconState)
       assert.is_true(isRedirected)
@@ -135,12 +117,12 @@ describe("FrontlineRedirect", function()
     it("should skip attrition recompute when sticky flag is already true", function()
       local cfg = makeConfig()
       local reconState = makeReconState({ frontlineRedirected = true })
-      local calculateStub = trackStub(stub(AirbaseAttrition, "calculate").returns({
+      local calculateStub = stub(AirbaseAttrition, "calculate").returns({
         expectedTotal = 4,
         currentTotal = 4,
         lossTotal = 0,
         attritionPct = 0,
-      }))
+      })
 
       local isRedirected, message = FrontlineRedirect.evaluate(cfg, reconState)
 

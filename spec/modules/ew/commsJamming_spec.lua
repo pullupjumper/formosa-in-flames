@@ -6,32 +6,17 @@ local Utils = require("src.utils.utils")
 local config = require("src.core.config")
 local Logger = require("src.utils.logger")
 local constants = require("src.core.constants")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("CommsJamming", function()
-  ---@type luassert.spy[]
-  local activeStubs
+  autoRevert(before_each, after_each)
+
   ---@type luassert.spy
   local errorStub
-  ---Track and register test stub for automatic cleanup.
-  ---@param s any
-  ---@return luassert.spy
-  local function trackStub(s)
-    table.insert(activeStubs, s)
-    return s
-  end
-
   before_each(function()
-    activeStubs = {}
-    trackStub(stub(Logger, "log"))
-    trackStub(stub(Logger, "warn"))
-    errorStub = trackStub(stub(Logger, "error"))
-  end)
-
-  after_each(function()
-    for _, s in ipairs(activeStubs) do
-      s:revert()
-    end
-    activeStubs = {}
+    stub(Logger, "log")
+    stub(Logger, "warn")
+    errorStub = stub(Logger, "error")
   end)
 
   -- ============================================================================
@@ -237,7 +222,7 @@ describe("CommsJamming", function()
       local jammingState = makeJammingState({ jammers = { ["J-001"] = makeJammerState({ guid = "J-001" }) } })
       local cfg = { red = { commsJamming = commsJammingConfig } }
 
-      local getUnitStub = trackStub(stub(GameApi, "ScenEdit_GetUnit"))
+      local getUnitStub = stub(GameApi, "ScenEdit_GetUnit")
 
       CommsJamming.process(cfg, makeSaveData(jammingState, false))
 
@@ -263,16 +248,16 @@ describe("CommsJamming", function()
           },
         })
 
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+        stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
           if guid == "J-001" then
             return makeUnit({ guid = "J-001", condition = "Airborne", jammer = true })
           end
           if guid == "SAM-001" then return makeUnit({ guid = "SAM-001" }) end
           return nil
-        end))
-        trackStub(stub(GameApi, "Tool_Range").returns(20))
-        trackStub(stub(GameApi, "ScenEdit_SetUnit"))
-        trackStub(stub(math, "random").invokes(makeRandomFn()))
+        end)
+        stub(GameApi, "Tool_Range").returns(20)
+        stub(GameApi, "ScenEdit_SetUnit")
+        stub(math, "random").invokes(makeRandomFn())
 
         runCommsJamming(commsJammingConfig, jammingState)
 
@@ -291,16 +276,16 @@ describe("CommsJamming", function()
           },
         })
 
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+        stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
           if guid == "J-001" then
             return makeUnit({ guid = "J-001", condition = "OnGround", jammer = true })
           end
           if guid == "SAM-001" then return makeUnit({ guid = "SAM-001" }) end
           return nil
-        end))
-        trackStub(stub(GameApi, "Tool_Range").returns(20))
-        trackStub(stub(GameApi, "ScenEdit_SetUnit"))
-        trackStub(stub(math, "random").invokes(makeRandomFn()))
+        end)
+        stub(GameApi, "Tool_Range").returns(20)
+        stub(GameApi, "ScenEdit_SetUnit")
+        stub(math, "random").invokes(makeRandomFn())
 
         runCommsJamming(commsJammingConfig, jammingState)
 
@@ -319,16 +304,16 @@ describe("CommsJamming", function()
           },
         })
 
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+        stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
           if guid == "J-001" then
             return makeUnit({ guid = "J-001", condition = "Airborne", jammer = false })
           end
           if guid == "SAM-001" then return makeUnit({ guid = "SAM-001" }) end
           return nil
-        end))
-        trackStub(stub(GameApi, "Tool_Range").returns(20))
-        trackStub(stub(GameApi, "ScenEdit_SetUnit"))
-        trackStub(stub(math, "random").invokes(makeRandomFn()))
+        end)
+        stub(GameApi, "Tool_Range").returns(20)
+        stub(GameApi, "ScenEdit_SetUnit")
+        stub(math, "random").invokes(makeRandomFn())
 
         runCommsJamming(commsJammingConfig, jammingState)
 
@@ -341,10 +326,10 @@ describe("CommsJamming", function()
           jammers = { ["J-MISSING"] = makeJammerState({ guid = "J-MISSING" }) },
         })
 
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(nil))
-        trackStub(stub(GameApi, "Tool_Range").returns(20))
-        trackStub(stub(GameApi, "ScenEdit_SetUnit"))
-        trackStub(stub(math, "random").invokes(makeRandomFn()))
+        stub(GameApi, "ScenEdit_GetUnit").returns(nil)
+        stub(GameApi, "Tool_Range").returns(20)
+        stub(GameApi, "ScenEdit_SetUnit")
+        stub(math, "random").invokes(makeRandomFn())
 
         runCommsJamming(commsJammingConfig, jammingState)
       end)
@@ -372,17 +357,17 @@ describe("CommsJamming", function()
           },
         })
 
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+        stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
           if guid == "J-001" then
             return makeUnit({ guid = "J-001", condition = "Airborne", jammer = true })
           end
           if guid == "SAM-001" then return makeUnit({ guid = "SAM-001" }) end
           if guid == "RADAR-001" then return makeUnit({ guid = "RADAR-001" }) end
           return nil
-        end))
-        trackStub(stub(GameApi, "Tool_Range").returns(20))
-        trackStub(stub(GameApi, "ScenEdit_SetUnit"))
-        trackStub(stub(math, "random").invokes(makeRandomFn()))
+        end)
+        stub(GameApi, "Tool_Range").returns(20)
+        stub(GameApi, "ScenEdit_SetUnit")
+        stub(math, "random").invokes(makeRandomFn())
 
         runCommsJamming(commsJammingConfig, jammingState)
 
@@ -404,16 +389,16 @@ describe("CommsJamming", function()
           },
         })
 
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+        stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
           if guid == "J-001" then
             return makeUnit({ guid = "J-001", condition = "Airborne", jammer = true })
           end
           if guid == "TAAOC-SAM-001" then return makeUnit({ guid = "TAAOC-SAM-001" }) end
           return nil
-        end))
-        trackStub(stub(GameApi, "Tool_Range").returns(20))
-        trackStub(stub(GameApi, "ScenEdit_SetUnit"))
-        trackStub(stub(math, "random").invokes(makeRandomFn()))
+        end)
+        stub(GameApi, "Tool_Range").returns(20)
+        stub(GameApi, "ScenEdit_SetUnit")
+        stub(math, "random").invokes(makeRandomFn())
 
         runCommsJamming(commsJammingConfig, jammingState)
 
@@ -436,10 +421,10 @@ describe("CommsJamming", function()
           },
         })
 
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(nil))
-        local stubSetUnit = trackStub(stub(GameApi, "ScenEdit_SetUnit"))
+        stub(GameApi, "ScenEdit_GetUnit").returns(nil)
+        local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
         -- math.random(5, 10) -> 5; outofcomms(2) <= 5 -> increment
-        trackStub(stub(math, "random").invokes(makeRandomFn()))
+        stub(math, "random").invokes(makeRandomFn())
 
         runCommsJamming(commsJammingConfig, jammingState)
 
@@ -458,10 +443,10 @@ describe("CommsJamming", function()
           },
         })
 
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(nil))
-        local stubSetUnit = trackStub(stub(GameApi, "ScenEdit_SetUnit"))
+        stub(GameApi, "ScenEdit_GetUnit").returns(nil)
+        local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
         -- math.random(5, 10) -> 5; outofcomms(12) > 5 -> recovery
-        trackStub(stub(math, "random").invokes(makeRandomFn()))
+        stub(math, "random").invokes(makeRandomFn())
 
         runCommsJamming(commsJammingConfig, jammingState)
 
@@ -480,14 +465,14 @@ describe("CommsJamming", function()
           },
         })
 
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+        stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
           if guid == "SAM-001" then
             return makeUnit({ guid = "SAM-001", outOfComms = true })
           end
           return nil
-        end))
-        local stubSetUnit = trackStub(stub(GameApi, "ScenEdit_SetUnit"))
-        trackStub(stub(math, "random").invokes(makeRandomFn()))
+        end)
+        local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
+        stub(math, "random").invokes(makeRandomFn())
 
         runCommsJamming(commsJammingConfig, jammingState)
 
@@ -505,14 +490,14 @@ describe("CommsJamming", function()
           },
         })
 
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+        stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
           if guid == "SAM-001" then
             return makeUnit({ guid = "SAM-001", outOfComms = false })
           end
           return nil
-        end))
-        trackStub(stub(GameApi, "ScenEdit_SetUnit"))
-        trackStub(stub(math, "random").invokes(makeRandomFn()))
+        end)
+        stub(GameApi, "ScenEdit_SetUnit")
+        stub(math, "random").invokes(makeRandomFn())
 
         runCommsJamming(commsJammingConfig, jammingState)
 
@@ -537,17 +522,17 @@ describe("CommsJamming", function()
           },
         })
 
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+        stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
           if guid == "J-001" then
             return makeUnit({ guid = "J-001", condition = "Airborne", jammer = true })
           end
           if guid == "SAM-001" then return makeUnit({ guid = "SAM-001" }) end
           return nil
-        end))
-        trackStub(stub(GameApi, "Tool_Range").returns(20))
-        trackStub(stub(GameApi, "ScenEdit_SetUnit"))
+        end)
+        stub(GameApi, "Tool_Range").returns(20)
+        stub(GameApi, "ScenEdit_SetUnit")
         -- math.random() -> 0.1, so threshold = 0.05; effectiveness at 20nm ≈ 0.89 > 0.05
-        trackStub(stub(math, "random").invokes(makeRandomFn()))
+        stub(math, "random").invokes(makeRandomFn())
 
         runCommsJamming(commsJammingConfig, jammingState)
 
@@ -566,17 +551,17 @@ describe("CommsJamming", function()
           },
         })
 
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+        stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
           if guid == "J-001" then
             return makeUnit({ guid = "J-001", condition = "Airborne", jammer = true })
           end
           if guid == "SAM-001" then return makeUnit({ guid = "SAM-001" }) end
           return nil
-        end))
+        end)
         -- distance=100, range=50 -> 100^1.9/50^1.8 > 1 -> effectiveness is nil
-        trackStub(stub(GameApi, "Tool_Range").returns(100))
-        trackStub(stub(GameApi, "ScenEdit_SetUnit"))
-        trackStub(stub(math, "random").invokes(makeRandomFn()))
+        stub(GameApi, "Tool_Range").returns(100)
+        stub(GameApi, "ScenEdit_SetUnit")
+        stub(math, "random").invokes(makeRandomFn())
 
         runCommsJamming(commsJammingConfig, jammingState)
 
@@ -607,20 +592,20 @@ describe("CommsJamming", function()
           },
         })
 
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+        stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
           if guid == "J-001" then
             return makeUnit({ guid = "J-001", condition = "Airborne", jammer = true })
           end
           return makeUnit({ guid = guid })
-        end))
-        trackStub(stub(GameApi, "Tool_Range").invokes(function(a, b)
+        end)
+        stub(GameApi, "Tool_Range").invokes(function(a, b)
           if b == "SAM-001" then return 10 end
           if b == "SAM-002" then return 20 end
           if b == "SAM-003" then return 30 end
           return 100
-        end))
-        trackStub(stub(GameApi, "ScenEdit_SetUnit"))
-        trackStub(stub(math, "random").invokes(makeRandomFn()))
+        end)
+        stub(GameApi, "ScenEdit_SetUnit")
+        stub(math, "random").invokes(makeRandomFn())
 
         runCommsJamming(config, jammingState)
 
@@ -645,16 +630,16 @@ describe("CommsJamming", function()
           },
         })
 
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+        stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
           if guid == "J-001" then
             return makeUnit({ guid = "J-001", condition = "Airborne", jammer = true })
           end
           if guid == "SAM-001" then return makeUnit({ guid = "SAM-001" }) end
           return nil
-        end))
-        trackStub(stub(GameApi, "Tool_Range").returns(nil))
-        trackStub(stub(GameApi, "ScenEdit_SetUnit"))
-        trackStub(stub(math, "random").invokes(makeRandomFn()))
+        end)
+        stub(GameApi, "Tool_Range").returns(nil)
+        stub(GameApi, "ScenEdit_SetUnit")
+        stub(math, "random").invokes(makeRandomFn())
 
         runCommsJamming(commsJammingConfig, jammingState)
 
@@ -674,17 +659,17 @@ describe("CommsJamming", function()
           },
         })
 
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+        stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
           if guid == "J-001" then
             return makeUnit({ guid = "J-001", condition = "Airborne", jammer = true })
           end
           if guid == "SAM-001" then return makeUnit({ guid = "SAM-001" }) end
           return nil
-        end))
-        trackStub(stub(GameApi, "Tool_Range").returns(20))
-        trackStub(stub(GameApi, "ScenEdit_SetUnit"))
+        end)
+        stub(GameApi, "Tool_Range").returns(20)
+        stub(GameApi, "ScenEdit_SetUnit")
         -- math.random(min, max) returns min; cooldownTime min = -5
-        trackStub(stub(math, "random").invokes(makeRandomFn()))
+        stub(math, "random").invokes(makeRandomFn())
 
         runCommsJamming(commsJammingConfig, jammingState)
 
@@ -704,16 +689,16 @@ describe("CommsJamming", function()
           },
         })
 
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+        stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
           if guid == "J-001" then
             return makeUnit({ guid = "J-001", condition = "Airborne", jammer = true })
           end
           if guid == "SAM-001" then return makeUnit({ guid = "SAM-001" }) end
           return nil
-        end))
-        trackStub(stub(GameApi, "Tool_Range").returns(20))
-        trackStub(stub(GameApi, "ScenEdit_SetUnit"))
-        trackStub(stub(math, "random").invokes(makeRandomFn()))
+        end)
+        stub(GameApi, "Tool_Range").returns(20)
+        stub(GameApi, "ScenEdit_SetUnit")
+        stub(math, "random").invokes(makeRandomFn())
 
         runCommsJamming(commsJammingConfig, jammingState)
 
@@ -732,16 +717,16 @@ describe("CommsJamming", function()
           },
         })
 
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+        stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
           if guid == "J-001" then
             return makeUnit({ guid = "J-001", condition = "Airborne", jammer = true })
           end
           return nil
-        end))
-        trackStub(stub(GameApi, "Tool_Range").returns(20))
-        trackStub(stub(GameApi, "ScenEdit_SetUnit"))
+        end)
+        stub(GameApi, "Tool_Range").returns(20)
+        stub(GameApi, "ScenEdit_SetUnit")
         -- Recovery: math.random(5,10)->5, outofcomms(3) <= 5 -> increment (recovery period)
-        trackStub(stub(math, "random").invokes(makeRandomFn()))
+        stub(math, "random").invokes(makeRandomFn())
 
         runCommsJamming(commsJammingConfig, jammingState)
 
@@ -769,20 +754,20 @@ describe("CommsJamming", function()
           },
         })
 
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+        stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
           if guid == "J-001" then
             -- heading=0, bearing will be 5 -> orientation=5 < 12
             return makeUnit({ guid = "J-001", condition = "Airborne", jammer = true, heading = 0 })
           end
           if guid == "SAM-001" then return makeUnit({ guid = "SAM-001" }) end
           return nil
-        end))
+        end)
         -- distance=20 < random(75,100)=75
-        trackStub(stub(GameApi, "Tool_Range").returns(20))
+        stub(GameApi, "Tool_Range").returns(20)
         -- bearing from jammer to target = 5
-        trackStub(stub(GameApi, "Tool_Bearing").returns(5))
-        trackStub(stub(GameApi, "ScenEdit_SetUnit"))
-        trackStub(stub(math, "random").invokes(makeRandomFn()))
+        stub(GameApi, "Tool_Bearing").returns(5)
+        stub(GameApi, "ScenEdit_SetUnit")
+        stub(math, "random").invokes(makeRandomFn())
 
         runCommsJamming(config, jammingState)
 
@@ -802,19 +787,19 @@ describe("CommsJamming", function()
           },
         })
 
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+        stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
           if guid == "J-001" then
             -- heading=0, bearing will be 90 -> orientation=90 > 12
             return makeUnit({ guid = "J-001", condition = "Airborne", jammer = true, heading = 0 })
           end
           if guid == "SAM-001" then return makeUnit({ guid = "SAM-001" }) end
           return nil
-        end))
-        trackStub(stub(GameApi, "Tool_Range").returns(20))
+        end)
+        stub(GameApi, "Tool_Range").returns(20)
         -- bearing from jammer to target = 90 -> orientation = |90 - 0| = 90 > 12
-        trackStub(stub(GameApi, "Tool_Bearing").returns(90))
-        trackStub(stub(GameApi, "ScenEdit_SetUnit"))
-        trackStub(stub(math, "random").invokes(makeRandomFn()))
+        stub(GameApi, "Tool_Bearing").returns(90)
+        stub(GameApi, "ScenEdit_SetUnit")
+        stub(math, "random").invokes(makeRandomFn())
 
         runCommsJamming(config, jammingState)
 
@@ -834,18 +819,18 @@ describe("CommsJamming", function()
           },
         })
 
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+        stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
           if guid == "J-001" then
             return makeUnit({ guid = "J-001", condition = "Airborne", jammer = true, heading = 0 })
           end
           if guid == "SAM-001" then return makeUnit({ guid = "SAM-001" }) end
           return nil
-        end))
+        end)
         -- distance=80 > random(75,100)=75
-        trackStub(stub(GameApi, "Tool_Range").returns(80))
-        trackStub(stub(GameApi, "Tool_Bearing").returns(5))
-        trackStub(stub(GameApi, "ScenEdit_SetUnit"))
-        trackStub(stub(math, "random").invokes(makeRandomFn()))
+        stub(GameApi, "Tool_Range").returns(80)
+        stub(GameApi, "Tool_Bearing").returns(5)
+        stub(GameApi, "ScenEdit_SetUnit")
+        stub(math, "random").invokes(makeRandomFn())
 
         runCommsJamming(config, jammingState)
 
@@ -867,17 +852,17 @@ describe("CommsJamming", function()
           },
         })
 
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+        stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
           if guid == "J-001" then
             return makeUnit({ guid = "J-001", condition = "Airborne", jammer = true, heading = 0 })
           end
           if guid == "SAM-001" then return makeUnit({ guid = "SAM-001" }) end
           return nil
-        end))
-        trackStub(stub(GameApi, "Tool_Range").returns(20))
-        trackStub(stub(GameApi, "Tool_Bearing").returns(90))
-        trackStub(stub(GameApi, "ScenEdit_SetUnit"))
-        trackStub(stub(math, "random").invokes(makeRandomFn()))
+        end)
+        stub(GameApi, "Tool_Range").returns(20)
+        stub(GameApi, "Tool_Bearing").returns(90)
+        stub(GameApi, "ScenEdit_SetUnit")
+        stub(math, "random").invokes(makeRandomFn())
 
         -- Omnidirectional: should jam (effectiveness > threshold)
         runCommsJamming(makeCommsJammingConfig({ mode = "omnidirectional" }), jammingStateOmni)
@@ -908,15 +893,15 @@ describe("CommsJamming", function()
         local aircraftState = makeAircraftState({ guid = "AC-001", commsBase = 40, commsThreshold = 30 })
         local jammingState = makeJammingState({ aircraft = { ["AC-001"] = aircraftState } })
 
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+        stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
           if guid == "AC-001" then
             return makeUnit({ guid = "AC-001", condition = "Airborne" })
           end
           return nil
-        end))
-        trackStub(stub(GameApi, "Tool_Range").returns(50))
-        local stubSetUnit = trackStub(stub(GameApi, "ScenEdit_SetUnit"))
-        trackStub(stub(math, "random").invokes(makeRandomFn()))
+        end)
+        stub(GameApi, "Tool_Range").returns(50)
+        local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
+        stub(math, "random").invokes(makeRandomFn())
 
         -- getCommsLevel: initialComms(-20), no jammers/AEW/ROCC -> commModifier = -20
         -- commsLevel = commsBase(40) + (-20) = 20 < threshold(30) -> RTB
@@ -939,15 +924,15 @@ describe("CommsJamming", function()
         local aircraftState = makeAircraftState({ guid = "AC-001", commsBase = 100, commsThreshold = 30 })
         local jammingState = makeJammingState({ aircraft = { ["AC-001"] = aircraftState } })
 
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+        stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
           if guid == "AC-001" then
             return makeUnit({ guid = "AC-001", condition = "Airborne" })
           end
           return nil
-        end))
-        trackStub(stub(GameApi, "Tool_Range").returns(50))
-        local stubSetUnit = trackStub(stub(GameApi, "ScenEdit_SetUnit"))
-        trackStub(stub(math, "random").invokes(makeRandomFn()))
+        end)
+        stub(GameApi, "Tool_Range").returns(50)
+        local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
+        stub(math, "random").invokes(makeRandomFn())
 
         -- commsLevel = 100 + (-20) = 80 > 30 -> no RTB
         runCommsJamming(commsJammingConfig, jammingState)
@@ -966,15 +951,15 @@ describe("CommsJamming", function()
         local aircraftState = makeAircraftState({ guid = "AC-001", commsLevel = 100 })
         local jammingState = makeJammingState({ aircraft = { ["AC-001"] = aircraftState } })
 
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+        stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
           if guid == "AC-001" then
             return makeUnit({ guid = "AC-001", condition = "OnGround" })
           end
           return nil
-        end))
-        trackStub(stub(GameApi, "Tool_Range").returns(50))
-        trackStub(stub(GameApi, "ScenEdit_SetUnit"))
-        trackStub(stub(math, "random").invokes(makeRandomFn()))
+        end)
+        stub(GameApi, "Tool_Range").returns(50)
+        stub(GameApi, "ScenEdit_SetUnit")
+        stub(math, "random").invokes(makeRandomFn())
 
         runCommsJamming(commsJammingConfig, jammingState)
 
@@ -987,10 +972,10 @@ describe("CommsJamming", function()
         local aircraftState = makeAircraftState({ guid = "AC-MISSING", commsLevel = 100 })
         local jammingState = makeJammingState({ aircraft = { ["AC-MISSING"] = aircraftState } })
 
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(nil))
-        trackStub(stub(GameApi, "Tool_Range").returns(50))
-        trackStub(stub(GameApi, "ScenEdit_SetUnit"))
-        trackStub(stub(math, "random").invokes(makeRandomFn()))
+        stub(GameApi, "ScenEdit_GetUnit").returns(nil)
+        stub(GameApi, "Tool_Range").returns(50)
+        stub(GameApi, "ScenEdit_SetUnit")
+        stub(math, "random").invokes(makeRandomFn())
 
         runCommsJamming(commsJammingConfig, jammingState)
 
@@ -1006,7 +991,7 @@ describe("CommsJamming", function()
           aew = { ["AEW-001"] = aewState },
         })
 
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+        stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
           if guid == "AC-001" then
             return makeUnit({ guid = "AC-001", condition = "Airborne" })
           end
@@ -1014,12 +999,12 @@ describe("CommsJamming", function()
             return makeUnit({ guid = "AEW-001", condition = "Airborne" })
           end
           return nil
-        end))
+        end)
         -- AEW at 50nm -> "close" category (< 100)
-        trackStub(stub(GameApi, "Tool_Range").returns(50))
-        trackStub(stub(GameApi, "ScenEdit_SetUnit"))
+        stub(GameApi, "Tool_Range").returns(50)
+        stub(GameApi, "ScenEdit_SetUnit")
         -- math.random(min, max) returns min; variance.close.min = -1
-        trackStub(stub(math, "random").invokes(makeRandomFn()))
+        stub(math, "random").invokes(makeRandomFn())
 
         -- getCommsLevel: initialComms(-20) + aewSupport.close(400) + variance(-1) = 379
         -- commsLevel = commsBase(0) + 379 = 379
@@ -1041,7 +1026,7 @@ describe("CommsJamming", function()
           },
         })
 
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+        stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
           if guid == "AC-001" then
             return makeUnit({ guid = "AC-001", condition = "Airborne" })
           end
@@ -1049,11 +1034,11 @@ describe("CommsJamming", function()
             return makeUnit({ guid = "ROCC-001" })
           end
           return nil
-        end))
+        end)
         -- ROCC at 50nm -> "close" category (< 100)
-        trackStub(stub(GameApi, "Tool_Range").returns(50))
-        trackStub(stub(GameApi, "ScenEdit_SetUnit"))
-        trackStub(stub(math, "random").invokes(makeRandomFn()))
+        stub(GameApi, "Tool_Range").returns(50)
+        stub(GameApi, "ScenEdit_SetUnit")
+        stub(math, "random").invokes(makeRandomFn())
 
         -- getCommsLevel: initialComms(-20) + aewSupport.close(400) + variance(-1) = 379
         -- commsLevel = commsBase(0) + 379 = 379
@@ -1076,17 +1061,17 @@ describe("CommsJamming", function()
           },
         })
 
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+        stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
           if guid == "AC-001" then
             return makeUnit({ guid = "AC-001", condition = "Airborne" })
           end
           if guid == "ROCC-001" then return makeUnit({ guid = "ROCC-001" }) end
           if guid == "ROCC-002" then return makeUnit({ guid = "ROCC-002" }) end
           return nil
-        end))
-        trackStub(stub(GameApi, "Tool_Range").returns(50))
-        trackStub(stub(GameApi, "ScenEdit_SetUnit"))
-        trackStub(stub(math, "random").invokes(makeRandomFn()))
+        end)
+        stub(GameApi, "Tool_Range").returns(50)
+        stub(GameApi, "ScenEdit_SetUnit")
+        stub(math, "random").invokes(makeRandomFn())
 
         -- getCommsLevel with ROCC has break after first valid: initialComms(-20) + aewSupport.close(400) + variance(-1) = 379
         -- Only one ROCC should contribute, NOT both
@@ -1104,7 +1089,7 @@ describe("CommsJamming", function()
           aircraft = { ["AC-001"] = aircraftState },
         })
 
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+        stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
           if guid == "J-001" then
             return makeUnit({ guid = "J-001", condition = "Airborne", jammer = true })
           end
@@ -1112,10 +1097,10 @@ describe("CommsJamming", function()
             return makeUnit({ guid = "AC-001", condition = "Airborne" })
           end
           return nil
-        end))
-        trackStub(stub(GameApi, "Tool_Range").returns(30))
-        trackStub(stub(GameApi, "ScenEdit_SetUnit"))
-        trackStub(stub(math, "random").invokes(makeRandomFn()))
+        end)
+        stub(GameApi, "Tool_Range").returns(30)
+        stub(GameApi, "ScenEdit_SetUnit")
+        stub(math, "random").invokes(makeRandomFn())
 
         runCommsJamming(commsJammingConfig, jammingState)
 
@@ -1132,10 +1117,10 @@ describe("CommsJamming", function()
       it("should handle empty jammers and empty targets gracefully", function()
         local jammingState = makeJammingState()
 
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(nil))
-        trackStub(stub(GameApi, "Tool_Range").returns(50))
-        trackStub(stub(GameApi, "ScenEdit_SetUnit"))
-        trackStub(stub(math, "random").invokes(makeRandomFn()))
+        stub(GameApi, "ScenEdit_GetUnit").returns(nil)
+        stub(GameApi, "Tool_Range").returns(50)
+        stub(GameApi, "ScenEdit_SetUnit")
+        stub(math, "random").invokes(makeRandomFn())
 
         runCommsJamming(commsJammingConfig, jammingState)
       end)
@@ -1162,13 +1147,13 @@ describe("CommsJamming", function()
     it("should create context for Y-9 aircraft", function()
       local saveData = makeSaveData(makeJammingState())
 
-      trackStub(stub(GameApi, "VP_GetSide").returns(makeSideMock({ { guid = "Y9-001" } })))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+      stub(GameApi, "VP_GetSide").returns(makeSideMock({ { guid = "Y9-001" } }))
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
         if guid == "Y9-001" then
           return makeUnit({ guid = "Y9-001", dbid = constants.PLATFORMS.Y9, OODA = { evasion = 1 } })
         end
         return nil
-      end))
+      end)
 
       CommsJamming.init(config, saveData)
 
@@ -1184,13 +1169,13 @@ describe("CommsJamming", function()
     it("should create context for J-15D aircraft", function()
       local saveData = makeSaveData(makeJammingState())
 
-      trackStub(stub(GameApi, "VP_GetSide").returns(makeSideMock({ { guid = "J15D-001" } })))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+      stub(GameApi, "VP_GetSide").returns(makeSideMock({ { guid = "J15D-001" } }))
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
         if guid == "J15D-001" then
           return makeUnit({ guid = "J15D-001", dbid = constants.PLATFORMS.J15D, OODA = {} })
         end
         return nil
-      end))
+      end)
 
       CommsJamming.init(config, saveData)
 
@@ -1202,13 +1187,13 @@ describe("CommsJamming", function()
     it("should create context for J-16D aircraft", function()
       local saveData = makeSaveData(makeJammingState())
 
-      trackStub(stub(GameApi, "VP_GetSide").returns(makeSideMock({ { guid = "J16D-001" } })))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+      stub(GameApi, "VP_GetSide").returns(makeSideMock({ { guid = "J16D-001" } }))
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
         if guid == "J16D-001" then
           return makeUnit({ guid = "J16D-001", dbid = constants.PLATFORMS.J16D, OODA = {} })
         end
         return nil
-      end))
+      end)
 
       CommsJamming.init(config, saveData)
 
@@ -1219,7 +1204,7 @@ describe("CommsJamming", function()
     -- Negative: a disabled jamming side registers no jammers
     it("should not scan aircraft when comms jamming is disabled", function()
       local saveData = makeSaveData(makeJammingState(), false)
-      local getSideStub = trackStub(stub(GameApi, "VP_GetSide").returns(makeSideMock({})))
+      local getSideStub = stub(GameApi, "VP_GetSide").returns(makeSideMock({}))
 
       CommsJamming.init(config, saveData)
 
@@ -1230,13 +1215,13 @@ describe("CommsJamming", function()
     it("should skip aircraft that are not EW platforms", function()
       local saveData = makeSaveData(makeJammingState())
 
-      trackStub(stub(GameApi, "VP_GetSide").returns(makeSideMock({ { guid = "F16-001" } })))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+      stub(GameApi, "VP_GetSide").returns(makeSideMock({ { guid = "F16-001" } }))
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
         if guid == "F16-001" then
           return makeUnit({ guid = "F16-001", dbid = 9999, OODA = {} })
         end
         return nil
-      end))
+      end)
 
       CommsJamming.init(config, saveData)
 
@@ -1247,9 +1232,9 @@ describe("CommsJamming", function()
     it("should handle when VP_GetSide returns no aircraft", function()
       local saveData = makeSaveData(makeJammingState())
 
-      trackStub(stub(GameApi, "VP_GetSide").returns({
+      stub(GameApi, "VP_GetSide").returns({
         unitsBy = function() return nil end,
-      }))
+      })
 
       CommsJamming.init(config, saveData)
 
@@ -1260,8 +1245,8 @@ describe("CommsJamming", function()
     it("should skip aircraft that cannot be resolved", function()
       local saveData = makeSaveData(makeJammingState())
 
-      trackStub(stub(GameApi, "VP_GetSide").returns(makeSideMock({ { guid = "GHOST-001" } })))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(nil))
+      stub(GameApi, "VP_GetSide").returns(makeSideMock({ { guid = "GHOST-001" } }))
+      stub(GameApi, "ScenEdit_GetUnit").returns(nil)
 
       CommsJamming.init(config, saveData)
 
@@ -1272,13 +1257,13 @@ describe("CommsJamming", function()
     it("should create contexts for mixed EW aircraft types", function()
       local saveData = makeSaveData(makeJammingState())
 
-      trackStub(stub(GameApi, "VP_GetSide").returns(makeSideMock({
+      stub(GameApi, "VP_GetSide").returns(makeSideMock({
         { guid = "Y9-001" },
         { guid = "J15D-001" },
         { guid = "J16D-001" },
         { guid = "F16-001" },
-      })))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+      }))
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
         if guid == "Y9-001" then
           return makeUnit({ guid = "Y9-001", dbid = constants.PLATFORMS.Y9, OODA = {} })
         end
@@ -1292,7 +1277,7 @@ describe("CommsJamming", function()
           return makeUnit({ guid = "F16-001", dbid = 9999, OODA = {} })
         end
         return nil
-      end))
+      end)
 
       CommsJamming.init(config, saveData)
 
@@ -1324,10 +1309,10 @@ describe("CommsJamming", function()
         ["E2K-1"] = makeUnit({ guid = "E2K-1", type = constants.UNIT_TYPES.AIRCRAFT, dbid = constants.PLATFORMS.E2K }),
         ["F16-1"] = makeUnit({ guid = "F16-1", type = constants.UNIT_TYPES.AIRCRAFT, dbid = 1 }),
       }
-      local getSideStub = trackStub(stub(GameApi, "VP_GetSide").returns(makeSideMock({ { guid = "E2K-1" }, { guid = "F16-1" } })))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+      local getSideStub = stub(GameApi, "VP_GetSide").returns(makeSideMock({ { guid = "E2K-1" }, { guid = "F16-1" } }))
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
         return units[guid]
-      end))
+      end)
 
       CommsJamming.updateTargetAircraft(config, saveData)
 
@@ -1344,7 +1329,7 @@ describe("CommsJamming", function()
     -- Edge: stale entries are cleared even when the side has no aircraft
     it("should clear stale entries when no aircraft are found", function()
       local saveData = makeSaveData(makeJammingState({ aircraft = { old = {} }, aew = { old = {} } }))
-      trackStub(stub(GameApi, "VP_GetSide").returns(makeSideMock(nil)))
+      stub(GameApi, "VP_GetSide").returns(makeSideMock(nil))
 
       CommsJamming.updateTargetAircraft(config, saveData)
 

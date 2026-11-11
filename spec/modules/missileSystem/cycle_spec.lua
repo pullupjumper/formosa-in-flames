@@ -1,14 +1,14 @@
 ---@diagnostic disable: need-check-nil, assign-type-mismatch, cast-local-type, param-type-mismatch, inject-field
 local stub = require("luassert.stub")
-local StubTracker = require("spec.support.stubTracker")
 local Cycle = require("src.modules.missileSystem.cycle")
 local GameApi = require("src.utils.gameApi")
 local GameUtils = require("src.utils.gameUtils")
 local Logger = require("src.utils.logger")
 local constants = require("src.core.constants")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("MissileSystem Cycle", function()
-  local trackStub = StubTracker.stub
+  autoRevert(before_each, after_each)
 
   ---Create missile system config: the reload/stow timers and the Alpha battery's descriptors
   ---@param overrides? table
@@ -80,12 +80,8 @@ describe("MissileSystem Cycle", function()
   end
 
   before_each(function()
-    trackStub(Logger, "log")
-    trackStub(Logger, "error")
-  end)
-
-  after_each(function()
-    StubTracker.revertAll()
+    stub(Logger, "log")
+    stub(Logger, "error")
   end)
 
   describe("process", function()
@@ -128,16 +124,16 @@ describe("MissileSystem Cycle", function()
         inArea = function(_, area) return area[1] == "RP-001" end
       }
 
-      trackStub(GameApi, "ScenEdit_CurrentTime").returns(1100)
-      trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(guidOrName)
+      stub(GameApi, "ScenEdit_CurrentTime").returns(1100)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guidOrName)
         if guidOrName == "Launcher Alpha" then return launcher end
         if guidOrName == "F1" then return launcher end
         if guidOrName == "Ammo Sec, Alpha" then return transloader end
         return nil
       end)
-      trackStub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 2, maxWeapons = 10 })
-      trackStub(GameApi, "ScenEdit_AddReloadsToUnit")
-      trackStub(GameApi, "ScenEdit_SetUnit")
+      stub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 2, maxWeapons = 10 })
+      stub(GameApi, "ScenEdit_AddReloadsToUnit")
+      stub(GameApi, "ScenEdit_SetUnit")
 
       local results = Cycle.process(systemState, { systemConfig = makeSystemConfig(), isAuto = false }, "Taiwan")
 
@@ -183,8 +179,8 @@ describe("MissileSystem Cycle", function()
         inArea = function(_, area) return area[1] == "ATP-001" end
       }
 
-      trackStub(GameApi, "ScenEdit_CurrentTime").returns(1100)
-      trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(guidOrName)
+      stub(GameApi, "ScenEdit_CurrentTime").returns(1100)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guidOrName)
         if guidOrName == "Ammo Sec, Alpha" then return transloader end
         if guidOrName == "Canister Stock" then return canisterStockUnit end
         return nil
@@ -211,7 +207,7 @@ describe("MissileSystem Cycle", function()
         transloaders = {}
       })
 
-      trackStub(GameApi, "ScenEdit_GetUnit").returns(nil)
+      stub(GameApi, "ScenEdit_GetUnit").returns(nil)
 
       local results = Cycle.process(systemState, { systemConfig = makeSystemConfig(), isAuto = false }, "Taiwan")
 
@@ -260,15 +256,15 @@ describe("MissileSystem Cycle", function()
         group = { unitlist = { "F1" } }
       }
 
-      trackStub(GameApi, "ScenEdit_CurrentTime").returns(1100)
-      trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(guidOrName)
+      stub(GameApi, "ScenEdit_CurrentTime").returns(1100)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guidOrName)
         if guidOrName == "Launcher Alpha" then return launcher end
         if guidOrName == "F1" then return launcher end
         return nil
       end)
-      trackStub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 1, maxWeapons = 10 })
-      trackStub(GameApi, "ScenEdit_SetUnit")
-      trackStub(math, "random").returns(1)
+      stub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 1, maxWeapons = 10 })
+      stub(GameApi, "ScenEdit_SetUnit")
+      stub(math, "random").returns(1)
 
       Cycle.process(systemState, { systemConfig = makeSystemConfig(), isAuto = true }, "Taiwan")
 
@@ -307,14 +303,14 @@ describe("MissileSystem Cycle", function()
         group = { unitlist = { "F1" } }
       }
 
-      trackStub(GameApi, "ScenEdit_CurrentTime").returns(2000)
-      trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(guidOrName)
+      stub(GameApi, "ScenEdit_CurrentTime").returns(2000)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guidOrName)
         if guidOrName == "Launcher Alpha" then return launcher end
         if guidOrName == "F1" then return launcher end
         return nil
       end)
-      trackStub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 1, maxWeapons = 10 })
-      trackStub(GameApi, "ScenEdit_SetUnit")
+      stub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 1, maxWeapons = 10 })
+      stub(GameApi, "ScenEdit_SetUnit")
 
       local results = Cycle.process(systemState, { systemConfig = makeSystemConfig(), isAuto = true }, "Taiwan")
 
@@ -355,13 +351,13 @@ describe("MissileSystem Cycle", function()
         group = { unitlist = { "F1" } }
       }
 
-      trackStub(GameApi, "ScenEdit_CurrentTime").returns(1100)
-      trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(guidOrName)
+      stub(GameApi, "ScenEdit_CurrentTime").returns(1100)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guidOrName)
         if guidOrName == "Launcher Alpha" then return launcher end
         if guidOrName == "F1" then return launcher end
         return nil
       end)
-      trackStub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 10, maxWeapons = 10 })
+      stub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 10, maxWeapons = 10 })
 
       local results = Cycle.process(systemState, { systemConfig = makeSystemConfig(), isAuto = true }, "Taiwan")
 
@@ -393,7 +389,7 @@ describe("MissileSystem Cycle", function()
       })
       local transloader = { guid = "R1", name = "Ammo Sec, Alpha", side = "Taiwan", inArea = function() return true end }
 
-      trackStub(GameApi, "ScenEdit_GetUnit").returns(transloader)
+      stub(GameApi, "ScenEdit_GetUnit").returns(transloader)
 
       local results = Cycle.process(systemState, { systemConfig = makeSystemConfig(), isAuto = true }, "Taiwan")
 
@@ -435,15 +431,15 @@ describe("MissileSystem Cycle", function()
         group = { unitlist = { "F1" } }
       }
 
-      trackStub(GameApi, "ScenEdit_CurrentTime").returns(1100)
-      trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(guidOrName)
+      stub(GameApi, "ScenEdit_CurrentTime").returns(1100)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guidOrName)
         if guidOrName == "Launcher Alpha" then return launcher end
         if guidOrName == "F1" then return launcher end
         return nil
       end)
-      trackStub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 10, maxWeapons = 10 })
-      local stubSetUnit = trackStub(GameApi, "ScenEdit_SetUnit")
-      trackStub(math, "random").returns(1)
+      stub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 10, maxWeapons = 10 })
+      local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
+      stub(math, "random").returns(1)
 
       Cycle.process(systemState, { systemConfig = makeSystemConfig(), isAuto = true }, "Taiwan")
 
@@ -484,14 +480,14 @@ describe("MissileSystem Cycle", function()
         group = { unitlist = { "F1" } }
       }
 
-      trackStub(GameApi, "ScenEdit_CurrentTime").returns(1100)
-      trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(guidOrName)
+      stub(GameApi, "ScenEdit_CurrentTime").returns(1100)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guidOrName)
         if guidOrName == "Launcher Alpha" then return launcher end
         if guidOrName == "F1" then return launcher end
         return nil
       end)
-      trackStub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 1, maxWeapons = 10 })
-      local stubSetUnit = trackStub(GameApi, "ScenEdit_SetUnit")
+      stub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 1, maxWeapons = 10 })
+      local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
 
       Cycle.process(systemState, { systemConfig = makeSystemConfig({ stowTime = 300 }), isAuto = true }, "Taiwan")
 
@@ -547,20 +543,20 @@ describe("MissileSystem Cycle", function()
         inArea = function(_, area) return area[1] == "RP-001" end
       }
 
-      trackStub(GameApi, "ScenEdit_CurrentTime").returns(1100)
-      trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(guidOrName)
+      stub(GameApi, "ScenEdit_CurrentTime").returns(1100)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guidOrName)
         if guidOrName == "Launcher Alpha" then return launcher end
         if guidOrName == "F1" then return launcher end
         if guidOrName == "Ammo Sec, Alpha" or guidOrName == "R1" then return transloader end
         if guidOrName == "B1" then return { guid = "B1", name = "Building" } end
         return nil
       end)
-      trackStub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 2, maxWeapons = 10 })
-      trackStub(GameApi, "ScenEdit_AddReloadsToUnit")
-      local stubSetUnit = trackStub(GameApi, "ScenEdit_SetUnit")
-      trackStub(GameApi, "VP_GetSide").returns({ unitsInArea = function() return { { guid = "B1" } } end })
-      local stubCargo = trackStub(GameApi, "ScenEdit_UpdateUnitCargo")
-      trackStub(math, "random").returns(1)
+      stub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 2, maxWeapons = 10 })
+      stub(GameApi, "ScenEdit_AddReloadsToUnit")
+      local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
+      stub(GameApi, "VP_GetSide").returns({ unitsInArea = function() return { { guid = "B1" } } end })
+      local stubCargo = stub(GameApi, "ScenEdit_UpdateUnitCargo")
+      stub(math, "random").returns(1)
 
       Cycle.process(systemState, { systemConfig = makeSystemConfig(), isAuto = true }, "Taiwan")
 
@@ -618,20 +614,20 @@ describe("MissileSystem Cycle", function()
         inArea = function(_, area) return area[1] == "RP-001" end
       }
 
-      trackStub(GameApi, "ScenEdit_CurrentTime").returns(1100)
-      trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(guidOrName)
+      stub(GameApi, "ScenEdit_CurrentTime").returns(1100)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guidOrName)
         if guidOrName == "Launcher Alpha" then return launcher end
         if guidOrName == "F1" then return launcher end
         if guidOrName == "Ammo Sec, Alpha" or guidOrName == "R1" then return transloader end
         if guidOrName == "B1" then return { guid = "B1", name = "Building" } end
         return nil
       end)
-      trackStub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 2, maxWeapons = 10 })
-      trackStub(GameApi, "ScenEdit_AddReloadsToUnit")
-      local stubSetUnit = trackStub(GameApi, "ScenEdit_SetUnit")
-      trackStub(GameApi, "VP_GetSide").returns({ unitsInArea = function() return { { guid = "B1" } } end })
-      local stubCargo = trackStub(GameApi, "ScenEdit_UpdateUnitCargo")
-      trackStub(math, "random").returns(1)
+      stub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 2, maxWeapons = 10 })
+      stub(GameApi, "ScenEdit_AddReloadsToUnit")
+      local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
+      stub(GameApi, "VP_GetSide").returns({ unitsInArea = function() return { { guid = "B1" } } end })
+      local stubCargo = stub(GameApi, "ScenEdit_UpdateUnitCargo")
+      stub(math, "random").returns(1)
 
       Cycle.process(systemState, { systemConfig = makeSystemConfig(), isAuto = true }, "Taiwan")
 
@@ -653,12 +649,12 @@ describe("MissileSystem Cycle", function()
       systemState.transloaders["Ammo Sec, Alpha"].state = constants.MISSILE_UNIT_POSTURE.STATIC
       local launcher = { guid = "F1", name = "Launcher Alpha", side = "Taiwan", group = { unitlist = { "F1" } } }
 
-      trackStub(GameApi, "ScenEdit_CurrentTime").returns(2000)
-      trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(guidOrName)
+      stub(GameApi, "ScenEdit_CurrentTime").returns(2000)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guidOrName)
         if guidOrName == "Launcher Alpha" or guidOrName == "F1" then return launcher end
         return nil
       end)
-      local getWeaponInfoStub = trackStub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 5, maxWeapons = 10 })
+      local getWeaponInfoStub = stub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 5, maxWeapons = 10 })
 
       local results = Cycle.process(systemState, { systemConfig = systemConfig, isAuto = true }, "Taiwan")
 
@@ -670,8 +666,8 @@ describe("MissileSystem Cycle", function()
     it("should skip and warn about a unit with no config descriptor", function()
       local systemConfig = makeSystemConfig({ launchers = {}, transloaders = {} })
       local systemState = makeSystemState()
-      local getUnitStub = trackStub(GameApi, "ScenEdit_GetUnit")
-      trackStub(GameApi, "ScenEdit_CurrentTime").returns(2000)
+      local getUnitStub = stub(GameApi, "ScenEdit_GetUnit")
+      stub(GameApi, "ScenEdit_CurrentTime").returns(2000)
 
       local results = Cycle.process(systemState, { systemConfig = systemConfig, isAuto = true }, "Taiwan")
 

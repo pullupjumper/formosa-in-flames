@@ -4,30 +4,14 @@ local GameApi = require("src.utils.gameApi")
 local GameUtils = require("src.utils.gameUtils")
 local Logger = require("src.utils.logger")
 local constants = require("src.core.constants")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("IntegratedAirDefenseSystem", function()
-  ---@type luassert.spy[]
-  local activeStubs
-
-  ---Track and register test stub for automatic cleanup.
-  ---@param s any
-  ---@return luassert.spy
-  local function trackStub(s)
-    table.insert(activeStubs, s)
-    return s
-  end
+  autoRevert(before_each, after_each)
 
   before_each(function()
-    activeStubs = {}
-    trackStub(stub(Logger, "log"))
-    trackStub(stub(Logger, "error"))
-  end)
-
-  after_each(function()
-    for i = #activeStubs, 1, -1 do
-      activeStubs[i]:revert()
-    end
-    activeStubs = {}
+    stub(Logger, "log")
+    stub(Logger, "error")
   end)
 
   -- ============================================================================
@@ -89,9 +73,9 @@ describe("IntegratedAirDefenseSystem", function()
         ["PAC-1"] = makeUnit({ guid = "PAC-1", dbid = constants.PLATFORMS.PAC3 }),
         ["TC2-1"] = makeUnit({ guid = "TC2-1", dbid = constants.PLATFORMS.TC2 }),
       }
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid) return units[guid] end))
-      setDoctrineStub = trackStub(stub(GameApi, "ScenEdit_SetDoctrine"))
-      setEmissionStub = trackStub(stub(GameApi, "ScenEdit_SetUnitIntermittentEmissionConfig"))
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid) return units[guid] end)
+      setDoctrineStub = stub(GameApi, "ScenEdit_SetDoctrine")
+      setEmissionStub = stub(GameApi, "ScenEdit_SetUnitIntermittentEmissionConfig")
     end)
 
     -- Positive: only the named SAM is changed, and it wakes on threat
@@ -182,10 +166,10 @@ describe("IntegratedAirDefenseSystem", function()
     it("should re-key a rebuilt unit's context to its new GUID", function()
       local iads = makeIads()
       local samState = iads.rocc.A.sam.OLD
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(name)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(name)
         if name == "SAM-1" then return makeUnit({ guid = "NEW", name = "SAM-1" }) end
         return nil
-      end))
+      end)
 
       IntegratedAirDefenseSystem.relinkRebuiltUnits(iads, constants.SIDES.BLUE, { "SAM-1" })
 
@@ -197,7 +181,7 @@ describe("IntegratedAirDefenseSystem", function()
     -- Positive: units that were not rebuilt are left alone
     it("should leave contexts of other units untouched", function()
       local iads = makeIads()
-      local lookup = trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(nil))
+      local lookup = stub(GameApi, "ScenEdit_GetUnit").returns(nil)
 
       IntegratedAirDefenseSystem.relinkRebuiltUnits(iads, constants.SIDES.BLUE, { "SAM-2" })
 
@@ -208,7 +192,7 @@ describe("IntegratedAirDefenseSystem", function()
     -- Negative: a unit that failed to come back drops its state instead of erroring every cycle
     it("should drop the context when the rebuilt unit cannot be found", function()
       local iads = makeIads()
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(nil))
+      stub(GameApi, "ScenEdit_GetUnit").returns(nil)
 
       IntegratedAirDefenseSystem.relinkRebuiltUnits(iads, constants.SIDES.BLUE, { "SAM-1" })
 
@@ -239,12 +223,12 @@ describe("IntegratedAirDefenseSystem", function()
         },
       }
 
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
         if guid == "RAD-1" then return radar end
         if guid == "SAM-1" then return sam end
         return nil
-      end))
-      local stubSetUnit = trackStub(stub(GameApi, "ScenEdit_SetUnit").returns(true))
+      end)
+      local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit").returns(true)
 
       IntegratedAirDefenseSystem.processC2Disruption(saveData, c2)
 
@@ -258,7 +242,7 @@ describe("IntegratedAirDefenseSystem", function()
     it("should not disable any unit when c2 guid is not tracked", function()
       local c2 = makeUnit({ guid = "C2-MISSING", side = constants.SIDES.BLUE })
       local saveData = { blue = { iads = { c2 = {}, rocc = {}, taaoc = {} } } }
-      local stubSetUnit = trackStub(stub(GameApi, "ScenEdit_SetUnit"))
+      local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
 
       IntegratedAirDefenseSystem.processC2Disruption(saveData, c2)
 
@@ -342,18 +326,18 @@ describe("IntegratedAirDefenseSystem", function()
       local radarA = makeUnit({ guid = "RAD-A", name = "JY-26", dbid = constants.PLATFORMS.JY26 })
       local samA = makeUnit({ guid = "SAM-A", name = "HQ-22", dbid = constants.PLATFORMS.HQ22 })
 
-      trackStub(stub(GameApi, "VP_GetSide").returns({ unitsBy = function() return { { guid = "RAD-A" }, { guid = "SAM-A" } } end }))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+      stub(GameApi, "VP_GetSide").returns({ unitsBy = function() return { { guid = "RAD-A" }, { guid = "SAM-A" } } end })
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
         if guid == "RAD-A" then return radarA end
         if guid == "SAM-A" then return samA end
         return nil
-      end))
-      trackStub(stub(GameApi, "Tool_Range").invokes(function(_, guid)
+      end)
+      stub(GameApi, "Tool_Range").invokes(function(_, guid)
         if guid == "RAD-A" then return 30 end
         if guid == "SAM-A" then return 10 end
         return 999
-      end))
-      local stubSetEmcon = trackStub(stub(GameApi, "ScenEdit_SetEMCON").returns(true))
+      end)
+      local stubSetEmcon = stub(GameApi, "ScenEdit_SetEMCON").returns(true)
 
       local handled = IntegratedAirDefenseSystem.processUnitDestruction(cfg, saveData, destroyed)
 
@@ -373,10 +357,10 @@ describe("IntegratedAirDefenseSystem", function()
       local saveData = { red = { iads = { c2 = {} } } }
       local radarA = makeUnit({ guid = "RAD-A", dbid = constants.PLATFORMS.JY26 })
 
-      trackStub(stub(GameApi, "VP_GetSide").returns({ unitsBy = function() return { { guid = "RAD-A" } } end }))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(radarA))
-      trackStub(stub(GameApi, "Tool_Range").returns(150))
-      local stubSetEmcon = trackStub(stub(GameApi, "ScenEdit_SetEMCON"))
+      stub(GameApi, "VP_GetSide").returns({ unitsBy = function() return { { guid = "RAD-A" } } end })
+      stub(GameApi, "ScenEdit_GetUnit").returns(radarA)
+      stub(GameApi, "Tool_Range").returns(150)
+      local stubSetEmcon = stub(GameApi, "ScenEdit_SetEMCON")
 
       IntegratedAirDefenseSystem.processUnitDestruction(cfg, saveData, destroyed)
 
@@ -436,14 +420,14 @@ describe("IntegratedAirDefenseSystem", function()
       })
       local saveData = { red = { iads = {} } }
 
-      trackStub(stub(GameApi, "VP_GetSide").returns({ unitsBy = function() return { { guid = "F-1" }, { guid = "F-2" } } end }))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+      stub(GameApi, "VP_GetSide").returns({ unitsBy = function() return { { guid = "F-1" }, { guid = "F-2" } } end })
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
         if guid == "F-1" then return f1 end
         if guid == "F-2" then return f2 end
         return nil
-      end))
-      local stubDelete = trackStub(stub(GameApi, "ScenEdit_DeleteUnit").returns(true))
-      local stubCreate = trackStub(stub(GameUtils, "createRandomUnits").returns({ { guid = "F1" } }))
+      end)
+      local stubDelete = stub(GameApi, "ScenEdit_DeleteUnit").returns(true)
+      local stubCreate = stub(GameUtils, "createRandomUnits").returns({ { guid = "F1" } })
 
       IntegratedAirDefenseSystem.deployC2Facilities(config, saveData)
 
@@ -476,16 +460,16 @@ describe("IntegratedAirDefenseSystem", function()
       local filtered = { { guid = "C2-FAC-1" }, { guid = "SAM-1" }, { guid = "RAD-1" } }
       local saveData = { red = { iads = {} } }
 
-      trackStub(stub(GameApi, "VP_GetSide").returns({ unitsBy = function() return filtered end }))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+      stub(GameApi, "VP_GetSide").returns({ unitsBy = function() return filtered end })
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
         if guid == "C2-FAC-1" then return chosenC2 end
         if guid == "SAM-1" then return sam end
         if guid == "RAD-1" then return radar end
         return nil
-      end))
-      trackStub(stub(GameApi, "ScenEdit_DeleteUnit"))
-      trackStub(stub(GameUtils, "createRandomUnits").returns({ { guid = "C2-FAC-1" } }))
-      trackStub(stub(math, "random").returns(1))
+      end)
+      stub(GameApi, "ScenEdit_DeleteUnit")
+      stub(GameUtils, "createRandomUnits").returns({ { guid = "C2-FAC-1" } })
+      stub(math, "random").returns(1)
 
       IntegratedAirDefenseSystem.deployC2Facilities(
         makeConfig({ c2Deployments = { { name = "Sector A", areas = { areaA }, pos = {} } } }),
@@ -508,8 +492,8 @@ describe("IntegratedAirDefenseSystem", function()
       })
       local saveData = { red = { iads = {} } }
 
-      trackStub(stub(GameApi, "VP_GetSide").returns({ unitsBy = function() return {} end }))
-      local stubCreate = trackStub(stub(GameUtils, "createRandomUnits").returns({}))
+      stub(GameApi, "VP_GetSide").returns({ unitsBy = function() return {} end })
+      local stubCreate = stub(GameUtils, "createRandomUnits").returns({})
 
       IntegratedAirDefenseSystem.deployC2Facilities(config, saveData)
 
@@ -519,8 +503,8 @@ describe("IntegratedAirDefenseSystem", function()
     -- Boundary: without a facility list nothing is deleted and old C2 nodes are dropped
     it("should clear c2 context and delete nothing when facility list is unavailable", function()
       local saveData = { red = { iads = { c2 = { stale = {} } } } }
-      trackStub(stub(GameApi, "VP_GetSide").returns({ unitsBy = function() return nil end }))
-      local stubDelete = trackStub(stub(GameApi, "ScenEdit_DeleteUnit"))
+      stub(GameApi, "VP_GetSide").returns({ unitsBy = function() return nil end })
+      local stubDelete = stub(GameApi, "ScenEdit_DeleteUnit")
 
       IntegratedAirDefenseSystem.deployC2Facilities(makeConfig(), saveData)
 
@@ -560,8 +544,8 @@ describe("IntegratedAirDefenseSystem", function()
 
       local filtered = { { guid = "PAC3-1" }, { guid = "FPS-1" }, { guid = "TC2-1" } }
 
-      trackStub(stub(GameApi, "VP_GetSide").returns({ unitsBy = function() return filtered end }))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(a, b)
+      stub(GameApi, "VP_GetSide").returns({ unitsBy = function() return filtered end })
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(a, b)
         if b == constants.SIDES.BLUE then
           if a == "ROCC-Node" then return roccNode end
           if a == "TAAOC-Node" then return taaocNode end
@@ -570,7 +554,7 @@ describe("IntegratedAirDefenseSystem", function()
         if a == "FPS-1" then return roccRadar end
         if a == "TC2-1" then return taaocSam end
         return nil
-      end))
+      end)
 
       local config = {
         blue = {
@@ -595,7 +579,7 @@ describe("IntegratedAirDefenseSystem", function()
     it("should build China's c2 map from its own IADS config", function()
       local config = { red = { iads = { c2Deployments = {}, c2FacilityDBIDs = {} } } }
       local saveData = { red = { iads = { enabled = true } } }
-      trackStub(stub(GameApi, "VP_GetSide").returns({ unitsBy = function() return {} end }))
+      stub(GameApi, "VP_GetSide").returns({ unitsBy = function() return {} end })
 
       IntegratedAirDefenseSystem.initSide(config, saveData, constants.SIDES.RED)
 
@@ -606,7 +590,7 @@ describe("IntegratedAirDefenseSystem", function()
     it("should not scan units when the side's IADS is disabled", function()
       local config = { blue = { iads = {} } }
       local saveData = { blue = { iads = { enabled = false } } }
-      local getSideStub = trackStub(stub(GameApi, "VP_GetSide"))
+      local getSideStub = stub(GameApi, "VP_GetSide")
 
       IntegratedAirDefenseSystem.initSide(config, saveData, constants.SIDES.BLUE)
 
@@ -615,7 +599,7 @@ describe("IntegratedAirDefenseSystem", function()
 
     -- Boundary: returns immediately when player side has no facilities
     it("should keep context unchanged when no facility units are found", function()
-      trackStub(stub(GameApi, "VP_GetSide").returns({ unitsBy = function() return nil end }))
+      stub(GameApi, "VP_GetSide").returns({ unitsBy = function() return nil end })
       local config = { blue = { iads = { rocc = {}, taaoc = {} } } }
       local saveData = { blue = { iads = { enabled = true, rocc = {}, taaoc = {} } } }
 

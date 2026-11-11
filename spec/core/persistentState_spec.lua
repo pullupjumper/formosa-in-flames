@@ -4,36 +4,21 @@ local PersistentState = require("src.core.persistentState")
 local gKH = require("src.core.gKH_State_Standalone")
 local Logger = require("src.utils.logger")
 local constants = require("src.core.constants")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("PersistentState", function()
-  ---@type luassert.spy[]
-  local activeStubs
+  autoRevert(before_each, after_each)
+
   ---@type luassert.spy
   local loadStub
   ---@type luassert.spy
   local saveStub
   ---@type luassert.spy
   local errorStub
-  ---Track and register test stub for automatic cleanup.
-  ---@param s any
-  ---@return luassert.spy
-  local function trackStub(s)
-    table.insert(activeStubs, s)
-    return s
-  end
-
   before_each(function()
-    activeStubs = {}
-    errorStub = trackStub(stub(Logger, "error"))
-    loadStub = trackStub(stub(gKH.State, "LoadTableFromKey"))
-    saveStub = trackStub(stub(gKH.State, "SaveTableToKey"))
-  end)
-
-  after_each(function()
-    for _, s in ipairs(activeStubs) do
-      s:revert()
-    end
-    activeStubs = {}
+    errorStub = stub(Logger, "error")
+    loadStub = stub(gKH.State, "LoadTableFromKey")
+    saveStub = stub(gKH.State, "SaveTableToKey")
   end)
 
   -- ============================================================================

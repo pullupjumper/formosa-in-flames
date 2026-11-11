@@ -8,22 +8,15 @@ local MissileSystem = require("src.modules.missileSystem.init")
 local constants = require("src.core.constants")
 local Logger = require("src.utils.logger")
 local BaseConfig = require("src.core.config")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("FsemBuilder", function()
-  ---@type luassert.spy[]
-  local activeStubs
+  autoRevert(before_each, after_each)
+
   ---@type luassert.spy
   local logStub
   ---@type luassert.spy
   local errorStub
-  ---Register a stub or spy so after_each reverts it
-  ---@param testDouble luassert.spy Stub or spy to track
-  ---@return luassert.spy # The same double, so calls can be chained inline
-  local function trackStub(testDouble)
-    table.insert(activeStubs, testDouble)
-    return testDouble
-  end
-
   -- ============================================================================
   -- Shared mock data builders
   -- ============================================================================
@@ -192,17 +185,9 @@ describe("FsemBuilder", function()
   -- ============================================================================
 
   before_each(function()
-    activeStubs = {}
-    logStub = trackStub(stub(Logger, "log"))
-    errorStub = trackStub(stub(Logger, "error"))
-    trackStub(stub(GameApi, "ScenEdit_WeaponAllocation").returns(nil))
-  end)
-
-  after_each(function()
-    for i = #activeStubs, 1, -1 do
-      activeStubs[i]:revert()
-    end
-    activeStubs = {}
+    logStub = stub(Logger, "log")
+    errorStub = stub(Logger, "error")
+    stub(GameApi, "ScenEdit_WeaponAllocation").returns(nil)
   end)
 
   describe("execute", function()
@@ -226,8 +211,8 @@ describe("FsemBuilder", function()
         reconTriggeredOperationBatches = { makeReconEntry({ operations = { airOperation } }) }
       })
 
-      trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(1000))
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(1000))
+      stub(GameApi, "ScenEdit_CurrentTime").returns(1000)
+      stub(Utils, "parseDatetimeToTimestamp").returns(1000)
 
       assert.is_false(FsemBuilder.build(makeConfig(), plannerState, {}))
       -- The air operation is not ours to touch, and a quiet tick logs nothing
@@ -246,8 +231,8 @@ describe("FsemBuilder", function()
         }
       }
 
-      trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(100))
-      trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(50))
+      stub(GameApi, "ScenEdit_CurrentTime").returns(100)
+      stub(Utils, "parseDatetimeToTimestamp").returns(50)
       reconEntry.operations = { operation }
 
       assert.is_false(FsemBuilder.build(makeConfig(), plannerState, {}))
@@ -261,9 +246,9 @@ describe("FsemBuilder", function()
     describe("with triggered ground operations", function()
 
       before_each(function()
-        trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(1000))
-        trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(1000))
-        trackStub(stub(TargetingProcess, "processTargets").returns({ "TGT-1" }))
+        stub(GameApi, "ScenEdit_CurrentTime").returns(1000)
+        stub(Utils, "parseDatetimeToTimestamp").returns(1000)
+        stub(TargetingProcess, "processTargets").returns({ "TGT-1" })
       end)
 
       -- ============================================================================
@@ -276,7 +261,7 @@ describe("FsemBuilder", function()
         local plannerState = makePlannerState({ reconTriggeredOperationBatches = { reconEntry } })
 
         reconEntry.operations = { operation }
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(makeGameUnit("Battery-1")))
+        stub(GameApi, "ScenEdit_GetUnit").returns(makeGameUnit("Battery-1"))
 
         local result = FsemBuilder.build(makeConfig(), plannerState, {})
 
@@ -295,7 +280,7 @@ describe("FsemBuilder", function()
         local plannerState = makePlannerState({ reconTriggeredOperationBatches = { reconEntry } })
 
         reconEntry.operations = { operation }
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(makeGameUnit("Battery-1")))
+        stub(GameApi, "ScenEdit_GetUnit").returns(makeGameUnit("Battery-1"))
 
         FsemBuilder.build(makeConfig(), plannerState, {})
 
@@ -311,7 +296,7 @@ describe("FsemBuilder", function()
         local plannerState = makePlannerState({ reconTriggeredOperationBatches = { reconEntry } })
 
         reconEntry.operations = { operation }
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(makeGameUnit("Battery-1")))
+        stub(GameApi, "ScenEdit_GetUnit").returns(makeGameUnit("Battery-1"))
 
         FsemBuilder.build(makeConfig(), plannerState, {})
 
@@ -338,7 +323,6 @@ describe("FsemBuilder", function()
       -- ============================================================================
       -- Launcher Validation
       -- ============================================================================
-
 
       it("should not create FSEM when launcher is already assigned to active FSEM", function()
         local reconEntry = makeReconEntry()
@@ -368,7 +352,7 @@ describe("FsemBuilder", function()
         local plannerState = makePlannerState({ reconTriggeredOperationBatches = { reconEntry } })
 
         reconEntry.operations = { operation }
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(nil))
+        stub(GameApi, "ScenEdit_GetUnit").returns(nil)
 
         assert.is_false(FsemBuilder.build(makeConfig(), plannerState, {}))
         assert.is_nil(next(plannerState.dynamicOperations.generatedOperations.ground))
@@ -383,7 +367,7 @@ describe("FsemBuilder", function()
         })
 
         reconEntry.operations = { operation }
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(makeGameUnit("Battery-1")))
+        stub(GameApi, "ScenEdit_GetUnit").returns(makeGameUnit("Battery-1"))
 
         assert.is_false(FsemBuilder.build(makeConfig(), plannerState, {}))
         assert.is_nil(next(plannerState.dynamicOperations.generatedOperations.ground))
@@ -400,7 +384,7 @@ describe("FsemBuilder", function()
         })
 
         reconEntry.operations = { operation }
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(makeGameUnit("Battery-1")))
+        stub(GameApi, "ScenEdit_GetUnit").returns(makeGameUnit("Battery-1"))
 
         assert.is_false(FsemBuilder.build(makeConfig(), plannerState, {}))
         assert.is_nil(next(plannerState.dynamicOperations.generatedOperations.ground))
@@ -412,7 +396,7 @@ describe("FsemBuilder", function()
         local plannerState = makePlannerState({ reconTriggeredOperationBatches = { reconEntry } })
 
         reconEntry.operations = { operation }
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(makeGameUnit("Battery-1", 1)))
+        stub(GameApi, "ScenEdit_GetUnit").returns(makeGameUnit("Battery-1", 1))
 
         assert.is_false(FsemBuilder.build(makeConfig(), plannerState, {}))
         assert.is_nil(next(plannerState.dynamicOperations.generatedOperations.ground))
@@ -442,7 +426,7 @@ describe("FsemBuilder", function()
         })
 
         reconEntry.operations = { operation }
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(makeGameUnit("Battery-1")))
+        stub(GameApi, "ScenEdit_GetUnit").returns(makeGameUnit("Battery-1"))
 
         local result = FsemBuilder.build(makeConfig(), plannerState, {})
         assert.is_true(result)
@@ -471,7 +455,7 @@ describe("FsemBuilder", function()
         })
 
         reconEntry.operations = { operation }
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(makeGameUnit))
+        stub(GameApi, "ScenEdit_GetUnit").invokes(makeGameUnit)
 
         local result = FsemBuilder.build(makeConfig(), plannerState, {})
         assert.is_true(result)
@@ -501,7 +485,7 @@ describe("FsemBuilder", function()
         local plannerState = makePlannerState({ reconTriggeredOperationBatches = { reconEntry } })
 
         reconEntry.operations = { operation }
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(makeGameUnit("Battery-1")))
+        stub(GameApi, "ScenEdit_GetUnit").returns(makeGameUnit("Battery-1"))
 
         local result = FsemBuilder.build(makeConfig(), plannerState, {})
         assert.is_true(result)
@@ -543,7 +527,7 @@ describe("FsemBuilder", function()
         })
 
         reconEntry.operations = { operation }
-        local getUnitStub = trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(makeGameUnit))
+        local getUnitStub = stub(GameApi, "ScenEdit_GetUnit").invokes(makeGameUnit)
 
         assert.is_true(FsemBuilder.build(makeConfig(), plannerState, {}))
         assert.are.equal(1, countLookups(getUnitStub, "Battery-1"))
@@ -570,7 +554,7 @@ describe("FsemBuilder", function()
         })
 
         reconEntry.operations = { firstOperation, secondOperation }
-        local getUnitStub = trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(makeGameUnit))
+        local getUnitStub = stub(GameApi, "ScenEdit_GetUnit").invokes(makeGameUnit)
 
         assert.is_true(FsemBuilder.build(makeConfig(), plannerState, {}))
         -- Only the first operation gets Battery-1; the second sees it as already assigned.
@@ -608,7 +592,7 @@ describe("FsemBuilder", function()
         })
 
         reconEntry.operations = { operation }
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(makeGameUnit))
+        stub(GameApi, "ScenEdit_GetUnit").invokes(makeGameUnit)
 
         FsemBuilder.build(makeConfig(), plannerState, {})
 
@@ -640,7 +624,7 @@ describe("FsemBuilder", function()
 
         reconEntry1.operations = { operation1 }
           reconEntry2.operations = { operation2 }
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(makeGameUnit))
+        stub(GameApi, "ScenEdit_GetUnit").invokes(makeGameUnit)
 
         local result = FsemBuilder.build(makeConfig(), plannerState, {})
         assert.is_true(result)
@@ -663,7 +647,7 @@ describe("FsemBuilder", function()
 
         reconEntry1.operations = { operation1 }
           reconEntry2.operations = { operation2 }
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(makeGameUnit("Battery-1")))
+        stub(GameApi, "ScenEdit_GetUnit").returns(makeGameUnit("Battery-1"))
 
         FsemBuilder.build(makeConfig(), plannerState, {})
 
@@ -687,8 +671,8 @@ describe("FsemBuilder", function()
         local operation = makeOperation()
         local plannerState = makePlannerState({ reconTriggeredOperationBatches = { reconEntry } })
 
-        trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(500))
-        trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(1000))
+        stub(GameApi, "ScenEdit_CurrentTime").returns(500)
+        stub(Utils, "parseDatetimeToTimestamp").returns(1000)
         reconEntry.operations = { operation }
 
         assert.is_false(FsemBuilder.build(makeConfig(), plannerState, {}))
@@ -706,8 +690,8 @@ describe("FsemBuilder", function()
         local triggerTime = 1000
         local pastDeadline = triggerTime + config.red.recon.observationWindowSec + 1
 
-        trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(pastDeadline))
-        trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(triggerTime))
+        stub(GameApi, "ScenEdit_CurrentTime").returns(pastDeadline)
+        stub(Utils, "parseDatetimeToTimestamp").returns(triggerTime)
         reconEntry.operations = { operation }
 
         assert.is_false(FsemBuilder.build(config, plannerState, {}))
@@ -726,9 +710,9 @@ describe("FsemBuilder", function()
         local operation = makeOperation({ minTargetCount = 5 })
         local plannerState = makePlannerState({ reconTriggeredOperationBatches = { reconEntry } })
 
-        trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(1000))
-        trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(1000))
-        trackStub(stub(TargetingProcess, "processTargets").returns({}))
+        stub(GameApi, "ScenEdit_CurrentTime").returns(1000)
+        stub(Utils, "parseDatetimeToTimestamp").returns(1000)
+        stub(TargetingProcess, "processTargets").returns({})
         reconEntry.operations = { operation }
 
         assert.is_false(FsemBuilder.build(makeConfig(), plannerState, {}))
@@ -745,11 +729,11 @@ describe("FsemBuilder", function()
           reconTriggeredOperationBatches = { reconEntry }
         })
 
-        trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(1000))
-        trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(1000))
-        trackStub(stub(TargetingProcess, "processTargets").returns({ "TGT-1" }))
+        stub(GameApi, "ScenEdit_CurrentTime").returns(1000)
+        stub(Utils, "parseDatetimeToTimestamp").returns(1000)
+        stub(TargetingProcess, "processTargets").returns({ "TGT-1" })
         reconEntry.operations = { operation }
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(makeGameUnit("Battery-1")))
+        stub(GameApi, "ScenEdit_GetUnit").returns(makeGameUnit("Battery-1"))
 
         assert.is_false(FsemBuilder.build(makeConfig(), plannerState, {}))
         assert.is_false(operation.executed)
@@ -760,9 +744,9 @@ describe("FsemBuilder", function()
         local operation = makeOperation({ minTargetCount = 5 })
         local plannerState = makePlannerState({ reconTriggeredOperationBatches = { reconEntry } })
 
-        trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(1000))
-        trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(1000))
-        trackStub(stub(TargetingProcess, "processTargets").returns({}))
+        stub(GameApi, "ScenEdit_CurrentTime").returns(1000)
+        stub(Utils, "parseDatetimeToTimestamp").returns(1000)
+        stub(TargetingProcess, "processTargets").returns({})
         reconEntry.operations = { operation }
 
         FsemBuilder.build(makeConfig(), plannerState, {})
@@ -781,12 +765,12 @@ describe("FsemBuilder", function()
         local operation = makeOperation({ minTargetCount = 2 })
         local plannerState = makePlannerState({ reconTriggeredOperationBatches = { reconEntry } })
 
-        trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(1000))
-        trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(1000))
-        local processTargetsStub = trackStub(stub(TargetingProcess, "processTargets").returns({}))
+        stub(GameApi, "ScenEdit_CurrentTime").returns(1000)
+        stub(Utils, "parseDatetimeToTimestamp").returns(1000)
+        local processTargetsStub = stub(TargetingProcess, "processTargets").returns({})
 
         reconEntry.operations = { operation }
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(makeGameUnit("Battery-1")))
+        stub(GameApi, "ScenEdit_GetUnit").returns(makeGameUnit("Battery-1"))
 
         -- Tick 1: insufficient targets, stays pending
         assert.is_false(FsemBuilder.build(makeConfig(), plannerState, {}))
@@ -794,7 +778,7 @@ describe("FsemBuilder", function()
 
         -- Tick 2: targets accumulated, FSEM inserted
         processTargetsStub:revert()
-        trackStub(stub(TargetingProcess, "processTargets").returns({ "TGT-1", "TGT-2" }))
+        stub(TargetingProcess, "processTargets").returns({ "TGT-1", "TGT-2" })
 
         assert.is_true(FsemBuilder.build(makeConfig(), plannerState, {}))
         assert.is_true(operation.executed)
@@ -856,10 +840,10 @@ describe("FsemBuilder", function()
           reconTriggeredOperationBatches = { reconEntry }
         })
 
-        trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(currentTime))
-        trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(currentTime))
-        trackStub(stub(TargetingProcess, "processTargets").returns({ "TGT-1" }))
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(makeGameUnit("Battery-1")))
+        stub(GameApi, "ScenEdit_CurrentTime").returns(currentTime)
+        stub(Utils, "parseDatetimeToTimestamp").returns(currentTime)
+        stub(TargetingProcess, "processTargets").returns({ "TGT-1" })
+        stub(GameApi, "ScenEdit_GetUnit").returns(makeGameUnit("Battery-1"))
 
         assert.is_false(FsemBuilder.build(config, plannerState, {}))
         assert.is_false(matrix.isFinished)
@@ -881,12 +865,12 @@ describe("FsemBuilder", function()
         local plannerState = makePlannerState({ reconTriggeredOperationBatches = { batch1, batch2 } })
 
         local triggerTimes = { ["BATCH-1"] = 1000, ["BATCH-2"] = 2000 }
-        local currentTimeStub = trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(1000))
-        trackStub(stub(Utils, "parseDatetimeToTimestamp").invokes(function(timeStr)
+        local currentTimeStub = stub(GameApi, "ScenEdit_CurrentTime").returns(1000)
+        stub(Utils, "parseDatetimeToTimestamp").invokes(function(timeStr)
           return triggerTimes[timeStr]
-        end))
-        trackStub(stub(TargetingProcess, "processTargets").returns({ "TGT-1" }))
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(makeGameUnit("Battery-1")))
+        end)
+        stub(TargetingProcess, "processTargets").returns({ "TGT-1" })
+        stub(GameApi, "ScenEdit_GetUnit").returns(makeGameUnit("Battery-1"))
 
         -- Tick 1: first operation builds an FSEM holding Battery-1
         assert.is_true(FsemBuilder.build(config, plannerState, {}))
@@ -930,7 +914,7 @@ describe("FsemBuilder", function()
           reconTriggeredOperationBatches = {}
         })
 
-        trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(currentTime))
+        stub(GameApi, "ScenEdit_CurrentTime").returns(currentTime)
 
         assert.is_false(FsemBuilder.build(config, plannerState, {}))
         assert.is_true(matrix.isFinished)
@@ -956,10 +940,10 @@ describe("FsemBuilder", function()
           reconTriggeredOperationBatches = { reconEntry }
         })
 
-        trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(farFuture))
-        trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(farFuture))
-        trackStub(stub(TargetingProcess, "processTargets").returns({ "TGT-1" }))
-        trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(makeGameUnit("Battery-1")))
+        stub(GameApi, "ScenEdit_CurrentTime").returns(farFuture)
+        stub(Utils, "parseDatetimeToTimestamp").returns(farFuture)
+        stub(TargetingProcess, "processTargets").returns({ "TGT-1" })
+        stub(GameApi, "ScenEdit_GetUnit").returns(makeGameUnit("Battery-1"))
 
         assert.is_false(FsemBuilder.build(config, plannerState, {}))
         assert.is_false(matrix.isFinished)
@@ -1017,9 +1001,9 @@ describe("FsemBuilder", function()
           }
         }
 
-        trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(currentTime))
-        trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(currentTime))
-        trackStub(stub(TargetingProcess, "processTargets").returns({}))
+        stub(GameApi, "ScenEdit_CurrentTime").returns(currentTime)
+        stub(Utils, "parseDatetimeToTimestamp").returns(currentTime)
+        stub(TargetingProcess, "processTargets").returns({})
 
         FsemBuilder.build(config, plannerState, {})
 
@@ -1039,9 +1023,9 @@ describe("FsemBuilder", function()
 
       -- Retire pass behavior with populated and empty FSP
       it("should handle both populated and empty fireSupportPlan correctly", function()
-        trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(100))
-        trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(100))
-        trackStub(stub(TargetingProcess, "processTargets").returns({}))
+        stub(GameApi, "ScenEdit_CurrentTime").returns(100)
+        stub(Utils, "parseDatetimeToTimestamp").returns(100)
+        stub(TargetingProcess, "processTargets").returns({})
 
         local operation = makeOperation()
         local reconEntry = makeReconEntry()

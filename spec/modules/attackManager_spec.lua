@@ -4,30 +4,14 @@ local GameApi = require("src.utils.gameApi")
 local GameUtils = require("src.utils.gameUtils")
 local Logger = require("src.utils.logger")
 local constants = require("src.core.constants")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("AttackManager", function()
-  ---@type luassert.spy[]
-  local activeStubs
-
-  ---Track and register test stub for automatic cleanup.
-  ---@param s any
-  ---@return luassert.spy
-  local function trackStub(s)
-    table.insert(activeStubs, s)
-    return s
-  end
+  autoRevert(before_each, after_each)
 
   before_each(function()
-    activeStubs = {}
-    trackStub(stub(Logger, "log"))
-    trackStub(stub(Logger, "error"))
-  end)
-
-  after_each(function()
-    for i = #activeStubs, 1, -1 do
-      activeStubs[i]:revert()
-    end
-    activeStubs = {}
+    stub(Logger, "log")
+    stub(Logger, "error")
   end)
 
   -- ============================================================================
@@ -111,15 +95,15 @@ describe("AttackManager", function()
       local unit = makeUnit({ name = "Shooter A", guid = "UNIT-A", side = constants.SIDES.BLUE })
       local attackingUnits = { { name = "Shooter A", weaponDBID = 1001 } }
 
-      local stubGetContact = trackStub(stub(GameApi, "ScenEdit_GetContact").returns(contact))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(id)
+      local stubGetContact = stub(GameApi, "ScenEdit_GetContact").returns(contact)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(id)
         if id == "Shooter A" then return unit end
         return nil
-      end))
-      trackStub(stub(GameUtils, "getWeaponInfo").returns(makeWeaponInfo({ availableWeapons = 5 })))
-      trackStub(stub(GameApi, "ScenEdit_GetDoctrine").returns(makeDoctrine()))
-      trackStub(stub(GameApi, "ScenEdit_WeaponAllocation").returns({}))
-      local stubAttack = trackStub(stub(GameApi, "ScenEdit_AttackContact").returns(true))
+      end)
+      stub(GameUtils, "getWeaponInfo").returns(makeWeaponInfo({ availableWeapons = 5 }))
+      stub(GameApi, "ScenEdit_GetDoctrine").returns(makeDoctrine())
+      stub(GameApi, "ScenEdit_WeaponAllocation").returns({})
+      local stubAttack = stub(GameApi, "ScenEdit_AttackContact").returns(true)
 
       local result = AttackManager.attackContacts({
         contacts = { contact.guid },
@@ -147,18 +131,18 @@ describe("AttackManager", function()
         { name = "Shooter B", weaponDBID = 1001 },
       }
 
-      trackStub(stub(GameApi, "ScenEdit_GetContact").invokes(function(_, guid)
+      stub(GameApi, "ScenEdit_GetContact").invokes(function(_, guid)
         return makeContact({ guid = guid })
-      end))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(id)
+      end)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(id)
         if id == "Shooter A" then return unitA end
         if id == "Shooter B" then return unitB end
         return nil
-      end))
-      trackStub(stub(GameUtils, "getWeaponInfo").returns(makeWeaponInfo({ availableWeapons = 2 })))
-      trackStub(stub(GameApi, "ScenEdit_GetDoctrine").returns(makeDoctrine()))
-      trackStub(stub(GameApi, "ScenEdit_WeaponAllocation").returns({}))
-      local stubAttack = trackStub(stub(GameApi, "ScenEdit_AttackContact").returns(true))
+      end)
+      stub(GameUtils, "getWeaponInfo").returns(makeWeaponInfo({ availableWeapons = 2 }))
+      stub(GameApi, "ScenEdit_GetDoctrine").returns(makeDoctrine())
+      stub(GameApi, "ScenEdit_WeaponAllocation").returns({})
+      local stubAttack = stub(GameApi, "ScenEdit_AttackContact").returns(true)
 
       local result = AttackManager.attackContacts({
         contacts = { "C-1", "C-2" },
@@ -178,11 +162,11 @@ describe("AttackManager", function()
       local unit = makeUnit({ name = "Shooter B", guid = "UNIT-B" })
       local attackingUnits = { { name = "Shooter B", weaponDBID = 1001 } }
 
-      trackStub(stub(GameApi, "ScenEdit_GetContact").returns(contact))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(unit))
-      trackStub(stub(GameUtils, "getWeaponInfo").returns(makeWeaponInfo()))
-      trackStub(stub(GameApi, "ScenEdit_GetDoctrine").returns(makeDoctrine({ weapon_control_status_land = 2 })))
-      local stubAttack = trackStub(stub(GameApi, "ScenEdit_AttackContact").returns(true))
+      stub(GameApi, "ScenEdit_GetContact").returns(contact)
+      stub(GameApi, "ScenEdit_GetUnit").returns(unit)
+      stub(GameUtils, "getWeaponInfo").returns(makeWeaponInfo())
+      stub(GameApi, "ScenEdit_GetDoctrine").returns(makeDoctrine({ weapon_control_status_land = 2 }))
+      local stubAttack = stub(GameApi, "ScenEdit_AttackContact").returns(true)
 
       local result = AttackManager.attackContacts({
         contacts = { contact.guid },
@@ -200,12 +184,12 @@ describe("AttackManager", function()
       local unit = makeUnit({ name = "Shooter C", guid = "UNIT-C" })
       local attackingUnits = { { name = "Shooter C", weaponDBID = 1001 } }
 
-      trackStub(stub(GameApi, "ScenEdit_GetContact").returns(contact))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(unit))
-      trackStub(stub(GameUtils, "getWeaponInfo").returns(makeWeaponInfo({ availableWeapons = 2 })))
-      trackStub(stub(GameApi, "ScenEdit_GetDoctrine").returns(makeDoctrine()))
-      trackStub(stub(GameApi, "ScenEdit_WeaponAllocation").returns({}))
-      local stubAttack = trackStub(stub(GameApi, "ScenEdit_AttackContact").returns(true))
+      stub(GameApi, "ScenEdit_GetContact").returns(contact)
+      stub(GameApi, "ScenEdit_GetUnit").returns(unit)
+      stub(GameUtils, "getWeaponInfo").returns(makeWeaponInfo({ availableWeapons = 2 }))
+      stub(GameApi, "ScenEdit_GetDoctrine").returns(makeDoctrine())
+      stub(GameApi, "ScenEdit_WeaponAllocation").returns({})
+      local stubAttack = stub(GameApi, "ScenEdit_AttackContact").returns(true)
 
       local result = AttackManager.attackContacts({
         contacts = { contact.guid },
@@ -226,8 +210,8 @@ describe("AttackManager", function()
     -- Negative: exits when contact is missing
     it("should return zero allocation when contact does not exist", function()
       local attackingUnits = { { name = "Shooter D", weaponDBID = 1001 } }
-      trackStub(stub(GameApi, "ScenEdit_GetContact").returns(nil))
-      local stubGetUnit = trackStub(stub(GameApi, "ScenEdit_GetUnit"))
+      stub(GameApi, "ScenEdit_GetContact").returns(nil)
+      local stubGetUnit = stub(GameApi, "ScenEdit_GetUnit")
 
       local result = AttackManager.attackContacts({
         contacts = { "CONTACT-MISSING" },
@@ -254,20 +238,20 @@ describe("AttackManager", function()
         { name = "Shooter B", weaponDBID = 1001 },
       }
 
-      trackStub(stub(GameApi, "ScenEdit_GetContact").invokes(function(_, guid)
+      stub(GameApi, "ScenEdit_GetContact").invokes(function(_, guid)
         return makeContact({ guid = guid })
-      end))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(id)
+      end)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(id)
         if id == "Battery A" then return groupHost end
         if id == "G-1" then return groupMember1 end
         if id == "G-2" then return groupMember2 end
         if id == "Shooter B" then return singleB end
         return nil
-      end))
-      trackStub(stub(GameUtils, "getWeaponInfo").returns(makeWeaponInfo({ availableWeapons = 2 })))
-      trackStub(stub(GameApi, "ScenEdit_GetDoctrine").returns(makeDoctrine()))
-      trackStub(stub(GameApi, "ScenEdit_WeaponAllocation").returns({}))
-      local stubAttack = trackStub(stub(GameApi, "ScenEdit_AttackContact").returns(true))
+      end)
+      stub(GameUtils, "getWeaponInfo").returns(makeWeaponInfo({ availableWeapons = 2 }))
+      stub(GameApi, "ScenEdit_GetDoctrine").returns(makeDoctrine())
+      stub(GameApi, "ScenEdit_WeaponAllocation").returns({})
+      local stubAttack = stub(GameApi, "ScenEdit_AttackContact").returns(true)
 
       local result = AttackManager.attackContacts({
         contacts = { "C-1", "C-2", "C-3" },
@@ -288,7 +272,7 @@ describe("AttackManager", function()
 
     -- Boundary: defaults sideName to ENEMY when omitted
     it("should default sideName to enemy", function()
-      local stubGetContact = trackStub(stub(GameApi, "ScenEdit_GetContact").returns(nil))
+      local stubGetContact = stub(GameApi, "ScenEdit_GetContact").returns(nil)
 
       AttackManager.attackContacts({
         contacts = { "C-3" },
@@ -301,7 +285,7 @@ describe("AttackManager", function()
 
     -- Negative: returns zero when no contacts are provided
     it("should return zero when contacts are empty", function()
-      local stubGetContact = trackStub(stub(GameApi, "ScenEdit_GetContact"))
+      local stubGetContact = stub(GameApi, "ScenEdit_GetContact")
 
       local result = AttackManager.attackContacts({
         contacts = {},

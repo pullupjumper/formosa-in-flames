@@ -4,7 +4,6 @@
 -- The two exceptions, PositionZones.update and PanelBattery.buildOperationalArea in deployFromControlPanel,
 -- are stubbed because they draw map zones and read control-panel geometry.
 local stub = require("luassert.stub")
-local StubTracker = require("spec.support.stubTracker")
 local MissileSystem = require("src.modules.missileSystem.init")
 local Deployment = require("src.modules.missileSystem.deployment")
 local PositionZones = require("src.modules.missileSystem.positionZones")
@@ -18,7 +17,11 @@ local LogRows = require("spec.support.logRows")
 
 local POSTURE = constants.MISSILE_UNIT_POSTURE
 
+local autoRevert = require("spec.support.autoRevert")
+
 describe("MissileSystem", function()
+  autoRevert(before_each, after_each)
+
   ---@type luassert.spy
   local logStub
   ---@type luassert.spy
@@ -44,32 +47,26 @@ describe("MissileSystem", function()
 
   local RL_AREA = { "RL-1", "RL-2", "RL-3", "RL-4" }
 
-  local trackStub = StubTracker.stub
-
   before_each(function()
     world = {}
     buildings = {}
-    logStub = trackStub(Logger, "log")
-    errorStub = trackStub(Logger, "error")
-    warnStub = trackStub(Logger, "warn")
-  end)
-
-  after_each(function()
-    StubTracker.revertAll()
+    logStub = stub(Logger, "log")
+    errorStub = stub(Logger, "error")
+    warnStub = stub(Logger, "warn")
   end)
 
   ---Fake the CMO calls that unit orders, hiding and ammunition counts go through
   local function installWorld()
-    setUnitStub = trackStub(GameApi, "ScenEdit_SetUnit")
-    doctrineStub = trackStub(GameApi, "ScenEdit_SetDoctrine")
-    unloadStub = trackStub(GameApi, "ScenEdit_UnloadCargo")
-    cargoStub = trackStub(GameApi, "ScenEdit_UpdateUnitCargo")
-    trackStub(GameApi, "ScenEdit_CurrentTime").returns(NOW)
-    trackStub(GameApi, "ScenEdit_WeaponAllocation").returns({})
-    trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(idOrName)
+    setUnitStub = stub(GameApi, "ScenEdit_SetUnit")
+    doctrineStub = stub(GameApi, "ScenEdit_SetDoctrine")
+    unloadStub = stub(GameApi, "ScenEdit_UnloadCargo")
+    cargoStub = stub(GameApi, "ScenEdit_UpdateUnitCargo")
+    stub(GameApi, "ScenEdit_CurrentTime").returns(NOW)
+    stub(GameApi, "ScenEdit_WeaponAllocation").returns({})
+    stub(GameApi, "ScenEdit_GetUnit").invokes(function(idOrName)
       return world[idOrName]
     end)
-    trackStub(GameApi, "VP_GetSide").returns({
+    stub(GameApi, "VP_GetSide").returns({
       unitsInArea = function() return buildings end,
     })
   end
@@ -220,11 +217,11 @@ describe("MissileSystem", function()
 
   ---Let deployment add units: nothing exists yet, every add succeeds
   local function spawnUnits()
-    trackStub(GameUtils, "resolveUnitType").returns("Coy")
-    addUnitStub = trackStub(GameApi, "ScenEdit_AddUnit").invokes(function(opts)
+    stub(GameUtils, "resolveUnitType").returns("Coy")
+    addUnitStub = stub(GameApi, "ScenEdit_AddUnit").invokes(function(opts)
       return { guid = "new-" .. opts.unitname, name = opts.unitname, mounts = {} }
     end)
-    trackStub(GameApi, "ScenEdit_ClearAllMagazines")
+    stub(GameApi, "ScenEdit_ClearAllMagazines")
   end
 
   ---@param unitName string
@@ -426,8 +423,8 @@ describe("MissileSystem", function()
     ---@param unit table|nil
     ---@return table getUnit spy
     local function trackGetUnit(unit)
-      trackStub(GameApi, "ScenEdit_WeaponAllocation").returns(nil)
-      trackStub(GameApi, "ScenEdit_GetUnit").returns(unit)
+      stub(GameApi, "ScenEdit_WeaponAllocation").returns(nil)
+      stub(GameApi, "ScenEdit_GetUnit").returns(unit)
       return spy.new(function() return unit end)
     end
 
@@ -698,8 +695,8 @@ describe("MissileSystem", function()
   describe("buildPanelBatteries", function()
     before_each(function()
       installWorld()
-      trackStub(GameApi, "ScenEdit_QueryDB").returns(nil)
-      trackStub(GameApi, "ScenEdit_GetReferencePoints").returns(nil)
+      stub(GameApi, "ScenEdit_QueryDB").returns(nil)
+      stub(GameApi, "ScenEdit_GetReferencePoints").returns(nil)
     end)
 
     it("should list only the side's own batteries", function()
@@ -742,8 +739,8 @@ describe("MissileSystem", function()
       addUnit("Building", { guid = "guid-bldg" })
       buildings = { { guid = "guid-bldg" } }
       local contact = { actualunitid = unit.guid, DropContact = function() end }
-      local dropContactStub = trackStub(contact, "DropContact")
-      local getContactsStub = trackStub(GameApi, "ScenEdit_GetContacts").returns({ contact })
+      local dropContactStub = stub(contact, "DropContact")
+      local getContactsStub = stub(GameApi, "ScenEdit_GetContacts").returns({ contact })
       local event = { triggers = { { UnitEntersArea = { Description = "(China) Arrive in HA - 1 - AreaA" } } } }
 
       MissileSystem.processArrival(config, saveData, unit, event)
@@ -761,7 +758,7 @@ describe("MissileSystem", function()
       local unit = addUnit("FU-B-RS", { side = constants.SIDES.BLUE })
       local transloaderState = saveData.blue.ground.missileSystemTypes.srbm.transloaders["FU-B-RS"]
       transloaderState.state = POSTURE.REPOSITIONING
-      trackStub(GameApi, "ScenEdit_GetContacts").returns(nil)
+      stub(GameApi, "ScenEdit_GetContacts").returns(nil)
       local event = { triggers = { { UnitEntersArea = { Description = "(Taiwan) Arrive in ATP - 1 - AreaA" } } } }
 
       MissileSystem.processArrival(config, saveData, unit, event)
@@ -776,7 +773,7 @@ describe("MissileSystem", function()
       local unit = addLauncher("FU-B", 10, { side = constants.SIDES.BLUE })
       addUnit("Building", { guid = "guid-bldg" })
       buildings = { { guid = "guid-bldg" } }
-      trackStub(GameApi, "ScenEdit_GetContacts").returns(nil)
+      stub(GameApi, "ScenEdit_GetContacts").returns(nil)
       local event = { triggers = { { UnitEntersArea = { Description = "(Taiwan) Arrive in HA - 1 - AreaA" } } } }
 
       MissileSystem.processArrival(config, saveData, unit, event)
@@ -809,7 +806,7 @@ describe("MissileSystem", function()
     end
 
     before_each(function()
-      trackStub(GameApi, "ScenEdit_CurrentTime").returns(9000)
+      stub(GameApi, "ScenEdit_CurrentTime").returns(9000)
     end)
 
     it("should stamp stowStartTime on every listed unit regardless of state", function()
@@ -977,12 +974,12 @@ describe("MissileSystem", function()
   describe("deployFromControlPanel", function()
     ---Let deployment run against an empty map: no old units, every add succeeds
     local function stubUnitSpawning()
-      trackStub(GameApi, "ScenEdit_GetUnit").returns(nil)
-      trackStub(GameUtils, "resolveUnitType").returns("Coy")
-      addUnitStub = trackStub(GameApi, "ScenEdit_AddUnit").invokes(function(opts)
+      stub(GameApi, "ScenEdit_GetUnit").returns(nil)
+      stub(GameUtils, "resolveUnitType").returns("Coy")
+      addUnitStub = stub(GameApi, "ScenEdit_AddUnit").invokes(function(opts)
         return { guid = "new-" .. opts.unitname, name = opts.unitname, mounts = {} }
       end)
-      trackStub(GameApi, "ScenEdit_ClearAllMagazines")
+      stub(GameApi, "ScenEdit_ClearAllMagazines")
     end
 
     ---One battery whose config area is OPAREA-CONFIG, already moved to OPAREA-SAVED in saved state
@@ -1011,8 +1008,8 @@ describe("MissileSystem", function()
       local config, saveData = makeMovedBattery()
       local newArea = { name = "OPAREA-NEW", HA = { { course = { { latitude = 4, longitude = 4 } } } },
         RL = { { course = { { latitude = 5, longitude = 5 } } } }, ATP = { { course = { { latitude = 6, longitude = 6 } } } } }
-      trackStub(PanelBattery, "buildOperationalArea").returns(newArea)
-      local triggersStub = trackStub(PositionZones, "update")
+      stub(PanelBattery, "buildOperationalArea").returns(newArea)
+      local triggersStub = stub(PositionZones, "update")
       stubUnitSpawning()
 
       MissileSystem.deployFromControlPanel(config, saveData, constants.SIDES.BLUE,
@@ -1030,8 +1027,8 @@ describe("MissileSystem", function()
       local transloaderDescriptor = srbmConfig.transloaders["RU-A"]
       local canisterStockDescriptor = srbmConfig.canisterStocks["AMMO-A"]
       local configArea = launcherDescriptor.operationalArea
-      trackStub(PanelBattery, "buildOperationalArea").returns({ name = "OPAREA-NEW" })
-      trackStub(PositionZones, "update")
+      stub(PanelBattery, "buildOperationalArea").returns({ name = "OPAREA-NEW" })
+      stub(PositionZones, "update")
       stubUnitSpawning()
 
       MissileSystem.deployFromControlPanel(config, saveData, constants.SIDES.BLUE,
@@ -1075,8 +1072,8 @@ describe("MissileSystem", function()
       systemState.canisterStocks["AMMO-B"].weaponCountCurrent = 5
 
       local newArea = makeArea("#NEW", 50)
-      trackStub(PanelBattery, "buildOperationalArea").returns(newArea)
-      trackStub(PositionZones, "update")
+      stub(PanelBattery, "buildOperationalArea").returns(newArea)
+      stub(PositionZones, "update")
       stubUnitSpawning()
       local redeployments = {
         { missileSystemType = "srbm", name = "FU-A", placement = {} },

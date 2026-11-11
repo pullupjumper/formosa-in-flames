@@ -5,22 +5,19 @@ local GameApi = require("src.utils.gameApi")
 local Logger = require("src.utils.logger")
 local RoutePlanner = require("src.modules.landingOps.routePlanner")
 local constants = require("src.core.constants")
-local StubTracker = require("spec.support.stubTracker")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("AcvWave", function()
+  autoRevert(before_each, after_each)
+
   ---@type table<string, true>
   local aliveSet
-  local trackStub = StubTracker.track
 
   before_each(function()
     aliveSet = {}
-    trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+    stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
       return aliveSet[guid] and { guid = guid } or nil
-    end))
-  end)
-
-  after_each(function()
-    StubTracker.revertAll()
+    end)
   end)
 
   local CONFIG = { capacity = { zbd05 = 4, ztd05 = 4 }, lossRatio = 0.5, holdSec = 600, hovercraftWaitSec = 1000 }
@@ -177,14 +174,14 @@ describe("AcvWave", function()
     local logStub, errorStub, stubGetPoint, stubAddUnit, stubSetDoctrine, stubReserveCourse
 
     before_each(function()
-      logStub = trackStub(stub(Logger, "log"))
-      errorStub = trackStub(stub(Logger, "error"))
-      trackStub(stub(Logger, "warn"))
-      trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(1000))
-      stubReserveCourse = trackStub(stub(RoutePlanner, "reserveCourse"))
-      stubGetPoint = trackStub(stub(GameApi, "World_GetPointFromBearing"))
-      stubAddUnit = trackStub(stub(GameApi, "ScenEdit_AddUnit"))
-      stubSetDoctrine = trackStub(stub(GameApi, "ScenEdit_SetDoctrine"))
+      logStub = stub(Logger, "log")
+      errorStub = stub(Logger, "error")
+      stub(Logger, "warn")
+      stub(GameApi, "ScenEdit_CurrentTime").returns(1000)
+      stubReserveCourse = stub(RoutePlanner, "reserveCourse")
+      stubGetPoint = stub(GameApi, "World_GetPointFromBearing")
+      stubAddUnit = stub(GameApi, "ScenEdit_AddUnit")
+      stubSetDoctrine = stub(GameApi, "ScenEdit_SetDoctrine")
     end)
 
     ---Create a ship carrying the given number of ZBD and ZTD vehicles
@@ -550,7 +547,7 @@ describe("AcvWave", function()
       local addedUnit = { guid = "NEW-UNIT" }
       stubAddUnit.returns(addedUnit)
       stubSetDoctrine.returns(true)
-      local stubSetUnit = trackStub(stub(GameApi, "ScenEdit_SetUnit"))
+      local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
       local course = { { latitude = 25.5, longitude = 121.5 }, { latitude = 25.6, longitude = 121.6 } }
 
       release({

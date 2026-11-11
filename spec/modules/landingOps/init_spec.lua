@@ -5,48 +5,20 @@ local GameApi = require("src.utils.gameApi")
 local Logger = require("src.utils.logger")
 local Coordinator = require("src.modules.landingOps.coordinator")
 local constants = require("src.core.constants")
-local StubTracker = require("spec.support.stubTracker")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("LandingOps", function()
+  autoRevert(before_each, after_each)
+
   ---@type luassert.spy
   local logStub
   ---@type luassert.spy
   local errorStub
-  local trackStub = StubTracker.track
 
   before_each(function()
-    logStub = trackStub(stub(Logger, "log"))
-    errorStub = trackStub(stub(Logger, "error"))
+    logStub = stub(Logger, "log")
+    errorStub = stub(Logger, "error")
   end)
-
-  after_each(function()
-    StubTracker.revertAll()
-  end)
-
-  ---Create a ship unit with sensible defaults
-  ---@param overrides? table
-  ---@return table
-  local function buildShip(overrides)
-    local ship = {
-      guid = "SHIP-001",
-      name = "Ship",
-      side = constants.SIDES.RED,
-      dbid = constants.PLATFORMS.TYPE_052D,
-      group = { name = "SAG Alpha" },
-      latitude = 25.0,
-      longitude = 121.0,
-      course = { { latitude = 25.1, longitude = 121.1 } },
-      manualSpeed = 12,
-      holdposition = false,
-      RTB = function() end,
-    }
-    if overrides then
-      for k, v in pairs(overrides) do
-        ship[k] = v
-      end
-    end
-    return ship
-  end
 
   ---Create a mock contact with sensible defaults
   ---@param overrides? table
@@ -82,8 +54,8 @@ describe("LandingOps", function()
   describe("init", function()
     it("should compute the holding positions of every ship in the zone into the saved calculation result", function()
       local rp = { latitude = 25.0, longitude = 121.0 }
-      trackStub(stub(GameApi, "ScenEdit_GetReferencePoints").returns({ rp }))
-      trackStub(stub(GameApi, "World_GetPointFromBearing").returns(rp))
+      stub(GameApi, "ScenEdit_GetReferencePoints").returns({ rp })
+      stub(GameApi, "World_GetPointFromBearing").returns(rp)
       local config = buildConfig({
         formation = {
           shipSpeed = 12,
@@ -96,13 +68,23 @@ describe("LandingOps", function()
         zones = { {
           name = "Taoyuan",
           heading = 180,
-          fleet = { groups = { {
-            to = { startingPoint = { "RP-075-1" } },
-            shipCounts = {
-              type075 = 2, type071 = 1, type076 = 1, type072iii = 1, type072a = 1,
-              type073a = 1, ferry = 1, roro = 1, barge = 1, type082 = 1,
-            },
-          } } },
+          fleet = {
+            groups = { {
+              to = { startingPoint = { "RP-075-1" } },
+              shipCounts = {
+                type075 = 2,
+                type071 = 1,
+                type076 = 1,
+                type072iii = 1,
+                type072a = 1,
+                type073a = 1,
+                ferry = 1,
+                roro = 1,
+                barge = 1,
+                type082 = 1,
+              },
+            } }
+          },
         } },
       })
       local saveData = buildSaveData({ calculationResult = {} })
@@ -117,14 +99,14 @@ describe("LandingOps", function()
 
   describe("process", function()
     it("should forward landing state, contacts, time and ships to coordinator", function()
-      local stubProcess = trackStub(stub(Coordinator, "process"))
+      local stubProcess = stub(Coordinator, "process")
       local config = buildConfig({})
       local saveData = buildSaveData({ barges = { ["BARGE-001"] = { roros = {} } } })
       local contacts = { buildContact() }
       local filteredShips = { { guid = "SHIP-001" } }
-      trackStub(stub(GameApi, "ScenEdit_GetContacts").returns(contacts))
-      trackStub(stub(GameApi, "VP_GetSide").returns({ unitsBy = function() return filteredShips end }))
-      trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(100))
+      stub(GameApi, "ScenEdit_GetContacts").returns(contacts)
+      stub(GameApi, "VP_GetSide").returns({ unitsBy = function() return filteredShips end })
+      stub(GameApi, "ScenEdit_CurrentTime").returns(100)
 
       LandingOps.process(config, saveData)
 
@@ -137,8 +119,8 @@ describe("LandingOps", function()
     end)
 
     it("should skip the coordinator when contacts are unavailable", function()
-      local stubProcess = trackStub(stub(Coordinator, "process"))
-      trackStub(stub(GameApi, "ScenEdit_GetContacts").returns(nil))
+      local stubProcess = stub(Coordinator, "process")
+      stub(GameApi, "ScenEdit_GetContacts").returns(nil)
 
       LandingOps.process(buildConfig({}), buildSaveData({}))
 

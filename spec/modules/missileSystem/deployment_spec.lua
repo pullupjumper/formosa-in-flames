@@ -1,19 +1,19 @@
 ---@diagnostic disable: need-check-nil, assign-type-mismatch, cast-local-type, param-type-mismatch, inject-field, missing-fields
 local stub = require("luassert.stub")
-local StubTracker = require("spec.support.stubTracker")
 local Deployment = require("src.modules.missileSystem.deployment")
 local GameApi = require("src.utils.gameApi")
 local Logger = require("src.utils.logger")
 local constants = require("src.core.constants")
 local LogRows = require("spec.support.logRows")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("MissileSystem Deployment", function()
+  autoRevert(before_each, after_each)
+
   ---@type luassert.spy
   local logStub
   ---@type luassert.spy
   local errorStub
-
-  local trackStub = StubTracker.stub
 
   ---One shared operational area holding every position a battery spawns at
   local function buildArea(name)
@@ -51,10 +51,10 @@ describe("MissileSystem Deployment", function()
 
   ---Every add succeeds; returns the AddUnit options by unit name
   local function stubEmptyMap()
-    trackStub(GameApi, "ScenEdit_GetUnit").returns(nil)
-    trackStub(GameApi, "ScenEdit_ClearAllMagazines")
+    stub(GameApi, "ScenEdit_GetUnit").returns(nil)
+    stub(GameApi, "ScenEdit_ClearAllMagazines")
     local added = {}
-    trackStub(GameApi, "ScenEdit_AddUnit").invokes(function(opts)
+    stub(GameApi, "ScenEdit_AddUnit").invokes(function(opts)
       added[opts.unitname] = opts
       return { guid = "new-" .. opts.unitname, name = opts.unitname, mounts = {} }
     end)
@@ -62,19 +62,15 @@ describe("MissileSystem Deployment", function()
   end
 
   before_each(function()
-    logStub = trackStub(Logger, "log")
-    errorStub = trackStub(Logger, "error")
-  end)
-
-  after_each(function()
-    StubTracker.revertAll()
+    logStub = stub(Logger, "log")
+    errorStub = stub(Logger, "error")
   end)
 
   describe("deployBatteries", function()
     it("should log add unit failure details for launchers", function()
-      trackStub(GameApi, "ScenEdit_GetUnit").returns(nil)
-      trackStub(GameApi, "ScenEdit_ClearAllMagazines")
-      trackStub(GameApi, "ScenEdit_AddUnit").invokes(function(opts)
+      stub(GameApi, "ScenEdit_GetUnit").returns(nil)
+      stub(GameApi, "ScenEdit_ClearAllMagazines")
+      stub(GameApi, "ScenEdit_AddUnit").invokes(function(opts)
         if opts.unitname == "A Bn, 1st Bde" then
           return nil
         end
@@ -144,15 +140,15 @@ describe("MissileSystem Deployment", function()
     end)
 
     it("should delete every member of an existing group before rebuilding", function()
-      trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(name)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(name)
         if name == "A Bn, 1st Bde" then
           return { guid = "G-1", name = name, group = { unitlist = { "M-1", "M-2" } } }
         end
         return nil
       end)
-      trackStub(GameApi, "ScenEdit_ClearAllMagazines")
-      local deleteStub = trackStub(GameApi, "ScenEdit_DeleteUnit").returns(true)
-      trackStub(GameApi, "ScenEdit_AddUnit").invokes(function(opts)
+      stub(GameApi, "ScenEdit_ClearAllMagazines")
+      local deleteStub = stub(GameApi, "ScenEdit_DeleteUnit").returns(true)
+      stub(GameApi, "ScenEdit_AddUnit").invokes(function(opts)
         return { guid = "new-" .. opts.unitname, name = opts.unitname, mounts = {} }
       end)
 
@@ -165,13 +161,13 @@ describe("MissileSystem Deployment", function()
 
     it("should rebuild only the given batteries, at each battery's area", function()
       local missileSystemConfigMap = { srbm = buildSystemConfig({ "A", "B" }) }
-      trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(name)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(name)
         return { guid = "old-" .. name, name = name }
       end)
-      trackStub(GameApi, "ScenEdit_ClearAllMagazines")
-      local deleteStub = trackStub(GameApi, "ScenEdit_DeleteUnit").returns(true)
+      stub(GameApi, "ScenEdit_ClearAllMagazines")
+      local deleteStub = stub(GameApi, "ScenEdit_DeleteUnit").returns(true)
       local added = {}
-      trackStub(GameApi, "ScenEdit_AddUnit").invokes(function(opts)
+      stub(GameApi, "ScenEdit_AddUnit").invokes(function(opts)
         added[opts.unitname] = opts
         return { guid = "new-" .. opts.unitname, name = opts.unitname, mounts = {} }
       end)
@@ -195,11 +191,11 @@ describe("MissileSystem Deployment", function()
 
     before_each(function()
       added, addedUnits = {}, {}
-      trackStub(GameApi, "ScenEdit_GetUnit").returns(nil)
-      clearStub = trackStub(GameApi, "ScenEdit_ClearAllMagazines")
-      updateUnitStub = trackStub(GameApi, "ScenEdit_UpdateUnit").returns(true)
-      reloadStub = trackStub(GameApi, "ScenEdit_AddReloadsToUnit").returns(true)
-      trackStub(GameApi, "ScenEdit_AddUnit").invokes(function(opts)
+      stub(GameApi, "ScenEdit_GetUnit").returns(nil)
+      clearStub = stub(GameApi, "ScenEdit_ClearAllMagazines")
+      updateUnitStub = stub(GameApi, "ScenEdit_UpdateUnit").returns(true)
+      reloadStub = stub(GameApi, "ScenEdit_AddReloadsToUnit").returns(true)
+      stub(GameApi, "ScenEdit_AddUnit").invokes(function(opts)
         added[opts.unitname] = opts
         local unit = { guid = "new-" .. opts.unitname, name = opts.unitname, mounts = {} }
         addedUnits[opts.unitname] = unit
@@ -221,11 +217,11 @@ describe("MissileSystem Deployment", function()
     end)
 
     it("should report an old unit that cannot be deleted", function()
-      trackStub(GameApi, "ScenEdit_GetUnit").invokes(function(name)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(name)
         if name == LAUNCHER then return { guid = "old-1", name = name } end
         return nil
       end)
-      trackStub(GameApi, "ScenEdit_DeleteUnit").returns(false)
+      stub(GameApi, "ScenEdit_DeleteUnit").returns(false)
 
       deployAll({ srbm = buildSystemConfig({ "A" }) }, SIDE)
 
@@ -273,7 +269,7 @@ describe("MissileSystem Deployment", function()
       local systemConfig = buildSystemConfig({ "A" })
       systemConfig.launchers[LAUNCHER].mountDescriptors = { { dbid = 77, mountCount = 1 } }
       updateUnitStub:revert()
-      trackStub(GameApi, "ScenEdit_UpdateUnit").returns(nil)
+      stub(GameApi, "ScenEdit_UpdateUnit").returns(nil)
 
       deployAll({ srbm = systemConfig }, SIDE)
 
@@ -283,7 +279,7 @@ describe("MissileSystem Deployment", function()
     end)
 
     it("should empty the launcher's magazines and give it only the configured weapon", function()
-      trackStub(GameApi, "ScenEdit_AddUnit").invokes(function(opts)
+      stub(GameApi, "ScenEdit_AddUnit").invokes(function(opts)
         local unit = { guid = "new-" .. opts.unitname, name = opts.unitname, mounts = {} }
         if opts.unitname == LAUNCHER then
           unit.mounts = { { mount_weapons = {
@@ -308,7 +304,7 @@ describe("MissileSystem Deployment", function()
     end)
 
     it("should report weapons that cannot be removed or given back", function()
-      trackStub(GameApi, "ScenEdit_AddUnit").invokes(function(opts)
+      stub(GameApi, "ScenEdit_AddUnit").invokes(function(opts)
         local unit = { guid = "new-" .. opts.unitname, name = opts.unitname, mounts = {} }
         if opts.unitname == LAUNCHER then
           unit.mounts = { { mount_weapons = {
@@ -318,7 +314,7 @@ describe("MissileSystem Deployment", function()
         return unit
       end)
       reloadStub:revert()
-      trackStub(GameApi, "ScenEdit_AddReloadsToUnit").returns(nil)
+      stub(GameApi, "ScenEdit_AddReloadsToUnit").returns(nil)
 
       deployAll({ srbm = buildSystemConfig({ "A" }) }, SIDE)
 

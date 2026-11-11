@@ -7,21 +7,17 @@ local Recon = require("src.modules.strikePlanner.recon")
 local constants = require("src.core.constants")
 local Utils = require("src.utils.utils")
 local BaseConfig = require("src.core.config")
-local StubTracker = require("spec.support.stubTracker")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("TargetingProcess", function()
+  autoRevert(before_each, after_each)
+
   ---@type luassert.spy
   local warnStub
 
-  local trackStub = StubTracker.track
-
   before_each(function()
-    warnStub = trackStub(stub(Logger, "warn"))
-    trackStub(stub(Logger, "log"))
-  end)
-
-  after_each(function()
-    StubTracker.revertAll()
+    warnStub = stub(Logger, "warn")
+    stub(Logger, "log")
   end)
 
   -- ============================================================================
@@ -191,7 +187,7 @@ describe("TargetingProcess", function()
   ---@param isFirstWave boolean
   ---@return boolean # True if the contact survived BDA
   local function runEvaluateTarget(target, contactAge, isFirstWave)
-    trackStub(stub(GameApi, "ScenEdit_GetContact").returns(target))
+    stub(GameApi, "ScenEdit_GetContact").returns(target)
     local targets = runEvaluateTargetsDamage(makeTask({ list = { target.guid }, contactAge = contactAge }), isFirstWave)
     return #targets == 1
   end
@@ -218,8 +214,8 @@ describe("TargetingProcess", function()
       local targetlist = {}
       local scanConfig = makeScanConfig()
 
-      trackStub(stub(GameApi, "ScenEdit_GetContacts").returns(contacts))
-      trackStub(stub(GameApi, "Tool_Range").returns(2))
+      stub(GameApi, "ScenEdit_GetContacts").returns(contacts)
+      stub(GameApi, "Tool_Range").returns(2)
 
       TargetingProcess.findTargets("China", scanConfig, targetlist)
 
@@ -241,7 +237,7 @@ describe("TargetingProcess", function()
       local plannerState = makePlannerState({ targetlist = targetlist })
       local scanConfig = makeScanConfig()
 
-      trackStub(stub(GameApi, "ScenEdit_GetContacts").returns({ radarContact }))
+      stub(GameApi, "ScenEdit_GetContacts").returns({ radarContact })
 
       TargetingProcess.findTargets("China", scanConfig, plannerState.targetlist)
 
@@ -270,8 +266,8 @@ describe("TargetingProcess", function()
       local targetlist = {}
       local scanConfig = makeScanConfig()
 
-      trackStub(stub(GameApi, "ScenEdit_GetContacts").returns(contacts))
-      trackStub(stub(GameApi, "Tool_Range").returns(1))
+      stub(GameApi, "ScenEdit_GetContacts").returns(contacts)
+      stub(GameApi, "Tool_Range").returns(1)
 
       TargetingProcess.findTargets("China", scanConfig, targetlist)
 
@@ -289,7 +285,7 @@ describe("TargetingProcess", function()
       local targetlist = {}
       local scanConfig = makeScanConfig()
 
-      trackStub(stub(GameApi, "ScenEdit_GetContacts").returns(contacts))
+      stub(GameApi, "ScenEdit_GetContacts").returns(contacts)
 
       TargetingProcess.findTargets("China", scanConfig, targetlist)
 
@@ -306,7 +302,7 @@ describe("TargetingProcess", function()
       local targetlist = {}
       local scanConfig = makeScanConfig()
 
-      trackStub(stub(GameApi, "ScenEdit_GetContacts").returns(contacts))
+      stub(GameApi, "ScenEdit_GetContacts").returns(contacts)
 
       TargetingProcess.findTargets("China", scanConfig, targetlist)
 
@@ -323,7 +319,7 @@ describe("TargetingProcess", function()
       local targetlist = {}
       local scanConfig = makeScanConfig()
 
-      trackStub(stub(GameApi, "ScenEdit_GetContacts").returns(contacts))
+      stub(GameApi, "ScenEdit_GetContacts").returns(contacts)
 
       TargetingProcess.findTargets("China", scanConfig, targetlist)
 
@@ -340,7 +336,7 @@ describe("TargetingProcess", function()
       local targetlist = {}
       local scanConfig = makeScanConfig()
 
-      trackStub(stub(GameApi, "ScenEdit_GetContacts").returns(contacts))
+      stub(GameApi, "ScenEdit_GetContacts").returns(contacts)
 
       TargetingProcess.findTargets("China", scanConfig, targetlist)
 
@@ -365,8 +361,8 @@ describe("TargetingProcess", function()
       local targetlist = {}
       local scanConfig = makeScanConfig()
 
-      trackStub(stub(GameApi, "ScenEdit_GetContacts").returns(contacts))
-      trackStub(stub(GameApi, "Tool_Range").returns(1))
+      stub(GameApi, "ScenEdit_GetContacts").returns(contacts)
+      stub(GameApi, "Tool_Range").returns(1)
 
       TargetingProcess.findTargets("China", scanConfig, targetlist)
 
@@ -385,8 +381,8 @@ describe("TargetingProcess", function()
         })
         local targetlist = {}
 
-        trackStub(stub(GameApi, "ScenEdit_GetContacts").returns({ baseContact, facilityContact }))
-        trackStub(stub(GameApi, "Tool_Range").returns(2))
+        stub(GameApi, "ScenEdit_GetContacts").returns({ baseContact, facilityContact })
+        stub(GameApi, "Tool_Range").returns(2)
 
         TargetingProcess.findTargets("China", makeScanConfig(), targetlist)
 
@@ -402,7 +398,7 @@ describe("TargetingProcess", function()
       local plannerState = makePlannerState({ targetlist = targetlist })
       local scanConfig = makeScanConfig()
 
-      trackStub(stub(GameApi, "ScenEdit_GetContacts").returns(nil))
+      stub(GameApi, "ScenEdit_GetContacts").returns(nil)
 
       TargetingProcess.findTargets("China", scanConfig, plannerState.targetlist)
 
@@ -429,8 +425,8 @@ describe("TargetingProcess", function()
       local targetlist = {}
       local scanConfig = makeScanConfig()
 
-      trackStub(stub(GameApi, "ScenEdit_GetContacts").returns(contacts))
-      trackStub(stub(GameApi, "Tool_Range").returns(100))
+      stub(GameApi, "ScenEdit_GetContacts").returns(contacts)
+      stub(GameApi, "Tool_Range").returns(100)
 
       TargetingProcess.findTargets("China", scanConfig, targetlist)
 
@@ -446,7 +442,7 @@ describe("TargetingProcess", function()
       local targetlist = { makeTargetEntry({ guid = "stale-001" }) }
       local scanConfig = makeScanConfig()
 
-      trackStub(stub(GameApi, "ScenEdit_GetContacts").returns(contacts))
+      stub(GameApi, "ScenEdit_GetContacts").returns(contacts)
 
       TargetingProcess.findTargets("China", scanConfig, targetlist)
 
@@ -457,7 +453,7 @@ describe("TargetingProcess", function()
       local targetlist = {}
       local scanConfig = makeScanConfig()
 
-      trackStub(stub(GameApi, "ScenEdit_GetContacts").returns({}))
+      stub(GameApi, "ScenEdit_GetContacts").returns({})
 
       TargetingProcess.findTargets("China", scanConfig, targetlist)
 
@@ -1108,8 +1104,8 @@ describe("TargetingProcess", function()
         },
       })
 
-      trackStub(stub(GameApi, "ScenEdit_GetContact").returns(contact))
-      trackStub(stub(GameApi, "Tool_Range").returns(10))
+      stub(GameApi, "ScenEdit_GetContact").returns(contact)
+      stub(GameApi, "Tool_Range").returns(10)
 
       local result = runFilter("findRadioDirection", {
         contacts = { contact },
@@ -1172,8 +1168,8 @@ describe("TargetingProcess", function()
         },
       })
 
-      trackStub(stub(GameApi, "ScenEdit_GetContact").returns(contact))
-      trackStub(stub(GameApi, "Tool_Range").returns(100))
+      stub(GameApi, "ScenEdit_GetContact").returns(contact)
+      stub(GameApi, "Tool_Range").returns(100)
 
       local result = runFilter("findRadioDirection", {
         contacts = { contact },
@@ -1205,8 +1201,8 @@ describe("TargetingProcess", function()
         },
       })
 
-      trackStub(stub(GameApi, "ScenEdit_GetContact").returns(contact))
-      trackStub(stub(GameApi, "Tool_Range").returns(10))
+      stub(GameApi, "ScenEdit_GetContact").returns(contact)
+      stub(GameApi, "Tool_Range").returns(10)
 
       local result = runFilter("findRadioDirection", {
         contacts = { contact },
@@ -1238,8 +1234,8 @@ describe("TargetingProcess", function()
         },
       })
 
-      trackStub(stub(GameApi, "ScenEdit_GetContact").returns(contact))
-      trackStub(stub(GameApi, "Tool_Range").returns(10))
+      stub(GameApi, "ScenEdit_GetContact").returns(contact)
+      stub(GameApi, "Tool_Range").returns(10)
 
       local result = runFilter("findRadioDirection", {
         contacts = { contact },
@@ -1291,8 +1287,8 @@ describe("TargetingProcess", function()
           ["tm-001"] = { latitude = 25.0, longitude = 121.0, currentDetectionLevel = 5, type = "mobile" },
         },
       })
-      trackStub(stub(GameApi, "ScenEdit_GetContact").returns(contact))
-      trackStub(stub(GameApi, "Tool_Range").returns(10))
+      stub(GameApi, "ScenEdit_GetContact").returns(contact)
+      stub(GameApi, "Tool_Range").returns(10)
 
       local _, requests = runFilter("findRadioDirection", {
         contacts = { contact },
@@ -1340,8 +1336,8 @@ describe("TargetingProcess", function()
     end)
 
     it("should not touch the recon queue or sweep the side", function()
-      local vpGetSideStub = trackStub(stub(GameApi, "VP_GetSide"))
-      local trackTargetStub = trackStub(stub(Recon, "trackTarget"))
+      local vpGetSideStub = stub(GameApi, "VP_GetSide")
+      local trackTargetStub = stub(Recon, "trackTarget")
       local plannerState = makePlannerState()
 
       runFilter("findNavalTargets", { contacts = { makeShip("ship-001") }, task = makeTask(), plannerState = plannerState })
@@ -1372,9 +1368,9 @@ describe("TargetingProcess", function()
   describe("evaluateTarget", function()
     local getUnitStub
     before_each(function()
-      getUnitStub = trackStub(stub(GameApi, "ScenEdit_GetUnit").returns({
+      getUnitStub = stub(GameApi, "ScenEdit_GetUnit").returns({
         embarkedUnits = { Aircraft = {} },
-      }))
+      })
     end)
 
     it("should return true for target with BDA and recent detection", function()
@@ -1502,10 +1498,10 @@ describe("TargetingProcess", function()
         lastDetections = { { age = 100 } },
       })
 
-      trackStub(stub(GameApi, "ScenEdit_GetContact").returns(target))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns({
+      stub(GameApi, "ScenEdit_GetContact").returns(target)
+      stub(GameApi, "ScenEdit_GetUnit").returns({
         embarkedUnits = { Aircraft = {} },
-      }))
+      })
 
       local task = makeTask({ list = { "eval-001" }, contactAge = 300 })
 
@@ -1524,10 +1520,10 @@ describe("TargetingProcess", function()
         lastDetections = { { age = 1000 } },
       })
 
-      trackStub(stub(GameApi, "ScenEdit_GetContact").returns(target))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns({
+      stub(GameApi, "ScenEdit_GetContact").returns(target)
+      stub(GameApi, "ScenEdit_GetUnit").returns({
         embarkedUnits = { Aircraft = {} },
-      }))
+      })
 
       local task = makeTask({ list = { "eval-002" }, contactAge = 300 })
 
@@ -1537,7 +1533,7 @@ describe("TargetingProcess", function()
     end)
 
     it("should skip targets when contact is not found", function()
-      trackStub(stub(GameApi, "ScenEdit_GetContact").returns(nil))
+      stub(GameApi, "ScenEdit_GetContact").returns(nil)
 
       local task = makeTask({ list = { "missing-001" }, contactAge = 300 })
 
@@ -1697,10 +1693,10 @@ describe("TargetingProcess", function()
         lastDetections = { { age = 100 } },
       })
 
-      trackStub(stub(GameApi, "ScenEdit_GetContact").returns(target))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns({
+      stub(GameApi, "ScenEdit_GetContact").returns(target)
+      stub(GameApi, "ScenEdit_GetUnit").returns({
         embarkedUnits = { Aircraft = {} },
-      }))
+      })
 
       local config = makeConfig()
       local targetConfig = {
@@ -1735,10 +1731,10 @@ describe("TargetingProcess", function()
         lastDetections = { { age = 100 } },
       })
 
-      trackStub(stub(GameApi, "ScenEdit_GetContact").returns(target))
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns({
+      stub(GameApi, "ScenEdit_GetContact").returns(target)
+      stub(GameApi, "ScenEdit_GetUnit").returns({
         embarkedUnits = { Aircraft = {} },
-      }))
+      })
 
       local config = makeConfig()
       local targetConfig = {

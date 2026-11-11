@@ -2,30 +2,14 @@
 local AssignMission = require("src.modules.assignMission")
 local GameApi = require("src.utils.gameApi")
 local Logger = require("src.utils.logger")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("AssignMission", function()
-  ---@type luassert.spy[]
-  local activeStubs
-
-  ---Track and register test stub for automatic cleanup.
-  ---@param s any
-  ---@return luassert.spy
-  local function trackStub(s)
-    table.insert(activeStubs, s)
-    return s
-  end
+  autoRevert(before_each, after_each)
 
   before_each(function()
-    activeStubs = {}
-    trackStub(stub(Logger, "log"))
-    trackStub(stub(Logger, "error"))
-  end)
-
-  after_each(function()
-    for i = #activeStubs, 1, -1 do
-      activeStubs[i]:revert()
-    end
-    activeStubs = {}
+    stub(Logger, "log")
+    stub(Logger, "error")
   end)
 
   -- ============================================================================
@@ -102,8 +86,8 @@ describe("AssignMission", function()
   describe("assignEmbarkedUnitsToMissions", function()
     -- Negative: exits when source unit does not exist
     it("should return early when source unit cannot be found", function()
-      local stubGetUnit = trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(nil))
-      local stubAssign = trackStub(stub(GameApi, "ScenEdit_AssignUnitToMission").returns(true))
+      local stubGetUnit = stub(GameApi, "ScenEdit_GetUnit").returns(nil)
+      local stubAssign = stub(GameApi, "ScenEdit_AssignUnitToMission").returns(true)
 
       AssignMission.assignEmbarkedUnitsToMissions("BASE-X", "Aircraft", 1001, { makeMission() })
 
@@ -123,14 +107,14 @@ describe("AssignMission", function()
       local ac2 = makeUnit({ guid = "AC-2", dbid = 2001, mission = "EXISTING", loadoutdbid = 900 })
       local ac3 = makeUnit({ guid = "AC-3", dbid = 9999, mission = nil, loadoutdbid = 900 })
 
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(id)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(id)
         if id == "BASE-1" then return base end
         if id == "AC-1" then return ac1 end
         if id == "AC-2" then return ac2 end
         if id == "AC-3" then return ac3 end
         return nil
-      end))
-      local stubAssign = trackStub(stub(GameApi, "ScenEdit_AssignUnitToMission").returns(true))
+      end)
+      local stubAssign = stub(GameApi, "ScenEdit_AssignUnitToMission").returns(true)
 
       AssignMission.assignEmbarkedUnitsToMissions("BASE-1", "Aircraft", 2001, {
         makeMission({ name = "CAP-1", unitCount = 2, loadoutId = 900 }),
@@ -153,15 +137,15 @@ describe("AssignMission", function()
       local ac1 = makeUnit({ guid = "AC-1", dbid = 2001, mission = nil })
       local ac2 = makeUnit({ guid = "AC-2", dbid = 2001, mission = nil })
 
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(id)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(id)
         if id == "BASE-1" then return base end
         if id == "AC-1" then return ac1 end
         if id == "AC-2" then return ac2 end
         return nil
-      end))
-      local stubAssign = trackStub(stub(GameApi, "ScenEdit_AssignUnitToMission").invokes(function(guid)
+      end)
+      local stubAssign = stub(GameApi, "ScenEdit_AssignUnitToMission").invokes(function(guid)
         return guid == "AC-2"
-      end))
+      end)
 
       AssignMission.assignEmbarkedUnitsToMissions("BASE-1", "Aircraft", 2001, {
         makeMission({ name = "CAP-2", unitCount = 1, loadoutId = 0 }),
@@ -181,8 +165,8 @@ describe("AssignMission", function()
     -- Negative: returns nil when mission cannot be found
     it("should return nil when strike mission does not exist", function()
       local base = makeBaseUnit({ embarkedUnits = { Aircraft = { "AC-1" }, Boat = {} } })
-      local stubGetUnit = trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(base))
-      local stubGetMission = trackStub(stub(GameApi, "ScenEdit_GetMission").returns(nil))
+      local stubGetUnit = stub(GameApi, "ScenEdit_GetUnit").returns(base)
+      local stubGetMission = stub(GameApi, "ScenEdit_GetMission").returns(nil)
 
       local result = AssignMission.assignEmbarkedUnitToStrikeMission({ baseGUID = "BASE-1", unitCount = 1, weaponDBID = 5001, missionName = "STRIKE-1" })
 
@@ -199,21 +183,21 @@ describe("AssignMission", function()
       local ac2 = makeUnit({ guid = "AC-2", dbid = 3002, mission = "EXISTING", readytime_v = 0 })
       local ac3 = makeUnit({ guid = "AC-3", dbid = 3003, mission = nil, readytime_v = 10 })
 
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(id)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(id)
         if id == "BASE-1" then return base end
         if id == "AC-1" then return ac1 end
         if id == "AC-2" then return ac2 end
         if id == "AC-3" then return ac3 end
         return nil
-      end))
-      trackStub(stub(GameApi, "ScenEdit_GetMission").returns(mission))
-      trackStub(stub(GameApi, "ScenEdit_GetLoadout").invokes(function(guid)
+      end)
+      stub(GameApi, "ScenEdit_GetMission").returns(mission)
+      stub(GameApi, "ScenEdit_GetLoadout").invokes(function(guid)
         if guid == "AC-1" then
           return { weapons = { { wpn_dbid = 5001, wpn_current = 2 } } }
         end
         return { weapons = {} }
-      end))
-      local stubAssign = trackStub(stub(GameApi, "ScenEdit_AssignUnitToMission").returns(true))
+      end)
+      local stubAssign = stub(GameApi, "ScenEdit_AssignUnitToMission").returns(true)
 
       local result = AssignMission.assignEmbarkedUnitToStrikeMission({ baseGUID = "BASE-1", unitCount = 2, weaponDBID = 5001, missionName = "STRIKE-1" }, { isEscort = true })
 
@@ -229,14 +213,14 @@ describe("AssignMission", function()
       local mission = { isactive = true }
       local ac1 = makeUnit({ guid = "AC-1", dbid = 7001, mission = nil, readytime_v = 0 })
 
-      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(id)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(id)
         if id == "BASE-1" then return base end
         if id == "AC-1" then return ac1 end
         return nil
-      end))
-      trackStub(stub(GameApi, "ScenEdit_GetMission").returns(mission))
-      trackStub(stub(GameApi, "ScenEdit_GetLoadout").returns({ weapons = { { wpn_dbid = 9999, wpn_current = 4 } } }))
-      local stubAssign = trackStub(stub(GameApi, "ScenEdit_AssignUnitToMission").returns(true))
+      end)
+      stub(GameApi, "ScenEdit_GetMission").returns(mission)
+      stub(GameApi, "ScenEdit_GetLoadout").returns({ weapons = { { wpn_dbid = 9999, wpn_current = 4 } } })
+      local stubAssign = stub(GameApi, "ScenEdit_AssignUnitToMission").returns(true)
 
       local result = AssignMission.assignEmbarkedUnitToStrikeMission({ baseGUID = "BASE-1", unitCount = 1, weaponDBID = 5001, unitDBID = 7001, missionName = "STRIKE-2" })
 

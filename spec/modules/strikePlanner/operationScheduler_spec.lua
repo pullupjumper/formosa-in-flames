@@ -7,36 +7,22 @@ local GameApi = require("src.utils.gameApi")
 local Utils = require("src.utils.utils")
 local constants = require("src.core.constants")
 local BaseConfig = require("src.core.config")
+local autoRevert = require("spec.support.autoRevert")
 
 describe("OperationScheduler", function()
-  local activeStubs
+  autoRevert(before_each, after_each)
+
   ---@type luassert.spy
   local logStub
   ---@type luassert.spy
   local errorStub
 
-  ---Track and register test stub for automatic cleanup.
-  ---@param stubObject any
-  ---@return luassert.spy
-  local function trackStub(stubObject)
-    table.insert(activeStubs, stubObject)
-    return stubObject
-  end
-
   before_each(function()
-    activeStubs = {}
-    logStub = trackStub(stub(Logger, "log"))
-    errorStub = trackStub(stub(Logger, "error"))
+    logStub = stub(Logger, "log")
+    errorStub = stub(Logger, "error")
     -- The pre-insertion snapshot reads scenario time whenever a batch already exists
-    trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(
-      Utils.parseDatetimeToTimestamp("2026-02-14 08:00:00")))
-  end)
-
-  after_each(function()
-    for _, s in ipairs(activeStubs) do
-      s:revert()
-    end
-    activeStubs = {}
+    stub(GameApi, "ScenEdit_CurrentTime").returns(
+      Utils.parseDatetimeToTimestamp("2026-02-14 08:00:00"))
   end)
 
   -- ============================================================================
