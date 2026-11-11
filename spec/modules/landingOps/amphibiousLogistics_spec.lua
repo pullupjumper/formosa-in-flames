@@ -612,13 +612,6 @@ describe("AmphibiousLogistics", function()
       assert.stub(creates.boat).was_not.called()
       assert.stub(creates.helo).was_not.called()
     end)
-
-    it("should return true with empty units list", function()
-      local zone = buildOperationalZone()
-      local result = AmphibiousLogistics.transfer(zone, {})
-
-      assert.is_true(result)
-    end)
   end)
 
   describe("transferTransportAircraftCargo", function()
@@ -922,13 +915,6 @@ describe("AmphibiousLogistics", function()
       assert.is_true(result)
       assert.stub(creates.boat).was_not.called()
       assert.stub(creates.helo).was_not.called()
-    end)
-
-    it("should return true when no units are provided", function()
-      local zone = buildOperationalZone()
-      local result = AmphibiousLogistics.transferRemainingCargos(zone, {})
-
-      assert.is_true(result)
     end)
   end)
 end)

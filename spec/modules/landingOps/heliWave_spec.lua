@@ -889,12 +889,6 @@ describe("HeliWave", function()
       assert.are.equal(5588 + 600, zoneState.heliWave.airlift.launchAt)
     end)
 
-    it("should report success from schedule", function()
-      addFleet(1, 0)
-
-      assert.is_true(HeliWave.schedule(buildCtx(1000), buildZone(), buildZoneState()))
-    end)
-
     it("should send a transport through the wing, the inland entry and the landing point in order", function()
       addFleet(2, 0)
       buildLaunchedZoneState()

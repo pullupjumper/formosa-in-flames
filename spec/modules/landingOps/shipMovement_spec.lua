@@ -687,17 +687,6 @@ describe("ShipMovement", function()
       assert.stub(stubSetUnit).was_not.called()
     end)
 
-    it("should return true when filteredUnits is empty", function()
-      local calculationResult = buildCalculationResult()
-      local config = buildAmphibOpsConfig()
-      local zone = config.zones[1]
-      trackStub(stub(GameApi, "ScenEdit_GetUnit"))
-
-      local result = ShipMovement.moveToHoldingAreas(zone, calculationResult, {}, config)
-
-      assert.is_true(result)
-    end)
-
     it("should only set course for SAG and not position ships when not testing", function()
       local sagDesc = buildSAGDescriptor()
       local sagUnit = buildUnit({

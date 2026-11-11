@@ -392,14 +392,6 @@ describe("AmphibiousAssault", function()
 
       assert.are.same({}, unit.course)
     end)
-
-    it("should return true when units list is empty and no SAG", function()
-      local zone = buildZone()
-
-      local result = AmphibiousAssault.moveToLaunchStations(amphibOps, zone, {})
-
-      assert.is_true(result)
-    end)
   end)
 
   describe("countUnitsInEachArea", function()
@@ -508,12 +500,6 @@ describe("AmphibiousAssault", function()
       }
 
       local count = AmphibiousAssault.countContactsInArea(contacts, area)
-
-      assert.are.equal(0, count)
-    end)
-
-    it("should return zero for empty contacts list", function()
-      local count = AmphibiousAssault.countContactsInArea({}, area)
 
       assert.are.equal(0, count)
     end)

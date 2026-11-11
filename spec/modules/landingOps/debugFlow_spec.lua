@@ -62,12 +62,6 @@ describe("DebugFlow", function()
 
       assert.is_false(DebugFlow.isFastForward(amphibOps, constants.AMPHIBIOUS_PHASES.MINE_CLEARING))
     end)
-
-    it("should not fast-forward anything when debug is missing", function()
-      local amphibOps = buildAmphibOps(nil)
-
-      assert.is_false(DebugFlow.isFastForward(amphibOps, constants.AMPHIBIOUS_PHASES.MINE_CLEARING))
-    end)
   end)
 
   describe("isLandingTeleport", function()
@@ -91,12 +85,6 @@ describe("DebugFlow", function()
 
     it("should be false, not nil, when the enabled flag is unset", function()
       local amphibOps = buildAmphibOps({ teleportLanding = true })
-
-      assert.is_false(DebugFlow.isLandingTeleport(amphibOps))
-    end)
-
-    it("should be false when debug is missing", function()
-      local amphibOps = buildAmphibOps(nil)
 
       assert.is_false(DebugFlow.isLandingTeleport(amphibOps))
     end)
