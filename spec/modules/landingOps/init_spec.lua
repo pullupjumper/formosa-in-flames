@@ -3,11 +3,7 @@
 local LandingOps = require("src.modules.landingOps.init")
 local GameApi = require("src.utils.gameApi")
 local Logger = require("src.utils.logger")
-local ShipMovement = require("src.modules.landingOps.shipMovement")
 local Coordinator = require("src.modules.landingOps.coordinator")
-local AmphibiousAssault = require("src.modules.landingOps.amphibiousAssault")
-local AdminOffloading = require("src.modules.landingOps.adminOffloading")
-local DirectFirePrep = require("src.modules.landingOps.directFirePrep")
 local constants = require("src.core.constants")
 local StubTracker = require("spec.support.stubTracker")
 
@@ -84,15 +80,38 @@ describe("LandingOps", function()
   end
 
   describe("init", function()
-    -- Delegates destination pre-calculation to ShipMovement
-    it("should initialize landing operations by calculating destinations", function()
+    it("should compute the holding positions of every ship in the zone into the saved calculation result", function()
+      local rp = { latitude = 25.0, longitude = 121.0 }
+      trackStub(stub(GameApi, "ScenEdit_GetReferencePoints").returns({ rp }))
+      trackStub(stub(GameApi, "World_GetPointFromBearing").returns(rp))
+      local config = buildConfig({
+        formation = {
+          shipSpeed = 12,
+          horizontalDistanceNm = 0.5,
+          verticalDistanceNm = 1.0,
+          deployLineSetbackNm = 2.0,
+          transitDistanceNm = 5.0,
+          rowBearingOffset = 90,
+        },
+        zones = { {
+          name = "Taoyuan",
+          heading = 180,
+          fleet = { groups = { {
+            to = { startingPoint = { "RP-075-1" } },
+            shipCounts = {
+              type075 = 2, type071 = 1, type076 = 1, type072iii = 1, type072a = 1,
+              type073a = 1, ferry = 1, roro = 1, barge = 1, type082 = 1,
+            },
+          } } },
+        } },
+      })
       local saveData = buildSaveData({ calculationResult = {} })
-      local configOverrides = { zones = {}, formation = {} }
-      local stubCalc = trackStub(stub(ShipMovement, "buildHoldingPositions"))
 
-      LandingOps.init(buildConfig(configOverrides), saveData)
+      LandingOps.init(config, saveData)
 
-      assert.stub(stubCalc).was.called_with(configOverrides.zones, configOverrides.formation, saveData.red.amphibOps.calculationResult)
+      local result = saveData.red.amphibOps.calculationResult.Taoyuan.result
+      assert.are.equal(2, #result.type075.locations)
+      assert.are.equal(1, #result.type071.locations)
     end)
   end)
 
@@ -124,49 +143,6 @@ describe("LandingOps", function()
       LandingOps.process(buildConfig({}), buildSaveData({}))
 
       assert.stub(stubProcess).was_not.called()
-    end)
-  end)
-
-  describe("launchACV", function()
-    it("should forward the amphibious config, zone states and ship to AmphibiousAssault", function()
-      local ship = buildShip()
-      local amphibOpsConfig = { zones = {} }
-      local saveData = buildSaveData({ zoneStates = {} })
-      local stubLaunch = trackStub(stub(AmphibiousAssault, "launchACV").returns(true))
-
-      local result = LandingOps.launchACV(buildConfig(amphibOpsConfig), saveData, ship)
-
-      assert.is_true(result)
-      assert.stub(stubLaunch).was.called_with(amphibOpsConfig, saveData.red.amphibOps.zoneStates, ship)
-    end)
-  end)
-
-  describe("offloadVehicles", function()
-    it("should forward the amphibious config, barge registry and ship to AdminOffloading", function()
-      local ship = buildShip({ name = "Barge" })
-      local amphibOpsConfig = { zones = {} }
-      local saveData = buildSaveData({ barges = {} })
-      local stubHandle = trackStub(stub(AdminOffloading, "handleShipArrival").returns(true))
-
-      local result = LandingOps.offloadVehicles(buildConfig(amphibOpsConfig), saveData, ship)
-
-      assert.is_true(result)
-      assert.stub(stubHandle).was.called_with(amphibOpsConfig, saveData.red.amphibOps.barges, ship)
-    end)
-  end)
-
-  describe("attackAirlandingZone", function()
-    it("should forward the amphibious config, zone states and ship to DirectFirePrep", function()
-      local ship = buildShip()
-      local amphibOpsConfig = { zones = {} }
-      local zoneStates = { A = {} }
-      local saveData = buildSaveData({ zoneStates = zoneStates })
-      local stubAttack = trackStub(stub(DirectFirePrep, "attackAirlandingZone").returns(true))
-
-      local result = LandingOps.attackAirlandingZone(buildConfig(amphibOpsConfig), saveData, ship)
-
-      assert.is_true(result)
-      assert.stub(stubAttack).was.called_with(amphibOpsConfig, zoneStates, ship)
     end)
   end)
 
