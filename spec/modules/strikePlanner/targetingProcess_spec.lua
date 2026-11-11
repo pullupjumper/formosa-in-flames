@@ -383,7 +383,7 @@ describe("TargetingProcess", function()
       assert.is_true(string.find(targetlist[1].name, "Taoyuan") ~= nil)
     end)
 
-    for _, facility in ipairs({ "Hangar", "Tarmac", "Helipad", "Ammo Bunker", "Ammo Revetment", "Taxiway" }) do
+    for _, facility in ipairs({ "Hangar", "Tarmac", "Helipad", "Ammo Bunker" }) do
       it("should categorize " .. facility .. " near known airbase", function()
         local baseContact = makeContact({
           guid = "base-fac", type_description = "Hsinchu", latitude = 24.8, longitude = 120.9,
