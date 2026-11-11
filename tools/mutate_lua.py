@@ -27,6 +27,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from typing import NamedTuple
@@ -170,7 +171,19 @@ def write_text(path: str, text: str) -> None:
         _ = handle.write(text)
 
 
-def run_bucket(bucket: Bucket) -> list[Result]:
+_done_lock = threading.Lock()
+_done_count = 0
+
+
+def report_progress(total: int) -> None:
+    global _done_count
+    with _done_lock:
+        _done_count += 1
+        if _done_count % 10 == 0 or _done_count == total:
+            print(f"done {_done_count}/{total}", file=sys.stderr, flush=True)
+
+
+def run_bucket(bucket: Bucket, total: int) -> list[Result]:
     workdir = make_workdir(bucket.base, bucket.name)
     results: list[Result] = []
     for mutant in bucket.mutants:
@@ -204,6 +217,7 @@ def run_bucket(bucket: Bucket) -> list[Result]:
                 sorted(failed),
             )
         )
+        report_progress(total)
     return results
 
 
@@ -279,7 +293,7 @@ def main() -> None:
             for k in range(args.jobs)
         ]
         with ThreadPoolExecutor(args.jobs) as pool:
-            for part in pool.map(run_bucket, buckets):
+            for part in pool.map(lambda b: run_bucket(b, len(mutants)), buckets):
                 results.extend(part)
     finally:
         shutil.rmtree(base, ignore_errors=True)
