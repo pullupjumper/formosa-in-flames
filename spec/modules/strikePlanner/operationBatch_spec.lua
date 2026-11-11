@@ -3,27 +3,13 @@
 local OperationBatch = require("src.modules.strikePlanner.operationBatch")
 local GameApi = require("src.utils.gameApi")
 local Utils = require("src.utils.utils")
+local StubTracker = require("spec.support.stubTracker")
 
 describe("OperationBatch", function()
-  local activeStubs
-
-  ---Track and register test stub for automatic cleanup.
-  ---@param stubObject any
-  ---@return luassert.spy
-  local function trackStub(stubObject)
-    table.insert(activeStubs, stubObject)
-    return stubObject
-  end
-
-  before_each(function()
-    activeStubs = {}
-  end)
+  local trackStub = StubTracker.track
 
   after_each(function()
-    for _, s in ipairs(activeStubs) do
-      s:revert()
-    end
-    activeStubs = {}
+    StubTracker.revertAll()
   end)
 
   local BATCH_TIME = "2026-02-14 08:00:00"
@@ -773,6 +759,47 @@ describe("OperationBatch", function()
       local found = OperationBatch.findLatestExecuted(batches, "AIR/STRIKE/AB/W/", "air")
 
       assert.are.equal(newerOperation, found)
+    end)
+
+    it("should keep the latest batch when three batches tie on wave number out of time order", function()
+      local early = makeOperation({ executed = true, type = "air", template = { name = "AIR/STRIKE/AB/W/2" } })
+      local latest = makeOperation({ executed = true, type = "air", template = { name = "AIR/STRIKE/AB/W/2" } })
+      local middle = makeOperation({ executed = true, type = "air", template = { name = "AIR/STRIKE/AB/W/2" } })
+      local batches = {
+        makeOperationBatch({ time = "2026-02-14 06:00:00", operations = { early } }),
+        makeOperationBatch({ time = "2026-02-14 18:00:00", operations = { latest } }),
+        makeOperationBatch({ time = "2026-02-14 12:00:00", operations = { middle } }),
+      }
+
+      local found = OperationBatch.findLatestExecuted(batches, "AIR/STRIKE/AB/W/", "air")
+
+      assert.are.equal(latest, found)
+    end)
+
+    it("should not carry an earlier tie's batch time over to a higher wave number", function()
+      local wave2Early = makeOperation({ executed = true, type = "air", template = { name = "AIR/STRIKE/AB/W/2" } })
+      local wave2Late = makeOperation({ executed = true, type = "air", template = { name = "AIR/STRIKE/AB/W/2" } })
+      local wave3Early = makeOperation({ executed = true, type = "air", template = { name = "AIR/STRIKE/AB/W/3" } })
+      local wave3Later = makeOperation({ executed = true, type = "air", template = { name = "AIR/STRIKE/AB/W/3" } })
+      local batches = {
+        makeOperationBatch({ time = "2026-02-14 06:00:00", operations = { wave2Early } }),
+        makeOperationBatch({ time = "2026-02-14 18:00:00", operations = { wave2Late } }),
+        makeOperationBatch({ time = "2026-02-14 07:00:00", operations = { wave3Early } }),
+        makeOperationBatch({ time = "2026-02-14 09:00:00", operations = { wave3Later } }),
+      }
+
+      local found = OperationBatch.findLatestExecuted(batches, "AIR/STRIKE/AB/W/", "air")
+
+      assert.are.equal(wave3Later, found)
+    end)
+
+    it("should find wave number zero", function()
+      local wave0 = makeOperation({ executed = true, type = "air", template = { name = "AIR/STRIKE/AB/W/0" } })
+
+      local found = OperationBatch.findLatestExecuted({ makeOperationBatch({ operations = { wave0 } }) },
+        "AIR/STRIKE/AB/W/", "air")
+
+      assert.are.equal(wave0, found)
     end)
 
     -- Negative: prefix search skips operations that are not yet executed

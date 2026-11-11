@@ -2,27 +2,14 @@
 -- AirbaseAttrition Unit Tests
 local AirbaseAttrition = require("src.modules.strikePlanner.airbaseAttrition")
 local GameApi = require("src.utils.gameApi")
+local constants = require("src.core.constants")
+local StubTracker = require("spec.support.stubTracker")
 
 describe("AirbaseAttrition", function()
-  local activeStubs
-
-  ---Track and register test stub for automatic cleanup.
-  ---@param s any
-  ---@return luassert.spy
-  local function trackStub(s)
-    table.insert(activeStubs, s)
-    return s
-  end
-
-  before_each(function()
-    activeStubs = {}
-  end)
+  local trackStub = StubTracker.track
 
   after_each(function()
-    for _, s in ipairs(activeStubs) do
-      s:revert()
-    end
-    activeStubs = {}
+    StubTracker.revertAll()
   end)
 
   -- ============================================================================
@@ -226,6 +213,165 @@ describe("AirbaseAttrition", function()
       assert.are.equal(2, result.expectedTotal)
       assert.are.equal(1, result.currentTotal)
       assert.are.equal(1, result.lossTotal)
+    end)
+
+    it("should query aircraft from the red side by default and the given side when passed", function()
+      local sideStub = trackStub(stub(GameApi, "VP_GetSide").returns(makeSideMock({})))
+      stubGetUnit({ ["BASE-A"] = { guid = "BASE-A" } })
+      local deployments = { { name = "Base A", baseGUID = "BASE-A", embarkedUnits = {} } }
+
+      AirbaseAttrition.calculate(deployments, { "Base A" })
+      AirbaseAttrition.calculate(deployments, { "Base A" }, "Taiwan")
+
+      assert.are.same({ side = constants.SIDES.RED }, sideStub.calls[1].vals[1])
+      assert.are.same({ side = "Taiwan" }, sideStub.calls[2].vals[1])
+    end)
+
+    it("should report per-dbid expected, current and loss sorted by dbid", function()
+      local deployments = {
+        {
+          name = "Base A",
+          baseGUID = "BASE-A",
+          embarkedUnits = {
+            { dbid = 2001, loadouts = { { num = 2 } } },
+            { dbid = 1001, loadouts = { { num = 3 } } },
+            { dbid = 2001, loadouts = { { num = 1 } } }
+          }
+        }
+      }
+      stubGetUnit({
+        ["BASE-A"] = { guid = "BASE-A" },
+        ["A1"] = { dbid = 1001, base = { guid = "BASE-A" } },
+        ["B1"] = { dbid = 2001, base = { guid = "BASE-A" } },
+        ["B2"] = { dbid = 2001, base = { guid = "BASE-A" } }
+      })
+      trackStub(stub(GameApi, "VP_GetSide").returns(makeSideMock({ "A1", "B1", "B2" })))
+
+      local result = AirbaseAttrition.calculate(deployments, { "Base A" })
+
+      assert.are.same({
+        { dbid = 1001, expected = 3, current = 1, loss = 2 },
+        { dbid = 2001, expected = 3, current = 2, loss = 1 }
+      }, result.bases[1].details)
+      assert.are.equal(6, result.bases[1].expectedTotal)
+    end)
+
+    it("should not report a negative loss when more aircraft than planned are present", function()
+      local deployments = {
+        { name = "Base A", baseGUID = "BASE-A", embarkedUnits = { { dbid = 1001, loadouts = { { num = 1 } } } } }
+      }
+      stubGetUnit({
+        ["BASE-A"] = { guid = "BASE-A" },
+        ["A1"] = { dbid = 1001, base = { guid = "BASE-A" } },
+        ["A2"] = { dbid = 1001, base = { guid = "BASE-A" } }
+      })
+      trackStub(stub(GameApi, "VP_GetSide").returns(makeSideMock({ "A1", "A2" })))
+
+      local result = AirbaseAttrition.calculate(deployments, { "Base A" })
+
+      assert.are.equal(0, result.bases[1].lossTotal)
+      assert.are.equal(0, result.bases[1].details[1].loss)
+      assert.are.equal(0, result.lossTotal)
+      assert.are.equal(0, result.attritionPct)
+    end)
+
+    it("should report zero attrition for a base that expects no aircraft", function()
+      local deployments = {
+        {
+          name = "Base A",
+          baseGUID = "BASE-A",
+          embarkedUnits = { { dbid = 1001, loadouts = { { num = 0 } } }, { loadouts = { { num = 5 } } } }
+        }
+      }
+      stubGetUnit({ ["BASE-A"] = { guid = "BASE-A" } })
+      trackStub(stub(GameApi, "VP_GetSide").returns(makeSideMock({})))
+
+      local result = AirbaseAttrition.calculate(deployments, { "Base A" })
+
+      assert.are.equal(0, result.bases[1].expectedTotal)
+      assert.are.equal(0, #result.bases[1].details)
+      assert.are.equal(0, result.bases[1].attritionPct)
+      assert.are.equal(0, result.attritionPct)
+    end)
+
+    it("should report each base's own attrition percentage", function()
+      local deployments = {
+        { name = "Base A", baseGUID = "BASE-A", embarkedUnits = { { dbid = 1001, loadouts = { { num = 4 } } } } }
+      }
+      stubGetUnit({
+        ["BASE-A"] = { guid = "BASE-A" },
+        ["A1"] = { dbid = 1001, base = { guid = "BASE-A" } }
+      })
+      trackStub(stub(GameApi, "VP_GetSide").returns(makeSideMock({ "A1" })))
+
+      local result = AirbaseAttrition.calculate(deployments, { "Base A" })
+
+      assert.are.equal(75, result.bases[1].attritionPct)
+      assert.are.equal(75, result.attritionPct)
+    end)
+
+    it("should skip aircraft that have no home base or cannot be resolved", function()
+      local deployments = {
+        { name = "Base A", baseGUID = "BASE-A", embarkedUnits = { { dbid = 1001, loadouts = { { num = 3 } } } } }
+      }
+      stubGetUnit({
+        ["BASE-A"] = { guid = "BASE-A" },
+        ["A1"] = { dbid = 1001, base = { guid = "BASE-A" } },
+        ["A2"] = { dbid = 1001 },
+        ["A3"] = { dbid = 1001, base = {} }
+      })
+      trackStub(stub(GameApi, "VP_GetSide").returns(makeSideMock({ "A1", "A2", "A3", "GONE" })))
+
+      local result = AirbaseAttrition.calculate(deployments, { "Base A" })
+
+      assert.are.equal(1, result.currentTotal)
+    end)
+
+    it("should keep the query order and skip descriptors that have no baseGUID", function()
+      local deployments = {
+        { name = "Base A", baseGUID = "BASE-A", embarkedUnits = {} },
+        { name = "Base B", embarkedUnits = {} },
+        { name = "Base C", baseGUID = "BASE-C", embarkedUnits = {} }
+      }
+      stubGetUnit({ ["BASE-A"] = { guid = "BASE-A" }, ["BASE-C"] = { guid = "BASE-C" } })
+      trackStub(stub(GameApi, "VP_GetSide").returns(nil))
+
+      local result = AirbaseAttrition.calculate(deployments, { "Base C", "Base B", "Base A" })
+
+      assert.are.equal("Base C", result.bases[1].baseName)
+      assert.are.equal("Base A", result.bases[2].baseName)
+      assert.are.same({ "Base B" }, result.missingBases)
+      assert.are.same({ "Base C", "Base B", "Base A" }, result.queriedBaseNames)
+    end)
+
+    it("should report full attrition when the only planned aircraft is lost", function()
+      local deployments = {
+        { name = "Base A", baseGUID = "BASE-A", embarkedUnits = { { dbid = 1001, loadouts = { { num = 1 } } } } }
+      }
+      stubGetUnit({ ["BASE-A"] = { guid = "BASE-A" } })
+      trackStub(stub(GameApi, "VP_GetSide").returns(makeSideMock({})))
+
+      local result = AirbaseAttrition.calculate(deployments, { "Base A" })
+
+      assert.are.equal(100, result.bases[1].attritionPct)
+      assert.are.equal(100, result.attritionPct)
+      assert.are.same({ { dbid = 1001, expected = 1, current = 0, loss = 1 } }, result.bases[1].details)
+    end)
+
+    it("should treat a loadout without a count as zero aircraft", function()
+      local deployments = {
+        {
+          name = "Base A",
+          baseGUID = "BASE-A",
+          embarkedUnits = { { dbid = 1001, loadouts = { { num = 2 }, {} } } }
+        }
+      }
+      stubGetUnit({ ["BASE-A"] = { guid = "BASE-A" } })
+      trackStub(stub(GameApi, "VP_GetSide").returns(makeSideMock({})))
+
+      local result = AirbaseAttrition.calculate(deployments, { "Base A" })
+
+      assert.are.equal(2, result.expectedTotal)
     end)
   end)
 end)

@@ -5,26 +5,11 @@ local Utils = require("src.utils.utils")
 local GameApi = require("src.utils.gameApi")
 local TankerMission = require("src.modules.strikePlanner.tankerMission")
 local BaseConfig = require("src.core.config")
+local StubTracker = require("spec.support.stubTracker")
 
 describe("PackageTiming", function()
-  ---@type luassert.spy[]
-  local activeStubs
-
-  ---Track and register a test stub for automatic cleanup.
-  ---@param s any
-  ---@return luassert.spy
-  local function trackStub(s)
-    table.insert(activeStubs, s)
-    return s
-  end
-
-  ---Revert every tracked stub so real implementations back subsequent calls.
-  local function revertAll()
-    for _, s in ipairs(activeStubs) do
-      s:revert()
-    end
-    activeStubs = {}
-  end
+  local trackStub = StubTracker.track
+  local revertAll = StubTracker.revertAll
 
   -- ============================================================================
   -- Shared Constants
@@ -83,10 +68,6 @@ describe("PackageTiming", function()
     trackStub(stub(TankerMission, "normalizeCreationParams").returns(opts.tankerMissions or {}))
     trackStub(stub(Utils, "parseDatetimeToTimestamp").returns(opts.anchor or ANCHOR))
   end
-
-  before_each(function()
-    activeStubs = {}
-  end)
 
   after_each(function()
     revertAll()
@@ -396,5 +377,173 @@ describe("PackageTiming", function()
     -- constants.DATE_FORMAT is "!%Y-%m-%d %H:%M:%S"; the leading "!" selects UTC.
     assert.are.equal("!", pkg.striker.startTime:sub(1, 1))
     assert.are.equal("!", pkg.striker.endTime:sub(1, 1))
+  end)
+  -- ============================================================================
+  -- createPackageWithTiming: Unresolved Ranges and Guards
+  -- ============================================================================
+
+  ---Build a package, then read how long the given role flies before it reaches its station
+  ---@param pkg table Package template
+  ---@param role string Role key
+  ---@param config? SBJ__Config
+  ---@return integer flightTime
+  local function flightTimeOf(pkg, role, config)
+    PackageTiming.createPackageWithTiming(config or makeConfig(), pkg, nil, 0)
+    revertAll()
+    return Utils.parseDatetimeToTimestamp(pkg[role].timeOnStation) - Utils.parseDatetimeToTimestamp(pkg[role].startTime)
+  end
+
+  local function makeEscort(overrides)
+    local escort = {
+      baseGUID = "BASE-2",
+      unitCount = 2,
+      unitDBID = 101,
+      missionCreationParams = { opts = { PatrolZone = { "RP-ESCORT-1" } } }
+    }
+    if overrides then
+      for k, v in pairs(overrides) do escort[k] = v end
+    end
+    return escort
+  end
+
+  local STRIKER_FALLBACK = TIMING.unresolvedFlightTime.striker + TIMING.flightTimeSafetyMargin
+  local SUPPORT_FALLBACK = TIMING.unresolvedFlightTime.support + TIMING.flightTimeSafetyMargin
+
+  it("should fall back for the striker when the target is within weapon range of the base", function()
+    -- 50nm to the target equals the 50nm weapon range, so there is nothing to fly
+    stubDependencies({ anchor = ANCHOR, range = 50 })
+
+    local flightTime = flightTimeOf(makePackage({ striker = makeStriker({ timeOnStation = ANCHOR_STR }) }), "striker")
+
+    assert.are.equal(STRIKER_FALLBACK, flightTime)
+  end)
+
+  it("should fall back for the striker when it has no weapon", function()
+    stubDependencies({ anchor = ANCHOR, range = 450 })
+    local pkg = makePackage({ striker = makeStriker({ timeOnStation = ANCHOR_STR }) })
+    pkg.striker.weaponDBID = nil
+
+    assert.are.equal(STRIKER_FALLBACK, flightTimeOf(pkg, "striker"))
+  end)
+
+  it("should fall back for the striker when the target list is empty", function()
+    stubDependencies({ anchor = ANCHOR, range = 450 })
+    local pkg = makePackage({
+      striker = makeStriker({ timeOnStation = ANCHOR_STR }),
+      target = { list = {} }
+    })
+
+    assert.are.equal(STRIKER_FALLBACK, flightTimeOf(pkg, "striker"))
+  end)
+
+  it("should fly an escort the range-derived time to its patrol zone", function()
+    stubDependencies({ anchor = ANCHOR, range = 450 })
+    local pkg = makePackage({
+      striker = makeStriker({ timeOnStation = ANCHOR_STR }),
+      escort = makeEscort()
+    })
+
+    local expected = math.ceil((450 / TIMING.cruiseSpeed.combatAircraft) * 3600) + TIMING.flightTimeSafetyMargin
+    assert.are.equal(expected, flightTimeOf(pkg, "escort"))
+  end)
+
+  it("should fall back for an escort whose patrol zone is at its base", function()
+    stubDependencies({ anchor = ANCHOR, range = 0 })
+    local pkg = makePackage({
+      striker = makeStriker({ timeOnStation = ANCHOR_STR }),
+      escort = makeEscort()
+    })
+
+    assert.are.equal(SUPPORT_FALLBACK, flightTimeOf(pkg, "escort"))
+  end)
+
+  it("should fall back for an escort with no base", function()
+    stubDependencies({ anchor = ANCHOR, range = 450 })
+    local pkg = makePackage({
+      striker = makeStriker({ timeOnStation = ANCHOR_STR }),
+      escort = makeEscort()
+    })
+    pkg.escort.baseGUID = nil
+
+    assert.are.equal(SUPPORT_FALLBACK, flightTimeOf(pkg, "escort"))
+  end)
+
+  it("should fall back for an escort with an empty patrol zone list", function()
+    stubDependencies({ anchor = ANCHOR, range = 450 })
+    local pkg = makePackage({
+      striker = makeStriker({ timeOnStation = ANCHOR_STR }),
+      escort = makeEscort({ missionCreationParams = { opts = { PatrolZone = {} } } })
+    })
+
+    assert.are.equal(SUPPORT_FALLBACK, flightTimeOf(pkg, "escort"))
+  end)
+
+  it("should add no safety margin when none is configured", function()
+    stubDependencies({ anchor = ANCHOR, weapon = false })
+    local config = makeConfig()
+    config.red.air.timing.flightTimeSafetyMargin = nil
+    local pkg = makePackage({ striker = makeStriker({ timeOnStation = ANCHOR_STR }) })
+
+    assert.are.equal(TIMING.unresolvedFlightTime.striker, flightTimeOf(pkg, "striker", config))
+  end)
+
+  it("should shift every role by a one second readiness delay", function()
+    -- Takeoff would be ANCHOR - fallback flight time; make the earliest allowed takeoff one second later
+    local currentTime = ANCHOR - STRIKER_FALLBACK + 1 - TIMING.assignmentSafetyMargin
+    stubDependencies({ currentTime = currentTime, anchor = ANCHOR, weapon = false })
+    local pkg = makePackage({ striker = makeStriker({ timeOnStation = ANCHOR_STR }) })
+
+    PackageTiming.createPackageWithTiming(makeConfig(), pkg, nil, 0)
+    revertAll()
+
+    assert.are.equal(ANCHOR - STRIKER_FALLBACK + 1, Utils.parseDatetimeToTimestamp(pkg.striker.startTime))
+    assert.are.equal(ANCHOR + 1, Utils.parseDatetimeToTimestamp(pkg.striker.timeOnStation))
+    assert.are.equal(ANCHOR + 1 + TIMING.missionDuration.standard, Utils.parseDatetimeToTimestamp(pkg.striker.endTime))
+  end)
+
+  it("should shift the whole schedule, including end times, when takeoff is delayed", function()
+    local timeToReady = 3600
+    stubDependencies({ currentTime = ANCHOR, anchor = ANCHOR })
+    local pkg = makePackage({
+      timeToReady = timeToReady,
+      striker = makeStriker({ timeOnStation = ANCHOR_STR }),
+      escort = makeEscort()
+    })
+
+    PackageTiming.createPackageWithTiming(makeConfig(), pkg, nil, 0)
+    revertAll()
+
+    local strikerStart = Utils.parseDatetimeToTimestamp(pkg.striker.startTime)
+    local strikerTot = Utils.parseDatetimeToTimestamp(pkg.striker.timeOnStation)
+    local strikerEnd = Utils.parseDatetimeToTimestamp(pkg.striker.endTime)
+    local escortEnd = Utils.parseDatetimeToTimestamp(pkg.escort.endTime)
+    local escortTos = Utils.parseDatetimeToTimestamp(pkg.escort.timeOnStation)
+    assert.are.equal(TIMING.missionDuration.standard, strikerEnd - strikerTot)
+    local escortStart = Utils.parseDatetimeToTimestamp(pkg.escort.startTime)
+    assert.are.equal(ANCHOR + timeToReady + TIMING.assignmentSafetyMargin, escortStart)
+    assert.is_true(strikerStart > escortStart)
+    assert.are.equal(TIMING.missionDuration.standard, escortEnd - escortTos)
+  end)
+
+  it("should use the unresolved lead time when the receiver's arrival at the tanker zone has no distance", function()
+    stubDependencies({
+      anchor = ANCHOR,
+      range = 0,
+      tankerMissions = { { name = "AAR-1", opts = { PatrolZone = { "RP-TANKER" } } } }
+    })
+    local pkg = makePackage({
+      striker = makeStriker({
+        timeOnStation = ANCHOR_STR,
+        missionCreationParams = { opts = { TankerMissionList = { "AAR-1" } } }
+      }),
+      tanker = { baseGUID = "TANKER-1", unitCount = 2, missionCreationParams = {} }
+    })
+
+    PackageTiming.createPackageWithTiming(makeConfig(), pkg, nil, 0)
+    revertAll()
+
+    local strikerTos = Utils.parseDatetimeToTimestamp(pkg.striker.timeOnStation)
+    local tankerTos = Utils.parseDatetimeToTimestamp(pkg.tanker.timeOnStation)
+    assert.are.equal(TIMING.tankerUnresolvedArrivalLeadTime, strikerTos - tankerTos)
   end)
 end)
