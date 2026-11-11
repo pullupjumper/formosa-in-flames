@@ -140,7 +140,6 @@ describe("AirTaskingOrder", function()
   -- ============================================================================
 
   describe("wave filtering", function()
-    -- Negative: wave not activated
     it("should skip non-activated waves", function()
       local plannerState = makePlannerState({ isActivated = false })
       local stubIsAfter = trackStub(stub(GameUtils, "isAfterStartTime"))
@@ -150,7 +149,6 @@ describe("AirTaskingOrder", function()
       assert.stub(stubIsAfter).was_not.called()
     end)
 
-    -- Negative: wave already launched
     it("should skip already-launched waves", function()
       local plannerState = makePlannerState({ waveHasLaunched = true })
       local stubIsAfter = trackStub(stub(GameUtils, "isAfterStartTime"))
@@ -160,7 +158,6 @@ describe("AirTaskingOrder", function()
       assert.stub(stubIsAfter).was_not.called()
     end)
 
-    -- Negative: package already launched
     it("should skip already-launched packages within active wave", function()
       local pkg = makePackage({ hasLaunched = true })
       local plannerState = makePlannerState({ packages = { pkg } })
@@ -171,7 +168,6 @@ describe("AirTaskingOrder", function()
       assert.stub(stubIsAfter).was_not.called()
     end)
 
-    -- Boundary: empty ATO
     it("should handle empty airTaskingOrder without error", function()
       local plannerState = { air = { airTaskingOrder = {} } }
 
@@ -184,7 +180,6 @@ describe("AirTaskingOrder", function()
   -- ============================================================================
 
   describe("loadout timing", function()
-    -- Negative: time not reached
     it("should not proceed when loadout start time not reached", function()
       local pkg = makePackage({ loadoutStatus = { isLoadoutInitiated = false, loadoutStartTime = nil } })
       local plannerState = makePlannerState({ packages = { pkg } })
@@ -199,7 +194,6 @@ describe("AirTaskingOrder", function()
       assert.is_false(pkg.hasLaunched)
     end)
 
-    -- Positive: calculate loadoutStartTime
     it("should calculate loadoutStartTime as earliest startTime minus timeToReady", function()
       local pkg = makePackage({
         timeToReady = 600,
@@ -215,7 +209,6 @@ describe("AirTaskingOrder", function()
       assert.are.equal(5000 - 600, pkg.loadoutStatus.loadoutStartTime)
     end)
 
-    -- Positive: configured assignment margin advances loadout processing
     it("should use configured assignment safety margin for loadout timing", function()
       local pkg = makePackage({
         timeToReady = 600,
@@ -233,7 +226,6 @@ describe("AirTaskingOrder", function()
       assert.stub(stubIsAfter).was.called_with(4400, 900)
     end)
 
-    -- Positive: default timeToReady
     it("should default timeToReady to 9*60 when not specified", function()
       local pkg = makePackage({
         loadoutStatus = { isLoadoutInitiated = false, loadoutStartTime = nil }
@@ -248,7 +240,6 @@ describe("AirTaskingOrder", function()
       assert.are.equal(5000 - 540, pkg.loadoutStatus.loadoutStartTime)
     end)
 
-    -- Positive: earliest across multiple roles
     it("should pick earliest startTime across all roles", function()
       local escort = makeRole({
         missionName = "ESCORT-1",
@@ -273,7 +264,6 @@ describe("AirTaskingOrder", function()
       assert.are.equal(3400, pkg.loadoutStatus.loadoutStartTime)
     end)
 
-    -- Boundary: no role has startTime
     it("should return nil when no role has startTime", function()
       local striker = makeRole({ missionName = "STRIKE-PKG-1" })
       striker.startTime = nil
@@ -296,7 +286,6 @@ describe("AirTaskingOrder", function()
   -- ============================================================================
 
   describe("loadout initiation", function()
-    -- Positive: set loadout and update status
     it("should set loadout for matching aircraft and update status", function()
       local striker = makeRole({
         missionName = "STRIKE-PKG-1",
@@ -336,7 +325,6 @@ describe("AirTaskingOrder", function()
       assert.is_false(pkg.hasLaunched)
     end)
 
-    -- Negative: no loadoutID
     it("should skip roles without loadoutID", function()
       local striker = makeRole({ missionName = "STRIKE-PKG-1" })
       -- loadoutID is nil by default
@@ -356,7 +344,6 @@ describe("AirTaskingOrder", function()
       assert.stub(stubSetLoadout).was_not.called()
     end)
 
-    -- Negative: no unitDBID
     it("should skip roles without unitDBID", function()
       local striker = makeRole({ missionName = "STRIKE-PKG-1", loadoutID = 5001 })
       striker.unitDBID = nil
@@ -377,7 +364,6 @@ describe("AirTaskingOrder", function()
       assert.stub(stubGetUnit).was_not.called()
     end)
 
-    -- Positive: filter by unitDBID
     it("should only set loadout for aircraft matching target unitDBID", function()
       local striker = makeRole({
         missionName = "STRIKE-PKG-1",
@@ -416,7 +402,6 @@ describe("AirTaskingOrder", function()
       assert.are.equal("J-16-2", stubSetLoadout.calls[2].vals[1].unitname)
     end)
 
-    -- Boundary: unitCount limit
     it("should not exceed unitCount when setting loadouts", function()
       local striker = makeRole({
         missionName = "STRIKE-PKG-1",
@@ -451,7 +436,6 @@ describe("AirTaskingOrder", function()
       assert.stub(stubSetLoadout).was.called(1)
     end)
 
-    -- Positive: multiple roles
     it("should set loadouts for multiple roles in same package", function()
       local striker = makeRole({
         missionName = "STRIKE-PKG-1",
@@ -498,7 +482,6 @@ describe("AirTaskingOrder", function()
       assert.are.equal(6001, stubSetLoadout.calls[2].vals[1].LoadoutID)
     end)
 
-    -- Negative: base not found
     it("should handle base not found gracefully", function()
       local striker = makeRole({
         missionName = "STRIKE-PKG-1",
@@ -524,7 +507,6 @@ describe("AirTaskingOrder", function()
       assert.is_true(pkg.loadoutStatus.isLoadoutInitiated)
     end)
 
-    -- Boundary: empty aircraft list
     it("should handle base with empty aircraft list", function()
       local striker = makeRole({
         missionName = "STRIKE-PKG-1",
@@ -552,7 +534,6 @@ describe("AirTaskingOrder", function()
       assert.stub(stubSetLoadout).was_not.called()
     end)
 
-    -- Negative: partial SetLoadout failure
     it("should continue processing when SetLoadout fails for individual aircraft", function()
       local striker = makeRole({
         missionName = "STRIKE-PKG-1",
@@ -598,7 +579,6 @@ describe("AirTaskingOrder", function()
   -- ============================================================================
 
   describe("loadout readiness", function()
-    -- Positive: loadout ready
     it("should proceed when loadout initiated and ready time passed", function()
       local pkg = makePackage({
         loadoutStatus = {
@@ -617,7 +597,6 @@ describe("AirTaskingOrder", function()
       assert.is_true(pkg.hasLaunched)
     end)
 
-    -- Negative: nil expectedReadyTime
     it("should not proceed when loadout initiated but expectedReadyTime is nil", function()
       local pkg = makePackage({
         loadoutStatus = {
@@ -641,7 +620,6 @@ describe("AirTaskingOrder", function()
   -- ============================================================================
 
   describe("mission creation", function()
-    -- Positive: create new mission
     it("should create mission when it does not exist", function()
       local pkg = makePackage()
       local plannerState = makePlannerState({ packages = { pkg } })
@@ -662,7 +640,6 @@ describe("AirTaskingOrder", function()
       assert.are.equal("STRIKE-PKG-1", stubCreate.calls[1].vals[2].name)
     end)
 
-    -- Positive: create multiple tanker missions
     it("should create all configured tanker missions", function()
       local tanker = makeRole({
         missionName = "TANKER-IGNORED",
@@ -694,7 +671,6 @@ describe("AirTaskingOrder", function()
       assert.are.equal("STRIKE-PKG-1", stubCreate.calls[3].vals[2].name)
     end)
 
-    -- Positive: mission properties assignment
     it("should set mission properties on newly created strike mission", function()
       local striker = makeRole({
         missionName = "STRIKE-PKG-1",
@@ -729,7 +705,6 @@ describe("AirTaskingOrder", function()
       assert.stub(stubDoctrine).was.called(1)
     end)
 
-    -- Positive: takeoff-only schedule remains mutually exclusive with TOS
     it("should set TakeOffTime only after assignment when timeOnStation is absent", function()
       local striker = makeRole({
         missionName = "STRIKE-PKG-1",
@@ -757,7 +732,6 @@ describe("AirTaskingOrder", function()
       assert.is_nil(missionObj.TimeOnTargetStation)
     end)
 
-    -- Negative: striker creation fails
     it("should abort package when striker mission creation fails", function()
       local pkg = makePackage()
       local plannerState = makePlannerState({ packages = { pkg } })
@@ -774,7 +748,6 @@ describe("AirTaskingOrder", function()
       assert.stub(stubAssignTarget).was_not.called()
     end)
 
-    -- Negative: non-striker creation fails (non-critical)
     it("should continue when non-striker mission creation fails", function()
       local escort = makeRole({
         missionName = "ESCORT-1",
@@ -804,7 +777,6 @@ describe("AirTaskingOrder", function()
       assert.is_true(pkg.hasLaunched)
     end)
 
-    -- Negative: non-strike type skips doctrine
     it("should not set doctrine for non-strike mission types", function()
       local escort = makeRole({
         missionName = "ESCORT-1",
@@ -835,7 +807,6 @@ describe("AirTaskingOrder", function()
   -- ============================================================================
 
   describe("target assignment", function()
-    -- Negative: insufficient targets
     it("should not launch when target count below minTargetCount", function()
       local pkg = makePackage({ targetList = {}, minTargetCount = 3 })
       local plannerState = makePlannerState({ packages = { pkg } })
@@ -853,7 +824,6 @@ describe("AirTaskingOrder", function()
       assert.stub(stubAssignTarget).was_not.called()
     end)
 
-    -- Boundary: exactly minTargetCount
     it("should proceed when target count equals minTargetCount", function()
       local pkg = makePackage({
         targetList = { "TGT-1", "TGT-2", "TGT-3" },
@@ -870,7 +840,6 @@ describe("AirTaskingOrder", function()
       assert.is_true(pkg.hasLaunched)
     end)
 
-    -- Positive: target list forwarding
     it("should pass target list to ScenEdit_AssignUnitAsTarget", function()
       local targets = { "TGT-A", "TGT-B" }
       local pkg = makePackage({ targetList = targets })
@@ -891,7 +860,6 @@ describe("AirTaskingOrder", function()
       assert.are.equal("STRIKE-PKG-1", stubAssignTarget.calls[1].vals[2])
     end)
 
-    -- Negative: target assignment API returns nil
     it("should not launch when ScenEdit_AssignUnitAsTarget returns nil", function()
       local pkg = makePackage()
       local plannerState = makePlannerState({ packages = { pkg } })
@@ -916,7 +884,6 @@ describe("AirTaskingOrder", function()
   -- ============================================================================
 
   describe("unit assignment", function()
-    -- Positive: successful assignment
     it("should launch when striker units assigned successfully", function()
       local pkg = makePackage()
       local plannerState = makePlannerState({ packages = { pkg } })
@@ -930,7 +897,6 @@ describe("AirTaskingOrder", function()
       assert.is_true(pkg.hasLaunched)
     end)
 
-    -- Negative: empty assignment result
     it("should not launch when striker assignment returns empty result", function()
       local pkg = makePackage()
       local plannerState = makePlannerState({ packages = { pkg } })
@@ -949,7 +915,6 @@ describe("AirTaskingOrder", function()
       assert.is_false(pkg.hasLaunched)
     end)
 
-    -- Negative: nil assignment result
     it("should not launch when striker assignment returns nil", function()
       local pkg = makePackage()
       local plannerState = makePlannerState({ packages = { pkg } })
@@ -968,7 +933,6 @@ describe("AirTaskingOrder", function()
       assert.is_false(pkg.hasLaunched)
     end)
 
-    -- Positive: split tanker units evenly across multiple missions
     it("should split tanker units evenly across configured missions", function()
       local tanker = makeRole({
         missionName = "TANKER-IGNORED",
@@ -1002,7 +966,6 @@ describe("AirTaskingOrder", function()
       assert.are.equal("STRIKE-PKG-1", stubAssign.calls[3].vals[1].missionName)
     end)
 
-    -- Positive: flight plan for non-striker/non-tanker roles
     it("should call CreateMissionFlightPlan for support roles only", function()
       local escort = makeRole({
         missionName = "ESCORT-1",
@@ -1040,7 +1003,6 @@ describe("AirTaskingOrder", function()
   -- ============================================================================
 
   describe("recon UAV handling", function()
-    -- Positive: schedule recon UAV with calculated takeoff time
     it("should add reconUAV to recon queue and calculate takeoff time", function()
       local reconUAV = {
         course = { { latitude = 25.0, longitude = 121.0 }, { latitude = 24.0, longitude = 120.0 } },
@@ -1086,7 +1048,6 @@ describe("AirTaskingOrder", function()
       assert.is_string(entry.endTime)
     end)
 
-    -- Negative: addEntry finds no satellite gap, so nothing is queued but the package still launches
     it("should launch without queueing a recon UAV when no satellite gap exists", function()
       local reconUAV = {
         course = { { latitude = 25.0, longitude = 121.0 }, { latitude = 24.0, longitude = 120.0 } },
@@ -1116,7 +1077,6 @@ describe("AirTaskingOrder", function()
   -- ============================================================================
 
   describe("wave completion", function()
-    -- Positive: all packages launched
     it("should mark wave as launched when all packages launched", function()
       local pkg1 = makePackage({ hasLaunched = true })
       local pkg2 = makePackage()
@@ -1133,7 +1093,6 @@ describe("AirTaskingOrder", function()
       assert.is_true(wave.hasLaunched)
     end)
 
-    -- Negative: remaining packages
     it("should not mark wave as launched when some packages remain", function()
       local pkg1 = makePackage()
       local pkg2 = makePackage()
@@ -1152,7 +1111,6 @@ describe("AirTaskingOrder", function()
       assert.is_false(wave.hasLaunched)
     end)
 
-    -- Positive: one-per-tick throttling
     it("should process only one package per tick then break", function()
       local pkg1 = makePackage()
       local pkg2 = makePackage()
@@ -1175,7 +1133,6 @@ describe("AirTaskingOrder", function()
       assert.is_false(pkg2.hasLaunched)
     end)
 
-    -- Positive: fallthrough to next package
     it("should try next package if first one fails", function()
       -- pkg1: 0 targets, minTargetCount = 2 -> fails
       local pkg1 = makePackage({ targetList = {}, minTargetCount = 2 })
@@ -1204,7 +1161,6 @@ describe("AirTaskingOrder", function()
   -- ============================================================================
 
   describe("multiple waves", function()
-    -- Positive: selective wave processing
     it("should process activated waves and skip non-activated ones", function()
       local pkg1 = makePackage()
       local pkg2 = makePackage()
@@ -1235,7 +1191,6 @@ describe("AirTaskingOrder", function()
   -- ============================================================================
 
   describe("consolidated log output", function()
-    -- Positive: info log for successful and skipped packages
     it("should output single info log mixing OK and SKIP outcomes without error log", function()
       local pkg1 = makePackage({ targetList = {}, minTargetCount = 2 })
       local pkg2 = makePackage({
@@ -1261,7 +1216,6 @@ describe("AirTaskingOrder", function()
       assert.truthy(logMessage:find("total=2"))
     end)
 
-    -- Negative: package execution failures are emitted through error log
     it("should output FAIL error log when target assignment API fails", function()
       local pkg = makePackage()
       local plannerState = makePlannerState({ packages = { pkg } })
@@ -1289,7 +1243,6 @@ describe("AirTaskingOrder", function()
   -- ============================================================================
 
   describe("full lifecycle", function()
-    -- Positive: complete sequence with escort
     it("should launch package with escort through complete sequence", function()
       local escort = makeRole({
         missionName = "ESCORT-1",
@@ -1332,7 +1285,6 @@ describe("AirTaskingOrder", function()
       assert.is_true(wave.hasLaunched)
     end)
 
-    -- Positive: all support roles
     it("should launch package with all four support roles", function()
       local escort = makeRole({
         missionName = "ESCORT-1",

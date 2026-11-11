@@ -290,7 +290,6 @@ local function buildOperationsForReconObjective(processingCtx, reconEntry)
           reason = "fire_support_on_hold"
         }
       })
-      -- A mapping either opens its first wave or advances an existing series, never both.
     elseif not OperationBatch.isScheduled(
           processingCtx.reconTriggeredOperationBatches,
           strikeMapping.name,

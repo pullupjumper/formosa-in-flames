@@ -188,7 +188,6 @@ describe("OperationScheduler", function()
   -- ============================================================================
 
   describe("schedule", function()
-    -- Positive: satellite entries resolve mappings by reconObjectiveId.
     it("should resolve satellite mappings by reconObjectiveId", function()
       local config = makeConfig()
       config.red.recon.strikeMappings.FIXED_SITE_TARGETING =
@@ -204,7 +203,6 @@ describe("OperationScheduler", function()
       assert.are.equal("GND/STRIKE/C2/N/1", operationBatches[1].operations[1].template.name)
     end)
 
-    -- Negative: unmapped objectives are skipped.
     it("should log SKIP when no mappings match the entry's recon objective", function()
       local config = makeConfig()
       config.red.recon.strikeMappings.FIXED_SITE_TARGETING =
@@ -221,7 +219,6 @@ describe("OperationScheduler", function()
         "%[SKIP%].*type=satellite objective=UNKNOWN_OBJECTIVE reason=strike_mapping_not_found"))
     end)
 
-    -- Positive: the batch carries the recon entry's identity for the downstream builders.
     it("should stamp the batch with the recon entry's time and type", function()
       local config = makeConfig()
       config.red.recon.strikeMappings.C2_EMITTER_TARGETING =
@@ -243,8 +240,6 @@ describe("OperationScheduler", function()
       assert.is_false(operationBatches[1].executed)
     end)
 
-    -- Positive: mixed mappings can schedule new operationBatches and next operationBatches.
-    -- Each mapping takes exactly one path: open a first wave, or advance an existing series.
     it("should process multiple strikeMappings with mixed new, skip, and next", function()
       local config = makeConfig()
       config.red.recon.strikeMappings.C2_NORTH_TARGETING = {
@@ -281,7 +276,6 @@ describe("OperationScheduler", function()
       assert.is_true(hasLogCall(constants.TAGS.DYNAMIC_OPERATIONS, "reason=lacm_not_committed"))
     end)
 
-    -- Negative: GND/STRIKE/INFRA/ALL/* mappings are skipped while fire support is on hold.
     it("should skip GND/STRIKE/INFRA/ALL/* mappings when fireSupportOnHold is true", function()
       local config = makeConfig()
       config.red.recon.strikeMappings.FIXED_SITE_TARGETING = {
@@ -305,7 +299,6 @@ describe("OperationScheduler", function()
         "%[HOLD%].*operation=GND/STRIKE/INFRA/ALL/1.*reason=fire_support_on_hold"))
     end)
 
-    -- Negative: the LACM strike stays out of the batch until the LACM state activates.
     it("should skip a requiresLACM mapping when LACM is not committed", function()
       local config = makeConfig()
       config.red.recon.strikeMappings.FIXED_SITE_TARGETING = {
@@ -333,7 +326,6 @@ describe("OperationScheduler", function()
         "%[SKIP%].*operation=AIR/STRIKE/AB/E/1.*reason=lacm_not_committed"))
     end)
 
-    -- Negative: the gate also covers follow-on waves, not just the first one.
     it("should skip a requiresLACM follow-on wave when LACM is not committed", function()
       local config = makeConfig()
       config.red.recon.strikeMappings.FIXED_SITE_TARGETING = {
@@ -354,7 +346,6 @@ describe("OperationScheduler", function()
       assert.is_true(hasLogCall(constants.TAGS.DYNAMIC_OPERATIONS, "reason=lacm_not_committed"))
     end)
 
-    -- Positive: the same mapping schedules once LACM is active, proving the gate is conditional
     it("should schedule a requiresLACM mapping when LACM is committed", function()
       local config = makeConfig()
       config.red.recon.strikeMappings.FIXED_SITE_TARGETING = {
@@ -375,7 +366,6 @@ describe("OperationScheduler", function()
       assert.are.equal("AIR/STRIKE/AB/E/1", operationBatches[1].operations[1].template.name)
     end)
 
-    -- Negative: a mapping whose config template is missing must not reach the batch.
     it("should reject a mapping with no resolved template", function()
       local config = makeConfig()
       config.red.recon.strikeMappings.FIXED_SITE_TARGETING = {
@@ -393,7 +383,6 @@ describe("OperationScheduler", function()
       assert.is_true(hasErrorCall("%[ERROR%].*operation=AIR/STRIKE/NOPE/1.*reason=template_not_found"))
     end)
 
-    -- Negative: an operation type OperationType cannot resolve has no template field to fill.
     it("should reject a mapping with an unknown operation type", function()
       local config = makeConfig()
       config.red.recon.strikeMappings.FIXED_SITE_TARGETING = {
@@ -410,7 +399,6 @@ describe("OperationScheduler", function()
       assert.is_true(hasErrorCall("%[ERROR%].*reason=unknown_operation_type"))
     end)
 
-    -- Positive: strikeInterval defaults come from the OperationType descriptor, per operation type.
     it("should apply the configured strike interval to air waves and zero to ground waves", function()
       local config = makeConfig()
       config.red.recon.strikeMappings.FIXED_SITE_TARGETING = {
@@ -436,7 +424,6 @@ describe("OperationScheduler", function()
       assert.are.equal(0, templatesByName["GND/STRIKE/C2/N/1"].strikeInterval)
     end)
 
-    -- Negative: scope metadata belongs to the summary action, not the entry rollup.
     it("should keep scope metadata out of the entry counts", function()
       local config = makeConfig()
       config.red.recon.strikeMappings.FIXED_SITE_TARGETING =
@@ -463,7 +450,6 @@ describe("OperationScheduler", function()
       assert.is_not_nil(string.find(message, "dynamicOperationScheduling: Schedule dynamic operations", 1, true))
     end)
 
-    -- Positive: GND/STRIKE/INFRA/ALL/* mappings are inserted when hold is off.
     it("should insert GND/STRIKE/INFRA/ALL/* mappings when fireSupportOnHold is false", function()
       local config = makeConfig()
       config.red.recon.strikeMappings.FIXED_SITE_TARGETING =
@@ -485,7 +471,6 @@ describe("OperationScheduler", function()
       assert.are.equal("GND/STRIKE/INFRA/ALL/1", operationBatches[1].operations[1].template.name)
     end)
 
-    -- Negative: non-INFRASTRUCTURE mappings are unaffected by fire support hold.
     it("should not gate non-INFRASTRUCTURE mappings even when fireSupportOnHold is true", function()
       local config = makeConfig()
       config.red.recon.strikeMappings.C2_NORTH_TARGETING = {
@@ -502,7 +487,6 @@ describe("OperationScheduler", function()
       assert.are.equal("GND/STRIKE/C2/N/1", operationBatches[1].operations[1].template.name)
     end)
 
-    -- Boundary: pending next waves are deduplicated.
     it("should not schedule a duplicate next wave when an identical one is already pending", function()
       local config = makeConfig()
       config.red.recon.strikeMappings.C2_NORTH_TARGETING = {
@@ -529,7 +513,6 @@ describe("OperationScheduler", function()
       assert.are.equal("GND/STRIKE/C2/N/2", operationBatches[1].operations[1].template.name)
     end)
 
-    -- Boundary: REUSED_CURRENT is deduplicated too, not only FOUND_NEXT.
     it("should not re-queue a REUSED_CURRENT wave while an identical one is still pending", function()
       local config = makeConfig()
       config.red.recon.strikeMappings.C2_NORTH_TARGETING = {
@@ -558,7 +541,6 @@ describe("OperationScheduler", function()
       assert.is_true(hasLogCall(constants.TAGS.DYNAMIC_OPERATIONS, "reason=already_pending"))
     end)
 
-    -- Positive: the REUSED_CURRENT block lifts once the pending copy has executed.
     it("should re-queue a REUSED_CURRENT wave after the pending copy has executed", function()
       local config = makeConfig()
       config.red.recon.strikeMappings.C2_NORTH_TARGETING = {
@@ -641,7 +623,6 @@ describe("OperationScheduler", function()
       assert.are.equal(1, countPending(operationBatches, "GND/STRIKE/C2/N/1"))
     end)
 
-    -- Positive: active frontline redirect rewrites matching strike mappings.
     it("should apply frontline redirect mappings when sticky flag is active", function()
       local config = makeConfig()
       config.red.recon.strikeMappings.FIXED_SITE_TARGETING = {
@@ -678,7 +659,6 @@ describe("OperationScheduler", function()
       assert.are.equal("AIR/STRIKE/AB/W/AAR/1", operationNames[2])
     end)
 
-    -- Negative: an underivable next wave must not re-queue the already-executed source
     it("should warn instead of scheduling when the latest wave name cannot be parsed", function()
       local config = makeConfig()
       local operationBatches = {}
@@ -699,7 +679,6 @@ describe("OperationScheduler", function()
       assert.is_false(hasErrorCall("."))
     end)
 
-    -- Negative: a series whose type OperationType cannot resolve has no next template to look up
     it("should warn instead of scheduling when the executed series has an unknown type", function()
       local config = makeConfig()
       config.red.recon.strikeMappings.FIXED_SITE_TARGETING = {
@@ -719,7 +698,6 @@ describe("OperationScheduler", function()
       assert.is_false(hasErrorCall("."))
     end)
 
-    -- Positive: the domain status is lowercased into the status field
     it("should emit the next operation status as a snake_case token", function()
       local config = makeConfig()
       local operationBatches = {}
@@ -787,7 +765,6 @@ describe("OperationScheduler", function()
         })
       end
 
-      -- Positive: a first wave that was given up on is opened again from config
       it("should re-open the first wave after it is abandoned", function()
         local config = makeConfig()
         local operationBatches = {}
@@ -805,7 +782,6 @@ describe("OperationScheduler", function()
         assert.are.equal("GND/STRIKE/C2/N/1", operationBatches[2].operations[1].template.name)
       end)
 
-      -- Negative: an operation still observing must not be queued a second time
       it("should not re-open the first wave while it is still pending", function()
         local config = makeConfig()
         local operationBatches = {}
@@ -819,7 +795,6 @@ describe("OperationScheduler", function()
         assert.is_true(hasLogCall(constants.TAGS.DYNAMIC_OPERATIONS, "reason=no_executed_predecessor"))
       end)
 
-      -- Positive: abandoning wave 3 regenerates wave 3, it does not advance to wave 4
       it("should regenerate the same wave after a follow-on wave is abandoned", function()
         local config = makeConfig()
         config.red.fireSupportTaskTemplates.GND_STRIKE_C2_N_3 = { {
@@ -874,7 +849,6 @@ describe("OperationScheduler", function()
         return operationBatches[#operationBatches].operations[1]
       end
 
-      -- Positive: finds next air template
       it("should queue the next air wave from its own template", function()
         local config = makeConfig()
         local template = { { striker = { baseGUID = "NEW-BASE" } } }
@@ -898,7 +872,6 @@ describe("OperationScheduler", function()
         assert.are.equal("NEW-BASE", nextOperation.template.packages[1].striker.baseGUID)
       end)
 
-      -- Positive: finds next ground template
       it("should queue the next ground wave from its own template", function()
         local config = makeConfig()
         local template = { { name = "FST-2-NEW" } }
@@ -920,7 +893,6 @@ describe("OperationScheduler", function()
         assert.are.equal("FST-2-NEW", nextOperation.template.fireSupportTasks[1].name)
       end)
 
-      -- Positive: handles multi-digit numbers
       it("should increment a multi-digit wave number", function()
         local config = makeConfig()
         local template = { { striker = {} } }
@@ -934,7 +906,6 @@ describe("OperationScheduler", function()
         assert.are.equal("AIR/STRIKE/AB/W/100", nextOperation.template.name)
       end)
 
-      -- Negative: reuses current air template when next not found
       it("should reuse the executed air wave's packages when no next template exists", function()
         local config = makeConfig()
         local originalPackages = { { striker = { baseGUID = "BASE-1" } } }
@@ -953,7 +924,6 @@ describe("OperationScheduler", function()
         assert.is_true(hasLogCall(constants.TAGS.DYNAMIC_OPERATIONS, "status=reused_current"))
       end)
 
-      -- Negative: reuses current ground template when next not found
       it("should reuse the executed ground wave's tasks when no next template exists", function()
         local config = makeConfig()
         local originalTasks = { { name = "FST-ORIGINAL" } }
@@ -970,7 +940,6 @@ describe("OperationScheduler", function()
         assert.are.equal(originalTasks, nextOperation.template.fireSupportTasks)
       end)
 
-      -- Boundary: nil strikeInterval defaults to 0 for ground
       it("should default a ground wave's strikeInterval to 0 when the executed wave has none", function()
         local config = makeConfig()
         local operationBatches = {}
@@ -983,7 +952,6 @@ describe("OperationScheduler", function()
         assert.are.equal(0, nextOperation.template.strikeInterval)
       end)
 
-      -- Boundary: nil strikeInterval falls back to the configured interval for air
       it("should default an air wave's strikeInterval to the configured interval", function()
         local config = makeConfig()
         local template = { { striker = {} } }

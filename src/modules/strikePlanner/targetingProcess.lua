@@ -228,11 +228,9 @@ function TargetingProcess.findTargets(sideName, scanConfig, targetlist)
   local portLocationMap = buildLocationMap(contacts, scanConfig.bluePorts)
   removeAll(targetlist)
 
-  -- Single pass through contacts to categorize all targets
   for _, contact in ipairs(contacts) do
     local target = nil
 
-    -- Try matching airfield targets
     target = findAirfieldTarget(contact, baseLocationMap, threshold,
       scanConfig.targetCategories.airfield)
     if target then
@@ -240,7 +238,6 @@ function TargetingProcess.findTargets(sideName, scanConfig, targetlist)
       goto continue
     end
 
-    -- Try matching port targets
     target = findPortTarget(contact, portLocationMap, threshold,
       scanConfig.targetCategories.port)
     if target then
@@ -248,7 +245,6 @@ function TargetingProcess.findTargets(sideName, scanConfig, targetlist)
       goto continue
     end
 
-    -- Try matching standalone targets (Radar, SAM, ASM, C2)
     target = findStandaloneTarget(contact.type_description, contact.guid, scanConfig.targetCategories)
     if target then
       table.insert(targetlist, target)

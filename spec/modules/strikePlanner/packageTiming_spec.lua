@@ -77,7 +77,6 @@ describe("PackageTiming", function()
   -- createPackageWithTiming: Package Assembly
   -- ============================================================================
 
-  -- Positive: loadout status and launch flag are reset on the built package
   it("should reset loadout status and launch flag on the returned package", function()
     stubDependencies()
     local pkg = makePackage()
@@ -96,7 +95,6 @@ describe("PackageTiming", function()
   -- createPackageWithTiming: Flight Time Resolution
   -- ============================================================================
 
-  -- Positive: resolved striker flight time derives from weapon-adjusted range
   it("should offset striker takeoff by the range-derived flight time", function()
     stubDependencies({ currentTime = 1000, anchor = ANCHOR, range = 450 })
     local pkg = makePackage({ striker = makeStriker({ timeOnStation = ANCHOR_STR }) })
@@ -112,7 +110,6 @@ describe("PackageTiming", function()
     assert.are.equal(expectedFlightTime, timeOnStation - startTime)
   end)
 
-  -- Negative: unavailable weapon range falls back to the configured flight time
   it("should fall back to unresolved striker flight time when weapon range is missing", function()
     stubDependencies({ currentTime = 1000, anchor = ANCHOR, weapon = false })
     local pkg = makePackage({ striker = makeStriker({ timeOnStation = ANCHOR_STR }) })
@@ -130,7 +127,6 @@ describe("PackageTiming", function()
   -- createPackageWithTiming: Role Timing Anchoring
   -- ============================================================================
 
-  -- Positive: striker on-station anchor yields the standard mission duration window
   it("should span the standard mission duration from striker on-station to end", function()
     stubDependencies({ currentTime = 1000, anchor = ANCHOR })
     local pkg = makePackage({ striker = makeStriker({ timeOnStation = ANCHOR_STR }) })
@@ -144,7 +140,6 @@ describe("PackageTiming", function()
     assert.are.equal(TIMING.missionDuration.standard, endTime - timeOnStation)
   end)
 
-  -- Positive: support roles lead the striker by their configured lead time
   it("should place escort on-station ahead of the striker by the escort lead time", function()
     stubDependencies({ currentTime = 1000, anchor = ANCHOR })
     local pkg = makePackage({
@@ -165,7 +160,6 @@ describe("PackageTiming", function()
     assert.are.equal(TIMING.supportLeadTime.escort, strikerTimeOnStation - escortTimeOnStation)
   end)
 
-  -- Boundary: takeoff-time anchoring clears on-station and keeps the duration window
   it("should clear on-station when a role is anchored by takeoff time", function()
     stubDependencies({ currentTime = 1000, anchor = ANCHOR })
     local pkg = makePackage({ striker = makeStriker({ startTime = ANCHOR_STR }) })
@@ -185,7 +179,6 @@ describe("PackageTiming", function()
   -- createPackageWithTiming: Schedule Shifting
   -- ============================================================================
 
-  -- Boundary: readiness shift delays takeoff to the earliest allowed time
   it("should delay takeoff to honor readiness and assignment safety margins", function()
     local timeToReady = 3600
     stubDependencies({ currentTime = ANCHOR, anchor = ANCHOR })
@@ -201,7 +194,6 @@ describe("PackageTiming", function()
     assert.are.equal(ANCHOR + timeToReady + TIMING.assignmentSafetyMargin, startTime)
   end)
 
-  -- Positive: sequential packages are separated by the strike interval
   it("should separate consecutive packages by the strike interval", function()
     local strikeInterval = 600
     stubDependencies({ currentTime = 1000, anchor = ANCHOR })
@@ -224,7 +216,6 @@ describe("PackageTiming", function()
   -- createPackageWithTiming: Tanker Coordination
   -- ============================================================================
 
-  -- Positive: a tanker package extends the striker window to the tanker duration
   it("should apply tanker mission duration to the striker when a tanker is present", function()
     stubDependencies({ currentTime = 1000, anchor = ANCHOR })
     local pkg = makePackage({
@@ -240,7 +231,6 @@ describe("PackageTiming", function()
     assert.are.equal(TIMING.missionDuration.tanker, strikerEndTime - strikerTimeOnStation)
   end)
 
-  -- Negative: without receiver references the tanker uses the unresolved arrival lead time
   it("should anchor tanker on-station by the unresolved arrival lead time without receivers", function()
     stubDependencies({ currentTime = 1000, anchor = ANCHOR })
     local pkg = makePackage({
@@ -256,7 +246,6 @@ describe("PackageTiming", function()
     assert.are.equal(TIMING.tankerUnresolvedArrivalLeadTime, strikerTimeOnStation - tankerTimeOnStation)
   end)
 
-  -- Positive: the tanker times to the farthest referenced receiver arrival zone
   it("should time the tanker to the farthest referenced receiver arrival zone", function()
     local baseTimestamp = ANCHOR
     -- Real TankerMission.normalizeCreationParams resolves the multi-mission list here.
@@ -319,7 +308,6 @@ describe("PackageTiming", function()
   -- createPackageWithTiming: Takeoff-Anchored Sequencing
   -- ============================================================================
 
-  -- Positive: interval spacing accounts for a takeoff-anchored previous package's flight time
   it("should derive interval spacing from a takeoff-anchored previous package flight time", function()
     local baseTimestamp = ANCHOR
     local firstTakeoff = baseTimestamp + 10000
@@ -364,7 +352,6 @@ describe("PackageTiming", function()
   -- createPackageWithTiming: Output Formatting
   -- ============================================================================
 
-  -- Positive: applied role timings use the configured UTC date format
   it("should format applied role timings with the UTC date format", function()
     trackStub(stub(os, "date").invokes(function(format, timestamp)
       return string.format("%s:%s", format, tostring(timestamp))

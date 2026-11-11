@@ -82,7 +82,6 @@ describe("FrontlineRedirect", function()
   -- ============================================================================
 
   describe("evaluate", function()
-    -- Negative: disabled redirect does not compute attrition.
     it("should not activate when frontline redirect is disabled", function()
       local cfg = makeConfig({ enabled = false })
       local calculateStub = trackStub(stub(AirbaseAttrition, "calculate").returns({
@@ -99,7 +98,6 @@ describe("FrontlineRedirect", function()
       assert.stub(calculateStub).was_not.called()
     end)
 
-    -- Negative: attrition below threshold keeps the sticky flag false.
     it("should keep redirect inactive when attrition is below threshold", function()
       local cfg = makeConfig({ attritionThresholdPct = 50 })
       local reconState = makeReconState()
@@ -117,7 +115,6 @@ describe("FrontlineRedirect", function()
       assert.is_false(reconState.frontlineRedirected)
     end)
 
-    -- Positive: threshold breach activates the sticky flag.
     it("should set sticky flag and return activation message when attrition reaches threshold", function()
       local cfg = makeConfig({ attritionThresholdPct = 50 })
       local reconState = makeReconState()
@@ -135,7 +132,6 @@ describe("FrontlineRedirect", function()
       assert.are.equal("100.0", activationFields.attritionPct)
     end)
 
-    -- Positive: sticky flag skips recomputing attrition.
     it("should skip attrition recompute when sticky flag is already true", function()
       local cfg = makeConfig()
       local reconState = makeReconState({ frontlineRedirected = true })
@@ -159,7 +155,6 @@ describe("FrontlineRedirect", function()
   -- ============================================================================
 
   describe("updateMappings", function()
-    -- Positive: active sticky redirect rewrites only mappings matching prefix and type, on a copy.
     it("should rewrite only mappings matching prefix and type when redirect is active", function()
       local cfg = makeConfig()
       local mappings = {
@@ -176,7 +171,6 @@ describe("FrontlineRedirect", function()
       assert.are.equal("AIR/STRIKE/AB/W/1", mappings[1].name)
     end)
 
-    -- Negative: inactive redirect returns the original mapping list.
     it("should keep original mappings when redirect is inactive", function()
       local cfg = makeConfig()
       local mappings = { { name = "AIR/STRIKE/AB/W/1", type = "air" } }

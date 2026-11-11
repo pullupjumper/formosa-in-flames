@@ -201,7 +201,6 @@ describe("TargetingProcess", function()
   -- ============================================================================
 
   describe("findTargets", function()
-    -- Positive: categorizes runway contact near airbase
     it("should categorize runway contact near known airbase", function()
       local baseContact = makeContact({
         guid = "base-001",
@@ -229,7 +228,6 @@ describe("TargetingProcess", function()
       assert.are.equal("runway-001", targetlist[1].guid)
     end)
 
-    -- Positive: the persisted list is refilled in place, dropping stale entries
     it("should replace stale entries in the same targetlist table", function()
       local radarContact = makeContact({
         guid = "radar-fresh",
@@ -255,7 +253,6 @@ describe("TargetingProcess", function()
       assert.is_nil(targetlist[3])
     end)
 
-    -- Positive: categorizes pier contact near port
     it("should categorize pier contact near known port", function()
       local portContact = makeContact({
         guid = "port-001",
@@ -283,7 +280,6 @@ describe("TargetingProcess", function()
       assert.are.equal("pier-001", targetlist[1].guid)
     end)
 
-    -- Positive: categorizes standalone radar target
     it("should categorize standalone radar target", function()
       local radarContact = makeContact({
         guid = "radar-001",
@@ -301,7 +297,6 @@ describe("TargetingProcess", function()
       assert.are.equal("ISR", targetlist[1].category)
     end)
 
-    -- Positive: categorizes SAM target
     it("should categorize Sky Bow SAM target", function()
       local samContact = makeContact({
         guid = "sam-001",
@@ -319,7 +314,6 @@ describe("TargetingProcess", function()
       assert.are.equal("SAM", targetlist[1].category)
     end)
 
-    -- Positive: categorizes ASM target
     it("should categorize ASM target", function()
       local asmContact = makeContact({
         guid = "asm-001",
@@ -337,7 +331,6 @@ describe("TargetingProcess", function()
       assert.are.equal("ASM", targetlist[1].category)
     end)
 
-    -- Positive: categorizes C2 target
     it("should categorize Hengshan C2 target", function()
       local c2Contact = makeContact({
         guid = "c2-001",
@@ -355,7 +348,6 @@ describe("TargetingProcess", function()
       assert.are.equal("C2", targetlist[1].category)
     end)
 
-    -- Positive: categorizes shelter near airbase
     it("should categorize shelter near known airbase", function()
       local baseContact = makeContact({
         guid = "base-002",
@@ -405,7 +397,6 @@ describe("TargetingProcess", function()
       end)
     end
 
-    -- Negative: no contacts returned
     it("should clear the passed targetlist in place when no contacts returned", function()
       local targetlist = { makeTargetEntry({ guid = "stale-001" }), makeTargetEntry({ guid = "stale-002" }) }
       local plannerState = makePlannerState({ targetlist = targetlist })
@@ -421,7 +412,6 @@ describe("TargetingProcess", function()
       assert.stub(warnStub).was.called(1)
     end)
 
-    -- Negative: airfield contact too far from base
     it("should not categorize airfield contact too far from base", function()
       local baseContact = makeContact({
         guid = "base-003",
@@ -447,7 +437,6 @@ describe("TargetingProcess", function()
       assert.are.equal(0, #targetlist)
     end)
 
-    -- Negative: unrecognized contact description
     it("should skip contacts that do not match any pattern and drop stale entries", function()
       local unknownContact = makeContact({
         guid = "unknown-001",
@@ -464,7 +453,6 @@ describe("TargetingProcess", function()
       assert.are.equal(0, #targetlist)
     end)
 
-    -- Boundary: empty contacts list
     it("should produce empty targetlist for empty contacts array", function()
       local targetlist = {}
       local scanConfig = makeScanConfig()
@@ -482,7 +470,6 @@ describe("TargetingProcess", function()
   -- ============================================================================
 
   describe("findInfantry", function()
-    -- Positive: finds infantry in area
     it("should return guids of ground infantry contacts in area", function()
       local contact = makeContact({
         guid = "infantry-001",
@@ -498,7 +485,6 @@ describe("TargetingProcess", function()
       assert.are.equal("infantry-001", result[1])
     end)
 
-    -- Positive: sets posture to H
     it("should set posture to H for found infantry", function()
       local contact = makeContact({
         guid = "infantry-002",
@@ -513,7 +499,6 @@ describe("TargetingProcess", function()
       assert.are.equal("H", contact.posture)
     end)
 
-    -- Negative: wrong typed value
     it("should not return contacts with non-infantry typed value", function()
       local contact = makeContact({
         guid = "ship-001",
@@ -527,7 +512,6 @@ describe("TargetingProcess", function()
       assert.are.equal(0, #result)
     end)
 
-    -- Negative: not in area
     it("should not return infantry contacts outside of area", function()
       local contact = makeContact({
         guid = "infantry-003",
@@ -541,7 +525,6 @@ describe("TargetingProcess", function()
       assert.are.equal(0, #result)
     end)
 
-    -- Negative: contact age exceeds threshold
     it("should not return infantry contacts older than contactAge", function()
       local contact = makeContact({
         guid = "infantry-004",
@@ -556,7 +539,6 @@ describe("TargetingProcess", function()
       assert.are.equal(0, #result)
     end)
 
-    -- Negative: missing lastDetections
     it("should not return infantry contacts without lastDetections", function()
       local contact = makeContact({
         guid = "infantry-005",
@@ -577,7 +559,6 @@ describe("TargetingProcess", function()
   -- ============================================================================
 
   describe("findAirborne", function()
-    -- Positive: finds P-3C by sensor DBID
     it("should return P-3C contact with SEAVUE emission in area", function()
       local contact = makeContact({
         guid = "p3c-001",
@@ -594,7 +575,6 @@ describe("TargetingProcess", function()
       assert.are.equal("p3c-001", result[1])
     end)
 
-    -- Positive: finds E-2K by sensor DBID
     it("should return E-2K contact with APS-145 emission in area", function()
       local contact = makeContact({
         guid = "e2k-001",
@@ -611,7 +591,6 @@ describe("TargetingProcess", function()
       assert.are.equal("e2k-001", result[1])
     end)
 
-    -- Negative: no emissions
     it("should not return contacts without emissions", function()
       local contact = makeContact({
         guid = "air-001",
@@ -626,7 +605,6 @@ describe("TargetingProcess", function()
       assert.are.equal(0, #result)
     end)
 
-    -- Negative: wrong sensor DBID
     it("should not return contacts with unrecognized sensor DBID", function()
       local contact = makeContact({
         guid = "air-002",
@@ -641,7 +619,6 @@ describe("TargetingProcess", function()
       assert.are.equal(0, #result)
     end)
 
-    -- Negative: wrong typed value
     it("should not return contacts with non-aircraft typed value", function()
       local contact = makeContact({
         guid = "ground-001",
@@ -657,7 +634,6 @@ describe("TargetingProcess", function()
       assert.are.equal(0, #result)
     end)
 
-    -- Negative: not in area
     it("should not return airborne contacts outside area", function()
       local contact = makeContact({
         guid = "p3c-002",
@@ -672,7 +648,6 @@ describe("TargetingProcess", function()
       assert.are.equal(0, #result)
     end)
 
-    -- Negative: contact age exceeds threshold
     it("should not return airborne contacts older than contactAge", function()
       local contact = makeContact({
         guid = "p3c-old-001",
@@ -688,7 +663,6 @@ describe("TargetingProcess", function()
       assert.are.equal(0, #result)
     end)
 
-    -- Negative: missing lastDetections
     it("should not return airborne contacts without lastDetections", function()
       local contact = makeContact({
         guid = "p3c-nodetect-001",
@@ -727,7 +701,6 @@ describe("TargetingProcess", function()
       return contact
     end
 
-    -- Positive: detects TK-3 Long Mountain radar
     it("should detect SAM with TK3 Long Mountain radar emission", function()
       local contact = makeSAMContact(constants.SENSORS.TK3_LONG_MOUNTAIN)
       local task = makeTask({ contactAge = 300, areas = { { "area-1" } } })
@@ -738,7 +711,6 @@ describe("TargetingProcess", function()
       assert.are.equal("sam-001", result[1])
     end)
 
-    -- Positive: detects TK-3 Long White 2 radar
     it("should detect SAM with TK3 Long White 2 radar emission", function()
       local contact = makeSAMContact(constants.SENSORS.TK3_LONG_WHITE_2)
       local task = makeTask({ contactAge = 300, areas = { { "area-1" } } })
@@ -748,7 +720,6 @@ describe("TargetingProcess", function()
       assert.are.equal(1, #result)
     end)
 
-    -- Positive: detects PAC-3 MPQ-65 radar
     it("should detect SAM with PAC3 MPQ65 radar emission", function()
       local contact = makeSAMContact(constants.SENSORS.PAC3_MPQ65)
       local task = makeTask({ contactAge = 300, areas = { { "area-1" } } })
@@ -758,7 +729,6 @@ describe("TargetingProcess", function()
       assert.are.equal(1, #result)
     end)
 
-    -- Positive: detects TC-2 CS MPQ90 radar
     it("should detect SAM with TC2 CS MPQ90 radar emission", function()
       local contact = makeSAMContact(constants.SENSORS.TC2_CS_MPQ90)
       local task = makeTask({ contactAge = 300, areas = { { "area-1" } } })
@@ -768,7 +738,6 @@ describe("TargetingProcess", function()
       assert.are.equal(1, #result)
     end)
 
-    -- Positive: detects TK-2 CS MPG25 radar
     it("should detect SAM with TK2 CS MPG25 radar emission", function()
       local contact = makeSAMContact(constants.SENSORS.TK2_CS_MPG25)
       local task = makeTask({ contactAge = 300, areas = { { "area-1" } } })
@@ -800,7 +769,6 @@ describe("TargetingProcess", function()
       assert.are.equal(0, #result)
     end)
 
-    -- Negative: contact age exceeds threshold
     it("should not detect SAM when contact age exceeds threshold", function()
       local contact = makeSAMContact(constants.SENSORS.TK3_LONG_MOUNTAIN, {
         lastDetections = { { age = 500 } },
@@ -812,7 +780,6 @@ describe("TargetingProcess", function()
       assert.are.equal(0, #result)
     end)
 
-    -- Negative: not in area
     it("should not detect SAM contact outside area", function()
       local contact = makeSAMContact(constants.SENSORS.TK3_LONG_MOUNTAIN, {
         inArea = function() return false end,
@@ -824,7 +791,6 @@ describe("TargetingProcess", function()
       assert.are.equal(0, #result)
     end)
 
-    -- Negative: unrecognized sensor
     it("should not detect SAM with unrecognized sensor DBID", function()
       local contact = makeSAMContact(99999)
       local task = makeTask({ contactAge = 300, areas = { { "area-1" } } })
@@ -834,7 +800,6 @@ describe("TargetingProcess", function()
       assert.are.equal(0, #result)
     end)
 
-    -- Boundary: empty emissions table
     it("should not crash when contact emissions is empty table", function()
       local contact = makeContact({
         guid = "sam-empty-001",
@@ -849,7 +814,6 @@ describe("TargetingProcess", function()
       assert.are.equal(0, #result)
     end)
 
-    -- Boundary: nil emissions
     it("should not crash when contact emissions is nil", function()
       local contact = makeContact({
         guid = "sam-nil-001",
@@ -870,7 +834,6 @@ describe("TargetingProcess", function()
   -- ============================================================================
 
   describe("findMobileTargets", function()
-    -- Positive: finds mobile ground units
     it("should return guids of ground mobile contacts in area", function()
       local contact = makeContact({
         guid = "mobile-001",
@@ -886,7 +849,6 @@ describe("TargetingProcess", function()
       assert.are.equal("mobile-001", result[1])
     end)
 
-    -- Positive: sets posture to H
     it("should set posture to H for found mobile targets", function()
       local contact = makeContact({
         guid = "mobile-002",
@@ -901,7 +863,6 @@ describe("TargetingProcess", function()
       assert.are.equal("H", contact.posture)
     end)
 
-    -- Negative: not ground type
     it("should not return non-ground contacts", function()
       local contact = makeContact({
         guid = "air-001",
@@ -915,7 +876,6 @@ describe("TargetingProcess", function()
       assert.are.equal(0, #result)
     end)
 
-    -- Negative: not in area
     it("should not return mobile targets outside area", function()
       local contact = makeContact({
         guid = "mobile-003",
@@ -929,7 +889,6 @@ describe("TargetingProcess", function()
       assert.are.equal(0, #result)
     end)
 
-    -- Negative: contact age exceeds threshold
     it("should not return mobile contacts older than contactAge", function()
       local contact = makeContact({
         guid = "mobile-004",
@@ -950,7 +909,6 @@ describe("TargetingProcess", function()
   -- ============================================================================
 
   describe("findC2", function()
-    -- Positive: finds ROCC
     it("should return guid of ROCC contact in area", function()
       local contact = makeContact({
         guid = "rocc-001",
@@ -966,7 +924,6 @@ describe("TargetingProcess", function()
       assert.are.equal("rocc-001", result[1])
     end)
 
-    -- Positive: finds TAAOC
     it("should return guid of TAAOC contact in area", function()
       local contact = makeContact({
         guid = "taaoc-001",
@@ -982,7 +939,6 @@ describe("TargetingProcess", function()
       assert.are.equal("taaoc-001", result[1])
     end)
 
-    -- Negative: non-C2 description
     it("should not return contacts without ROCC or TAAOC in description", function()
       local contact = makeContact({
         guid = "building-001",
@@ -996,7 +952,6 @@ describe("TargetingProcess", function()
       assert.are.equal(0, #result)
     end)
 
-    -- Negative: C2 not in area
     it("should not return C2 contacts outside area", function()
       local contact = makeContact({
         guid = "rocc-002",
@@ -1010,7 +965,6 @@ describe("TargetingProcess", function()
       assert.are.equal(0, #result)
     end)
 
-    -- Negative: contact age exceeds threshold
     it("should not return C2 contacts older than contactAge", function()
       local contact = makeContact({
         guid = "rocc-old-001",
@@ -1025,7 +979,6 @@ describe("TargetingProcess", function()
       assert.are.equal(0, #result)
     end)
 
-    -- Negative: missing lastDetections
     it("should not return C2 contacts without lastDetections", function()
       local contact = makeContact({
         guid = "rocc-nodetect-001",
@@ -1046,7 +999,6 @@ describe("TargetingProcess", function()
   -- ============================================================================
 
   describe("findNavalTargets", function()
-    -- Positive: finds naval contacts in area within contact age
     it("should return naval contacts in area within contact age", function()
       local contact = makeContact({
         guid = "ship-001",
@@ -1079,7 +1031,6 @@ describe("TargetingProcess", function()
       assert.are.equal(0, #result)
     end)
 
-    -- Negative: contact age exceeds threshold
     it("should not return naval contacts with expired contact age", function()
       local contact = makeContact({
         guid = "ship-003",
@@ -1097,7 +1048,6 @@ describe("TargetingProcess", function()
       assert.are.equal(0, #result)
     end)
 
-    -- Negative: not typed 2 (not naval)
     it("should not return non-naval contacts", function()
       local contact = makeContact({
         guid = "ground-001",
@@ -1115,7 +1065,6 @@ describe("TargetingProcess", function()
       assert.are.equal(0, #result)
     end)
 
-    -- Negative: not in area
     it("should not return naval contacts outside area", function()
       local contact = makeContact({
         guid = "ship-006",
@@ -1139,7 +1088,6 @@ describe("TargetingProcess", function()
   -- ============================================================================
 
   describe("findRadioDirection", function()
-    -- Positive: finds targets near radio sources
     it("should return targets near radio transmission sources", function()
       local contact = makeContact({
         guid = "mobile-radio-001",
@@ -1174,7 +1122,6 @@ describe("TargetingProcess", function()
       assert.are.equal(1, #result)
     end)
 
-    -- Negative: no config or transmissions
     it("should return empty table when config is nil", function()
       local contact = makeContact({ guid = "c-001", typed = 8, inArea = function() return true end })
       local task = makeTask({ areas = { { "area-1" } } })
@@ -1205,7 +1152,6 @@ describe("TargetingProcess", function()
       assert.are.equal(0, #result)
     end)
 
-    -- Negative: target out of range
     it("should not return targets beyond max SIGINT range", function()
       local contact = makeContact({
         guid = "mobile-radio-003",
@@ -1239,7 +1185,6 @@ describe("TargetingProcess", function()
       assert.are.equal(0, #result)
     end)
 
-    -- Negative: detection level below threshold
     it("should not return targets when detection level is below threshold", function()
       local contact = makeContact({
         guid = "mobile-radio-004",
@@ -1273,7 +1218,6 @@ describe("TargetingProcess", function()
       assert.are.equal(0, #result)
     end)
 
-    -- Negative: contact age exceeds threshold (mobile branch filtered by findGroundTargets)
     it("should not return mobile targets older than contactAge", function()
       local contact = makeContact({
         guid = "mobile-radio-old-001",
@@ -1325,7 +1269,6 @@ describe("TargetingProcess", function()
       })
     end
 
-    -- Positive: naval hits ask for a WZ-8 on the resolved contact
     it("should request WZ-8 tracking for findNavalTargets results", function()
       local ship = makeShip("ship-001")
 
@@ -1336,7 +1279,6 @@ describe("TargetingProcess", function()
       assert.are.equal(ship, requests[1].target)
     end)
 
-    -- Positive: radio direction hits ask for a BZK-005 on the contact from ScenEdit_GetContact
     it("should request BZK-005 tracking for findRadioDirection results", function()
       local contact = makeContact({
         guid = "radio-001",
@@ -1364,7 +1306,6 @@ describe("TargetingProcess", function()
       assert.are.equal(contact, requests[1].target)
     end)
 
-    -- Boundary: only the lead target of a filter is requested
     it("should request tracking for the lead target only", function()
       local leadShip = makeShip("ship-lead")
 
@@ -1378,7 +1319,6 @@ describe("TargetingProcess", function()
       assert.are.equal(leadShip, requests[1].target)
     end)
 
-    -- Negative: filters without a tracking platform raise no request
     it("should not request tracking for findInfantry results", function()
       local contact = makeContact({
         guid = "infantry-001",
@@ -1393,14 +1333,12 @@ describe("TargetingProcess", function()
       assert.are.equal(0, #requests)
     end)
 
-    -- Negative: an empty filter result raises no request
     it("should not request tracking when the filter finds nothing", function()
       local _, requests = runFilter("findNavalTargets", { contacts = {}, task = makeTask() })
 
       assert.are.equal(0, #requests)
     end)
 
-    -- Negative: targeting is a query; the recon queue is left for Recon.trackTargets
     it("should not touch the recon queue or sweep the side", function()
       local vpGetSideStub = trackStub(stub(GameApi, "VP_GetSide"))
       local trackTargetStub = trackStub(stub(Recon, "trackTarget"))
@@ -1413,7 +1351,6 @@ describe("TargetingProcess", function()
       assert.are.equal(0, #plannerState.recon.queue)
     end)
 
-    -- Boundary: fixed targets never ask for tracking
     it("should return no tracking requests for fixed targets", function()
       local _, requests = TargetingProcess.processTargets(makeConfig(), makePlannerState(), {
         contacts = {},
@@ -1440,7 +1377,6 @@ describe("TargetingProcess", function()
       }))
     end)
 
-    -- Positive: valid target with BDA and recent detection
     it("should return true for target with BDA and recent detection", function()
       local target = makeContact({
         type_description = "Runway (3000m)",
@@ -1454,7 +1390,6 @@ describe("TargetingProcess", function()
       assert.is_true(result)
     end)
 
-    -- Positive: first wave accepts all targets
     it("should return true for any target when isFirstWave is true", function()
       local target = makeContact({
         type_description = "Building",
@@ -1468,7 +1403,6 @@ describe("TargetingProcess", function()
       assert.is_true(result)
     end)
 
-    -- Positive: helipad with embarked aircraft
     it("should return true for helipad with embarked aircraft", function()
       getUnitStub.returns({
         embarkedUnits = { Aircraft = { "helo-001" } },
@@ -1486,7 +1420,6 @@ describe("TargetingProcess", function()
       assert.is_true(result)
     end)
 
-    -- Negative: heavily damaged target
     it("should return false for heavily damaged target", function()
       local target = makeContact({
         type_description = "Runway (3000m)",
@@ -1500,7 +1433,6 @@ describe("TargetingProcess", function()
       assert.is_false(result)
     end)
 
-    -- Negative: actual unit not found
     it("should return false when actual unit is not found", function()
       getUnitStub.returns(nil)
 
@@ -1516,7 +1448,6 @@ describe("TargetingProcess", function()
       assert.is_false(result)
     end)
 
-    -- Negative: contact age exceeds threshold
     it("should return false when contact age exceeds threshold", function()
       local target = makeContact({
         type_description = "Runway (3000m)",
@@ -1530,7 +1461,6 @@ describe("TargetingProcess", function()
       assert.is_false(result)
     end)
 
-    -- Negative: helipad without embarked aircraft (and not first wave)
     it("should return false for helipad without embarked aircraft", function()
       local target = makeContact({
         type_description = "Helipad",
@@ -1544,7 +1474,6 @@ describe("TargetingProcess", function()
       assert.is_false(result)
     end)
 
-    -- Negative: nil BDA
     it("should return false when BDA is nil", function()
       local target = makeContact({
         type_description = "Runway (3000m)",
@@ -1564,7 +1493,6 @@ describe("TargetingProcess", function()
   -- ============================================================================
 
   describe("evaluateTargetsDamage", function()
-    -- Positive: returns evaluated targets
     it("should return targets that pass BDA evaluation", function()
       local target = makeContact({
         guid = "eval-001",
@@ -1587,7 +1515,6 @@ describe("TargetingProcess", function()
       assert.are.equal("eval-001", result[1])
     end)
 
-    -- Positive: first wave includes all targets
     it("should include all targets for first wave", function()
       local target = makeContact({
         guid = "eval-002",
@@ -1609,7 +1536,6 @@ describe("TargetingProcess", function()
       assert.are.equal(1, #result)
     end)
 
-    -- Negative: contact not found
     it("should skip targets when contact is not found", function()
       trackStub(stub(GameApi, "ScenEdit_GetContact").returns(nil))
 
@@ -1620,7 +1546,6 @@ describe("TargetingProcess", function()
       assert.are.equal(0, #result)
     end)
 
-    -- Boundary: empty target list
     it("should return empty table for empty target list", function()
       local task = makeTask({ list = {}, contactAge = 300 })
 
@@ -1629,7 +1554,6 @@ describe("TargetingProcess", function()
       assert.are.equal(0, #result)
     end)
 
-    -- Boundary: nil target list
     it("should return empty table when target list is nil", function()
       local task = { target = { list = nil, contactAge = 300 } }
 
@@ -1644,7 +1568,6 @@ describe("TargetingProcess", function()
   -- ============================================================================
 
   describe("filterTargetsByTypeAndBase", function()
-    -- Positive: matches by base name and subType
     it("should return targets matching base name and subType", function()
       local targetlist = {
         makeTargetEntry({ name = "Hsinchu/Runway (3000m)", subType = "Runway (3000m)", guid = "t-001" }),
@@ -1660,7 +1583,6 @@ describe("TargetingProcess", function()
       assert.are.equal("t-001", result[1])
     end)
 
-    -- Positive: matches without baseName (all bases)
     it("should match all bases when baseName is nil", function()
       local targetlist = {
         makeTargetEntry({ name = "Hsinchu/Runway (3000m)", subType = "Runway (3000m)", guid = "t-001" }),
@@ -1675,7 +1597,6 @@ describe("TargetingProcess", function()
       assert.are.equal(2, #result)
     end)
 
-    -- Positive: matches multiple subTypes
     it("should match targets with any of the specified subTypes", function()
       local targetlist = {
         makeTargetEntry({ name = "Hsinchu/Shelter", subType = "Shelter", guid = "t-001" }),
@@ -1691,7 +1612,6 @@ describe("TargetingProcess", function()
       assert.are.equal(2, #result)
     end)
 
-    -- Negative: no matching baseName
     it("should return empty when no baseName matches", function()
       local targetlist = {
         makeTargetEntry({ name = "Hsinchu/Runway (3000m)", subType = "Runway (3000m)", guid = "t-001" }),
@@ -1705,7 +1625,6 @@ describe("TargetingProcess", function()
       assert.are.equal(0, #result)
     end)
 
-    -- Negative: no matching subType
     it("should return empty when no subType matches", function()
       local targetlist = {
         makeTargetEntry({ name = "Hsinchu/Runway (3000m)", subType = "Runway (3000m)", guid = "t-001" }),
@@ -1719,7 +1638,6 @@ describe("TargetingProcess", function()
       assert.are.equal(0, #result)
     end)
 
-    -- Boundary: empty targetlist
     it("should return empty for empty targetlist", function()
       local result = TargetingProcess.filterTargetsByTypeAndBase({}, {
         { baseName = "Hsinchu", subTypes = { "Runway" } },
@@ -1728,7 +1646,6 @@ describe("TargetingProcess", function()
       assert.are.equal(0, #result)
     end)
 
-    -- Boundary: empty queryParams
     it("should return empty for empty queryParams", function()
       local targetlist = {
         makeTargetEntry({ guid = "t-001" }),
@@ -1745,7 +1662,6 @@ describe("TargetingProcess", function()
   -- ============================================================================
 
   describe("processTargets", function()
-    -- Positive: routes to dynamic processing when filterNames present
     it("should use dynamic processing when filterNames are present", function()
       local contact = makeContact({
         guid = "infantry-proc-001",
@@ -1767,7 +1683,6 @@ describe("TargetingProcess", function()
       assert.are.equal(1, #result)
     end)
 
-    -- Positive: routes to fixed processing when no filterNames
     it("should use fixed processing when filterNames are absent", function()
       local plannerState = makePlannerState({
         targetlist = {
@@ -1799,7 +1714,6 @@ describe("TargetingProcess", function()
       assert.are.equal(1, #result)
     end)
 
-    -- Negative: nil targetConfig
     it("should return empty when targetConfig is nil", function()
       local targetTemplate = {}
       local result = TargetingProcess.processTargets(makeConfig(), makePlannerState(), { contacts = {}, targetConfig = targetTemplate })
@@ -1807,7 +1721,6 @@ describe("TargetingProcess", function()
       assert.are.equal(0, #result)
     end)
 
-    -- Boundary: empty filterNames falls through to fixed processing
     it("should use fixed processing when filterNames is empty table", function()
       local plannerState = makePlannerState({
         targetlist = {
@@ -1840,7 +1753,6 @@ describe("TargetingProcess", function()
       assert.are.equal(1, #result)
     end)
 
-    -- Positive: combines results from multiple dynamic filter functions
     it("should combine results from multiple dynamic filter functions", function()
       local infantryContact = makeContact({
         guid = "infantry-dyn-002",
@@ -1871,7 +1783,6 @@ describe("TargetingProcess", function()
       assert.are.equal(2, #result)
     end)
 
-    -- Negative: unknown dynamic filter function
     it("should warn and skip unknown dynamic filter function names", function()
       local config = makeConfig()
       local plannerState = makePlannerState()
@@ -1887,7 +1798,6 @@ describe("TargetingProcess", function()
       assert.stub(warnStub).was.called(1)
     end)
 
-    -- Negative: fixed target objs is nil
     it("should return empty when fixed target objs is nil", function()
       local config = makeConfig()
       local plannerState = makePlannerState()
@@ -1901,7 +1811,6 @@ describe("TargetingProcess", function()
       assert.are.equal(0, #result)
     end)
 
-    -- Negative: no matching fixed targets
     it("should return empty when no fixed targets match query", function()
       local config = makeConfig()
       local plannerState = makePlannerState({

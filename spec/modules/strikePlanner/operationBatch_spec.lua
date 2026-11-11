@@ -81,7 +81,6 @@ describe("OperationBatch", function()
   -- ============================================================================
 
   describe("add", function()
-    -- Positive: the batch carries the recon entry's identity for the builders
     it("should append a batch stamped with the entry's end time and type", function()
       local batches = {}
       local reconEntry = { type = "SIGINT", endTime = "2026-02-14 09:30:00" }
@@ -97,7 +96,6 @@ describe("OperationBatch", function()
       assert.are.equal(operations, batches[1].operations)
     end)
 
-    -- Positive: batches accumulate in insertion order
     it("should keep earlier batches in place", function()
       local first = makeOperationBatch()
       local reconEntry = { type = "UAV", endTime = "2026-02-14 10:00:00" }
@@ -115,7 +113,6 @@ describe("OperationBatch", function()
   -- ============================================================================
 
   describe("run selection", function()
-    -- Positive: only unexecuted operations of the requested type are attempted
     it("should hand only unexecuted operations of the requested type to tryInsert", function()
       local airOp = makeOperation({ type = "air" })
       local groundOp = makeOperation({ type = "ground" })
@@ -130,7 +127,6 @@ describe("OperationBatch", function()
       assert.are.equal(batch, calls[1].operationBatch)
     end)
 
-    -- Negative: a closed batch is never scanned again
     it("should skip batches already marked executed", function()
       local batch = makeOperationBatch({ executed = true })
       local params, calls = makeRunParams(SUCCESS_OUTCOME)
@@ -142,7 +138,6 @@ describe("OperationBatch", function()
       assert.is_false(result.hasExecutedAny)
     end)
 
-    -- Negative: batches without an operations array are tolerated
     it("should skip batches with nil operations", function()
       local batch = makeOperationBatch()
       batch.operations = nil
@@ -153,7 +148,6 @@ describe("OperationBatch", function()
       assert.are.equal(0, #calls)
     end)
 
-    -- Positive: operations are collected across batches
     it("should attempt operations across multiple batches", function()
       local batches = {
         makeOperationBatch({ operations = { makeOperation() } }),
@@ -167,7 +161,6 @@ describe("OperationBatch", function()
       assert.are.equal(3, #result.entries)
     end)
 
-    -- Boundary: empty batch list
     it("should return an empty result for an empty batch list", function()
       local params, calls = makeRunParams(SUCCESS_OUTCOME)
 
@@ -184,7 +177,6 @@ describe("OperationBatch", function()
   -- ============================================================================
 
   describe("run observation window", function()
-    -- Negative: not due yet, no attempt and no entry
     it("should skip silently before the trigger time", function()
       local batch = makeOperationBatch()
       local params, calls = makeRunParams(SUCCESS_OUTCOME, { currentTime = TRIGGER_TIME - 1 })
@@ -196,7 +188,6 @@ describe("OperationBatch", function()
       assert.is_false(batch.operations[1].executed)
     end)
 
-    -- Boundary: the window opens exactly at the trigger time
     it("should attempt exactly at the trigger time", function()
       local params, calls = makeRunParams(SUCCESS_OUTCOME, { currentTime = TRIGGER_TIME })
 
@@ -205,7 +196,6 @@ describe("OperationBatch", function()
       assert.are.equal(1, #calls)
     end)
 
-    -- Boundary: the last second of the window still counts as open
     it("should attempt exactly at the window deadline", function()
       local params, calls = makeRunParams(SUCCESS_OUTCOME, { currentTime = TRIGGER_TIME + WINDOW_SEC })
 
@@ -214,7 +204,6 @@ describe("OperationBatch", function()
       assert.are.equal(1, #calls)
     end)
 
-    -- Boundary: one second past the deadline expires the operation
     it("should expire and abandon one second past the window deadline", function()
       local operation = makeOperation()
       local batch = makeOperationBatch({ operations = { operation } })
@@ -232,7 +221,6 @@ describe("OperationBatch", function()
       assert.is_false(result.hasExecutedAny)
     end)
 
-    -- Positive: the batch delay pushes the whole window back
     it("should shift the window by the batch delay", function()
       local batch = makeOperationBatch({ delay = 600 })
 
@@ -245,7 +233,6 @@ describe("OperationBatch", function()
       assert.are.equal(1, #dueCalls)
     end)
 
-    -- Boundary: a batch authored without a delay is treated as zero delay
     it("should treat a missing delay as zero", function()
       local batch = makeOperationBatch()
       batch.delay = nil
@@ -262,7 +249,6 @@ describe("OperationBatch", function()
   -- ============================================================================
 
   describe("run outcome policy", function()
-    -- Positive: success marks the operation executed and reports it
     it("should mark the operation executed on success", function()
       local operation = makeOperation()
       local batch = makeOperationBatch({ operations = { operation } })
@@ -278,7 +264,6 @@ describe("OperationBatch", function()
       assert.are.equal(SUCCESS_OUTCOME, result.entries[1].outcome)
     end)
 
-    -- Positive: the batch closes once its last operation executes
     it("should close the batch when all operations have executed", function()
       local batch = makeOperationBatch({
         operations = { makeOperation({ executed = true }), makeOperation() }
@@ -290,7 +275,6 @@ describe("OperationBatch", function()
       assert.is_true(batch.executed)
     end)
 
-    -- Negative: the batch stays open while other operations remain
     it("should keep the batch open while another operation is still pending", function()
       local batch = makeOperationBatch({
         operations = { makeOperation(), makeOperation({ type = "ground" }) }
@@ -303,7 +287,6 @@ describe("OperationBatch", function()
       assert.is_false(batch.executed)
     end)
 
-    -- Positive: a retryable reason keeps the operation in place for the next tick
     it("should keep a retryable operation pending and report it as observing", function()
       local operation = makeOperation()
       local batch = makeOperationBatch({ operations = { operation } })
@@ -320,7 +303,6 @@ describe("OperationBatch", function()
       assert.are.equal("retry_me", result.entries[1].fields.reason)
     end)
 
-    -- Negative: a terminal reason drops the operation from its batch
     it("should abandon an operation with a non-retryable reason", function()
       local operation = makeOperation()
       local sibling = makeOperation({ type = "ground" })
@@ -336,7 +318,6 @@ describe("OperationBatch", function()
       assert.are.equal("give_up", result.entries[1].fields.reason)
     end)
 
-    -- Negative: an outcome without a reason is treated as terminal
     it("should abandon an operation whose failure carries no reason", function()
       local batch = makeOperationBatch()
       local params = makeRunParams({ success = false, tag = "FAIL" })
@@ -348,7 +329,6 @@ describe("OperationBatch", function()
       assert.is_nil(result.entries[1].fields.reason)
     end)
 
-    -- Positive: several operations of one batch can be abandoned in the same pass
     it("should remove every abandoned operation when a whole batch fails in one pass", function()
       local op1 = makeOperation()
       local op2 = makeOperation()
@@ -363,7 +343,6 @@ describe("OperationBatch", function()
       assert.is_true(batch.executed)
     end)
 
-    -- Positive: identical-looking siblings are told apart by identity
     it("should remove only the failed operation when siblings look identical", function()
       local op1 = makeOperation()
       local op2 = makeOperation()
@@ -383,7 +362,6 @@ describe("OperationBatch", function()
       assert.are.equal(op2, batch.operations[1])
     end)
 
-    -- Positive: mixed outcomes are reported per operation in order
     it("should report each operation's outcome in batch order", function()
       local batch = makeOperationBatch({ operations = { makeOperation(), makeOperation(), makeOperation() } })
       local outcomes = { SUCCESS_OUTCOME, RETRYABLE_OUTCOME, TERMINAL_OUTCOME }
@@ -409,7 +387,6 @@ describe("OperationBatch", function()
   -- ============================================================================
 
   describe("run entry fields", function()
-    -- Positive: identity columns and outcome counters land in one row
     it("should merge operation identity with the outcome fields", function()
       local batch = makeOperationBatch({ type = "UAV", time = BATCH_TIME })
       local params = makeRunParams(SUCCESS_OUTCOME)
@@ -422,7 +399,6 @@ describe("OperationBatch", function()
       assert.are.equal("1/1", fields.packages)
     end)
 
-    -- Boundary: an operation without a template still gets a row
     it("should label a template-less operation as unknown", function()
       local operation = makeOperation()
       operation.template = nil
@@ -434,7 +410,6 @@ describe("OperationBatch", function()
       assert.are.equal("unknown", result.entries[1].fields.operation)
     end)
 
-    -- Negative: the outcome's own fields table is not mutated
     it("should not write state or identity into the outcome's fields table", function()
       local outcome = { success = false, tag = "SKIP", reason = "retry_me", fields = { targets = 0 } }
       local params = makeRunParams(outcome)
@@ -451,7 +426,6 @@ describe("OperationBatch", function()
   -- ============================================================================
 
   describe("findMostRecentSnapshot", function()
-    -- Positive: finds most recent past batch and classifies operations
     it("should find most recent past batch and classify operations", function()
       local airOperation = makeOperation({ type = "air" })
       local groundOperation = makeOperation({ type = "ground" })
@@ -470,7 +444,6 @@ describe("OperationBatch", function()
       assert.are.equal("2026-02-14 08:00:00", snapshot.mostRecentTime)
     end)
 
-    -- Positive: finds next batch time from future batches
     it("should find next batch time from future batches", function()
       local batches = {
         makeOperationBatch({ time = "2026-02-14 06:00:00" }),
@@ -485,7 +458,6 @@ describe("OperationBatch", function()
       assert.are.equal("2026-02-14 06:00:00", snapshot.mostRecentTime)
     end)
 
-    -- Positive: picks latest past batch from unordered batches
     it("should pick latest past batch when batches are not in time order", function()
       local laterOperation = makeOperation({ type = "air" })
       local batches = {
@@ -502,7 +474,6 @@ describe("OperationBatch", function()
       assert.are.equal("2026-02-14 10:00:00", snapshot.mostRecentTime)
     end)
 
-    -- Positive: picks earliest future batch as nextOperationBatchTime
     it("should pick earliest future batch as nextOperationBatchTime when batches are unordered", function()
       local batches = {
         makeOperationBatch({ time = "2026-02-14 18:00:00" }),
@@ -517,7 +488,6 @@ describe("OperationBatch", function()
       assert.are.equal("2026-02-14 06:00:00", snapshot.mostRecentTime)
     end)
 
-    -- Negative: empty batches
     it("should return empty snapshot for an empty batch list", function()
       trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(1000))
 
@@ -529,7 +499,6 @@ describe("OperationBatch", function()
       assert.is_nil(snapshot.mostRecentTime)
     end)
 
-    -- Negative: GameApi returns nil
     it("should return empty snapshot when GameApi returns nil", function()
       trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(nil))
 
@@ -540,7 +509,6 @@ describe("OperationBatch", function()
       assert.is_nil(snapshot.mostRecentTime)
     end)
 
-    -- Boundary: all batches in future
     it("should return no operations but a nextOperationBatchTime when all batches are in the future", function()
       local batches = {
         makeOperationBatch({ time = "2026-02-14 12:00:00" }),
@@ -556,7 +524,6 @@ describe("OperationBatch", function()
       assert.is_nil(snapshot.mostRecentTime)
     end)
 
-    -- Boundary: all batches in past
     it("should return no nextOperationBatchTime when all batches are in the past", function()
       local batches = {
         makeOperationBatch({ time = "2026-02-14 06:00:00" }),
@@ -570,7 +537,6 @@ describe("OperationBatch", function()
       assert.are.equal("2026-02-14 08:00:00", snapshot.mostRecentTime)
     end)
 
-    -- Boundary: batch with nil operations
     it("should handle a batch with nil operations", function()
       local batch = makeOperationBatch({ time = "2026-02-14 08:00:00" })
       batch.operations = nil
@@ -583,7 +549,6 @@ describe("OperationBatch", function()
       assert.are.equal("2026-02-14 08:00:00", snapshot.mostRecentTime)
     end)
 
-    -- Boundary: batch at exactly current time counts as past
     it("should treat a batch at exactly current time as past", function()
       local operation = makeOperation({ type = "ground" })
       local exactTime = "2026-02-14 08:00:00"
@@ -602,7 +567,6 @@ describe("OperationBatch", function()
   -- ============================================================================
 
   describe("isScheduled", function()
-    -- Positive: exact match
     it("should find exact match by template name and type", function()
       local operation = makeOperation({ type = "air", template = { name = "AIR/STRIKE/AB/W/1" } })
       local batch = makeOperationBatch({ operations = { operation } })
@@ -610,7 +574,6 @@ describe("OperationBatch", function()
       assert.is_true(OperationBatch.isScheduled({ batch }, "AIR/STRIKE/AB/W/1", "air"))
     end)
 
-    -- Positive: searches across multiple batches
     it("should search across multiple batches and operations", function()
       local targetOperation = makeOperation({ type = "ground", template = { name = "INFRA/2" } })
       local batches = {
@@ -624,7 +587,6 @@ describe("OperationBatch", function()
       assert.is_true(OperationBatch.isScheduled(batches, "INFRA/2", "ground"))
     end)
 
-    -- Negative: type mismatch
     it("should not match when type differs", function()
       local operation = makeOperation({ type = "ground", template = { name = "AIR/STRIKE/AB/W/1" } })
 
@@ -632,7 +594,6 @@ describe("OperationBatch", function()
         "AIR/STRIKE/AB/W/1", "air"))
     end)
 
-    -- Negative: name mismatch
     it("should not match when name differs", function()
       local operation = makeOperation({ type = "air", template = { name = "AIR/STRIKE/AB/W/1" } })
 
@@ -640,7 +601,6 @@ describe("OperationBatch", function()
         "AIR/STRIKE/AB/W/2", "air"))
     end)
 
-    -- Negative: nil template
     it("should skip operations with nil template", function()
       local operation = makeOperation()
       operation.template = nil
@@ -649,7 +609,6 @@ describe("OperationBatch", function()
         "air"))
     end)
 
-    -- Negative: nil operations
     it("should skip batches with nil operations", function()
       local batch = makeOperationBatch()
       batch.operations = nil
@@ -657,7 +616,6 @@ describe("OperationBatch", function()
       assert.is_false(OperationBatch.isScheduled({ batch }, "STRIKE/1", "air"))
     end)
 
-    -- Boundary: an unexecuted operation still counts as scheduled
     it("should count an unexecuted operation as scheduled", function()
       local pendingOperation = makeOperation({
         executed = false, type = "ground", template = { name = "GND/STRIKE/INFRA/ALL/1" },
@@ -673,7 +631,6 @@ describe("OperationBatch", function()
   -- ============================================================================
 
   describe("isPending", function()
-    -- Positive: a matching unexecuted operation exists
     it("should return true when a matching unexecuted operation exists", function()
       local batches = {
         makeOperationBatch({ operations = { makeOperation({ template = { name = "GND/STRIKE/C2/N/2" } }) } }),
@@ -682,7 +639,6 @@ describe("OperationBatch", function()
       assert.is_true(OperationBatch.isPending(batches, "GND/STRIKE/C2/N/2", "air"))
     end)
 
-    -- Negative: the matching operation is already executed
     it("should return false when the matching operation is already executed", function()
       local batches = {
         makeOperationBatch({ operations = { makeOperation({ executed = true, template = { name = "GND/STRIKE/C2/N/2" } }) } }),
@@ -691,7 +647,6 @@ describe("OperationBatch", function()
       assert.is_false(OperationBatch.isPending(batches, "GND/STRIKE/C2/N/2", "air"))
     end)
 
-    -- Negative: the operation type differs
     it("should return false when the operation type differs", function()
       local batches = {
         makeOperationBatch({ operations = { makeOperation({ type = "ground", template = { name = "GND/STRIKE/C2/N/2" } }) } }),
@@ -700,7 +655,6 @@ describe("OperationBatch", function()
       assert.is_false(OperationBatch.isPending(batches, "GND/STRIKE/C2/N/2", "air"))
     end)
 
-    -- Negative: no operation name matches
     it("should return false when no operation name matches", function()
       local batches = {
         makeOperationBatch({ operations = { makeOperation({ template = { name = "GND/STRIKE/C2/N/1" } }) } }),
@@ -709,7 +663,6 @@ describe("OperationBatch", function()
       assert.is_false(OperationBatch.isPending(batches, "GND/STRIKE/C2/N/2", "air"))
     end)
 
-    -- Positive: executed prior wave plus pending next wave across separate batches
     it("should find a pending operation across multiple batches", function()
       local batches = {
         makeOperationBatch({
@@ -724,7 +677,6 @@ describe("OperationBatch", function()
       assert.is_true(OperationBatch.isPending(batches, "GND/STRIKE/C2/N/2", "ground"))
     end)
 
-    -- Boundary: empty batches
     it("should return false for an empty batch list", function()
       assert.is_false(OperationBatch.isPending({}, "GND/STRIKE/C2/N/2", "air"))
     end)
@@ -735,7 +687,6 @@ describe("OperationBatch", function()
   -- ============================================================================
 
   describe("findLatestExecuted", function()
-    -- Positive: picks the highest wave number
     it("should find highest number with prefix search", function()
       local op1 = makeOperation({ executed = true, type = "air", template = { name = "AIR/STRIKE/AB/W/1" } })
       local op3 = makeOperation({ executed = true, type = "air", template = { name = "AIR/STRIKE/AB/W/3" } })
@@ -747,7 +698,6 @@ describe("OperationBatch", function()
       assert.are.equal(op3, found)
     end)
 
-    -- Positive: ties on wave number fall back to the later batch
     it("should pick latest time when prefix search finds same max number", function()
       local olderOperation = makeOperation({ executed = true, type = "air", template = { name = "AIR/STRIKE/AB/W/2" } })
       local newerOperation = makeOperation({ executed = true, type = "air", template = { name = "AIR/STRIKE/AB/W/2" } })
@@ -802,7 +752,6 @@ describe("OperationBatch", function()
       assert.are.equal(wave0, found)
     end)
 
-    -- Negative: prefix search skips operations that are not yet executed
     it("should skip unexecuted operations in prefix search", function()
       local pendingOperation = makeOperation({ executed = false, type = "air", template = { name = "AIR/STRIKE/AB/W/3" } })
 
@@ -812,7 +761,6 @@ describe("OperationBatch", function()
       assert.is_nil(found)
     end)
 
-    -- Positive: prefix search picks the highest executed number, ignoring unexecuted ones
     it("should ignore unexecuted higher-numbered ops and pick highest executed", function()
       local executedOp1 = makeOperation({ executed = true, type = "air", template = { name = "AIR/STRIKE/AB/W/1" } })
       local pendingOp3 = makeOperation({ executed = false, type = "air", template = { name = "AIR/STRIKE/AB/W/3" } })
@@ -823,7 +771,6 @@ describe("OperationBatch", function()
       assert.are.equal(executedOp1, found)
     end)
 
-    -- Negative: prefix search no matches
     it("should return nil for prefix search with no matches", function()
       local operation = makeOperation({ type = "air", template = { name = "SEAD/1" } })
 
@@ -833,7 +780,6 @@ describe("OperationBatch", function()
       assert.is_nil(found)
     end)
 
-    -- Negative: prefix search ignores non-numeric suffix
     it("should ignore non-numeric suffix in prefix search", function()
       local operation = makeOperation({ executed = true, type = "air", template = { name = "AIR/STRIKE/AB/W/abc" } })
 
@@ -843,7 +789,6 @@ describe("OperationBatch", function()
       assert.is_nil(found)
     end)
 
-    -- Negative: prefix search filters by type
     it("should filter by type in prefix search", function()
       local groundOperation = makeOperation({ executed = true, type = "ground", template = { name = "AIR/STRIKE/AB/W/5" } })
 

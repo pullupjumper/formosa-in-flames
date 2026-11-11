@@ -291,7 +291,6 @@ end
 ---@param entry SBJ__ReconUAVEntry
 ---@return SBJ__LogResult|nil # Outcome row, or nil if no logging needed
 local function processUAVEntry(processingCtx, entry)
-  -- Phase 1: Launch reconnaissance units when time comes
   if not entry.hasLaunched then
     return startLaunchPhase(entry)
   end
@@ -300,18 +299,15 @@ local function processUAVEntry(processingCtx, entry)
     return nil
   end
 
-  -- Phase 2: In-flight management
   local reconUnit = GameApi.ScenEdit_GetUnit(entry.unitGUID)
   local isEndTimeReached = GameUtils.isAfterStartTime(entry.endTime)
 
-  -- Phase 2a: UAV destroyed or missing
   if not reconUnit then
     local success, result = resolveDestroyedUAVOutcome(entry, isEndTimeReached)
     settleReconMission(processingCtx, entry, success)
     return result
   end
 
-  -- Phase 2b: Still flying course
   if #reconUnit.course > 0 then
     return {
       tag = "SKIP",
@@ -319,7 +315,6 @@ local function processUAVEntry(processingCtx, entry)
     }
   end
 
-  -- Phase 2c: Course complete but endTime not reached
   if not isEndTimeReached then
     return {
       tag = "SKIP",
@@ -327,7 +322,6 @@ local function processUAVEntry(processingCtx, entry)
     }
   end
 
-  -- Phase 2d: Mission completion or continued tracking
   local shouldSettle, result = resolvePostCourseUAVAction(entry, reconUnit)
 
   if shouldSettle then

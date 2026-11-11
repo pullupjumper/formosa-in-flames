@@ -95,7 +95,6 @@ describe("FireSupportPlan", function()
   -- ============================================================================
 
   describe("matrix filtering", function()
-    -- Negative: finished matrix skipped
     it("should skip finished matrices", function()
       local plannerState = makePlannerState({ matrixFinished = true })
       local stubIsAfter = trackStub(stub(GameUtils, "isAfterStartTime"))
@@ -107,7 +106,6 @@ describe("FireSupportPlan", function()
       assert.stub(stubGetUnit).was_not.called()
     end)
 
-    -- Negative: non-activated matrix skipped
     it("should skip non-activated matrices", function()
       local plannerState = makePlannerState({ isActivated = false })
       local stubIsAfter = trackStub(stub(GameUtils, "isAfterStartTime"))
@@ -119,7 +117,6 @@ describe("FireSupportPlan", function()
       assert.stub(stubGetUnit).was_not.called()
     end)
 
-    -- Boundary: empty plan
     it("should handle empty fireSupportPlan without errors", function()
       local plannerState = { ground = { fireSupportPlan = {} } }
 
@@ -134,7 +131,6 @@ describe("FireSupportPlan", function()
   -- ============================================================================
 
   describe("task processing", function()
-    -- Negative: finished task skipped
     it("should skip finished tasks", function()
       local plannerState = makePlannerState({ taskFinished = true })
       local stubIsAfter = trackStub(stub(GameUtils, "isAfterStartTime"))
@@ -146,7 +142,6 @@ describe("FireSupportPlan", function()
       assert.stub(stubGetUnit).was_not.called()
     end)
 
-    -- Negative: start time not reached
     it("should skip tasks whose start time has not been reached", function()
       local plannerState = makePlannerState({})
       trackStub(stub(GameUtils, "isAfterStartTime").returns(false))
@@ -163,7 +158,6 @@ describe("FireSupportPlan", function()
   -- ============================================================================
 
   describe("launcher deployment", function()
-    -- Positive: each unit is handed to missileSystem by its ground state, system and name
     it("should send each launcher to its firing point through MissileSystem", function()
       local plannerState = makePlannerState({ launcherState = constants.MISSILE_UNIT_POSTURE.HIDE })
 
@@ -178,7 +172,6 @@ describe("FireSupportPlan", function()
       })
     end)
 
-    -- Positive: all units at firing point
     it("should set allLaunchersInPosition to true when all units are at STATIC state", function()
       local plannerState = makePlannerState({ launcherState = constants.MISSILE_UNIT_POSTURE.STATIC })
       local mockUnit = { guid = "UNIT-1", name = "Battery-1" }
@@ -193,7 +186,6 @@ describe("FireSupportPlan", function()
       assert.is_true(matrix.allLaunchersInPosition)
     end)
 
-    -- Boundary: destroyed unit is removed and the emptied task closes (dead unit cleanup)
     it("should remove destroyed unit, close emptied task and finish matrix", function()
       local plannerState = makePlannerState({})
       trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
@@ -211,7 +203,6 @@ describe("FireSupportPlan", function()
       assert.stub(stubAttack).was_not.called()
     end)
 
-    -- Boundary: a unit without runtime state is dropped like a destroyed one
     it("should remove a launcher that has no runtime context", function()
       local plannerState = makePlannerState({})
       plannerState.ground.missileSystemTypes.srbm.launchers["Battery-1"] = nil
@@ -225,7 +216,6 @@ describe("FireSupportPlan", function()
       assert.is_true(task.isFinished)
     end)
 
-    -- Negative: not at STATIC state
     it("should set allLaunchersInPosition to false when unit is not at STATIC state", function()
       local plannerState = makePlannerState({ launcherState = constants.MISSILE_UNIT_POSTURE.REPOSITIONING })
       local mockUnit = { guid = "UNIT-1", name = "Battery-1" }
@@ -239,7 +229,6 @@ describe("FireSupportPlan", function()
       assert.is_false(matrix.allLaunchersInPosition)
     end)
 
-    -- Boundary: mixed states across multiple units
     it("should set allLaunchersInPosition to false when any unit is not at STATIC state", function()
       local plannerState = makePlannerState({
         launcherNames = { "Battery-1", "Battery-2" }
@@ -268,7 +257,6 @@ describe("FireSupportPlan", function()
   -- ============================================================================
 
   describe("dead unit cleanup", function()
-    -- Positive: destroyed unit removed while the survivor fires
     it("should remove destroyed unit and let surviving unit fire", function()
       local plannerState = makePlannerState({
         launcherNames = { "Battery-1", "Battery-2" }
@@ -295,7 +283,6 @@ describe("FireSupportPlan", function()
       assert.is_true(task.isFinished)
     end)
 
-    -- Positive: emptied task no longer blocks sibling task strikes in the same matrix
     it("should not block sibling task strike when another task loses all units", function()
       local plannerState = makePlannerState({})
       table.insert(plannerState.ground.fireSupportPlan["FSEM-1"].fireSupportTasks, {
@@ -339,7 +326,6 @@ describe("FireSupportPlan", function()
   -- ============================================================================
 
   describe("strike execution", function()
-    -- Positive: attack succeeds and marks task finished
     it("should call attackContacts and mark task finished when result > 0", function()
       local plannerState = makePlannerState({ launcherState = constants.MISSILE_UNIT_POSTURE.STATIC })
 
@@ -357,7 +343,6 @@ describe("FireSupportPlan", function()
       assert.is_true(task.isFinished)
     end)
 
-    -- Positive: each launcher attacks with the weapon its config names
     it("should pair each launcher with its configured weapon for attackContacts", function()
       local plannerState = makePlannerState({
         launcherState = constants.MISSILE_UNIT_POSTURE.STATIC,
@@ -380,7 +365,6 @@ describe("FireSupportPlan", function()
       }, stubAttack.calls[1].vals[1].attackingUnits)
     end)
 
-    -- Negative: attack returns 0
     it("should not mark task finished when attackContacts returns 0", function()
       local plannerState = makePlannerState({ launcherState = constants.MISSILE_UNIT_POSTURE.STATIC })
 
@@ -394,7 +378,6 @@ describe("FireSupportPlan", function()
       assert.is_false(task.isFinished)
     end)
 
-    -- Positive: target threshold is handled before FSP execution
     it("should pass existing targets to attackContacts without checking minTargetCount", function()
       local plannerState = makePlannerState({
         launcherState = constants.MISSILE_UNIT_POSTURE.STATIC,
@@ -415,7 +398,6 @@ describe("FireSupportPlan", function()
       })
     end)
 
-    -- Negative: units not in position blocks all strikes
     it("should not execute strikes when launchers are not all in position", function()
       local plannerState = makePlannerState({ launcherState = constants.MISSILE_UNIT_POSTURE.HIDE })
       local mockUnit = { guid = "UNIT-1", name = "Battery-1" }
@@ -436,7 +418,6 @@ describe("FireSupportPlan", function()
   -- ============================================================================
 
   describe("stow window trigger", function()
-    -- Positive: non-SAM strike stamps stowStartTime on launchers
     it("should set stowStartTime on launchers after non-SAM strike succeeds", function()
       local plannerState = makePlannerState({ launcherState = constants.MISSILE_UNIT_POSTURE.STATIC })
       currentTimeStub.returns(5000)
@@ -450,7 +431,6 @@ describe("FireSupportPlan", function()
       assert.are.equal(5000, plannerState.ground.missileSystemTypes.srbm.launchers["Battery-1"].stowStartTime)
     end)
 
-    -- Negative: SAM strike does not stamp stowStartTime
     it("should not set stowStartTime when missile system is SAM", function()
       local plannerState = makePlannerState({
         missileSystemType = "SAM",
@@ -474,7 +454,6 @@ describe("FireSupportPlan", function()
       assert.is_nil(plannerState.ground.missileSystemTypes.sam.launchers["Battery-1"].stowStartTime)
     end)
 
-    -- Negative: zero-result strike leaves stowStartTime untouched
     it("should not set stowStartTime when attackContacts returns 0", function()
       local plannerState = makePlannerState({ launcherState = constants.MISSILE_UNIT_POSTURE.STATIC })
       currentTimeStub.returns(5000)
@@ -488,7 +467,6 @@ describe("FireSupportPlan", function()
       assert.is_nil(plannerState.ground.missileSystemTypes.srbm.launchers["Battery-1"].stowStartTime)
     end)
 
-    -- Boundary: existing stowStartTime is preserved
     it("should not overwrite existing stowStartTime when strike succeeds", function()
       local plannerState = makePlannerState({ launcherState = constants.MISSILE_UNIT_POSTURE.STATIC })
       plannerState.ground.missileSystemTypes.srbm.launchers["Battery-1"].stowStartTime = 1000
@@ -503,7 +481,6 @@ describe("FireSupportPlan", function()
       assert.are.equal(1000, plannerState.ground.missileSystemTypes.srbm.launchers["Battery-1"].stowStartTime)
     end)
 
-    -- Boundary: every launcher in a multi-unit task gets stowStartTime
     it("should set stowStartTime on every launcher in a multi-unit task", function()
       local plannerState = makePlannerState({
         launcherState = constants.MISSILE_UNIT_POSTURE.STATIC,
@@ -534,7 +511,6 @@ describe("FireSupportPlan", function()
   -- ============================================================================
 
   describe("matrix completion", function()
-    -- Positive: all tasks finished
     it("should mark matrix as finished when all tasks are finished", function()
       local plannerState = makePlannerState({ launcherState = constants.MISSILE_UNIT_POSTURE.STATIC })
 
@@ -550,7 +526,6 @@ describe("FireSupportPlan", function()
       assert.is_true(matrix.isFinished)
     end)
 
-    -- Positive: tasks pre-finished before strike
     it("should mark matrix finished when tasks were already finished before strike", function()
       local plannerState = makePlannerState({ taskFinished = true })
 
@@ -560,7 +535,6 @@ describe("FireSupportPlan", function()
       assert.is_true(matrix.isFinished)
     end)
 
-    -- Negative: some tasks not finished
     it("should not mark matrix as finished when some tasks are not finished", function()
       local plannerState = makePlannerState({ launcherState = constants.MISSILE_UNIT_POSTURE.STATIC })
       table.insert(plannerState.ground.fireSupportPlan["FSEM-1"].fireSupportTasks, {
@@ -596,7 +570,6 @@ describe("FireSupportPlan", function()
   -- ============================================================================
 
   describe("multiple matrices", function()
-    -- Positive: independent processing
     it("should process multiple matrices independently", function()
       local plannerState = makePlannerState({ launcherState = constants.MISSILE_UNIT_POSTURE.STATIC })
       plannerState.ground.fireSupportPlan["FSEM-2"] = {
@@ -638,7 +611,6 @@ describe("FireSupportPlan", function()
   -- ============================================================================
 
   describe("logging", function()
-    -- Positive: strike results logged
     it("should log strike results when attacks are executed", function()
       local plannerState = makePlannerState({ launcherState = constants.MISSILE_UNIT_POSTURE.STATIC })
 
@@ -656,7 +628,6 @@ describe("FireSupportPlan", function()
       assert.is_truthy(string.find(logMessage, "task=FST%-ALPHA action=strike fired=4"))
     end)
 
-    -- Positive: pending units logged
     it("should log pending info when launchers are not in position", function()
       local plannerState = makePlannerState({ launcherState = constants.MISSILE_UNIT_POSTURE.HIDE })
       local mockUnit = { guid = "UNIT-1", name = "Battery-1" }
@@ -676,7 +647,6 @@ describe("FireSupportPlan", function()
       assert.is_truthy(string.find(logMessage, "units=Battery%-1 reason=launchers_not_in_position"))
     end)
 
-    -- Positive: completion logged without strike info
     it("should log completion without strike info when tasks were pre-finished", function()
       local plannerState = makePlannerState({ taskFinished = true })
 
@@ -689,7 +659,6 @@ describe("FireSupportPlan", function()
       assert.is_falsy(string.find(logMessage, "action=strike"))
     end)
 
-    -- Negative: no log on empty plan
     it("should not log when no active matrices exist", function()
       local plannerState = { ground = { fireSupportPlan = {} } }
 
@@ -698,7 +667,6 @@ describe("FireSupportPlan", function()
       assert.stub(logStub).was_not.called()
     end)
 
-    -- Negative: no log when attack returns zero
     it("should not log when attack returns zero and units are in position", function()
       local plannerState = makePlannerState({ launcherState = constants.MISSILE_UNIT_POSTURE.STATIC })
 
@@ -711,7 +679,6 @@ describe("FireSupportPlan", function()
       assert.stub(logStub).was_not.called()
     end)
 
-    -- Positive: WARN dead_unit_cleanup carries removed unit names and closed-task flag
     it("should log WARN dead_unit_cleanup with removed unit names and taskClosed", function()
       local plannerState = makePlannerState({})
       trackStub(stub(GameUtils, "isAfterStartTime").returns(true))
@@ -728,7 +695,6 @@ describe("FireSupportPlan", function()
       assert.is_truthy(string.find(logMessage, "taskClosed=true"))
     end)
 
-    -- Positive: taskClosed=false when survivors keep the task open after cleanup
     it("should log taskClosed=false when surviving units remain after cleanup", function()
       local plannerState = makePlannerState({
         launcherNames = { "Battery-1", "Battery-2" }

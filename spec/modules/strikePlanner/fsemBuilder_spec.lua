@@ -210,7 +210,6 @@ describe("FsemBuilder", function()
     -- Early Exit
     -- ============================================================================
 
-    -- Negative: dynamicOperations disabled
     it("should return false when dynamic operations are disabled", function()
       local plannerState = {
         dynamicOperations = {
@@ -221,7 +220,6 @@ describe("FsemBuilder", function()
       assert.is_false(FsemBuilder.build(makeConfig(), plannerState, {}))
     end)
 
-    -- Negative: no ground operations available
     it("should return false when no ground operations are available", function()
       local airOperation = { type = "air", executed = false, template = { name = "AIR/1" } }
       local plannerState = makePlannerState({
@@ -237,7 +235,6 @@ describe("FsemBuilder", function()
       assert.stub(logStub).was_not.called()
     end)
 
-    -- Negative: trigger time not reached
     it("should skip operation when trigger time has not been reached", function()
       local reconEntry = makeReconEntry({ time = "2026-02-14 00:00:00", delay = 100 })
       local operation = { type = "ground", executed = false }
@@ -273,7 +270,6 @@ describe("FsemBuilder", function()
       -- Successful FSEM Creation
       -- ============================================================================
 
-      -- Positive: standard successful creation
       it("should create and insert FSEM when targets and launchers are available", function()
         local reconEntry = makeReconEntry()
         local operation = makeOperation()
@@ -293,7 +289,6 @@ describe("FsemBuilder", function()
         assert.are.equal(1, #fsem.fireSupportTasks)
       end)
 
-      -- Positive: FSEM structure fields
       it("should set FSEM fields correctly with isActivated true and strikeInterval 0", function()
         local reconEntry = makeReconEntry()
         local operation = makeOperation()
@@ -310,7 +305,6 @@ describe("FsemBuilder", function()
         assert.are.equal(0, fsem.strikeInterval)
       end)
 
-      -- Positive: createdAt stamped for stale retirement tracking
       it("should stamp createdAt with matrix start time on new FSEM", function()
         local reconEntry = makeReconEntry()
         local operation = makeOperation()
@@ -329,7 +323,6 @@ describe("FsemBuilder", function()
       -- Target Evaluation
       -- ============================================================================
 
-      -- Negative: insufficient targets
       it("should return false and keep operation pending when targets are insufficient", function()
         local reconEntry = makeReconEntry()
         local operation = makeOperation({ minTargetCount = 5 })
@@ -347,7 +340,6 @@ describe("FsemBuilder", function()
       -- ============================================================================
 
 
-      -- Negative: launcher already assigned to active FSEM
       it("should not create FSEM when launcher is already assigned to active FSEM", function()
         local reconEntry = makeReconEntry()
         local operation = makeOperation()
@@ -370,7 +362,6 @@ describe("FsemBuilder", function()
         assert.is_nil(next(plannerState.dynamicOperations.generatedOperations.ground))
       end)
 
-      -- Negative: unit not found in game
       it("should not create FSEM when launcher is not found in game", function()
         local reconEntry = makeReconEntry()
         local operation = makeOperation()
@@ -383,7 +374,6 @@ describe("FsemBuilder", function()
         assert.is_nil(next(plannerState.dynamicOperations.generatedOperations.ground))
       end)
 
-      -- Negative: battery state not found in plannerState
       it("should not create FSEM when launcher context is not found in plannerState", function()
         local reconEntry = makeReconEntry()
         local operation = makeOperation()
@@ -399,7 +389,6 @@ describe("FsemBuilder", function()
         assert.is_nil(next(plannerState.dynamicOperations.generatedOperations.ground))
       end)
 
-      -- Negative: battery not in HIDE state
       it("should not create FSEM when launcher is not in HIDE state", function()
         local reconEntry = makeReconEntry()
         local operation = makeOperation()
@@ -417,7 +406,6 @@ describe("FsemBuilder", function()
         assert.is_nil(next(plannerState.dynamicOperations.generatedOperations.ground))
       end)
 
-      -- Negative: low ammunition
       it("should not create FSEM when launcher has low ammunition", function()
         local reconEntry = makeReconEntry()
         local operation = makeOperation()
@@ -430,7 +418,6 @@ describe("FsemBuilder", function()
         assert.is_nil(next(plannerState.dynamicOperations.generatedOperations.ground))
       end)
 
-      -- Boundary: finished/inactive FSEM should not block assignment
       it("should treat launchers in finished or inactive FSEMs as available", function()
         local reconEntry = makeReconEntry()
         local operation = makeOperation()
@@ -466,7 +453,6 @@ describe("FsemBuilder", function()
       -- FSEM Construction Edge Cases
       -- ============================================================================
 
-      -- Positive: partial launcher availability
       it("should create FSEM with only available launchers when some are unavailable", function()
         local reconEntry = makeReconEntry()
         local operation = makeOperation({
@@ -494,7 +480,6 @@ describe("FsemBuilder", function()
         assert.are.same({ "Battery-1", "Battery-3" }, fsem.fireSupportTasks[1].launcherNames)
       end)
 
-      -- Boundary: same launcher referenced by multiple FSTs
       it("should prevent same launcher from being assigned to multiple FSTs in same build cycle", function()
         local reconEntry = makeReconEntry()
         local operation = makeOperation({
@@ -595,7 +580,6 @@ describe("FsemBuilder", function()
         assert.are.equal(1, countLookups(getUnitStub, "Battery-2"))
       end)
 
-      -- Positive: strikeInterval applied to sequential FSTs
       it("should apply strikeInterval to sequential FST start times", function()
         local reconEntry = makeReconEntry()
         local operation = makeOperation({
@@ -641,7 +625,6 @@ describe("FsemBuilder", function()
       -- Multiple Operations
       -- ============================================================================
 
-      -- Positive: mixed success/failure across operations
       it("should handle mixed results across multiple ground operations", function()
         local reconEntry1 = makeReconEntry()
         local reconEntry2 = makeReconEntry({ time = "2026-02-14 00:10:00", type = "aircraft" })
@@ -671,7 +654,6 @@ describe("FsemBuilder", function()
       -- Consolidated Log Output
       -- ============================================================================
 
-      -- Positive: info log for successful and waiting operations
       it("should output single info log mixing OK and SKIP outcomes without error log", function()
         local reconEntry1 = makeReconEntry()
         local reconEntry2 = makeReconEntry({ time = "2026-02-14 00:10:00", type = "aircraft" })
@@ -700,7 +682,6 @@ describe("FsemBuilder", function()
 
     describe("observation window", function()
 
-      -- Negative: pre-trigger (current time before reconEntry trigger time)
       it("should silently skip operations before observation window opens", function()
         local reconEntry = makeReconEntry()
         local operation = makeOperation()
@@ -715,7 +696,6 @@ describe("FsemBuilder", function()
         assert.stub(logStub).was_not.called()
       end)
 
-      -- Negative: window expired (current time past trigger + windowSec)
       it("should abandon the operation and emit warning log when window expires", function()
         local reconEntry = makeReconEntry()
         local operation = makeOperation()
@@ -741,7 +721,6 @@ describe("FsemBuilder", function()
         assert.is_true(hasLogCall("state=abandoned"))
       end)
 
-      -- Negative: insufficient targets keeps operation pending (no markExecuted)
       it("should keep operation pending when targets are insufficient inside window", function()
         local reconEntry = makeReconEntry()
         local operation = makeOperation({ minTargetCount = 5 })
@@ -756,7 +735,6 @@ describe("FsemBuilder", function()
         assert.is_false(operation.executed)
       end)
 
-      -- Negative: no launchers available keeps operation pending
       it("should keep operation pending when no launchers are available inside window", function()
         local reconEntry = makeReconEntry()
         local operation = makeOperation()
@@ -777,7 +755,6 @@ describe("FsemBuilder", function()
         assert.is_false(operation.executed)
       end)
 
-      -- Positive: SKIP log emitted every tick the operation is still observing
       it("should emit [SKIP] log every tick while operation is observing", function()
         local reconEntry = makeReconEntry()
         local operation = makeOperation({ minTargetCount = 5 })
@@ -799,7 +776,6 @@ describe("FsemBuilder", function()
         end
       end)
 
-      -- Positive: targets accumulating mid-window leads to FSEM insertion
       it("should insert FSEM when targets accumulate to satisfy minTargetCount mid-window", function()
         local reconEntry = makeReconEntry()
         local operation = makeOperation({ minTargetCount = 2 })
@@ -867,7 +843,6 @@ describe("FsemBuilder", function()
         return count
       end
 
-      -- Boundary: age exactly at the threshold does not retire, units stay assigned
       it("should keep matrix active and units assigned at exactly the stale boundary", function()
         local config = makeConfig()
         local currentTime = 1000 + config.red.recon.fsemStaleAfterSec
@@ -893,7 +868,6 @@ describe("FsemBuilder", function()
         assert.are.equal(1, #reconEntry.operations)
       end)
 
-      -- Positive: stale FSEM retired and its units re-assigned end to end
       it("should retire stale FSEM and let a new operation reuse its launchers", function()
         local config = makeConfig()
         local staleAfterSec = config.red.recon.fsemStaleAfterSec
@@ -969,7 +943,6 @@ describe("FsemBuilder", function()
         assert.is_true(hasLogCall("reason=fsem_stale_timeout"))
       end)
 
-      -- Negative: legacy matrix without createdAt never goes stale
       it("should never retire matrices without createdAt", function()
         local config = makeConfig()
         local farFuture = 1000 + config.red.recon.fsemStaleAfterSec * 10
@@ -993,7 +966,6 @@ describe("FsemBuilder", function()
         assert.are.equal(1, countMatrices(plannerState.ground.fireSupportPlan))
       end)
 
-      -- Positive: retire starts the stow countdown only for deployed non-SAM units
       it("should stamp stowStartTime on deployed units when retiring, skipping SAM and existing countdowns", function()
         local config = makeConfig()
         local currentTime = 1000 + config.red.recon.fsemStaleAfterSec + 1

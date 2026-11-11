@@ -12,7 +12,6 @@ local AtoBuilder = {}
 local PACKAGE_ROLES = { "striker", "escort", "wildWeasel", "jammer", "tanker" }
 ---@cast PACKAGE_ROLES SBJ__RoleKey[]
 
--- Scope and action values shared by every summary this module emits
 local LOG_SCOPE = "dynamicAirOperations"
 local LOG_ACTION = "Process operations"
 local TIMING_LOG_SCOPE = "dynamicAirTiming"

@@ -39,7 +39,6 @@ describe("AirbaseAttrition", function()
   -- ============================================================================
 
   describe("calculate", function()
-    -- Positive: multiple bases are aggregated into one summary.
     it("should aggregate attrition across multiple bases", function()
       local deployments = {
         {
@@ -76,7 +75,6 @@ describe("AirbaseAttrition", function()
       assert.is_false(result.bases[2].isDestroyed)
     end)
 
-    -- Negative: missing base names are reported without aborting the summary.
     it("should collect missing bases and still return summary", function()
       local deployments = {
         {
@@ -102,7 +100,6 @@ describe("AirbaseAttrition", function()
       assert.are.equal(1, result.lossTotal)
     end)
 
-    -- Positive: airborne aircraft still count when their home base is alive.
     it("should count airborne aircraft as still combat-capable", function()
       local deployments = {
         {
@@ -130,7 +127,6 @@ describe("AirbaseAttrition", function()
       assert.is_false(result.bases[1].isDestroyed)
     end)
 
-    -- Negative: a destroyed airbase zeroes the whole wing.
     it("should treat destroyed airbase as total wing loss", function()
       local deployments = {
         {
@@ -158,7 +154,6 @@ describe("AirbaseAttrition", function()
       assert.are.equal(100, result.attritionPct)
     end)
 
-    -- Boundary: aircraft are attributed by current base.guid.
     it("should attribute aircraft to current base.guid", function()
       local deployments = {
         {
@@ -191,7 +186,6 @@ describe("AirbaseAttrition", function()
       assert.are.equal(0, result.bases[2].lossTotal)
     end)
 
-    -- Boundary: unplanned aircraft DBIDs are ignored.
     it("should ignore aircraft of unrelated DBID", function()
       local deployments = {
         {

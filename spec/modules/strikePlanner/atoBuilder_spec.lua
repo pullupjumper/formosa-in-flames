@@ -230,7 +230,6 @@ describe("AtoBuilder", function()
   -- Positive: Configuration and Basic Flow
   -- ============================================================================
 
-  -- Positive: successful ATO wave insertion with fixed targets
   it("should create and insert ATO wave for fixed target package", function()
     local reconEntry = makeReconEntry()
     local operation = makeAirOperation({
@@ -265,7 +264,6 @@ describe("AtoBuilder", function()
     assert.are.equal(1, #wave.packages)
   end)
 
-  -- Positive: wave structure has correct fields and timing is applied end-to-end
   it("should create wave with correct structural fields", function()
     local reconEntry = makeReconEntry()
     local operation = makeAirOperation({
@@ -310,7 +308,6 @@ describe("AtoBuilder", function()
   -- Positive: Dynamic Target Filtering
   -- ============================================================================
 
-  -- Positive: dynamic target filtering
   it("should create ATO wave with dynamic target filtering", function()
     local reconEntry = makeReconEntry({ type = "aircraft" })
     local operation = makeAirOperation({
@@ -344,7 +341,6 @@ describe("AtoBuilder", function()
   -- Positive: Partial Validation and Multiple Operations
   -- ============================================================================
 
-  -- Positive: partial validation passes valid packages only
   it("should insert wave with only validated packages when some fail", function()
     local reconEntry = makeReconEntry()
     local operation = makeAirOperation({
@@ -390,7 +386,6 @@ describe("AtoBuilder", function()
     assert.are.equal(1, #wave.packages)
   end)
 
-  -- Positive: first executable package can come from a later template index
   it("should calculate timing when earlier package is skipped", function()
     local reconEntry = makeReconEntry()
     local operation = makeAirOperation({
@@ -558,7 +553,6 @@ describe("AtoBuilder", function()
   -- Positive: Recon Trigger Timing
   -- ============================================================================
 
-  -- Positive: recon entry delay handled
   it("should handle recon entry delay correctly", function()
     local reconEntry = makeReconEntry({ delay = 500 })
     local operation = makeAirOperation()
@@ -582,7 +576,6 @@ describe("AtoBuilder", function()
   -- Negative: Configuration Guards
   -- ============================================================================
 
-  -- Negative: dynamicOperations disabled
   it("should return false when dynamicOperations is disabled", function()
     local plannerState = {
       dynamicOperations = { enabled = false }
@@ -590,7 +583,6 @@ describe("AtoBuilder", function()
     assert.is_false(AtoBuilder.build(makeConfig(), plannerState, {}))
   end)
 
-  -- Negative: reconTriggeredOperationBatches empty
   it("should return false when reconTriggeredOperationBatches is empty", function()
     local plannerState = {
       dynamicOperations = { enabled = true, reconTriggeredOperationBatches = {} }
@@ -600,7 +592,6 @@ describe("AtoBuilder", function()
     assert.is_false(AtoBuilder.build(makeConfig(), plannerState, {}))
   end)
 
-  -- Negative: no air operations pending
   it("should return false when no air operations are pending", function()
     local groundOperation = { type = "ground", executed = false, template = { name = "GND/1" } }
     local plannerState = {
@@ -623,7 +614,6 @@ describe("AtoBuilder", function()
   -- Negative: Trigger and Template
   -- ============================================================================
 
-  -- Negative: trigger time not reached
   it("should return false when trigger time has not been reached", function()
     local reconEntry = makeReconEntry({ time = "2026-02-14 12:00:00", delay = 600 })
     local operation = { type = "air", executed = false, template = { name = "STRIKE/1" } }
@@ -650,7 +640,6 @@ describe("AtoBuilder", function()
   -- Negative: Target and Aircraft Validation
   -- ============================================================================
 
-  -- Negative: insufficient targets
   it("should skip package with insufficient targets", function()
     local reconEntry = makeReconEntry()
     local operation = makeAirOperation({
@@ -677,7 +666,6 @@ describe("AtoBuilder", function()
     assert.is_nil(next(plannerState.dynamicOperations.generatedOperations.air))
   end)
 
-  -- Negative: insufficient aircraft at base
   it("should skip package when base has insufficient aircraft", function()
     local reconEntry = makeReconEntry()
     local operation = makeAirOperation({
@@ -706,7 +694,6 @@ describe("AtoBuilder", function()
   -- Boundary: Target Count
   -- ============================================================================
 
-  -- Boundary: exactly minTargetCount targets
   it("should accept package when target count exactly equals minTargetCount", function()
     local reconEntry = makeReconEntry()
     local operation = makeAirOperation({
@@ -727,7 +714,6 @@ describe("AtoBuilder", function()
     assert.are.equal(1, #plannerState.air.airTaskingOrder["STRIKE/1/DYN-SAT-01"].packages)
   end)
 
-  -- Boundary: target count one below minTargetCount
   it("should reject package when target count is one below minTargetCount", function()
     local reconEntry = makeReconEntry()
     local operation = makeAirOperation({
@@ -750,7 +736,6 @@ describe("AtoBuilder", function()
   -- Boundary: Aircraft Reservation
   -- ============================================================================
 
-  -- Boundary: aircraft reserved by existing ATO waves are counted
   it("should account for aircraft already reserved by existing ATO waves", function()
     local reconEntry = makeReconEntry()
     local operation = makeAirOperation({
@@ -785,7 +770,6 @@ describe("AtoBuilder", function()
     assert.is_false(result)
   end)
 
-  -- Boundary: launched wave packages not counted
   it("should not count launched wave packages as reserved", function()
     local reconEntry = makeReconEntry()
     local operation = makeAirOperation({
@@ -825,7 +809,6 @@ describe("AtoBuilder", function()
     assert.is_true(result)
   end)
 
-  -- Boundary: aircraft on missions not counted as available
   it("should not count aircraft already on missions as available", function()
     local reconEntry = makeReconEntry()
     local operation = makeAirOperation({
@@ -855,7 +838,6 @@ describe("AtoBuilder", function()
   -- Boundary: Base and Structure
   -- ============================================================================
 
-  -- Boundary: base with no embarked aircraft
   it("should return false when base has no embarked aircraft", function()
     local reconEntry = makeReconEntry()
     local operation = makeAirOperation({
@@ -879,7 +861,6 @@ describe("AtoBuilder", function()
     assert.is_false(result)
   end)
 
-  -- Boundary: base unit not found
   it("should fail aircraft validation when base unit not found", function()
     local reconEntry = makeReconEntry()
     local operation = makeAirOperation({
@@ -899,7 +880,6 @@ describe("AtoBuilder", function()
     assert.is_false(result)
   end)
 
-  -- Boundary: empty packages array
   it("should return false when template has empty packages", function()
     local reconEntry = makeReconEntry()
     local operation = makeAirOperation({ packages = {} })
@@ -919,7 +899,6 @@ describe("AtoBuilder", function()
   -- Boundary: Edge Cases
   -- ============================================================================
 
-  -- Boundary: fixed targets with no objs
   it("should return no targets when fixed target objs is nil", function()
     local reconEntry = makeReconEntry()
     local operation = makeAirOperation({
@@ -938,7 +917,6 @@ describe("AtoBuilder", function()
     assert.is_false(result)
   end)
 
-  -- Boundary: unknown dynamic filter function
   it("should handle unknown dynamic filter function gracefully", function()
     local reconEntry = makeReconEntry({ type = "aircraft" })
     local operation = makeAirOperation({
@@ -970,7 +948,6 @@ describe("AtoBuilder", function()
   -- Multi-Base Fallback (baseGUIDCandidates)
   -- ============================================================================
 
-  -- Positive: primary base insufficient, fallback candidate satisfies the role
   it("should fallback to baseGUIDCandidates when primary base is insufficient", function()
     local reconEntry = makeReconEntry()
     local operation = makeAirOperation({
@@ -1001,7 +978,6 @@ describe("AtoBuilder", function()
     assert.are.equal("BASE-2", wave.packages[1].striker.baseGUID)
   end)
 
-  -- Negative: every candidate (primary and fallback) lacks sufficient aircraft
   it("should fail when all baseGUIDCandidates lack sufficient aircraft", function()
     local reconEntry = makeReconEntry()
     local operation = makeAirOperation({
@@ -1034,7 +1010,6 @@ describe("AtoBuilder", function()
     assert.is_true(hasLogCall(OPERATIONS_LOG_SCOPE, "available=1 bases=3 required=4"))
   end)
 
-  -- Positive: each role resolves its base independently within the same package
   it("should resolve each role's base independently within a package", function()
     local reconEntry = makeReconEntry()
     local operation = makeAirOperation({
@@ -1071,7 +1046,6 @@ describe("AtoBuilder", function()
     assert.are.equal("BASE-1", wave.packages[1].escort.baseGUID)
   end)
 
-  -- Positive: a failed package does not retain staged aircraft reservations
   it("should release staged reservations when a later role invalidates the package", function()
     local reconEntry = makeReconEntry()
     local operation = makeAirOperation({
@@ -1111,7 +1085,6 @@ describe("AtoBuilder", function()
     assert.are.equal("BASE-1", wave.packages[1].striker.baseGUID)
   end)
 
-  -- Positive: second package in same wave falls back because first package consumed primary
   it("should deduct same-wave bookings so later packages fallback to candidates", function()
     local reconEntry = makeReconEntry()
     local operation = makeAirOperation({
@@ -1148,7 +1121,6 @@ describe("AtoBuilder", function()
     assert.are.equal("BASE-2", wave.packages[2].striker.baseGUID)
   end)
 
-  -- Positive: tanker role also resolves baseGUIDCandidates
   it("should fallback tanker to baseGUIDCandidates when primary lacks tankers", function()
     local reconEntry = makeReconEntry()
     local operation = makeAirOperation({
@@ -1186,7 +1158,6 @@ describe("AtoBuilder", function()
     assert.are.equal("BASE-2", wave.packages[1].tanker.baseGUID)
   end)
 
-  -- Positive: jammer role also resolves baseGUIDCandidates
   it("should fallback jammer to baseGUIDCandidates when primary lacks jammers", function()
     local reconEntry = makeReconEntry()
     local operation = makeAirOperation({
@@ -1227,7 +1198,6 @@ describe("AtoBuilder", function()
   -- Partial Package (half-strength dispatch)
   -- ============================================================================
 
-  -- Positive: accept and dispatch at half strength when no base can fill the full count
   it("should dispatch at half strength when only half the required aircraft exist", function()
     local reconEntry = makeReconEntry()
     local operation = makeAirOperation({
@@ -1253,7 +1223,6 @@ describe("AtoBuilder", function()
     assert.are.equal(4, wave.packages[1].striker.unitCount)
   end)
 
-  -- Boundary: the threshold comes from config, it is not baked into the validator
   it("should reject a half-strength base when the configured ratio demands full strength", function()
     local reconEntry = makeReconEntry()
     local operation = makeAirOperation({
@@ -1275,7 +1244,6 @@ describe("AtoBuilder", function()
     assert.is_nil(next(plannerState.air.airTaskingOrder))
   end)
 
-  -- Positive: lowering the ratio lets a thinner base through
   it("should accept a base below half strength when the configured ratio allows it", function()
     local reconEntry = makeReconEntry()
     local operation = makeAirOperation({
@@ -1301,7 +1269,6 @@ describe("AtoBuilder", function()
   -- Template Isolation
   -- ============================================================================
 
-  -- Positive: the persisted template must survive a wave being built from it
   it("should leave the operation template untouched when a wave is built", function()
     local reconEntry = makeReconEntry()
     local operation = makeAirOperation({
@@ -1333,7 +1300,6 @@ describe("AtoBuilder", function()
     assert.is_nil(templatePackage.target.list)
   end)
 
-  -- Boundary: an operation that finds no targets must not pay for a template copy
   it("should not copy the template when no package has targets", function()
     local reconEntry = makeReconEntry()
     local operation = makeAirOperation({
@@ -1360,7 +1326,6 @@ describe("AtoBuilder", function()
   -- Timing Report
   -- ============================================================================
 
-  -- Negative: reconUAV has no package timing, so it must not appear in the report
   it("should not emit timing rows for reconUAV", function()
     local reconEntry = makeReconEntry()
     local operation = makeAirOperation({
@@ -1392,7 +1357,6 @@ describe("AtoBuilder", function()
     assert.is_false(hasLogCall(TIMING_LOG_SCOPE, "unknown"))
   end)
 
-  -- Boundary: available strictly below the fractional half-strength threshold is rejected
   it("should reject when available aircraft are below the fractional half-strength threshold", function()
     local reconEntry = makeReconEntry()
     local operation = makeAirOperation({
@@ -1414,7 +1378,6 @@ describe("AtoBuilder", function()
     assert.is_nil(next(plannerState.air.airTaskingOrder))
   end)
 
-  -- Positive: a package accepted at half strength still reserves its base, forcing the next package to fall back
   it("should reserve a half-strength base so a later package falls back to candidates", function()
     local reconEntry = makeReconEntry()
     local operation = makeAirOperation({
@@ -1457,7 +1420,6 @@ describe("AtoBuilder", function()
   -- Per-Airframe Reservations
   -- ============================================================================
 
-  -- Positive: bookings of one airframe type must not consume another type's aircraft
   it("should book each airframe type separately within one package", function()
     local reconEntry = makeReconEntry()
     local operation = makeAirOperation({
@@ -1490,7 +1452,6 @@ describe("AtoBuilder", function()
     assert.are.equal("BASE-1", wave.packages[1].tanker.baseGUID)
   end)
 
-  -- Positive: an existing wave's strikers must not make the same base's tankers look busy
   it("should not let an existing wave's strikers block another airframe type", function()
     local reconEntry = makeReconEntry()
     local operation = makeAirOperation({
@@ -1538,7 +1499,6 @@ describe("AtoBuilder", function()
   -- Free Aircraft Cache
   -- ============================================================================
 
-  -- Positive: one pass reads each base once, however many roles and packages use it
   it("should read a base only once per pass", function()
     local reconEntry = makeReconEntry()
     local operation = makeAirOperation({
@@ -1578,7 +1538,6 @@ describe("AtoBuilder", function()
     assert.are.equal(1, countBaseReads(getUnitStub, "BASE-1"))
   end)
 
-  -- Boundary: the cache dies with the pass, so a later tick sees aircraft losses
   it("should re-read a base on the next pass", function()
     local reconEntry = makeReconEntry()
     local operation = makeAirOperation({
@@ -1606,7 +1565,6 @@ describe("AtoBuilder", function()
   -- Observation Window
   -- ============================================================================
 
-  -- Positive: a temporary aircraft shortage keeps the operation queued for a later tick
   it("should keep the operation pending when packages are unavailable inside the window", function()
     local reconEntry = makeReconEntry()
     local operation = makeAirOperation({
@@ -1629,7 +1587,6 @@ describe("AtoBuilder", function()
     assert.is_true(hasLogCall(OPERATIONS_LOG_SCOPE, "state=observing"))
   end)
 
-  -- Positive: the aircraft come back mid-window and the retried operation launches
   it("should insert the wave when aircraft free up on a later tick inside the window", function()
     local reconEntry = makeReconEntry()
     local operation = makeAirOperation({
@@ -1661,7 +1618,6 @@ describe("AtoBuilder", function()
     assert.is_table(plannerState.air.airTaskingOrder["STRIKE/WINDOW/2/DYN-SAT-01"])
   end)
 
-  -- Negative: the window closes on an operation that never found its packages
   it("should abandon the operation when the observation window expires", function()
     local reconEntry = makeReconEntry()
     local operation = makeAirOperation({ name = "STRIKE/WINDOW/3" })

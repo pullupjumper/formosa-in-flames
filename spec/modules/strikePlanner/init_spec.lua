@@ -151,7 +151,6 @@ describe("StrikePlanner", function()
       initQueueStub = trackStub(stub(Recon, "initQueue"))
     end)
 
-    -- Positive: the target list is built regardless of recon state.
     it("should build the target list against the enemy side", function()
       local config = makeConfig()
       local plannerState = makePlannerState()
@@ -162,7 +161,6 @@ describe("StrikePlanner", function()
         plannerState.targetlist)
     end)
 
-    -- Positive: recon enabled seeds the queue from the recon config slice.
     it("should build the recon queue when recon is enabled", function()
       local config = makeConfig()
       local plannerState = makePlannerState({ recon = true })
@@ -172,7 +170,6 @@ describe("StrikePlanner", function()
       assert.stub(initQueueStub).was.called_with(config.red.recon, plannerState.recon)
     end)
 
-    -- Negative: recon disabled leaves the queue untouched.
     it("should skip the recon queue when recon is disabled", function()
       runInit(makeConfig(), makePlannerState())
 
@@ -200,7 +197,6 @@ describe("StrikePlanner", function()
         atoBuildStub = trackStub(stub(AtoBuilder, "build"))
       end)
 
-      -- Positive: both builders see the same contacts.
       it("should pass contacts to both builders", function()
         local config = makeConfig()
         local plannerState = makePlannerState({ dynamicOperations = true })
@@ -212,7 +208,6 @@ describe("StrikePlanner", function()
         assert.stub(atoBuildStub).was.called_with(config, plannerState, contacts)
       end)
 
-      -- Negative: without contacts the tick stops before any builder runs.
       it("should skip both builders when contacts are unavailable", function()
         trackStub(stub(Logger, "error"))
 
@@ -222,7 +217,6 @@ describe("StrikePlanner", function()
         assert.stub(atoBuildStub).was_not.called()
       end)
 
-      -- Negative: disabled dynamic operations build nothing.
       it("should skip both builders when dynamic operations are disabled", function()
         runProcess(makeConfig(), makePlannerState(), {})
 
@@ -246,7 +240,6 @@ describe("StrikePlanner", function()
         addEntryStub = trackStub(stub(Recon, "addEntry"))
       end)
 
-      -- Positive: the state carries every plannerState slice recon needs.
       it("should hand recon a processing context built from plannerState slices", function()
         trackStub(stub(math, "random").returns(0))
         local config = makeConfig()
@@ -264,7 +257,6 @@ describe("StrikePlanner", function()
         })
       end)
 
-      -- Positive: a passing roll queues the extra WZ-8 island sortie.
       it("should schedule the extra WZ-8 sortie when the roll passes", function()
         trackStub(stub(math, "random").returns(0.9))
         local config = makeConfig()
@@ -275,7 +267,6 @@ describe("StrikePlanner", function()
         assert.stub(addEntryStub).was.called_with(plannerState.recon, config.red.recon.templates.WZ8_RECON_ISLAND)
       end)
 
-      -- Negative: a failing roll queues nothing extra.
       it("should not schedule the extra WZ-8 sortie when the roll fails", function()
         trackStub(stub(math, "random").returns(0.1))
 
@@ -284,14 +275,12 @@ describe("StrikePlanner", function()
         assert.stub(addEntryStub).was_not.called()
       end)
 
-      -- Negative: disabled recon neither advances the queue nor rolls a sortie.
       it("should skip recon entirely when recon is disabled", function()
         runProcess(makeConfig(), makePlannerState(), {})
 
         assert.stub(processQueueStub).was_not.called()
       end)
 
-      -- Boundary: a roll exactly at the chance does not pass.
       it("should not schedule the extra WZ-8 sortie when the roll equals the chance", function()
         trackStub(stub(math, "random").returns(0.5))
 
@@ -300,7 +289,6 @@ describe("StrikePlanner", function()
         assert.stub(addEntryStub).was_not.called()
       end)
 
-      -- Boundary: a false hold flag reaches recon unchanged (nil coercion lives in PersistentState).
       it("should report fire support as not on hold when the flag is false", function()
         trackStub(stub(math, "random").returns(0))
         local config = makeConfig()
@@ -325,7 +313,6 @@ describe("StrikePlanner", function()
         attackContactsStub = trackStub(stub(AttackManager, "attackContacts"))
       end)
 
-      -- Positive: only Type 055s in the CSG are launchers.
       it("should fire the salvo from Type 055s only", function()
         stubCsg()
         stubStartTimesPassed({ LACM_START = true })
@@ -341,7 +328,6 @@ describe("StrikePlanner", function()
         })
       end)
 
-      -- Positive: firing marks the salvo as launched.
       it("should mark the salvo as launched after firing", function()
         stubCsg()
         stubStartTimesPassed({ LACM_START = true })
@@ -352,7 +338,6 @@ describe("StrikePlanner", function()
         assert.is_true(plannerState.lacm.hasLaunched)
       end)
 
-      -- Negative: enabled stays sticky, so hasLaunched alone keeps the salvo one-shot.
       it("should not fire again once the salvo has launched", function()
         stubCsg()
         stubStartTimesPassed({ LACM_START = true })
@@ -364,7 +349,6 @@ describe("StrikePlanner", function()
         assert.stub(attackContactsStub).was_not.called()
       end)
 
-      -- Negative: the salvo waits for its own start time.
       it("should hold the salvo before its start time", function()
         stubStartTimesPassed({})
 
@@ -373,7 +357,6 @@ describe("StrikePlanner", function()
         assert.stub(attackContactsStub).was_not.called()
       end)
 
-      -- Boundary: a CSG member that no longer resolves is skipped, not fatal.
       it("should skip CSG members that no longer exist", function()
         stubGetUnit({
           CSG = { group = { unitlist = { "SHIP-GONE", "SHIP-055" } } },
@@ -399,7 +382,6 @@ describe("StrikePlanner", function()
         attackContactsStub = trackStub(stub(AttackManager, "attackContacts"))
       end)
 
-      -- Positive: every course point, including the current position, is set to launch depth.
       it("should set the submarine course to launch depth", function()
         local submarine = makeSubmarine()
         stubGetUnit({ ["SUB-1"] = submarine })
@@ -413,7 +395,6 @@ describe("StrikePlanner", function()
         }, submarine.course)
       end)
 
-      -- Positive: the salvo fires from the configured submarines.
       it("should fire the salvo from the configured submarines", function()
         stubGetUnit({ ["SUB-1"] = makeSubmarine() })
         stubStartTimesPassed({ SLCM_START = true })
@@ -429,7 +410,6 @@ describe("StrikePlanner", function()
         })
       end)
 
-      -- Positive: firing disables SLCM so the salvo stays one-shot.
       it("should disable SLCM after firing", function()
         stubGetUnit({ ["SUB-1"] = makeSubmarine() })
         stubStartTimesPassed({ SLCM_START = true })
@@ -440,7 +420,6 @@ describe("StrikePlanner", function()
         assert.is_false(plannerState.slcm.enabled)
       end)
 
-      -- Negative: the salvo waits for its own start time, independent of LACM.
       it("should hold the salvo before its start time", function()
         stubStartTimesPassed({ LACM_START = true })
 
@@ -449,7 +428,6 @@ describe("StrikePlanner", function()
         assert.stub(attackContactsStub).was_not.called()
       end)
 
-      -- Boundary: a sunk submarine is left out so the rest still fire.
       it("should fire from the remaining submarines when one no longer exists", function()
         local config = makeConfig()
         config.red.subSurface.slcm.submarines["SUB-GONE"] = { name = "SUB-GONE" }
@@ -477,7 +455,6 @@ describe("StrikePlanner", function()
         atoProcessStub = trackStub(stub(AirTaskingOrder, "process"))
       end)
 
-      -- Positive: ground enabled advances fire support plans.
       it("should advance fire support plans when ground is enabled", function()
         local config = makeConfig()
         local plannerState = makePlannerState({ ground = true })
@@ -487,7 +464,6 @@ describe("StrikePlanner", function()
         assert.stub(fireSupportProcessStub).was.called_with(config, plannerState)
       end)
 
-      -- Positive: air enabled advances ATO waves.
       it("should advance ATO waves when air is enabled", function()
         local config = makeConfig()
         local plannerState = makePlannerState({ air = true })
@@ -497,14 +473,12 @@ describe("StrikePlanner", function()
         assert.stub(atoProcessStub).was.called_with(config, plannerState)
       end)
 
-      -- Negative: ground disabled leaves fire support plans alone.
       it("should skip fire support plans when ground is disabled", function()
         runProcess(makeConfig(), makePlannerState({ air = true }), {})
 
         assert.stub(fireSupportProcessStub).was_not.called()
       end)
 
-      -- Negative: air disabled leaves ATO waves alone.
       it("should skip ATO waves when air is disabled", function()
         runProcess(makeConfig(), makePlannerState({ ground = true }), {})
 
@@ -517,7 +491,6 @@ describe("StrikePlanner", function()
     -- ============================================================================
 
     describe("phase order", function()
-      -- Positive: plans inserted this tick must exist before recon and execution see them.
       it("should run builders, recon, salvos, then active plans in order", function()
         local order = {}
         local function record(label)

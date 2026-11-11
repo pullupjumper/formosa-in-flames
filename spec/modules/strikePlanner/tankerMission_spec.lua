@@ -7,7 +7,6 @@ describe("TankerMission", function()
   -- ============================================================================
 
   describe("normalizeCreationParams", function()
-    -- Positive: normalize one mission object
     it("should wrap a single mission object in an array", function()
       local missionParams = { name = "AAR-1", type = "support", opts = {} }
 
@@ -18,7 +17,6 @@ describe("TankerMission", function()
       assert.is_true(isSingle)
     end)
 
-    -- Positive: preserve mission arrays
     it("should return a mission array unchanged", function()
       local missionParams = {
         { name = "AAR-1", type = "support", opts = {} },
@@ -31,7 +29,6 @@ describe("TankerMission", function()
       assert.is_false(isSingle)
     end)
 
-    -- Boundary: recognize partial single-object fixtures
     it("should recognize an opts-only table as a single mission object", function()
       local missionParams = { opts = { zone = { "RP-1" } } }
 
@@ -41,7 +38,6 @@ describe("TankerMission", function()
       assert.is_true(isSingle)
     end)
 
-    -- Boundary: nil parameters
     it("should return an empty array for nil parameters", function()
       local result, isSingle = TankerMission.normalizeCreationParams(nil)
 
@@ -49,7 +45,6 @@ describe("TankerMission", function()
       assert.is_false(isSingle)
     end)
 
-    -- Boundary: empty mission array
     it("should preserve an empty mission array", function()
       local missionParams = {}
 

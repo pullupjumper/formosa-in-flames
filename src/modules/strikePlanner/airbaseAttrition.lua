@@ -17,9 +17,6 @@ local AirbaseAttrition = {}
 function AirbaseAttrition.calculate(deployments, baseNames, sideName)
   sideName = sideName or constants.SIDES.RED
 
-  -- Phase 1: Build lookup tables.
-  -- descriptorByName: translate user-supplied baseName -> descriptor.
-  -- baseAcc: GUID-keyed accumulator for aircraft attribution (stable identity).
   local descriptorByName = {}
   for _, descriptor in ipairs(deployments) do
     if descriptor.name then
@@ -76,7 +73,6 @@ function AirbaseAttrition.calculate(deployments, baseNames, sideName)
     end
   end
 
-  -- Phase 2: Detect destroyed airbases.
   -- A destroyed base means the wing is combat-incapable (no ground crew/runway/refuel),
   -- so currentTotal stays at 0 even if some of its aircraft are still airborne.
   for _, baseGUID in ipairs(orderedGUIDs) do
@@ -87,8 +83,6 @@ function AirbaseAttrition.calculate(deployments, baseNames, sideName)
     end
   end
 
-  -- Phase 3: Enumerate side-wide aircraft and attribute by aircraft.base.guid.
-  -- This counts both grounded and airborne aircraft as long as their home base is alive.
   local sideObj = GameApi.VP_GetSide({ side = sideName })
   if sideObj then
     local aircraftList = sideObj:unitsBy(constants.UNIT_TYPES.AIRCRAFT) or {}
@@ -104,7 +98,6 @@ function AirbaseAttrition.calculate(deployments, baseNames, sideName)
     end
   end
 
-  -- Phase 4: Per-base settlement and aggregate.
   for _, baseGUID in ipairs(orderedGUIDs) do
     local base = baseAcc[baseGUID]
     local lossTotal = math.max(base.expectedTotal - base.currentTotal, 0)

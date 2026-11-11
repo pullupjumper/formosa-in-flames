@@ -14,7 +14,6 @@ local PACKAGE_ROLE_ORDER = { "tanker", "striker", "escort", "wildWeasel", "jamme
 ---@cast PACKAGE_ROLE_ORDER SBJ__RoleKey[]
 AirTaskingOrder.PACKAGE_ROLE_ORDER = PACKAGE_ROLE_ORDER
 
--- Scope and action values for the report this module emits
 local LOG_SCOPE = "airTaskingOrder"
 local LOG_ACTION = "Execute packages"
 

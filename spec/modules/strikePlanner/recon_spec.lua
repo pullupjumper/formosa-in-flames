@@ -232,7 +232,6 @@ describe("Recon", function()
       reconState = { queue = { entry } }
     end)
 
-    -- Positive: successful WZ-8 launch
     it("should create WZ-8, add sensor, set EMCON, and RTB the H-6N", function()
       local wz8 = makeUnit({ guid = "WZ8-001", name = "WZ-8" })
 
@@ -268,7 +267,6 @@ describe("Recon", function()
       assert.stub(setEMCONStub).was.called_with("Unit", "WZ8-001", "Radar=Active")
     end)
 
-    -- Negative: a half-configured drone must be removed, not left flying with no course
     it("should delete the WZ-8 and leave the H-6N alone when add_sensor fails", function()
       local wz8 = makeUnit({ guid = "WZ8-001" })
       trackStub(stub(GameApi, "ScenEdit_AddUnit").returns(wz8))
@@ -285,7 +283,6 @@ describe("Recon", function()
       assert.is_true(hasErrorCall("reason=add_sensor_failed"))
     end)
 
-    -- Negative: EMCON failure is the last gate; the drone is already fully built by then
     it("should delete the WZ-8 when SetEMCON fails", function()
       local wz8 = makeUnit({ guid = "WZ8-001" })
       trackStub(stub(GameApi, "ScenEdit_AddUnit").returns(wz8))
@@ -303,7 +300,6 @@ describe("Recon", function()
       assert.is_true(hasErrorCall("reason=set_emcon_failed"))
     end)
 
-    -- Boundary: nothing exists yet when AddUnit fails, so there is nothing to delete
     it("should not attempt deletion when AddUnit fails", function()
       trackStub(stub(GameApi, "ScenEdit_AddUnit").returns(nil))
       local deleteUnitStub = trackStub(stub(GameApi, "ScenEdit_DeleteUnit"))
@@ -314,7 +310,6 @@ describe("Recon", function()
       assert.stub(deleteUnitStub).was_not.called()
     end)
 
-    -- Positive: the entry follows the drone, not the bomber that released it
     it("should hand the entry over to the launched WZ-8", function()
       local wz8 = makeUnit({ guid = "WZ8-001" })
       trackStub(stub(GameApi, "ScenEdit_AddUnit").returns(wz8))
@@ -327,7 +322,6 @@ describe("Recon", function()
       assert.are.equal("WZ8-001", entry.unitGUID)
     end)
 
-    -- Negative: a failed launch leaves the entry on the H-6N
     it("should keep the entry on the H-6N when the launch fails", function()
       trackStub(stub(GameApi, "ScenEdit_AddUnit").returns(nil))
 
@@ -336,7 +330,6 @@ describe("Recon", function()
       assert.are.equal("H6N-001", entry.unitGUID)
     end)
 
-    -- Boundary: an H-6N not flying any recon entry releases nothing
     it("should not create a WZ-8 when no entry is flying the H-6N", function()
       local addUnitStub = trackStub(stub(GameApi, "ScenEdit_AddUnit"))
       entry.unitGUID = "OTHER-001"
@@ -347,7 +340,6 @@ describe("Recon", function()
       assert.stub(addUnitStub).was_not.called()
     end)
 
-    -- Boundary: a settled entry still holding the GUID must not be revived or double-launched
     it("should skip a settled entry and launch only for the active one", function()
       local wz8 = makeUnit({ guid = "WZ8-001" })
       local addUnitStub = trackStub(stub(GameApi, "ScenEdit_AddUnit").returns(wz8))
@@ -396,7 +388,6 @@ describe("Recon", function()
     -- UAV Phase 1: Launch
     -- ========================================================================
 
-    -- Positive: the launch phase fires once takeoff time passes
     it("should launch UAV when takeoff time has been reached", function()
       local uav = makeUnit({ guid = "UAV-001" })
       local base = makeBase({ embarkedUnits = { Aircraft = { "UAV-001" } } })
@@ -417,7 +408,6 @@ describe("Recon", function()
       assert.are.equal("UAV-001", entry.unitGUID)
     end)
 
-    -- Negative: nothing happens until takeoff time is reached
     it("should not launch UAV before takeoff time", function()
       local entry = makeUAVEntry()
 
@@ -430,7 +420,6 @@ describe("Recon", function()
       assert.is_nil(entry.unitGUID)
     end)
 
-    -- Negative: takeoff time reached but the hangar has nothing to send
     it("should report launch failure when no aircraft can be launched", function()
       local base = makeBase({ embarkedUnits = { Aircraft = {} } })
       local entry = makeUAVEntry()
@@ -446,7 +435,6 @@ describe("Recon", function()
       assert.is_true(hasErrorCall("reason=launch_failed"))
     end)
 
-    -- Negative: an aircraft still rearming must not be sent out
     it("should not launch an aircraft whose readytime has not elapsed", function()
       local uav = makeUnit({ guid = "UAV-001", readytime_v = 900 })
       local base = makeBase({ embarkedUnits = { Aircraft = { "UAV-001" } } })
@@ -469,7 +457,6 @@ describe("Recon", function()
       assert.is_true(hasErrorCall("reason=launch_failed"))
     end)
 
-    -- Boundary: recon entries always deploy a single aircraft, whatever the base holds
     it("should launch a single aircraft when the base has more", function()
       local aircraft = {
         ["UAV-001"] = makeUnit({ guid = "UAV-001" }),
@@ -503,9 +490,6 @@ describe("Recon", function()
     -- Boundary: the base lookup is delegated wholesale to the GameApi wrapper, which already
     -- falls back from GUID to name against constants.SIDES.RED. Retrying here would only
     -- double the failed calls and their error tracebacks.
-    -- Boundary: the base lookup is delegated wholesale to the GameApi wrapper, which already
-    -- falls back from GUID to name against constants.SIDES.RED. Retrying here would only
-    -- double the failed calls and their error tracebacks.
     it("should look the base up exactly once and not retry per side", function()
       local uav = makeUnit({ guid = "UAV-001" })
       local base = makeBase({ embarkedUnits = { Aircraft = { "UAV-001" } } })
@@ -532,7 +516,6 @@ describe("Recon", function()
       assert.are.equal(1, baseLookups)
     end)
 
-    -- Negative: a base the wrapper cannot resolve at all yields a launch failure, not a retry
     it("should report launch failure when the base cannot be resolved", function()
       local entry = makeUAVEntry()
 
@@ -551,7 +534,6 @@ describe("Recon", function()
     -- UAV Phase 2: In-flight monitoring
     -- ========================================================================
 
-    -- Negative: an empty hangar may expose no embarkedUnits table at all
     it("should report launch failure when the base exposes no embarkedUnits", function()
       local base = makeBase()
       -- embarkedUnits=nil cannot travel through the overrides table, so clear it explicitly
@@ -570,7 +552,6 @@ describe("Recon", function()
       assert.is_true(hasErrorCall("reason=launch_failed"))
     end)
 
-    -- Negative: the container exists but the requested unit type bucket does not
     it("should report launch failure when the base has no bucket for the unit type", function()
       local base = makeBase()
       base.embarkedUnits = { Boats = {} }
@@ -588,7 +569,6 @@ describe("Recon", function()
       assert.is_true(hasErrorCall("reason=launch_failed"))
     end)
 
-    -- Positive: an unfinished course keeps the entry in flight, untouched
     it("should continue monitoring when UAV is still flying course", function()
       local entry = makeUAVEntry({ hasLaunched = true, unitGUID = "UAV-001" })
       local uav = makeUnit({ guid = "UAV-001", course = { { latitude = 24.5 } } })
@@ -605,7 +585,6 @@ describe("Recon", function()
       assert.are.equal(0, #reconTriggeredOperationBatches)
     end)
 
-    -- Boundary: course done but the clock is not, so the mission must not settle yet
     it("should log and wait when course complete but endTime not reached", function()
       local entry = makeUAVEntry({ hasLaunched = true, unitGUID = "UAV-001" })
       local uav = makeUnit({ guid = "UAV-001", course = {} })
@@ -627,7 +606,6 @@ describe("Recon", function()
     -- UAV destroyed scenarios
     -- ========================================================================
 
-    -- Negative: losing the UAV early means the intelligence is incomplete
     it("should mark mission as failed when UAV destroyed before endTime", function()
       local entry = makeUAVEntry({ hasLaunched = true, unitGUID = "UAV-001" })
 
@@ -647,7 +625,6 @@ describe("Recon", function()
       assert.is_falsy(entry.hasScheduledOperations)
     end)
 
-    -- Boundary: the same loss after endTime still counts as a completed pass
     it("should mark mission as successful when UAV destroyed after endTime", function()
       local entry = makeUAVEntry({ hasLaunched = true, unitGUID = "UAV-001" })
 
@@ -667,7 +644,6 @@ describe("Recon", function()
     -- UAV mission completion (normal mode)
     -- ========================================================================
 
-    -- Positive: the normal completion path
     it("should finish mission successfully when course and endTime completed", function()
       local entry = makeUAVEntry({ hasLaunched = true, unitGUID = "UAV-001" })
       local uav = makeUnit({ guid = "UAV-001", course = {} })
@@ -688,7 +664,6 @@ describe("Recon", function()
     -- UAV tracking mode
     -- ========================================================================
 
-    -- Positive: a live contact retargets the UAV and keeps the entry open
     it("should update course when tracking target successfully", function()
       local entry = makeUAVEntry({
         hasLaunched = true,
@@ -718,8 +693,6 @@ describe("Recon", function()
 
     -- Positive: WZ8_RECON_ISLAND launches an H-6N but shadows with the WZ-8 it releases,
     -- so the tracking airframe's speed must win over the one used for flight-time estimation
-    -- Positive: WZ8_RECON_ISLAND launches an H-6N but shadows with the WZ-8 it releases,
-    -- so the tracking airframe's speed must win over the flight-time estimation one
     it("should prefer trackingSpeed over speed when shadowing a contact", function()
       local entry = makeUAVEntry({
         hasLaunched = true,
@@ -743,7 +716,6 @@ describe("Recon", function()
       assert.is_false(entry.isFinished)
     end)
 
-    -- Boundary: trackingSpeed alone is enough; the guard must not demand speed
     it("should track on trackingSpeed alone when speed is unset", function()
       local entry = makeUAVEntry({
         hasLaunched = true,
@@ -768,7 +740,6 @@ describe("Recon", function()
       assert.is_false(hasErrorCall("reason=speed_not_configured"))
     end)
 
-    -- Negative: a lost contact ends the shadowing, but the recon leg still counts as done
     it("should finish mission when tracking target is lost", function()
       local entry = makeUAVEntry({
         hasLaunched = true,
@@ -795,7 +766,6 @@ describe("Recon", function()
       assert.stub(scheduleStub).was.called(1)
     end)
 
-    -- Boundary: isTracking without an assigned target is just an ordinary completion
     it("should complete normally when isTracking set but no trackingTargetGUID", function()
       local entry = makeUAVEntry({
         hasLaunched = true,
@@ -819,7 +789,6 @@ describe("Recon", function()
       assert.stub(scheduleStub).was.called(1)
     end)
 
-    -- Negative: neither speed field set, so the UAV cannot be given a course
     it("should finish mission via tracking failure when no speed configured", function()
       local entry = makeUAVEntry({
         hasLaunched = true,
@@ -844,9 +813,6 @@ describe("Recon", function()
       assert.stub(scheduleStub).was.called(1)
     end)
 
-    -- Negative: trackTargets reactivates a settled entry by clearing isFinished. The follow-on
-    -- wave is already queued by then, so settling again must not schedule a second time --
-    -- otherwise every lost contact walks the /N strike counter forward.
     it("should not schedule operations twice when a settled entry is re-tracked", function()
       local entry = makeUAVEntry({ hasLaunched = true, unitGUID = "UAV-001", isTracking = true })
       local uav = makeUnit({ guid = "UAV-001", course = {} })
@@ -884,7 +850,6 @@ describe("Recon", function()
     -- Satellite entry processing
     -- ========================================================================
 
-    -- Positive: a satellite pass settles purely on the clock
     it("should finish satellite mission when endTime reached", function()
       local entry = makeSatelliteEntry()
 
@@ -898,7 +863,6 @@ describe("Recon", function()
       assert.stub(scheduleStub).was.called(1)
     end)
 
-    -- Negative: before endTime the pass stays open
     it("should not finish satellite mission before endTime", function()
       local entry = makeSatelliteEntry()
 
@@ -910,7 +874,6 @@ describe("Recon", function()
       assert.is_false(entry.isFinished)
     end)
 
-    -- Positive: SIGINT shares the passive path with satellite
     it("should finish SIGINT mission when endTime reached", function()
       local entry = makeSIGINTEntry()
 
@@ -928,7 +891,6 @@ describe("Recon", function()
     -- Mixed queue processing
     -- ========================================================================
 
-    -- Boundary: one tick, two entry types, each resolved on its own terms
     it("should process UAV and satellite entries independently", function()
       local uavEntry = makeUAVEntry()
       -- A distinct endTime keeps the stub below dispatching on the satellite alone;
@@ -956,7 +918,6 @@ describe("Recon", function()
     -- Batched logging
     -- ========================================================================
 
-    -- Positive: activation is only visible through this row, so processQueue must emit it
     it("should emit a RESUME row when frontline redirect activates", function()
       trackStub(stub(FrontlineRedirect, "evaluate").returns(true, {
         action = "activate",
@@ -971,7 +932,6 @@ describe("Recon", function()
       assert.is_true(hasLogCall("recon", "reason=attrition_threshold_reached"))
     end)
 
-    -- Boundary: an empty report stays silent instead of printing an empty header
     it("should not emit any recon log when all entries are already finished", function()
       local entry1 = makeUAVEntry({ hasLaunched = true, unitGUID = "UAV-001", isFinished = true })
       local entry2 = makeSatelliteEntry({ isFinished = true })
@@ -1014,7 +974,6 @@ describe("Recon", function()
     -- Request handling
     -- ========================================================================
 
-    -- Positive: an untracked target gets an airborne UAV of the requested platform
     it("should assign an airborne UAV of the requested platform to an untracked target", function()
       local queueEntry = makeUAVEntry({ hasLaunched = true, unitGUID = "UAV-001" })
       aircraft = { { guid = "UAV-001" } }
@@ -1028,7 +987,6 @@ describe("Recon", function()
       assert.are.equal("CONTACT-001", queueEntry.trackingTargetGUID)
     end)
 
-    -- Positive: several requests share one side sweep
     it("should sweep the side once for several requests", function()
       local entry1 = makeUAVEntry({ hasLaunched = true, unitGUID = "UAV-001" })
       local entry2 = makeUAVEntry({ hasLaunched = true, unitGUID = "UAV-002" })
@@ -1049,8 +1007,6 @@ describe("Recon", function()
       assert.are.equal("CONTACT-002", entry2.trackingTargetGUID)
     end)
 
-    -- Positive: a target already under a UAV's eye short-circuits before the side sweep,
-    -- which is what keeps an operation retrying inside its observation window cheap
     it("should skip the side sweep when the target is already tracked", function()
       local entry = makeUAVEntry({ hasLaunched = true, unitGUID = "UAV-001", trackingTargetGUID = "CONTACT-001" })
       trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(makeUnit({ guid = "UAV-001" })))
@@ -1060,7 +1016,6 @@ describe("Recon", function()
       assert.stub(vpGetSideStub).was_not.called()
     end)
 
-    -- Negative: a destroyed tracker no longer holds the target, so the sweep must run
     it("should sweep the side when the UAV tracking the target is destroyed", function()
       local entry = makeUAVEntry({
         hasLaunched = true,
@@ -1074,7 +1029,6 @@ describe("Recon", function()
       assert.stub(vpGetSideStub).was.called(1)
     end)
 
-    -- Negative: no enemy side
     it("should not track when VP_GetSide returns nil", function()
       local queueEntry = makeUAVEntry({ hasLaunched = true, unitGUID = "UAV-001" })
       vpGetSideStub.invokes(function() return nil end)
@@ -1084,7 +1038,6 @@ describe("Recon", function()
       assert.is_nil(queueEntry.trackingTargetGUID)
     end)
 
-    -- Negative: the side has no aircraft
     it("should not track when the side has no aircraft", function()
       aircraft = nil
 
@@ -1094,14 +1047,12 @@ describe("Recon", function()
       assert.stub(vpGetSideStub).was.called(1)
     end)
 
-    -- Boundary: nothing requested
     it("should do nothing for an empty request list", function()
       Recon.trackTargets(makeReconState({}), {})
 
       assert.stub(vpGetSideStub).was_not.called()
     end)
 
-    -- Boundary: a settled entry must not keep claiming its old target
     it("should reassign a free UAV when the tracking entry is already finished", function()
       -- Same target GUID and a live unit, but the entry settled: processQueue skips it,
       -- so treating it as "already tracked" would strand the target permanently
@@ -1130,7 +1081,6 @@ describe("Recon", function()
       assert.is_false(freeEntry.isFinished)
     end)
 
-    -- Boundary: satellite entries in queue should be ignored during tracking lookup
     it("should ignore satellite entries when looking for tracked UAV", function()
       -- unitGUID is what makes the entry look "already tracking"; only the type
       -- check keeps it out, so without it this request would skip the sweep
@@ -1149,7 +1099,6 @@ describe("Recon", function()
     -- UAV selection
     -- ========================================================================
 
-    -- Positive: assign closest available UAV to track target
     it("should assign closest available UAV from units list", function()
       local farUAV = makeUnit({
         guid = "UAV-FAR",
@@ -1189,7 +1138,6 @@ describe("Recon", function()
       assert.is_nil(farEntry.trackingTargetGUID)
     end)
 
-    -- Negative: no airborne UAVs
     it("should not assign a UAV that is not airborne", function()
       local queueEntry = makeUAVEntry({ hasLaunched = true, unitGUID = "UAV-001" })
       aircraft = { { guid = "UAV-001" } }
@@ -1203,7 +1151,6 @@ describe("Recon", function()
       assert.is_true(hasLogCall("recon", "reason=no_available_uav"))
     end)
 
-    -- Negative: UAVs available but wrong DBID
     it("should not assign a UAV of a different platform", function()
       local queueEntry = makeUAVEntry({ hasLaunched = true, unitGUID = "UAV-001" })
       aircraft = { { guid = "UAV-001" } }
@@ -1216,7 +1163,6 @@ describe("Recon", function()
       assert.is_nil(queueEntry.trackingTargetGUID)
     end)
 
-    -- Negative: UAV found but not in recon queue
     it("should report an error when the closest UAV is not in the recon queue", function()
       aircraft = { { guid = "UAV-NOTINQUEUE" } }
       trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(
@@ -1228,7 +1174,6 @@ describe("Recon", function()
       assert.is_true(hasErrorCall("reason=uav_not_in_recon_queue"))
     end)
 
-    -- Boundary: UAV distance exceeds max threshold (1000)
     it("should not select UAV beyond max distance threshold", function()
       local queueEntry = makeUAVEntry({ hasLaunched = true, unitGUID = "UAV-001" })
       aircraft = { { guid = "UAV-001" } }
@@ -1241,7 +1186,6 @@ describe("Recon", function()
       assert.is_nil(queueEntry.trackingTargetGUID)
     end)
 
-    -- Boundary: Tool_Range returns nil
     it("should skip UAV when Tool_Range returns nil", function()
       local queueEntry = makeUAVEntry({ hasLaunched = true, unitGUID = "UAV-001" })
       aircraft = { { guid = "UAV-001" } }
@@ -1254,7 +1198,6 @@ describe("Recon", function()
       assert.is_nil(queueEntry.trackingTargetGUID)
     end)
 
-    -- Boundary: GetUnit returns nil for unit in units list
     it("should skip units that return nil from GetUnit", function()
       local queueEntry = makeUAVEntry({ hasLaunched = true, unitGUID = "UAV-001" })
       aircraft = { { guid = "UAV-001" } }
@@ -1266,7 +1209,6 @@ describe("Recon", function()
       assert.is_true(hasLogCall("recon", "reason=no_available_uav"))
     end)
 
-    -- Negative: a UAV shadowing another target must not be poached, however close it is
     it("should not steal a UAV that is already tracking another target", function()
       local busyUAV = makeUnit({
         guid = "UAV-BUSY", dbid = UAVDBID, condition = "Airborne", latitude = 23.1, longitude = 119.1,
@@ -1302,7 +1244,6 @@ describe("Recon", function()
       assert.are.equal("CONTACT-001", freeEntry.trackingTargetGUID)
     end)
 
-    -- Negative: every airborne UAV is committed elsewhere
     it("should leave the target unassigned when the only airborne UAV is already tracking", function()
       local busyEntry = makeUAVEntry({
         hasLaunched = true,
@@ -1322,7 +1263,6 @@ describe("Recon", function()
       assert.is_true(hasLogCall("recon", "reason=no_available_uav"))
     end)
 
-    -- Boundary: a settled entry releases its UAV back into the pool
     it("should reuse a UAV whose tracking entry has finished", function()
       local settledEntry = makeUAVEntry({
         hasLaunched = true,
@@ -1351,8 +1291,6 @@ describe("Recon", function()
   describe("initQueue", function()
     -- Positive: a UAV authored straight into config.red.recon.queue carries its own timings and
     -- must reach processQueue as a fully initialized entry, without going through addEntry
-    -- Positive: a UAV authored straight into config.red.recon.queue carries its own timings and
-    -- must reach processQueue fully initialized, without going through addEntry
     it("should initialize a UAV authored directly in the config queue", function()
       local reconConfig = {
         queue = {
@@ -1403,7 +1341,6 @@ describe("Recon", function()
       assert.are.equal("UAV-001", planned.unitGUID)
     end)
 
-    -- Positive: every entry type is reset in one pass
     it("should reset UAV, satellite and SIGINT entries in a mixed queue", function()
       local reconConfig = {
         queue = {
@@ -1442,7 +1379,6 @@ describe("Recon", function()
       end
     end)
 
-    -- Boundary: empty queue
     it("should handle empty queue config", function()
       local reconConfig = { queue = {} }
       local reconState = {}
@@ -1453,7 +1389,6 @@ describe("Recon", function()
       assert.are.equal(0, #reconState.queue)
     end)
 
-    -- Boundary: deep copy is used (original not mutated)
     it("should deep copy the config queue to avoid mutating the original", function()
       local reconConfig = { queue = { { type = "satellite", endTime = "2026-02-14 08:00:00" } } }
       local reconState = {}
@@ -1516,7 +1451,6 @@ describe("Recon", function()
       end))
     end
 
-    -- Positive: gap exists and the UAV lands by the next satellite pass
     it("should insert UAV entry when flight ends by the next pass", function()
       stubTimeline(2500) -- UAV end = 7500 <= next pass end 8000
       local queue = {
@@ -1540,7 +1474,6 @@ describe("Recon", function()
       assert.are.equal(os.date(constants.DATE_FORMAT, CURRENT_TIMESTAMP + 2500), inserted.endTime)
     end)
 
-    -- Positive: inserted entry is a deep copy; the template stays untouched
     it("should not mutate the entry template on insertion", function()
       stubTimeline(2500)
       local queue = {
@@ -1559,7 +1492,6 @@ describe("Recon", function()
       assert.is_nil(template.endTime)
     end)
 
-    -- Positive: an explicit startTime anchors the flight window instead of current time
     it("should anchor takeoff and end times to the provided startTime", function()
       -- current=5000 is ignored; startTime=5500, flight 2000 => end 7500 <= next pass 8000
       stubTimeline(2000)
@@ -1576,7 +1508,6 @@ describe("Recon", function()
       assert.are.equal(os.date(constants.DATE_FORMAT, 7500), result and result.endTime)
     end)
 
-    -- Negative: startTime delays the flight past the next pass (would have fit from current time)
     it("should return nil when startTime pushes the flight end past the next pass", function()
       -- from current=5000 the same flight (3000) lands exactly at 8000 and fits;
       -- anchored at startTime=5500 it ends at 8500 > 8000 and must be rejected.
@@ -1593,7 +1524,6 @@ describe("Recon", function()
       assert.are.equal(2, #reconState.queue)
     end)
 
-    -- Negative: no upcoming entry in queue (all passes already ended)
     it("should return nil when no upcoming entry exists", function()
       stubTimeline(3500)
       local queue = {
@@ -1607,7 +1537,6 @@ describe("Recon", function()
       assert.are.equal(1, #reconState.queue)
     end)
 
-    -- Negative: UAV flight would finish after the next pass ends (lands too late to fit the gap)
     it("should return nil when flight ends after next pass endTime", function()
       stubTimeline(3500) -- UAV end = 8500 > next pass end 8000
       local queue = {
@@ -1622,7 +1551,6 @@ describe("Recon", function()
       assert.are.equal(2, #reconState.queue)
     end)
 
-    -- Negative: an unfinished same-template UAV already covers the window
     it("should return nil when an unfinished UAV already covers the window", function()
       -- 2500 keeps the flight itself admissible (end 7500 <= next pass 8000), so the only
       -- thing that can block insertion is the templateId dedup under test
@@ -1646,7 +1574,6 @@ describe("Recon", function()
       assert.are.equal(3, #reconState.queue)
     end)
 
-    -- Boundary: a finished same-template UAV in the window does not block insertion
     it("should insert when the same-template UAV in window is already finished", function()
       stubTimeline(2500)
       local template = makeUAVTemplate()
@@ -1669,7 +1596,6 @@ describe("Recon", function()
       assert.are.equal(4, #reconState.queue)
     end)
 
-    -- Boundary: a same-template UAV whose flight ended before the window does not block
     it("should insert when the same-template UAV flew before the window", function()
       stubTimeline(2500)
       local template = makeUAVTemplate()
@@ -1691,7 +1617,6 @@ describe("Recon", function()
       assert.are.equal(4, #reconState.queue)
     end)
 
-    -- Boundary: a different-template UAV in the window does not block, even with identical course
     it("should insert when the in-window UAV belongs to a different template", function()
       stubTimeline(2500)
       local template = makeUAVTemplate()
@@ -1714,7 +1639,6 @@ describe("Recon", function()
       assert.are.equal(4, #reconState.queue)
     end)
 
-    -- Boundary: a legacy UAV entry without templateId never blocks insertion
     it("should insert when the in-window UAV has no templateId", function()
       stubTimeline(2500)
       local legacyUAV = makeUAVEntry({
@@ -1734,7 +1658,6 @@ describe("Recon", function()
       assert.are.equal(4, #reconState.queue)
     end)
 
-    -- Boundary: flight end exactly equals next pass endTime still counts as covering the gap
     it("should insert when flight end exactly equals next pass endTime", function()
       stubTimeline(3000) -- UAV end = 8000 == next pass end 8000
       local queue = {
@@ -1749,7 +1672,6 @@ describe("Recon", function()
       assert.are.equal(3, #reconState.queue)
     end)
 
-    -- Boundary: no past pass yet (window start unbounded) still detects covering UAV
     it("should return nil when UAV covers window with no past pass", function()
       -- Admissible flight time, so the dedup is what must reject this, not the window bound
       stubTimeline(2500)
@@ -1771,7 +1693,6 @@ describe("Recon", function()
       assert.are.equal(2, #reconState.queue)
     end)
 
-    -- Boundary: empty queue has no next pass to anchor the window
     it("should return nil for an empty queue", function()
       stubTimeline(3500)
       local reconState = makeReconState({})
@@ -1782,10 +1703,6 @@ describe("Recon", function()
       assert.are.equal(0, #reconState.queue)
     end)
 
-    -- Boundary: a previously inserted UAV must NOT anchor the gap window. Satellites end at
-    -- 4000/8000/12000; an already-inserted UAV ends at 8500. With the satellite-only boundary
-    -- the next pass is 12000, so the flight (end 8600 <= 12000) is correctly admitted. If the
-    -- UAV (8500) were wrongly picked as the boundary, 8600 <= 8500 would fail and it would be skipped.
     it("should insert using the satellite boundary, ignoring a previously inserted UAV", function()
       local TS = {
         ["2026-02-14 04:00:00"] = 4000,  -- satellite pass already ended

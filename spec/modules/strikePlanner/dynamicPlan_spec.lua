@@ -63,7 +63,6 @@ describe("DynamicPlan", function()
   -- ============================================================================
 
   describe("evaluateTargets", function()
-    -- Positive: air templates are walked through their packages
     it("should evaluate each package of an air template and keep the qualified ones", function()
       local template = {
         name = "AIR/STRIKE/AB/W/1",
@@ -85,7 +84,6 @@ describe("DynamicPlan", function()
       assert.are.same({ "T4", "T5" }, targetsByIndex[3])
     end)
 
-    -- Positive: ground templates are walked through their fire support tasks
     it("should evaluate each fire support task of a ground template", function()
       local template = {
         name = "GND/STRIKE/INFRA/ALL/1",
@@ -105,7 +103,6 @@ describe("DynamicPlan", function()
       assert.are.same({ "T2" }, targetsByIndex[2])
     end)
 
-    -- Positive: the first-wave flag and the entry's own target config reach the targeting process
     it("should pass the entry target config and the template first-wave flag through", function()
       local target = makeTarget("ONLY", 1)
       local template = { name = "AIR/STRIKE/AB/W/2", isFirstWave = false, packages = { { target = target } } }
@@ -123,7 +120,6 @@ describe("DynamicPlan", function()
       assert.is_false(callArgs[4].isFirstWave)
     end)
 
-    -- Boundary: exactly minTargetCount qualifies, one short does not
     it("should qualify an entry at exactly minTargetCount", function()
       local template = {
         name = "AIR/STRIKE/AB/W/1",
@@ -140,7 +136,6 @@ describe("DynamicPlan", function()
       assert.is_nil(targetsByIndex[2])
     end)
 
-    -- Boundary: empty template
     it("should return no targets for a template with no entries", function()
       local template = { name = "AIR/STRIKE/AB/W/1", isFirstWave = true, packages = {} }
       local config = {}
@@ -152,7 +147,6 @@ describe("DynamicPlan", function()
       assert.is_nil(next(targetsByIndex))
     end)
 
-    -- Negative: unknown type
     it("should error on an unknown operation type", function()
       local template = { packages = {} }
       local config = {}
@@ -162,7 +156,6 @@ describe("DynamicPlan", function()
       end)
     end)
 
-    -- Positive: tracking requests from every entry reach Recon in one call, unqualified entries included
     it("should hand every entry's tracking requests to Recon.trackTargets", function()
       local template = {
         name = "AIR/STRIKE/AB/W/1",
@@ -192,7 +185,6 @@ describe("DynamicPlan", function()
       assert.are.same({ requestsByTag.SHORT[1], requestsByTag.ENOUGH[1] }, callArgs[2])
     end)
 
-    -- Boundary: no requests means Recon is left alone
     it("should not call Recon.trackTargets when no entry requests tracking", function()
       local template = { name = "AIR/STRIKE/AB/W/1", isFirstWave = false, packages = { { target = makeTarget("ONLY", 1) } } }
       local config = {}
@@ -217,7 +209,6 @@ describe("DynamicPlan", function()
       return { name = planName, built = true }
     end
 
-    -- Positive: naming, writing and registering happen in one call
     it("should name, write and register an air wave in one call", function()
       local plannerState = makePlannerState()
 
@@ -232,7 +223,6 @@ describe("DynamicPlan", function()
       assert.is_nil(next(plannerState.dynamicOperations.generatedOperations.ground))
     end)
 
-    -- Positive: ground plans go to the fire support plan and the ground registry
     it("should name, write and register a ground matrix in one call", function()
       local plannerState = makePlannerState()
 
@@ -244,14 +234,12 @@ describe("DynamicPlan", function()
       assert.is_nil(next(plannerState.air.airTaskingOrder))
     end)
 
-    -- Positive: the template wave-stage number is preserved as the prefix
     it("should keep the template wave-stage number recoverable from the generated name", function()
       local planName = DynamicPlan.add(makePlannerState(), { operationType = "air", templateName = "AIR/STRIKE/AB/W/2", reconType = "satellite", buildPlan = buildPlan })
 
       assert.are.equal("2", planName:match("^AIR/STRIKE/AB/W/(%d+)/DYN"))
     end)
 
-    -- Positive: unmapped recon sources pass through as uppercase
     it("should pass through UAV and SIGINT sources as uppercase in the name", function()
       assert.are.equal("AIR/STRIKE/AB/W/2/DYN-UAV-01",
         DynamicPlan.add(makePlannerState(), { operationType = "air", templateName = "AIR/STRIKE/AB/W/2", reconType = "UAV", buildPlan = buildPlan }))
@@ -259,7 +247,6 @@ describe("DynamicPlan", function()
         DynamicPlan.add(makePlannerState(), { operationType = "ground", templateName = "GND/STRIKE/INFRA/ALL/1", reconType = "SIGINT", buildPlan = buildPlan }))
     end)
 
-    -- Positive: repeated inserts walk the sequence forward
     it("should advance the sequence on each insert of the same template", function()
       local plannerState = makePlannerState()
 
@@ -272,7 +259,6 @@ describe("DynamicPlan", function()
       assert.is_table(plannerState.air.airTaskingOrder[second])
     end)
 
-    -- Negative: names already in the registry are skipped
     it("should skip names already in the registry", function()
       local plannerState = makePlannerState({
         generatedOperations = { air = { ["AIR/STRIKE/AB/W/2/DYN-SAT-01"] = true }, ground = {} }
@@ -283,7 +269,6 @@ describe("DynamicPlan", function()
       assert.are.equal("AIR/STRIKE/AB/W/2/DYN-SAT-02", planName)
     end)
 
-    -- Negative: names already in the plan table are skipped, so a static entry is never overwritten
     it("should skip names already in the plan table", function()
       local existing = { name = "existing" }
       local plannerState = makePlannerState({ fireSupportPlan = { ["GND/STRIKE/INFRA/ALL/1/DYN-SAT-01"] = existing } })
@@ -294,7 +279,6 @@ describe("DynamicPlan", function()
       assert.are.equal(existing, plannerState.ground.fireSupportPlan["GND/STRIKE/INFRA/ALL/1/DYN-SAT-01"])
     end)
 
-    -- Negative: both sources are consulted
     it("should skip names in both the registry and the plan table", function()
       local plannerState = makePlannerState({
         generatedOperations = { air = { ["AIR/STRIKE/AB/W/2/DYN-SAT-01"] = true }, ground = {} },
@@ -306,7 +290,6 @@ describe("DynamicPlan", function()
       assert.are.equal("AIR/STRIKE/AB/W/2/DYN-SAT-03", planName)
     end)
 
-    -- Boundary: a save without the registry gets one
     it("should initialize generatedOperations when missing", function()
       local plannerState = makePlannerState()
       plannerState.dynamicOperations.generatedOperations = nil
@@ -318,7 +301,6 @@ describe("DynamicPlan", function()
       assert.is_table(plannerState.dynamicOperations.generatedOperations.ground)
     end)
 
-    -- Positive: buildPlan sees the final name, so the stored entry can carry it
     it("should hand buildPlan the same name it returns", function()
       local receivedName
       local plannerState = makePlannerState()
@@ -336,7 +318,6 @@ describe("DynamicPlan", function()
       assert.are.equal(planName, receivedName)
     end)
 
-    -- Negative: unknown type
     it("should error on an unknown operation type", function()
       assert.has_error(function()
         DynamicPlan.add(makePlannerState(), { operationType = "naval", templateName = "SEA/STRIKE/PORT/1", reconType = "satellite", buildPlan = buildPlan })

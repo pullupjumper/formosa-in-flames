@@ -330,7 +330,6 @@ local function processGroundOperation(config, plannerState, batchedOp, passCtx)
   })
 
   if targetQualifiedTaskCount == 0 then
-    -- No launcher was evaluated yet, so there are no counters to report.
     return {
       success = false,
       tag = "SKIP",

@@ -141,8 +141,7 @@ local function abandonOperation(operationBatch, operation)
   return false
 end
 
----Unix time a recon-triggered batch opens its observation window
----Air and ground builders share the schedule.
+---Unix time a recon-triggered batch opens its observation window (time + delay)
 ---@param operationBatch SBJ__ReconTriggeredOperationBatch
 ---@return integer
 function OperationBatch.resolveTriggerTime(operationBatch)
@@ -208,7 +207,6 @@ function OperationBatch.process(batches, operationType, params)
     local operation = batchedOp.operation
     local windowState = evaluateObservationWindow(params.currentTime, operationBatch, params.windowSec)
 
-    -- PRE_TRIGGER: silent skip, the operation is simply not due yet.
     if windowState ~= OBSERVATION_STATE.PRE_TRIGGER then
       ---@type SBJ__OperationProcessResult
       local outcome
