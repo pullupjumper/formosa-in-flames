@@ -6,6 +6,8 @@ local GameApi = require("src.utils.gameApi")
 local Logger = require("src.utils.logger")
 local TargetingProcess = require("src.modules.strikePlanner.targetingProcess")
 local BaseConfig = require("src.core.config")
+local StubTracker = require("spec.support.stubTracker")
+local LogRows = require("spec.support.logRows")
 
 -- Note: package timing math (flight time, lead times, durations, tanker coordination)
 -- is covered by packageTiming_spec. These tests focus on AtoBuilder's own
@@ -21,8 +23,6 @@ describe("AtoBuilder", function()
   local OPERATIONS_LOG_SCOPE = "dynamicAirOperations"
   local TIMING_LOG_SCOPE = "dynamicAirTiming"
 
-  ---@type luassert.spy[]
-  local activeStubs
   ---@type luassert.spy
   local logStub
   ---@type luassert.spy
@@ -30,26 +30,16 @@ describe("AtoBuilder", function()
   ---@type luassert.spy
   local warnStub
 
-  ---Register a stub or spy so after_each reverts it
-  ---@param testDouble luassert.spy Stub or spy to track
-  ---@return luassert.spy # The same double, so calls can be chained inline
-  local function trackStub(testDouble)
-    table.insert(activeStubs, testDouble)
-    return testDouble
-  end
+  local trackStub = StubTracker.track
 
   before_each(function()
-    activeStubs = {}
     logStub = trackStub(stub(Logger, "log"))
     errorStub = trackStub(stub(Logger, "error"))
     warnStub = trackStub(stub(Logger, "warn"))
   end)
 
   after_each(function()
-    for _, testDouble in ipairs(activeStubs) do
-      testDouble:revert()
-    end
-    activeStubs = {}
+    StubTracker.revertAll()
   end)
 
   -- ============================================================================
@@ -450,71 +440,118 @@ describe("AtoBuilder", function()
   -- Negative: Tanker Mission Validation
   -- ============================================================================
 
-  -- Negative: tanker unit count cannot be divided evenly
-  it("should reject non-divisible tanker mission allocation", function()
+  ---Build one wave whose only package carries the given tanker descriptor
+  ---BASE-1 holds plenty of strikers and tankers, so aircraft supply never decides the outcome.
+  ---@param tanker table Tanker deployment descriptor
+  ---@return boolean built Result of AtoBuilder.build
+  ---@return table plannerState
+  local function buildWithTanker(tanker)
     local reconEntry = makeReconEntry()
     local operation = makeAirOperation({
-      name = "STRIKE/TANKER/INVALID-COUNT",
-      packages = {
-        {
-          striker = makeStriker(),
-          tanker = {
-            baseGUID = "BASE-2",
-            unitCount = 3,
-            unitDBID = 102,
-            weaponDBID = 0,
-            missionCreationParams = {
-              { name = "AAR-1", type = "support", opts = {} },
-              { name = "AAR-2", type = "support", opts = {} }
-            }
-          },
-          target = { contactAge = 300, minTargetCount = 1 }
-        }
-      }
+      name = "STRIKE/TANKER/CASE",
+      packages = { makeStrikePackage({ tanker = tanker }) }
     })
     local plannerState = makePlannerState({ reconEntry })
 
     stubClock(1000)
     attachOperation(reconEntry, operation)
     stubTargets({ "TGT-1" })
+    stubBases({ ["BASE-1"] = { "S1", "S2", "T1", "T2", "T3", "T4" } }, function(guid)
+      if string.sub(guid, 1, 1) == "S" then return { dbid = 100, mission = nil } end
+      return { dbid = 102, mission = nil }
+    end)
+    trackStub(stub(GameApi, "ScenEdit_GetReferencePoint").returns(nil))
+    trackStub(stub(GameApi, "Tool_Range").returns(200))
+    trackStub(stub(GameApi, "ScenEdit_QueryDB").returns({ ranges = { land = { max = 50 } } }))
 
-    local result = AtoBuilder.build(makeConfig(), plannerState, {})
+    return AtoBuilder.build(makeConfig(), plannerState, {}), plannerState
+  end
 
-    assert.is_false(result)
-    assert.is_nil(plannerState.air.airTaskingOrder["STRIKE/TANKER/INVALID-COUNT"])
+  ---@param unitCount integer|nil
+  ---@param missions table
+  ---@return table
+  local function makeTanker(unitCount, missions)
+    return { baseGUID = "BASE-1", unitCount = unitCount, unitDBID = 102, weaponDBID = 0, missionCreationParams = missions }
+  end
+
+  local function assertTankerRejected(tanker, reason)
+    local built, plannerState = buildWithTanker(tanker)
+
+    assert.is_false(built)
+    assert.is_nil(plannerState.air.airTaskingOrder["STRIKE/TANKER/CASE/DYN-SAT-01"])
+    local rejection
+    for _, call in ipairs(logStub.calls) do
+      rejection = rejection or LogRows.find(call.vals[2], { role = "tanker", reason = reason })
+    end
+    assert.is_not_nil(rejection)
+  end
+
+  it("should reject a multi-mission tanker with no missions", function()
+    assertTankerRejected(makeTanker(2, {}), "empty_tanker_missions")
   end)
 
-  -- Negative: tanker mission names must be unique
+  it("should reject tanker unit count that does not divide evenly across missions", function()
+    assertTankerRejected(makeTanker(3, {
+      { name = "AAR-1", type = "support", opts = {} },
+      { name = "AAR-2", type = "support", opts = {} }
+    }), "indivisible_tanker_unit_count")
+  end)
+
+  it("should reject a multi-mission tanker with zero units", function()
+    assertTankerRejected(makeTanker(0, {
+      { name = "AAR-1", type = "support", opts = {} },
+      { name = "AAR-2", type = "support", opts = {} }
+    }), "indivisible_tanker_unit_count")
+  end)
+
+  it("should reject a multi-mission tanker with no unit count", function()
+    assertTankerRejected(makeTanker(nil, {
+      { name = "AAR-1", type = "support", opts = {} }
+    }), "indivisible_tanker_unit_count")
+  end)
+
+  it("should reject an empty tanker mission name", function()
+    assertTankerRejected(makeTanker(2, {
+      { name = "AAR-1", type = "support", opts = {} },
+      { name = "", type = "support", opts = {} }
+    }), "invalid_tanker_mission_name")
+  end)
+
+  it("should reject a non-string tanker mission name", function()
+    assertTankerRejected(makeTanker(2, {
+      { name = "AAR-1", type = "support", opts = {} },
+      { name = 7, type = "support", opts = {} }
+    }), "invalid_tanker_mission_name")
+  end)
+
+  it("should reject a missing tanker mission name", function()
+    assertTankerRejected(makeTanker(2, {
+      { type = "support", opts = {} },
+      { name = "AAR-2", type = "support", opts = {} }
+    }), "invalid_tanker_mission_name")
+  end)
+
   it("should reject duplicate tanker mission names", function()
-    local reconEntry = makeReconEntry()
-    local operation = makeAirOperation({
-      name = "STRIKE/TANKER/DUPLICATE-NAME",
-      packages = {
-        {
-          striker = makeStriker(),
-          tanker = {
-            baseGUID = "BASE-2",
-            unitCount = 2,
-            unitDBID = 102,
-            weaponDBID = 0,
-            missionCreationParams = {
-              { name = "AAR-DUPLICATE", type = "support", opts = {} },
-              { name = "AAR-DUPLICATE", type = "support", opts = {} }
-            }
-          },
-          target = { contactAge = 300, minTargetCount = 1 }
-        }
-      }
-    })
-    local plannerState = makePlannerState({ reconEntry })
+    assertTankerRejected(makeTanker(2, {
+      { name = "AAR-DUPLICATE", type = "support", opts = {} },
+      { name = "AAR-DUPLICATE", type = "support", opts = {} }
+    }), "duplicate_tanker_mission_name")
+  end)
 
-    stubClock(1000)
-    attachOperation(reconEntry, operation)
-    stubTargets({ "TGT-1" })
+  it("should accept a multi-mission tanker with an even split and distinct names", function()
+    local built, plannerState = buildWithTanker(makeTanker(4, {
+      { name = "AAR-1", type = "support", opts = {} },
+      { name = "AAR-2", type = "support", opts = {} }
+    }))
 
-    local result = AtoBuilder.build(makeConfig(), plannerState, {})
+    assert.is_true(built)
+    assert.is_table(plannerState.air.airTaskingOrder["STRIKE/TANKER/CASE/DYN-SAT-01"])
+  end)
 
-    assert.is_false(result)
+  it("should accept a single-mission tanker without multi-mission checks", function()
+    local built = buildWithTanker(makeTanker(3, { name = "AAR-1", type = "support", opts = {} }))
+
+    assert.is_true(built)
   end)
 
   -- ============================================================================

@@ -7,32 +7,21 @@ local Recon = require("src.modules.strikePlanner.recon")
 local constants = require("src.core.constants")
 local Utils = require("src.utils.utils")
 local BaseConfig = require("src.core.config")
+local StubTracker = require("spec.support.stubTracker")
 
 describe("TargetingProcess", function()
-  ---@type luassert.spy[]
-  local activeStubs
   ---@type luassert.spy
   local warnStub
 
-  ---Track and register test stub for automatic cleanup.
-  ---@param s any
-  ---@return luassert.spy
-  local function trackStub(s)
-    table.insert(activeStubs, s)
-    return s
-  end
+  local trackStub = StubTracker.track
 
   before_each(function()
-    activeStubs = {}
     warnStub = trackStub(stub(Logger, "warn"))
     trackStub(stub(Logger, "log"))
   end)
 
   after_each(function()
-    for _, s in ipairs(activeStubs) do
-      s:revert()
-    end
-    activeStubs = {}
+    StubTracker.revertAll()
   end)
 
   -- ============================================================================
@@ -394,6 +383,28 @@ describe("TargetingProcess", function()
       assert.is_true(string.find(targetlist[1].name, "Taoyuan") ~= nil)
     end)
 
+    for _, facility in ipairs({ "Hangar", "Tarmac", "Helipad", "Ammo Bunker", "Ammo Revetment", "Taxiway" }) do
+      it("should categorize " .. facility .. " near known airbase", function()
+        local baseContact = makeContact({
+          guid = "base-fac", type_description = "Hsinchu", latitude = 24.8, longitude = 120.9,
+        })
+        local facilityContact = makeContact({
+          guid = "facility-001", type_description = facility, latitude = 24.81, longitude = 120.91,
+        })
+        local targetlist = {}
+
+        trackStub(stub(GameApi, "ScenEdit_GetContacts").returns({ baseContact, facilityContact }))
+        trackStub(stub(GameApi, "Tool_Range").returns(2))
+
+        TargetingProcess.findTargets("China", makeScanConfig(), targetlist)
+
+        assert.are.equal(1, #targetlist)
+        assert.are.equal("Airfield", targetlist[1].category)
+        assert.are.equal("facility-001", targetlist[1].guid)
+        assert.are.equal("Hsinchu/" .. facility, targetlist[1].name)
+      end)
+    end
+
     -- Negative: no contacts returned
     it("should clear the passed targetlist in place when no contacts returned", function()
       local targetlist = { makeTargetEntry({ guid = "stale-001" }), makeTargetEntry({ guid = "stale-002" }) }
@@ -636,6 +647,7 @@ describe("TargetingProcess", function()
         guid = "ground-001",
         typed = 8,
         emissions = { { sensor_dbid = constants.SENSORS.P3C_SEAVUE } },
+        lastDetections = { { age = 100 } },
         inArea = function() return true end,
       })
       local task = makeTask({ areas = { { "area-1" } } })
@@ -764,6 +776,28 @@ describe("TargetingProcess", function()
       local result = runFilter("evaluateEmissions", { contacts = { contact }, task = task })
 
       assert.are.equal(1, #result)
+    end)
+
+    it("should detect SAM with TPS-43F radar emission", function()
+      local contact = makeSAMContact(constants.SENSORS.TPS_43F)
+      local task = makeTask({ contactAge = 300, areas = { { "area-1" } } })
+
+      local result = runFilter("evaluateEmissions", { contacts = { contact }, task = task })
+
+      assert.are.equal(1, #result)
+    end)
+
+    it("should not detect SAM without lastDetections", function()
+      local contact = makeContact({
+        guid = "sam-nodet-001",
+        emissions = { { sensor_dbid = constants.SENSORS.TK3_LONG_MOUNTAIN } },
+        lastDetections = nil,
+      })
+      local task = makeTask({ contactAge = 300, areas = { { "area-1" } } })
+
+      local result = runFilter("evaluateEmissions", { contacts = { contact }, task = task })
+
+      assert.are.equal(0, #result)
     end)
 
     -- Negative: contact age exceeds threshold
@@ -1029,6 +1063,20 @@ describe("TargetingProcess", function()
 
       assert.are.equal(1, #result)
       assert.are.equal("ship-001", result[1])
+    end)
+
+    it("should not return naval contacts without lastDetections", function()
+      local contact = makeContact({
+        guid = "ship-004",
+        typed = 2,
+        lastDetections = nil,
+        inArea = function() return true end,
+      })
+      local task = makeTask({ contactAge = 300, areas = { { "area-1" } } })
+
+      local result = runFilter("findNavalTargets", { contacts = { contact }, task = task })
+
+      assert.are.equal(0, #result)
     end)
 
     -- Negative: contact age exceeds threshold

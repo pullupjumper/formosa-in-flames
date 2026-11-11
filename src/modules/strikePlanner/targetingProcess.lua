@@ -311,7 +311,7 @@ local function findAirborne(params)
     if not contact.emissions or not contact.emissions[1] then
       return false
     end
-    return AEW_SENSOR_DBIDS[contact.emissions[1].sensor_dbid] ~= nil
+    return AEW_SENSOR_DBIDS[contact.emissions[1].sensor_dbid] == true
         and contact.typed == constants.CONTACT_TYPES.AIR
         and contact.lastDetections ~= nil
         and contact.lastDetections[1].age <= contactAge
@@ -328,7 +328,7 @@ local function evaluateEmissions(params)
     if not contact.emissions or not contact.emissions[1] then
       return false
     end
-    return SAM_SENSOR_DBIDS[contact.emissions[1].sensor_dbid] ~= nil
+    return SAM_SENSOR_DBIDS[contact.emissions[1].sensor_dbid] == true
         and contact.lastDetections ~= nil
         and contact.lastDetections[1].age <= contactAge
   end)
