@@ -151,6 +151,16 @@ describe("AcvWave", function()
       assert.is_true(AcvWave.isFirstWaveFull(zoneState, CONFIG, 1000))
     end)
 
+    it("should record that the first wave is full once the wait times out", function()
+      local zoneState = {}
+      launch(zoneState, "zbd05", 1)
+      AcvWave.isFirstWaveFull(zoneState, CONFIG, 0)
+
+      AcvWave.isFirstWaveFull(zoneState, CONFIG, 1000)
+
+      assert.is_true(zoneState.acvFirstWaveFull)
+    end)
+
     it("should latch true even after losses", function()
       local zoneState = {}
       launch(zoneState, "zbd05", 4)
@@ -197,7 +207,7 @@ describe("AcvWave", function()
 
     ---Release a batch from a ship in a zone whose cap per type equals quota.
     ---Every lane course request returns course; no course means no lane has room
-    ---@param params {ship: table|nil, quota: table<string, integer>, num: integer, course?: table}
+    ---@param params {ship: table|nil, quota: table<string, integer>, num: integer, course?: table, debug?: table}
     ---@return table|nil result
     ---@return table zoneState
     local function release(params)
@@ -212,6 +222,7 @@ describe("AcvWave", function()
         acvWave = { launchBatchSize = params.num, lossRatio = 0.5, holdSec = 600 },
         route = {},
         formation = { acvSpacingNm = 0.5 },
+        debug = params.debug,
       }
       return AcvWave.release(amphibOps, zone, zoneState, params.ship), zoneState
     end
@@ -497,6 +508,67 @@ describe("AcvWave", function()
 
       assert.are.equal(2, result.count)
       assert.are.same({ "CARGO-ZBD-1", "CARGO-ZTD-1" }, deleted)
+    end)
+
+    it("should report a successful release as neither empty nor paused", function()
+      placeAt({ { latitude = 25.1, longitude = 121.1 } })
+      stubAddUnit.returns({ guid = "NEW-UNIT" })
+      stubSetDoctrine.returns(true)
+
+      local result = release({ ship = buildCargoShip(1, 0), num = 1, quota = { zbd05 = 5, ztd05 = 5 }, course = {} })
+
+      assert.are.same({ count = 1, isEmpty = false, isPaused = false }, result)
+    end)
+
+    it("should not take more cargo than the batch size when the first type already fills it", function()
+      placeAt({ { latitude = 25.1, longitude = 121.1 }, { latitude = 25.2, longitude = 121.2 } })
+      stubAddUnit.returns({ guid = "NEW-UNIT" })
+      stubSetDoctrine.returns(true)
+      local ship, deleted = buildCargoShip(2, 2)
+
+      local result = release({ ship = ship, num = 2, quota = { zbd05 = 99, ztd05 = 99 }, course = {} })
+
+      assert.are.equal(2, result.count)
+      assert.are.same({ "CARGO-ZBD-1", "CARGO-ZBD-2" }, deleted)
+    end)
+
+    it("should space the ACVs along the zone heading by the configured spacing", function()
+      placeAt({ { latitude = 25.1, longitude = 121.1 }, { latitude = 25.2, longitude = 121.2 } })
+      stubAddUnit.returns({ guid = "NEW-UNIT" })
+      stubSetDoctrine.returns(true)
+
+      release({ ship = buildCargoShip(2, 0), num = 2, quota = { zbd05 = 5, ztd05 = 5 }, course = {} })
+
+      -- The first ACV starts at the ship, the next one a spacing further along the heading
+      local request = stubGetPoint.calls[2].vals[1]
+      assert.are.equal(90, request.bearing)
+      assert.are.equal(0.5, request.distance)
+    end)
+
+    it("should teleport a new ACV to the end of its lane course instead of giving it the course", function()
+      placeAt({ { latitude = 25.1, longitude = 121.1 } })
+      local addedUnit = { guid = "NEW-UNIT" }
+      stubAddUnit.returns(addedUnit)
+      stubSetDoctrine.returns(true)
+      local stubSetUnit = trackStub(stub(GameApi, "ScenEdit_SetUnit"))
+      local course = { { latitude = 25.5, longitude = 121.5 }, { latitude = 25.6, longitude = 121.6 } }
+
+      release({
+        ship = buildCargoShip(1, 0),
+        num = 1,
+        quota = { zbd05 = 5, ztd05 = 5 },
+        course = course,
+        debug = { enabled = true, teleportLanding = true },
+      })
+
+      assert.stub(stubSetUnit).was.called_with({ guid = "NEW-UNIT", latitude = 25.6, longitude = 121.6 })
+      assert.is_nil(addedUnit.course)
+    end)
+
+    it("should say whether a ship still carries ACV cargo, even a single vehicle", function()
+      assert.is_true(AcvWave.hasCargo(buildCargoShip(1, 0)))
+      assert.is_true(AcvWave.hasCargo(buildCargoShip(0, 1)))
+      assert.is_false(AcvWave.hasCargo(buildCargoShip(0, 0)))
     end)
 
     it("should plan each spawned ACV's lane course and count it against its type", function()

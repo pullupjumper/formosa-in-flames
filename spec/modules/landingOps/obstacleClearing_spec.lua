@@ -99,4 +99,39 @@ describe("ObstacleClearing", function()
     local route = { beachLanes[1].shorePoint, beachLanes[1].endPoint }
     assert.is_true(LaneGeometry.isRouteClear(route, zoneState.obstacle.cells))
   end)
+
+  it("should report that clearing started and tag the cells in front of a landed boat with its beach lane", function()
+    local zoneState = buildZoneState()
+
+    local isStarted = ObstacleClearing.startObstacleClearing(CONFIG, zone, zoneState, 1000)
+
+    assert.is_true(isStarted)
+    local tagged = 0
+    for _, cell in ipairs(zoneState.obstacle.cells) do
+      if cell.state == constants.OBSTACLE_CELL_STATES.CLEARING then
+        assert.are.equal("W1-B1", cell.beachLaneId)
+        tagged = tagged + 1
+      else
+        assert.is_nil(cell.beachLaneId)
+      end
+    end
+    assert.are.equal(6, tagged)
+  end)
+
+  it("should not start and should change nothing when the zone has no lanes", function()
+    local zoneState = { boats = {} }
+
+    assert.is_false(ObstacleClearing.startObstacleClearing(CONFIG, zone, zoneState, 1000))
+    assert.is_nil(zoneState.obstacle)
+    assert.is_nil(zoneState.obstacleStartedAt)
+  end)
+
+  it("should clear at once in fast-forward without waiting for clearSec", function()
+    local zoneState = buildZoneState()
+    ObstacleClearing.startObstacleClearing(CONFIG, zone, zoneState, 1000)
+    local config = { obstacle = CONFIG.obstacle, debug = { enabled = true } }
+
+    assert.is_true(ObstacleClearing.updateObstacleClearing(config, zoneState, 1000))
+    assert.is_true(zoneState.lanes.waterLanes[1].beachLanes[1].isCleared)
+  end)
 end)

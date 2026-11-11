@@ -902,4 +902,91 @@ describe("AdminOffloading", function()
       end)
     end)
   end)
+
+  describe("course geometry", function()
+    local stubGetUnit, stubGetRefPoints, stubToolRange, stubToolBearing, stubGetPoint
+
+    before_each(function()
+      stubGetUnit = trackStub(stub(GameApi, "ScenEdit_GetUnit"))
+      stubGetRefPoints = trackStub(stub(GameApi, "ScenEdit_GetReferencePoints").returns({
+        { latitude = 25.1, longitude = 121.1 },
+        { latitude = 25.1, longitude = 120.9 },
+        { latitude = 24.9, longitude = 120.9 },
+        { latitude = 24.9, longitude = 121.1 },
+      }))
+      stubToolRange = trackStub(stub(GameApi, "Tool_Range").returns(10))
+      stubToolBearing = trackStub(stub(GameApi, "Tool_Bearing"))
+      stubGetPoint = trackStub(stub(GameApi, "World_GetPointFromBearing").returns({ latitude = 24.8, longitude = 120.8 }))
+    end)
+
+    ---@param zone table
+    ---@return table barge
+    local function addBarge(zone)
+      local barge = buildUnit({
+        guid = "BARGE-001",
+        name = "Barge",
+        latitude = 24.5,
+        longitude = 120.5,
+        inArea = function(_, area) return area == zone.movement.holdingAreas.deployLine end,
+      })
+      stubGetUnit.invokes(function(guid) if guid == "BARGE-001" then return barge end end)
+      return barge
+    end
+
+    it("should send a barge straight along the zone heading for the part of the way toward the offload area", function()
+      local zone = buildZone()
+      local barge = addBarge(zone)
+
+      -- The offload area is 10 nm away, 60 degrees off the zone heading on either side: 5 nm along the heading
+      for _, offset in ipairs({ 60, -60 }) do
+        stubToolBearing.returns(zone.heading + offset)
+        stubGetPoint:clear()
+
+        AdminOffloading.startAdminOffloading(zone, {}, { buildSideUnit({ guid = "BARGE-001" }) })
+
+        local request = stubGetPoint.calls[1].vals[1]
+        assert.is_near(5, request.distance, 1e-9)
+        assert.are.equal(zone.heading, request.bearing)
+        assert.are.equal(barge.latitude, request.latitude)
+        assert.are.equal(barge.longitude, request.longitude)
+      end
+    end)
+
+    it("should send a RORO along the zone heading by the landing ship distance before it heads for its barge", function()
+      local zone = buildZone()
+      local barge = addBarge(zone)
+      local roro = buildUnit({
+        guid = "RORO-001",
+        name = "RORO",
+        latitude = 24.6,
+        longitude = 120.6,
+        inArea = function(_, area) return area == zone.movement.holdingAreas.deployLine end,
+      })
+      stubGetUnit.invokes(function(guid)
+        if guid == "BARGE-001" then return barge end
+        if guid == "RORO-001" then return roro end
+      end)
+      stubToolBearing.returns(zone.heading)
+
+      AdminOffloading.startAdminOffloading(zone, {},
+        { buildSideUnit({ guid = "BARGE-001" }), buildSideUnit({ guid = "RORO-001" }) })
+
+      local roroRequest
+      for _, call in ipairs(stubGetPoint.calls) do
+        if call.vals[1].latitude == roro.latitude then roroRequest = call.vals[1] end
+      end
+      assert.are.equal(zone.landing.lst.distance, roroRequest.distance)
+      assert.are.equal(zone.heading, roroRequest.bearing)
+    end)
+
+    it("should leave a ship that is neither a barge nor a RORO untouched and report it handled", function()
+      local other = buildUnit({ name = "Frigate", course = { { latitude = 25.1, longitude = 121.1 } }, manualSpeed = 12 })
+
+      local result = AdminOffloading.handleShipArrival(buildAmphibOpsConfig(), {}, other)
+
+      assert.is_true(result)
+      assert.is_not_nil(other.course)
+      assert.are.equal(12, other.manualSpeed)
+    end)
+  end)
 end)

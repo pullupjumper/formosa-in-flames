@@ -124,6 +124,31 @@ describe("Hovercraft", function()
       assert.are.equal("enroute", entry.phase)
     end)
 
+    it("should launch the hovercraft with the launch order at the configured speed", function()
+      local craft = buildCraft({}, { Launch = spy.new(function() end) })
+      stubFleet(craft)
+      local zoneState = buildZoneState(true)
+      local ships = { { guid = "LHD-1" } }
+
+      Hovercraft.launchHovercraft(CONFIG, zone, zoneState, ships)
+
+      assert.spy(craft.Launch).was.called_with(craft, true)
+      assert.are.equal(40, craft.manualSpeed)
+    end)
+
+    it("should not launch from a mothership that is outside the mothership holding area", function()
+      local craft = buildCraft({}, { Launch = spy.new(function() end) })
+      stubFleet(craft)
+      GameApi.ScenEdit_GetUnit("LHD-1").inArea = function() return false end
+      local zoneState = buildZoneState(true)
+      local ships = { { guid = "LHD-1" } }
+
+      Hovercraft.launchHovercraft(CONFIG, zone, zoneState, ships)
+
+      assert.spy(craft.Launch).was_not.called()
+      assert.is_nil(zoneState.hovercraft["LCAC-1"])
+    end)
+
     it("should remove a dead slot holder from every record when it takes over the slot", function()
       local calls = {}
       stubFleet(buildCraft(calls))
@@ -200,6 +225,53 @@ describe("Hovercraft", function()
 
       assert.stub(stubUnload).was.called_with("LCAC-1")
       assert.are.equal("unloading", zoneState.hovercraft["LCAC-1"].phase)
+    end)
+
+    describe("landing teleport", function()
+      ---@param debug table|nil
+      ---@return table config
+      local function buildTeleportConfig(debug)
+        return { route = buildRouteConfig(), formation = CONFIG.formation, debug = debug }
+      end
+
+      ---@param course? table
+      ---@return table craft
+      local function stubCraft(course)
+        local craft = { guid = "LCAC-1", course = course, RTB = spy.new(function() end) }
+        trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(craft))
+        trackStub(stub(GameApi, "Tool_Range").returns(2))
+        return craft
+      end
+
+      it("should teleport an en-route hovercraft to its parking slot and clear its course", function()
+        local craft = stubCraft({ { latitude = 25.5, longitude = 121.5 } })
+        local stubSetUnit = trackStub(stub(GameApi, "ScenEdit_SetUnit"))
+        local zoneState = buildState("enroute")
+
+        Hovercraft.updateHovercraft(buildTeleportConfig({ enabled = true, teleportLanding = true }), zoneState)
+
+        assert.is_nil(craft.course)
+        assert.stub(stubSetUnit).was.called_with({ guid = "LCAC-1", latitude = 25.0, longitude = 121.0 })
+      end)
+
+      it("should not teleport when landing teleport is off", function()
+        local craft = stubCraft({ { latitude = 25.5, longitude = 121.5 } })
+        local stubSetUnit = trackStub(stub(GameApi, "ScenEdit_SetUnit"))
+
+        Hovercraft.updateHovercraft(buildTeleportConfig({ enabled = true, teleportLanding = false }), buildState("enroute"))
+
+        assert.stub(stubSetUnit).was_not.called()
+        assert.is_not_nil(craft.course)
+      end)
+
+      it("should not teleport a hovercraft that is no longer en route", function()
+        stubCraft({ { latitude = 25.5, longitude = 121.5 } })
+        local stubSetUnit = trackStub(stub(GameApi, "ScenEdit_SetUnit"))
+
+        Hovercraft.updateHovercraft(buildTeleportConfig({ enabled = true, teleportLanding = true }), buildState("unloading"))
+
+        assert.stub(stubSetUnit).was_not.called()
+      end)
     end)
 
     it("should neither unload nor return a hovercraft still under way", function()

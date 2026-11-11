@@ -391,6 +391,24 @@ describe("AmphibiousLogistics", function()
       assert.are.equal(#shipDBIDs, #result.units)
     end)
 
+    it("should collect a Type 082 minesweeper in the holding area", function()
+      local sweeper = buildUnit({
+        guid = "SHIP-082",
+        dbid = constants.PLATFORMS.TYPE_082,
+        unitstate = "Unassigned",
+        inArea = function() return true end,
+      })
+      stubGetUnit = trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+        if guid == "SHIP-082" then return sweeper end
+      end))
+
+      local filteredUnits = { { guid = "SHIP-082" } }
+
+      local result = AmphibiousLogistics.getUnitsInHoldingAreas(buildOperationalZone(), filteredUnits)
+
+      assert.are.equal(1, #result.units)
+    end)
+
     it("should set isUnitMoving true when any ship is actively moving", function()
       local unit = buildUnit({
         guid = "SHIP-001",
@@ -782,6 +800,28 @@ describe("AmphibiousLogistics", function()
 
       AmphibiousLogistics.transferTransportAircraftCargo(buildTransportAircraftItem())
 
+      assert.stub(stubCreate).was_not.called()
+    end)
+
+    it("should not transfer when the base has no cargo at all", function()
+      local aircraft = buildAircraft()
+      buildAirBase({ aircraft }, { cargo = false })
+      local stubCreate = trackStub(stub(aircraft, "createUnitCargo"))
+
+      local result = AmphibiousLogistics.transferTransportAircraftCargo(buildTransportAircraftItem())
+
+      assert.is_true(result)
+      assert.stub(stubCreate).was_not.called()
+    end)
+
+    it("should not transfer when the base has an empty cargo table", function()
+      local aircraft = buildAircraft()
+      buildAirBase({ aircraft }, { cargo = {} })
+      local stubCreate = trackStub(stub(aircraft, "createUnitCargo"))
+
+      local result = AmphibiousLogistics.transferTransportAircraftCargo(buildTransportAircraftItem())
+
+      assert.is_true(result)
       assert.stub(stubCreate).was_not.called()
     end)
 
