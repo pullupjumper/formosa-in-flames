@@ -433,4 +433,88 @@ describe("RoutePlanner", function()
       assert.is_nil(RoutePlanner.reserveBoatCourse({}, "W1-B1", request))
     end)
   end)
+
+  describe("lane selection tie band", function()
+    it("should treat a slightly farther lane as tied and take the less-loaded one, counting a lane with no record as unloaded", function()
+      local lanes = buildLanes(4)
+      -- W3 is 275 m sideways, W2 is 475 m: 200 m apart, inside a 0.5 nm (926 m) band
+      local pos = LaneGeometry.buildPoint(frame, -3 * 1852, 100)
+
+      local waterLane = RoutePlanner.selectWaterLane(pos, lanes.waterLanes, { W3 = 1 }, 0.5)
+
+      assert.are.equal("W2", waterLane.id)
+    end)
+  end)
+
+  describe("parking slots", function()
+    local function fillSlots(count)
+      local slotMap = {}
+      for i = 1, count do slotMap[i] = "OTHER-" .. i end
+      return slotMap
+    end
+
+    -- A beach lane runs from A_lane 3704 m seaward to E_lane 400 m inland: 4104 m, one slot per 50 m plus one
+    it("should offer the last of the 83 slots and then report the lane full", function()
+      local lanes = buildLanes(1)
+      local params = buildParams(lanes)
+      local beachLane = lanes.waterLanes[1].beachLanes[1]
+
+      assert.are.equal(83, RoutePlanner.findFreeSlot(beachLane, fillSlots(82), params))
+      assert.is_nil(RoutePlanner.findFreeSlot(beachLane, fillSlots(83), params))
+    end)
+
+    it("should offer slot 1 of a lane that has no slot table yet", function()
+      local lanes = buildLanes(1)
+
+      assert.are.equal(1, RoutePlanner.findFreeSlot(lanes.waterLanes[1].beachLanes[1], nil, buildParams(lanes)))
+    end)
+
+    -- S_lane lies 500 m seaward of E_lane: slot 11, so the ten slots E_lane side of it stay empty
+    it("should hold the slot 500 m from E_lane for a boat on S_lane and leave the slots below it empty", function()
+      local lanes = buildLanes(1)
+      local params = buildParams(lanes)
+      local beachLane = lanes.waterLanes[1].beachLanes[1]
+
+      RoutePlanner.assignShoreSlot(beachLane.id, {
+        lanes = lanes, routeConfig = params.routeConfig, laneSlots = params.laneSlots, guid = "BOAT-1",
+      })
+
+      local slots = params.laneSlots[beachLane.id]
+      assert.are.equal(11, #slots)
+      assert.are.equal("BOAT-1", slots[11])
+      for i = 1, 10 do
+        assert.is_false(slots[i])
+      end
+    end)
+  end)
+
+  describe("side approach points", function()
+    local function buildBoatParams(lanes, along)
+      return {
+        lanes = lanes,
+        launchPos = LaneGeometry.buildPoint(frame, along, 0),
+        routeConfig = buildRouteConfig(),
+        queueCounters = {},
+      }
+    end
+
+    it("should not repeat the launch point when the boat is released on the launch line", function()
+      local lanes = buildLanes(1)
+
+      local course = RoutePlanner.buildBoatRoute("W1-B2", buildBoatParams(lanes, -3 * 1852))
+
+      -- entry on the launch line, assault point, beach assault point, shore point
+      assert.are.equal(4, #course)
+      assert.are.same(lanes.waterLanes[1].assaultPoint, course[2])
+    end)
+
+    it("should not repeat the assault point when the boat is released on the assault line", function()
+      local lanes = buildLanes(1)
+
+      local course = RoutePlanner.buildBoatRoute("W1-B2", buildBoatParams(lanes, -2 * 1852))
+
+      -- entry on the assault line, beach assault point, shore point
+      assert.are.equal(3, #course)
+    end)
+  end)
 end)

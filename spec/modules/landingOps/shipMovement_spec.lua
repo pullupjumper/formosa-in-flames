@@ -942,4 +942,137 @@ describe("ShipMovement", function()
       assert.are.same({}, calculationResult.Taoyuan.result.type075.locations)
     end)
   end)
+
+  describe("movement details", function()
+    ---@param unitMap table<string, table>
+    local function stubUnits(unitMap)
+      trackStub(stub(GameApi, "ScenEdit_GetUnit").invokes(function(id) return unitMap[id] end))
+    end
+
+    it("should send successive ships of one type to successive locations", function()
+      local shipRowMap = buildShipRowMap()
+      local first = buildUnit({ guid = "SHIP-001", dbid = constants.PLATFORMS.TYPE_075, inArea = function() return true end })
+      local second = buildUnit({ guid = "SHIP-002", dbid = constants.PLATFORMS.TYPE_075, inArea = function() return true end })
+      stubUnits({ ["SHIP-001"] = first, ["SHIP-002"] = second })
+      local config = buildAmphibOpsConfig()
+      local filteredUnits = { { guid = "SHIP-001" }, { guid = "SHIP-002" } }
+
+      ShipMovement.moveToHoldingAreas(config.zones[1], buildCalculationResult(shipRowMap), filteredUnits, config)
+
+      assert.are.equal(shipRowMap.type075.locations[1], first.course[1])
+      assert.are.equal(shipRowMap.type075.locations[2], second.course[1])
+    end)
+
+    it("should start every ship type at its first location after the positions are built", function()
+      trackStub(stub(GameApi, "ScenEdit_GetReferencePoints").returns({ buildLocation() }))
+      trackStub(stub(GameApi, "World_GetPointFromBearing").returns(buildLocation()))
+      local config = buildAmphibOpsConfig()
+      local calculationResult = {}
+
+      assert.is_true(ShipMovement.buildHoldingPositions(config.zones, config.formation, calculationResult))
+
+      for key, row in pairs(calculationResult.Taoyuan.result) do
+        assert.are.equal(1, row.locationIndex, key)
+      end
+    end)
+
+    it("should place a second and third Type 052D one trail distance behind the holding point", function()
+      local sagDesc = buildSAGDescriptor()
+      local sagUnit = buildUnit({ guid = "SAG-001", group = { unitlist = { "D1", "D2", "D3" } } })
+      stubUnits({
+        ["SAG Alpha"] = sagUnit,
+        D1 = buildUnit({ guid = "D1", dbid = constants.PLATFORMS.TYPE_052D }),
+        D2 = buildUnit({ guid = "D2", dbid = constants.PLATFORMS.TYPE_052D }),
+        D3 = buildUnit({ guid = "D3", dbid = constants.PLATFORMS.TYPE_052D }),
+      })
+      trackStub(stub(GameApi, "ScenEdit_SetUnit"))
+      local stubGetPoint = trackStub(stub(GameApi, "World_GetPointFromBearing").returns(buildLocation()))
+      local config = buildAmphibOpsConfig({ sags = { sagDesc }, debug = { enabled = true } })
+
+      ShipMovement.moveToHoldingAreas(config.zones[1], buildCalculationResult(), {}, config)
+
+      local holdingPoint = sagDesc.to.holdingArea[2]
+      assert.stub(stubGetPoint).was.called(2)
+      for call = 1, 2 do
+        local args = stubGetPoint.calls[call].vals[1]
+        -- Zone heading 180, so behind the leader is bearing 0
+        assert.are.equal(0, args.bearing)
+        assert.are.equal(1.5, args.distance)
+        assert.are.equal(holdingPoint.latitude, args.latitude)
+        assert.are.equal(holdingPoint.longitude, args.longitude)
+      end
+    end)
+
+    it("should place Type 054A frigates one flank distance from the holding point", function()
+      local sagDesc = buildSAGDescriptor()
+      local sagUnit = buildUnit({ guid = "SAG-001", group = { unitlist = { "F1" } } })
+      stubUnits({ ["SAG Alpha"] = sagUnit, F1 = buildUnit({ guid = "F1", dbid = constants.PLATFORMS.TYPE_054A }) })
+      trackStub(stub(GameApi, "ScenEdit_SetUnit"))
+      local stubGetPoint = trackStub(stub(GameApi, "World_GetPointFromBearing").returns(buildLocation()))
+      local config = buildAmphibOpsConfig({ sags = { sagDesc }, debug = { enabled = true } })
+
+      ShipMovement.moveToHoldingAreas(config.zones[1], buildCalculationResult(), {}, config)
+
+      assert.are.equal(1.5, stubGetPoint.calls[1].vals[1].distance)
+    end)
+
+    it("should count the SAG ships it positioned and the ones it skipped", function()
+      stubUnits({
+        D1 = buildUnit({ guid = "D1", dbid = constants.PLATFORMS.TYPE_052D }),
+        F1 = buildUnit({ guid = "F1", dbid = constants.PLATFORMS.TYPE_054A }),
+        OTHER = buildUnit({ guid = "OTHER", dbid = constants.PLATFORMS.FERRY }),
+      })
+      trackStub(stub(GameApi, "ScenEdit_SetUnit"))
+      trackStub(stub(GameApi, "World_GetPointFromBearing").returns(buildLocation()))
+      local sagUnit = buildUnit({ guid = "SAG-001", group = { unitlist = { "D1", "GONE", "F1", "OTHER" } } })
+
+      local positioned, skipped = ShipMovement.teleportSagToFormation(sagUnit, buildLocation(), 180)
+
+      assert.are.equal(2, positioned)
+      assert.are.equal(2, skipped)
+    end)
+
+    it("should set the SAG course when its holding area is a single point", function()
+      local holdingArea = { buildLocation({ latitude = 24.0, longitude = 120.0 }) }
+      local sagUnit = buildUnit({ guid = "SAG-001" })
+      stubUnits({ ["SAG Alpha"] = sagUnit })
+      local config = buildAmphibOpsConfig({ sags = { buildSAGDescriptor({ to = { holdingArea = holdingArea } }) } })
+
+      local result = ShipMovement.moveToHoldingAreas(config.zones[1], buildCalculationResult(), {}, config)
+
+      assert.is_true(result)
+      assert.are.equal(holdingArea, sagUnit.course)
+    end)
+
+    ---@param point table
+    local function expectSagHoldingPointFailure(point)
+      local sagUnit = buildUnit({ guid = "SAG-001", course = "untouched" })
+      stubUnits({ ["SAG Alpha"] = sagUnit })
+      local config = buildAmphibOpsConfig({ sags = { buildSAGDescriptor({ to = { holdingArea = { point } } }) } })
+
+      local result = ShipMovement.moveToHoldingAreas(config.zones[1], buildCalculationResult(), {}, config)
+
+      assert.is_false(result)
+      assert.are.equal("untouched", sagUnit.course)
+    end
+
+    it("should fail when the SAG holding point lacks a longitude", function()
+      expectSagHoldingPointFailure({ latitude = 24.0 })
+    end)
+
+    it("should fail when the SAG holding point lacks a latitude", function()
+      expectSagHoldingPointFailure({ longitude = 120.0 })
+    end)
+
+    it("should clear the SAG course once its ships are teleported in fast-forward", function()
+      local sagUnit = buildUnit({ guid = "SAG-001", group = { unitlist = { "D1" } } })
+      stubUnits({ ["SAG Alpha"] = sagUnit, D1 = buildUnit({ guid = "D1", dbid = constants.PLATFORMS.TYPE_052D }) })
+      trackStub(stub(GameApi, "ScenEdit_SetUnit"))
+      local config = buildAmphibOpsConfig({ sags = { buildSAGDescriptor() }, debug = { enabled = true } })
+
+      ShipMovement.moveToHoldingAreas(config.zones[1], buildCalculationResult(), {}, config)
+
+      assert.is_nil(sagUnit.course)
+    end)
+  end)
 end)
