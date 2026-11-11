@@ -30,6 +30,7 @@ describe("HeliWave", function()
   -- Scenario clock readings: before and after every wave launch time
   local BEFORE_LAUNCH, AFTER_LAUNCH = 0, 4102444800
   local stubGetUnit, stubUnload, stubCurrentTime, stubAddMission, stubAssign, stubBoatArrival
+  local stubLog, stubReferencePoints
 
   ---Register a fake unit that the GetUnit stub can return
   ---@param guid string
@@ -231,7 +232,7 @@ describe("HeliWave", function()
   before_each(function()
     activeStubs = {}
     units, ranges = {}, {}
-    trackStub(stub(Logger, "log"))
+    stubLog = trackStub(stub(Logger, "log"))
     trackStub(stub(Logger, "warn"))
     trackStub(stub(Logger, "error"))
     stubGetUnit = trackStub(stub(GameApi, "ScenEdit_GetUnit", function(guid) return units[guid] end))
@@ -242,7 +243,7 @@ describe("HeliWave", function()
     stubAddMission = trackStub(stub(GameApi, "ScenEdit_AddMission", function() return {} end))
     stubAssign = trackStub(stub(GameApi, "ScenEdit_AssignUnitToMission").returns(true))
     stubCurrentTime = trackStub(stub(GameApi, "ScenEdit_CurrentTime").returns(AFTER_LAUNCH))
-    trackStub(stub(GameApi, "ScenEdit_GetReferencePoints").returns({
+    stubReferencePoints = trackStub(stub(GameApi, "ScenEdit_GetReferencePoints").returns({
       LaneGeometry.buildPoint(FRAME, 5000, -200),
       LaneGeometry.buildPoint(FRAME, 6000, 200),
     }))
@@ -839,6 +840,223 @@ describe("HeliWave", function()
         end
         assert.spy(units.B2AIRLIFT1.Launch).was.called(1)
       end)
+    end)
+  end)
+
+  describe("flight plan and launch details", function()
+    ---Count the log lines that mention a text
+    ---@param text string
+    ---@return integer
+    local function countLogLines(text)
+      local count = 0
+      for _, call in ipairs(stubLog.calls) do
+        if tostring(call.vals[2]):find(text, 1, true) then count = count + 1 end
+      end
+      return count
+    end
+
+    it("should start the wave so it reaches the landing point when the boats reach the shore", function()
+      addFleet(1, 0)
+      local ship = units["SHIP-1"]
+      local start = LaneGeometry.buildPoint(FRAME, -20000, 0)
+      ship.latitude, ship.longitude = start.latitude, start.longitude
+      stubBoatArrival.invokes(function() return 5588 end)
+      local zoneState = buildZoneState()
+
+      HeliWave.schedule(buildCtx(1000), buildZone(), zoneState)
+
+      -- By hand: 8000 m sideways, 23000 m to the inland entry, then 7906 m to the landing point
+      -- = 38906 m = 21.01 nm = 581.8 s at 130 kt. Launch = 5588 - 581.8 = 5006.
+      assert.is_near(5006, zoneState.heliWave.transport.launchAt, 3)
+    end)
+
+    it("should launch at the boat arrival time when there is no mothership to fly from", function()
+      stubBoatArrival.invokes(function() return 5588 end)
+      local zoneState = buildZoneState()
+
+      HeliWave.schedule(buildCtx(1000), buildZone(), zoneState)
+
+      assert.are.equal(5588, zoneState.heliWave.transport.launchAt)
+    end)
+
+    it("should plan the waves without a flight time when the lane geometry is missing", function()
+      addFleet(1, 0)
+      addTransportBase(1)
+      stubBoatArrival.invokes(function() return 5588 end)
+      local zoneState = buildZoneState({ lanes = false })
+
+      assert.is_true(HeliWave.schedule(buildCtx(1000), buildAirliftZone(), zoneState))
+
+      assert.are.equal(5588, zoneState.heliWave.transport.launchAt)
+      assert.are.equal(5588 + 600, zoneState.heliWave.airlift.launchAt)
+    end)
+
+    it("should plan the airlift without a flight time when the airfield cannot be found", function()
+      stubBoatArrival.invokes(function() return 5588 end)
+      local zoneState = buildZoneState()
+
+      HeliWave.schedule(buildCtx(1000), buildAirliftZone(), zoneState)
+
+      assert.are.equal(5588 + 600, zoneState.heliWave.airlift.launchAt)
+    end)
+
+    it("should report success from schedule", function()
+      addFleet(1, 0)
+
+      assert.is_true(HeliWave.schedule(buildCtx(1000), buildZone(), buildZoneState()))
+    end)
+
+    it("should send a transport through the wing, the inland entry and the landing point in order", function()
+      addFleet(2, 0)
+      buildLaunchedZoneState()
+
+      local course = units.T1.course
+      local sideAlong, sideLateral = LaneGeometry.projectPoint(FRAME, course[1])
+      local entryAlong, entryLateral = LaneGeometry.projectPoint(FRAME, course[2])
+      assert.is_near(8000, math.abs(sideLateral), 5)
+      assert.is_near(3000, entryAlong, 5)
+      assert.is_near(8000, math.abs(entryLateral), 5)
+      assert.is_true(sideAlong ~= entryAlong)
+      assert.are.equal(304, course[1].desiredAltitude)
+      assert.are.equal(constants.THROTTLES.MILITARY, units.T1.throttle)
+    end)
+
+    it("should turn automatic evasion off for every launched aircraft", function()
+      addFleet(2, 1)
+      local stubDoctrine = trackStub(stub(GameApi, "ScenEdit_SetDoctrine"))
+
+      buildLaunchedZoneState()
+
+      assert.stub(stubDoctrine).was.called(3)
+      for _, guid in ipairs({ "T1", "T2", "A1" }) do
+        assert.stub(stubDoctrine).was.called_with({ side = constants.SIDES.RED, guid = guid }, { automatic_evasion = false })
+      end
+    end)
+
+    it("should land beside a single landing zone point", function()
+      addFleet(1, 0)
+      local single = LaneGeometry.buildPoint(FRAME, 4000, 300)
+      stubReferencePoints.returns({ single })
+
+      buildLaunchedZoneState()
+
+      local course = units.T1.course
+      local along, lateral = LaneGeometry.projectPoint(FRAME, course[3])
+      -- The landing zone is one point at 4000 m along and 300 m right; the left wing lands 500 m to its left
+      assert.is_near(4000, along, 5)
+      assert.is_near(-200, lateral, 5)
+    end)
+
+    it("should report success from update, whether or not a wave launched", function()
+      addFleet(1, 0)
+      local zoneState = buildZoneState()
+      assert.is_true(HeliWave.update(buildCtx(1000), buildZone(), zoneState))
+
+      HeliWave.schedule(buildCtx(1000), buildZone(), zoneState)
+      stubCurrentTime.returns(BEFORE_LAUNCH)
+      assert.is_true(HeliWave.update(buildCtx(1000), buildZone(), zoneState))
+
+      stubCurrentTime.returns(AFTER_LAUNCH)
+      assert.is_true(HeliWave.update(buildCtx(1010), buildZone(), zoneState))
+      assert.spy(units.T1.Launch).was.called(1)
+    end)
+
+    it("should fail and log an error when the lanes are missing at launch time", function()
+      addFleet(2, 1)
+      local zoneState = buildZoneState()
+      HeliWave.schedule(buildCtx(1000), buildZone(), zoneState)
+      zoneState.lanes = nil
+
+      local result = HeliWave.update(buildCtx(1010), buildZone(), zoneState)
+
+      assert.is_false(result)
+      assert.spy(units.T1.Launch).was_not.called()
+      assert.stub(Logger.error).was.called()
+    end)
+
+    it("should start later waves as soon as the previous one is done, without waiting for the plan time", function()
+      local firstWave = addFleet(2, 0)
+      local zoneState = buildLaunchedZoneState()
+      addFleet(2, 0, "R")
+      destroyAll(firstWave)
+      stubCurrentTime.returns(BEFORE_LAUNCH)
+
+      HeliWave.update(buildCtx(1500), buildZone(), zoneState)
+
+      assert.spy(units.RT1.Launch).was.called(1)
+    end)
+
+    it("should count the waves launched", function()
+      local firstWave = addFleet(2, 0)
+      local zoneState = buildLaunchedZoneState()
+      assert.are.equal(1, zoneState.heliWave.transport.waveIndex)
+
+      addFleet(2, 0, "R")
+      destroyAll(firstWave)
+      HeliWave.update(buildCtx(1500), buildZone(), zoneState)
+
+      assert.are.equal(2, zoneState.heliWave.transport.waveIndex)
+    end)
+
+    it("should clear the course of an attack helicopter that joins the CAS mission", function()
+      addFleet(1, 1)
+      local zoneState = buildLaunchedZoneState()
+      assert.is_not_nil(units.A1.course)
+      ranges.A1 = 2
+
+      HeliWave.update(buildCtx(1010), buildZone(), zoneState)
+
+      assert.is_nil(units.A1.course)
+    end)
+
+    it("should log a wait for loaded transports once, and again after a wave has launched", function()
+      addFleet(2, 0)
+      units.T1.cargo = { { cargo = {} } }
+      units.T2.cargo = { { cargo = {} } }
+      local zoneState = buildZoneState()
+      HeliWave.schedule(buildCtx(1000), buildZone(), zoneState)
+
+      HeliWave.update(buildCtx(1000), buildZone(), zoneState)
+      HeliWave.update(buildCtx(1010), buildZone(), zoneState)
+      assert.are.equal(1, countLogLines("no_loaded_transport"))
+
+      units.T1.cargo = { { cargo = { { dbid = 1 } } } }
+      HeliWave.update(buildCtx(1020), buildZone(), zoneState)
+      assert.spy(units.T1.Launch).was.called(1)
+
+      destroyAll({ "T1" })
+      addFleet(1, 0, "R")
+      units.RT1.cargo = { { cargo = {} } }
+      HeliWave.update(buildCtx(1030), buildZone(), zoneState)
+      assert.are.equal(2, countLogLines("no_loaded_transport"))
+    end)
+
+    it("should log a wait for loaded airlifters once, and again after a batch has launched", function()
+      local guids = addTransportBase(2)
+      for _, guid in ipairs(guids) do units[guid].cargo = { { cargo = {} } } end
+      local zoneState = buildZoneState()
+      HeliWave.schedule(buildCtx(1000), buildAirliftZone(), zoneState)
+
+      HeliWave.update(buildCtx(1000), buildAirliftZone(), zoneState)
+      HeliWave.update(buildCtx(1010), buildAirliftZone(), zoneState)
+      assert.are.equal(1, countLogLines("no_loaded_airlifter"))
+
+      for _, guid in ipairs(guids) do units[guid].cargo = { { cargo = { { dbid = 1 } } } } end
+      HeliWave.update(buildCtx(1020), buildAirliftZone(), zoneState)
+      assert.spy(units[guids[1]].Launch).was.called(1)
+
+      destroyAll(guids)
+      local next = addTransportBase(1, "N")
+      units[next[1]].cargo = { { cargo = {} } }
+      HeliWave.update(buildCtx(1030), buildAirliftZone(), zoneState)
+      assert.are.equal(2, countLogLines("no_loaded_airlifter"))
+    end)
+
+    it("should wait quietly when the airfield cannot be found", function()
+      local zoneState = buildZoneState()
+      HeliWave.schedule(buildCtx(1000), buildAirliftZone(), zoneState)
+
+      assert.is_true(HeliWave.update(buildCtx(1000), buildAirliftZone(), zoneState))
     end)
   end)
 end)

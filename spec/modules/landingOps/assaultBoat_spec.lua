@@ -65,12 +65,13 @@ describe("AssaultBoat", function()
   ---Build carriers spread left to right, each with boatsPer assault boats
   ---@param carrierCount integer
   ---@param boatsPer integer
+  ---@param offset? number Meters the whole fleet is shifted to the right
   ---@return table unitMap
   ---@return table ships
-  local function buildFleet(carrierCount, boatsPer)
+  local function buildFleet(carrierCount, boatsPer, offset)
     local unitMap, ships = {}, {}
     for i = 1, carrierCount do
-      local pos = LaneGeometry.buildPoint(frame, -20000, (i - (carrierCount + 1) / 2) * 400)
+      local pos = LaneGeometry.buildPoint(frame, -20000, (i - (carrierCount + 1) / 2) * 400 + (offset or 0))
       local boats = {}
       for j = 1, boatsPer do
         local boatGuid = "BOAT-" .. i .. "-" .. j
@@ -154,6 +155,116 @@ describe("AssaultBoat", function()
       assert.is_not_nil(zoneState.boats["BOAT-1-1"])
       assert.is_not_nil(zoneState.boats["BOAT-3-1"])
     end)
+
+    it("should return false and pair nothing when the zone has no lanes", function()
+      local unitMap, ships = buildFleet(2, 1)
+      stubUnits(unitMap)
+      local zoneState = {}
+
+      assert.is_false(AssaultBoat.pairBoats(zone, zoneState, ships))
+      assert.is_nil(zoneState.boats)
+    end)
+
+    it("should report success once the boats are paired", function()
+      local unitMap, ships = buildFleet(2, 1)
+      stubUnits(unitMap)
+
+      local zoneState = { lanes = buildLanes(1) }
+
+      assert.is_true(AssaultBoat.pairBoats(zone, zoneState, ships))
+    end)
+
+    it("should pair a carrier that holds a single boat, and a Type 072III carrier", function()
+      local unitMap, ships = buildFleet(2, 1)
+      unitMap["LST-2"].dbid = constants.PLATFORMS.TYPE_072III
+      stubUnits(unitMap)
+      local zoneState = { lanes = buildLanes(1) }
+
+      AssaultBoat.pairBoats(zone, zoneState, ships)
+
+      assert.is_not_nil(zoneState.boats["BOAT-1-1"])
+      assert.is_not_nil(zoneState.boats["BOAT-2-1"])
+    end)
+
+    it("should ignore a carrier outside the deploy line, a ship of another type and a non-assault boat", function()
+      local unitMap, ships = buildFleet(4, 1)
+      unitMap["LST-1"].inArea = function() return false end
+      unitMap["LST-2"].dbid = constants.PLATFORMS.TYPE_071
+      unitMap["BOAT-3-1"].dbid = constants.PLATFORMS.TYPE_726A
+      stubUnits(unitMap)
+      local zoneState = { lanes = buildLanes(1) }
+
+      AssaultBoat.pairBoats(zone, zoneState, ships)
+
+      assert.same({ "BOAT-4-1" }, (function()
+        local guids = {}
+        for guid in pairs(zoneState.boats) do table.insert(guids, guid) end
+        return guids
+      end)())
+    end)
+
+    it("should spread the boats evenly over the carriers from left to right whatever order the ships come in", function()
+      local unitMap, ships = buildFleet(8, 1)
+      stubUnits(unitMap)
+      local reversed = {}
+      for i = #ships, 1, -1 do table.insert(reversed, ships[i]) end
+      local zoneState = { lanes = buildLanes(1) }
+
+      AssaultBoat.pairBoats(zone, zoneState, reversed)
+
+      -- 8 carriers for 4 lanes: every second carrier, leftmost lane for the leftmost chosen carrier
+      assert.are.equal("W1-B1", zoneState.boats["BOAT-2-1"].beachLaneId)
+      assert.are.equal("W1-B2", zoneState.boats["BOAT-4-1"].beachLaneId)
+      assert.are.equal("W1-B3", zoneState.boats["BOAT-6-1"].beachLaneId)
+      assert.are.equal("W1-B4", zoneState.boats["BOAT-8-1"].beachLaneId)
+    end)
+
+    it("should still give the outer lanes to the outer carriers when second boats are added", function()
+      local unitMap, ships = buildFleet(3, 2)
+      stubUnits(unitMap)
+      local zoneState = { lanes = buildLanes(1) }
+
+      AssaultBoat.pairBoats(zone, zoneState, ships)
+
+      assert.are.equal("W1-B1", zoneState.boats["BOAT-1-1"].beachLaneId)
+      assert.are.equal("W1-B4", zoneState.boats["BOAT-3-1"].beachLaneId)
+    end)
+
+    it("should keep the lanes on the right when all boats are on the right and one lane is dropped", function()
+      local unitMap, ships = buildFleet(7, 1, 2000)
+      stubUnits(unitMap)
+      local zoneState = { lanes = buildLanes(2) }
+
+      AssaultBoat.pairBoats(zone, zoneState, ships)
+
+      local laneIdSet = collectLaneIds(zoneState.boats)
+      assert.is_nil(laneIdSet["W1-B1"])
+      assert.is_true(laneIdSet["W2-B4"])
+    end)
+
+    it("should keep the lanes on the left when all boats are on the left and two lanes are dropped", function()
+      local unitMap, ships = buildFleet(6, 1, -2000)
+      stubUnits(unitMap)
+      local zoneState = { lanes = buildLanes(2) }
+
+      AssaultBoat.pairBoats(zone, zoneState, ships)
+
+      local laneIdSet = collectLaneIds(zoneState.boats)
+      assert.is_true(laneIdSet["W1-B1"])
+      assert.is_nil(laneIdSet["W2-B4"])
+    end)
+
+    it("should keep the lanes on the right when all boats are on the right and two lanes are dropped", function()
+      local unitMap, ships = buildFleet(6, 1, 2000)
+      stubUnits(unitMap)
+      local zoneState = { lanes = buildLanes(2) }
+
+      AssaultBoat.pairBoats(zone, zoneState, ships)
+
+      local laneIdSet = collectLaneIds(zoneState.boats)
+      assert.is_nil(laneIdSet["W1-B1"])
+      assert.is_true(laneIdSet["W2-B4"])
+    end)
   end)
 
   describe("launchBoats", function()
@@ -213,6 +324,47 @@ describe("AssaultBoat", function()
 
       assert.is_false(launched)
       assert.are.equal("pending", zoneState.boats["BOAT-1"].status)
+    end)
+
+    it("should launch the boat with the launch order", function()
+      local boat = { guid = "BOAT-1", readytime_v = 0, Launch = spy.new(function() end) }
+      stubUnits({ ["LST-1"] = { guid = "LST-1", inArea = function() return true end }, ["BOAT-1"] = boat })
+      local zoneState = {
+        lanes = buildLanes(1),
+        boats = { ["BOAT-1"] = { shipGuid = "LST-1", beachLaneId = "W1-B2", status = "pending" } },
+      }
+
+      AssaultBoat.launchBoats(buildConfig(), zone, zoneState)
+
+      assert.spy(boat.Launch).was.called_with(boat, true)
+    end)
+
+    it("should not launch a boat that is not ready yet", function()
+      local boat = { guid = "BOAT-1", readytime_v = 600, Launch = spy.new(function() end) }
+      stubUnits({ ["LST-1"] = { guid = "LST-1", inArea = function() return true end }, ["BOAT-1"] = boat })
+      local zoneState = {
+        lanes = buildLanes(1),
+        boats = { ["BOAT-1"] = { shipGuid = "LST-1", beachLaneId = "W1-B2", status = "pending" } },
+      }
+
+      AssaultBoat.launchBoats(buildConfig(), zone, zoneState)
+
+      assert.spy(boat.Launch).was_not.called()
+      assert.are.equal("pending", zoneState.boats["BOAT-1"].status)
+    end)
+
+    it("should not launch a boat twice", function()
+      local boat = { guid = "BOAT-1", readytime_v = 0, Launch = spy.new(function() end) }
+      stubUnits({ ["LST-1"] = { guid = "LST-1", inArea = function() return true end }, ["BOAT-1"] = boat })
+      local zoneState = {
+        lanes = buildLanes(1),
+        boats = { ["BOAT-1"] = { shipGuid = "LST-1", beachLaneId = "W1-B2", status = "pending" } },
+      }
+
+      AssaultBoat.launchBoats(buildConfig(), zone, zoneState)
+      AssaultBoat.launchBoats(buildConfig(), zone, zoneState)
+
+      assert.spy(boat.Launch).was.called(1)
     end)
 
     it("should remove a pending boat that is no longer found", function()
@@ -287,6 +439,34 @@ describe("AssaultBoat", function()
       AssaultBoat.updateBoats(config, zoneState)
 
       assert.stub(setUnit).was.called_with({ guid = "BOAT-1", latitude = 25.0, longitude = 121.0 })
+    end)
+
+    it("should clear the course of a live boat that is moved to its final point in fast-forward", function()
+      local boat = { guid = "BOAT-1", course = { { latitude = 25.1, longitude = 121.1 } } }
+      stubUnits({ ["BOAT-1"] = boat })
+      trackStub(stub(GameApi, "ScenEdit_SetUnit"))
+      trackStub(stub(GameApi, "Tool_Range").returns(2))
+      local config = buildConfig()
+      config.debug = { enabled = true }
+      local zoneState = {
+        phase = constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT,
+        boats = { ["BOAT-1"] = { beachLaneId = "W1-B1", status = "launched", finalPoint = FINAL_POINT } },
+      }
+
+      AssaultBoat.updateBoats(config, zoneState)
+
+      assert.is_nil(boat.course)
+    end)
+
+    it("should leave an arrived boat alone and not hold the zone back for it", function()
+      stubUnits({ ["BOAT-1"] = { guid = "BOAT-1" } })
+      trackStub(stub(GameApi, "Tool_Range").returns(2))
+      local zoneState = {
+        boats = { ["BOAT-1"] = { beachLaneId = "W1-B1", status = "arrived", finalPoint = FINAL_POINT } },
+      }
+
+      assert.is_true(AssaultBoat.updateBoats(buildConfig(), zoneState))
+      assert.are.equal("arrived", zoneState.boats["BOAT-1"].status)
     end)
 
     it("should not finish while a boat is still under way or pending", function()
@@ -402,6 +582,28 @@ describe("AssaultBoat", function()
       local arrivalAt = AssaultBoat.estimateShoreArrival(buildEstimateConfig(), zone, buildEstimateZoneState(boats), NOW)
 
       assert.is_near(NOW + 4587.8, arrivalAt, 1)
+    end)
+
+    it("should return now when the zone has no lanes", function()
+      local unitMap, boats = {}, {}
+      addCarrier(unitMap, boats, "LST-1", 20, false)
+      stubUnits(unitMap)
+
+      local zoneState = { boats = boats }
+
+      local arrivalAt = AssaultBoat.estimateShoreArrival(buildEstimateConfig(), zone, zoneState, NOW)
+
+      assert.are.equal(NOW, arrivalAt)
+    end)
+
+    it("should add no run time for a carrier that is already within the shore standoff", function()
+      local unitMap, boats = {}, {}
+      addCarrier(unitMap, boats, "LST-1", 0.02, true)
+      stubUnits(unitMap)
+
+      local arrivalAt = AssaultBoat.estimateShoreArrival(buildEstimateConfig(), zone, buildEstimateZoneState(boats), NOW)
+
+      assert.are.equal(NOW, arrivalAt)
     end)
 
     it("should return now when no boat is still pending", function()

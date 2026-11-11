@@ -54,6 +54,21 @@ describe("LaneGeometry", function()
     return LaneGeometry.projectPoint(frame, pos)
   end
 
+  ---@param corners CMO__Location[]
+  ---@return number minAlong
+  ---@return number maxAlong
+  ---@return number minLateral
+  ---@return number maxLateral
+  local function measureExtent(corners)
+    local minAlong, maxAlong, minLateral, maxLateral = math.huge, -math.huge, math.huge, -math.huge
+    for _, corner in ipairs(corners) do
+      local along, lateral = project(corner)
+      minAlong, maxAlong = math.min(minAlong, along), math.max(maxAlong, along)
+      minLateral, maxLateral = math.min(minLateral, lateral), math.max(maxLateral, lateral)
+    end
+    return minAlong, maxAlong, minLateral, maxLateral
+  end
+
   describe("buildPoint", function()
     it("should round-trip along and lateral meters through projectPoint", function()
       local along, lateral = project(LaneGeometry.buildPoint(frame, -3000, 250))
@@ -75,6 +90,52 @@ describe("LaneGeometry", function()
       -- beach lane: assault line 2 nm to S_lane 100 m = 3604 m
       assert.are.equal(73, #corridors[2].cells)
       assert.are.equal(4, #corridors[1].cells[1].corners)
+    end)
+
+    it("should shape each cell as a 50 m square around the lane center line", function()
+      local corridors = LaneGeometry.buildMineCorridors(buildLanes(1), 50)
+      local corridor = corridors[1]
+
+      local minAlong, maxAlong, minLateral, maxLateral = measureExtent(corridor.cells[1].corners)
+
+      assert.is_near(corridor.alongMin, minAlong, 0.01)
+      assert.is_near(corridor.alongMin + 50, maxAlong, 0.01)
+      assert.is_near(-25, minLateral, 0.01)
+      assert.is_near(25, maxLateral, 0.01)
+    end)
+
+    it("should order the four corners of a cell around its square", function()
+      local corridor = LaneGeometry.buildMineCorridors(buildLanes(1), 50)[1]
+      local corners = corridor.cells[2].corners
+      local start = corridor.alongMin + 50
+
+      local expected = { { start, -25 }, { start, 25 }, { start + 50, 25 }, { start + 50, -25 } }
+      for i, corner in ipairs(corners) do
+        local along, lateral = project(corner)
+        assert.is_near(expected[i][1], along, 0.01)
+        assert.is_near(expected[i][2], lateral, 0.01)
+      end
+    end)
+
+    it("should end the last cell at the lane end, not past it", function()
+      local corridor = LaneGeometry.buildMineCorridors(buildLanes(1), 50)[2]
+      local lastCell = corridor.cells[#corridor.cells]
+
+      local minAlong, maxAlong = measureExtent(lastCell.corners)
+
+      -- 3604 m beach lane is not a multiple of 50 m, so the last cell is the 4 m remainder
+      assert.is_near(corridor.alongMax, maxAlong, 0.01)
+      assert.is_near(corridor.alongMax - 4, minAlong, 0.01)
+    end)
+
+    it("should find the cell of an off-center beach lane by its own lateral offset", function()
+      local corridors = LaneGeometry.buildMineCorridors(buildLanes(1), 50)
+      local beachCorridor = corridors[2]
+      local pos = LaneGeometry.buildPoint(frame, beachCorridor.alongMin + 120, beachCorridor.lateralM)
+
+      assert.are.same(beachCorridor.cells[3], LaneGeometry.findMineCell(frame, corridors, pos))
+      assert.is_nil(LaneGeometry.findMineCell(frame, corridors,
+        LaneGeometry.buildPoint(frame, beachCorridor.alongMin + 120, beachCorridor.lateralM + 40)))
     end)
 
     it("should find the cell containing a position on the lane center line", function()
@@ -221,8 +282,14 @@ describe("LaneGeometry", function()
       local area = buildLanes(1).waterLanes[1].missionArea
       local along1, lateral1 = project(area[1])
       local along3, lateral3 = project(area[3])
+      local along2, lateral2 = project(area[2])
+      local along4, lateral4 = project(area[4])
 
       assert.are.equal(4, #area)
+      assert.is_near(-12 * 1852, along2, 0.01)
+      assert.is_near(240, lateral2, 0.01)
+      assert.is_near(-100, along4, 0.01)
+      assert.is_near(-240, lateral4, 0.01)
       assert.is_near(-12 * 1852, along1, 0.01)
       assert.is_near(-240, lateral1, 0.01)
       assert.is_near(-100, along3, 0.01)
@@ -242,6 +309,18 @@ describe("LaneGeometry", function()
     end)
   end)
 
+  describe("calculateInlandDepthM (seaward polygon)", function()
+    it("should return zero when the whole polygon lies seaward of the origin", function()
+      local polygon = {
+        LaneGeometry.buildPoint(frame, -300, -50),
+        LaneGeometry.buildPoint(frame, -100, 50),
+        LaneGeometry.buildPoint(frame, -200, 80),
+      }
+
+      assert.are.equal(0, LaneGeometry.calculateInlandDepthM(frame, polygon))
+    end)
+  end)
+
   describe("isSegmentIntersecting", function()
     ---@param x number
     ---@param y number
@@ -258,6 +337,32 @@ describe("LaneGeometry", function()
 
     it("should count collinear overlapping segments", function()
       assert.is_true(LaneGeometry.isSegmentIntersecting(p(0, 0), p(2, 0), p(1, 0), p(3, 0)))
+    end)
+
+    it("should count an endpoint of either segment touching the other, whichever segment it is", function()
+      assert.is_true(LaneGeometry.isSegmentIntersecting(p(1, 0), p(1, 5), p(0, 0), p(2, 0)))
+      assert.is_true(LaneGeometry.isSegmentIntersecting(p(1, 5), p(1, 0), p(0, 0), p(2, 0)))
+      assert.is_true(LaneGeometry.isSegmentIntersecting(p(0, 0), p(2, 0), p(1, 5), p(1, 0)))
+    end)
+
+    it("should detect crossing segments of fine-grained coordinates", function()
+      assert.is_true(LaneGeometry.isSegmentIntersecting(p(0, 0), p(0.001, 0.001), p(0, 0.001), p(0.001, 0)))
+      assert.is_false(LaneGeometry.isSegmentIntersecting(p(0, 0), p(0.001, 0), p(0, 0.001), p(0.001, 0.001)))
+    end)
+
+    it("should detect crossing segments in either direction", function()
+      assert.is_true(LaneGeometry.isSegmentIntersecting(p(2, 2), p(0, 0), p(2, 0), p(0, 2)))
+      assert.is_true(LaneGeometry.isSegmentIntersecting(p(0, 0), p(2, 2), p(2, 0), p(0, 2)))
+      assert.is_true(LaneGeometry.isSegmentIntersecting(p(2, 0), p(0, 2), p(0, 0), p(2, 2)))
+    end)
+
+    it("should not report segments whose lines cross outside one of them", function()
+      assert.is_false(LaneGeometry.isSegmentIntersecting(p(0, 0), p(10, 0), p(1, 1), p(1, 3)))
+      assert.is_false(LaneGeometry.isSegmentIntersecting(p(1, 1), p(1, 3), p(0, 0), p(10, 0)))
+    end)
+
+    it("should not report vertical collinear segments that do not overlap", function()
+      assert.is_false(LaneGeometry.isSegmentIntersecting(p(0, 0), p(0, 1), p(0, 2), p(0, 3)))
     end)
 
     it("should not report parallel or separated segments", function()
@@ -284,6 +389,68 @@ describe("LaneGeometry", function()
         assert.are.equal(4, #cell.corners)
         assert.are.equal(constants.OBSTACLE_CELL_STATES.INTACT, cell.state)
       end
+    end)
+
+    it("should tile each cell as a 50 m square on the lane grid", function()
+      local cells = LaneGeometry.buildObstacleCells(frame, polygon, 50)
+
+      local minAlong, maxAlong, minLateral, maxLateral = math.huge, -math.huge, math.huge, -math.huge
+      for _, cell in ipairs(cells) do
+        local cellMinAlong, cellMaxAlong, cellMinLateral, cellMaxLateral = measureExtent(cell.corners)
+        assert.is_near(50, cellMaxAlong - cellMinAlong, 0.01)
+        assert.is_near(50, cellMaxLateral - cellMinLateral, 0.01)
+        minAlong, maxAlong = math.min(minAlong, cellMinAlong), math.max(maxAlong, cellMaxAlong)
+        minLateral, maxLateral = math.min(minLateral, cellMinLateral), math.max(maxLateral, cellMaxLateral)
+      end
+      assert.is_near(0, minAlong, 0.01)
+      assert.is_near(200, maxAlong, 0.01)
+      assert.is_near(0, minLateral, 0.01)
+      assert.is_near(100, maxLateral, 0.01)
+    end)
+
+    it("should keep only the grid cells whose center is inside a polygon that is off the grid", function()
+      local offGrid = {
+        LaneGeometry.buildPoint(frame, 30, 10),
+        LaneGeometry.buildPoint(frame, 30, 60),
+        LaneGeometry.buildPoint(frame, 130, 60),
+        LaneGeometry.buildPoint(frame, 130, 10),
+      }
+
+      local cells = LaneGeometry.buildObstacleCells(frame, offGrid, 50)
+
+      -- centers at along 75 and 125 and lateral 25 are inside; along 25 and lateral 75 are outside
+      assert.are.equal(2, #cells)
+      local minAlong, maxAlong = measureExtent(cells[1].corners)
+      assert.is_near(50, minAlong, 0.01)
+      assert.is_near(100, maxAlong, 0.01)
+    end)
+
+    it("should keep a cell whose center is inside while its far corner is outside the polygon", function()
+      -- A 60 x 60 m square: the 50 m cell at 0..50 has its center inside, the 50..100 cell has its center at 75, outside
+      local square = {
+        LaneGeometry.buildPoint(frame, 0, 0),
+        LaneGeometry.buildPoint(frame, 0, 60),
+        LaneGeometry.buildPoint(frame, 60, 60),
+        LaneGeometry.buildPoint(frame, 60, 0),
+      }
+
+      local cells = LaneGeometry.buildObstacleCells(frame, square, 50)
+
+      assert.are.equal(1, #cells)
+    end)
+
+    it("should tile a triangle, the smallest polygon", function()
+      local triangle = { polygon[1], polygon[2], polygon[3] }
+
+      assert.is_true(#LaneGeometry.buildObstacleCells(frame, triangle, 50) > 0)
+    end)
+
+    it("should count a segment that crosses only the first edge of a cell as touching it", function()
+      local cell = LaneGeometry.buildObstacleCells(frame, polygon, 50)[1]
+      local from = LaneGeometry.buildPoint(frame, -100, 25)
+      local to = LaneGeometry.buildPoint(frame, 25, 25)
+
+      assert.is_true(LaneGeometry.isSegmentTouchingCell(from, to, cell))
     end)
 
     it("should return no cells for fewer than 3 points", function()

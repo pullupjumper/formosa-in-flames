@@ -47,7 +47,7 @@ describe("MineClearing", function()
         arrivalNm = 0.1,
       },
       mineClearing = { areaMarginM = 60 },
-      formation = { shipSpeed = 17 }
+      formation = { shipSpeed = 17, sweeperSpeed = 8 }
     }
   end
 
@@ -137,13 +137,29 @@ describe("MineClearing", function()
       })
     end)
 
+    it("should clear the zone's old minefield before laying the new one", function()
+      local order = {}
+      local stubDelete = trackStub(stub(GameApi, "ScenEdit_DeleteMinefield").invokes(function() table.insert(order, "delete") end))
+      trackStub(stub(GameApi, "ScenEdit_AddMinefield").invokes(function() table.insert(order, "add") return 40 end))
+      local zone = buildZone()
+      zone.landing.minefield = { area = { "RP-M1", "RP-M2", "RP-M3" }, number = 40, delay = 0 }
+
+      MineClearing.createMinefield(zone)
+
+      assert.same({ "delete", "add" }, order)
+      assert.stub(stubDelete).was.called_with({ side = constants.SIDES.BLUE, area = { "RP-M1", "RP-M2", "RP-M3" } })
+    end)
+
     -- Empty areas are skipped without calling CMO
     it("should skip the minefield when its area is not set", function()
       local stubAdd = trackStub(stub(GameApi, "ScenEdit_AddMinefield"))
 
+      local stubDelete = trackStub(stub(GameApi, "ScenEdit_DeleteMinefield"))
+
       MineClearing.createMinefield(buildZone())
 
       assert.stub(stubAdd).was_not.called()
+      assert.stub(stubDelete).was_not.called()
     end)
   end)
 
@@ -236,6 +252,173 @@ describe("MineClearing", function()
       assert.stub(deleteStub).was.called_with({ side = constants.SIDES.BLUE, guid = "M-ON" })
     end)
 
+    it("should set each sweeper up for sweeping: speed, mission, sonar and EMCON", function()
+      stubReferencePoints()
+      local sweeper = buildSweeper("529-1", 0)
+      stubUnits({ ["529-1"] = sweeper })
+      local stubEmcon = trackStub(stub(GameApi, "ScenEdit_SetEMCON"))
+      trackStub(stub(GameApi, "ScenEdit_GetMission").returns({}))
+      local zone = buildZone()
+      zone.landing.sweeper.missionName = "SWEEP/TAOYUAN"
+      local zoneState = {}
+
+      local ships = { { guid = "529-1" } }
+
+      assert.is_true(MineClearing.startMineClearing(buildConfig(), zone, zoneState, ships))
+
+      local course = zoneState.lanes.waterLanes[1].sweepCourse
+      assert.are.equal(5, course[2].desiredSpeed)
+      assert.are.equal("SWEEP/TAOYUAN", sweeper.mission)
+      assert.are.equal(8, sweeper.manualSpeed)
+      assert.is_false(sweeper.obeyEMCON)
+      assert.stub(stubEmcon).was.called_with("Unit", "529-1", "Sonar=Active")
+      assert.are.equal(course[#course], zoneState.minesweepers["529-1"].finalPoint)
+    end)
+
+    it("should create the sweeping mission over the ACV area only when it does not exist yet", function()
+      stubReferencePoints()
+      stubUnits({ ["529-1"] = buildSweeper("529-1", 0) })
+      trackStub(stub(GameApi, "ScenEdit_SetEMCON"))
+      local stubGetMission = trackStub(stub(GameApi, "ScenEdit_GetMission").returns(nil))
+      local stubAddMission = trackStub(stub(GameApi, "ScenEdit_AddMission"))
+      local zone = buildZone()
+      zone.landing.sweeper.missionName = "SWEEP/TAOYUAN"
+
+      local ships = { { guid = "529-1" } }
+      local zoneState = {}
+      MineClearing.startMineClearing(buildConfig(), zone, zoneState, ships)
+
+      assert.stub(stubAddMission).was.called_with(
+        constants.SIDES.RED, "SWEEP/TAOYUAN", "Mineclearing", { zone = { "RP-10", "RP-11" } })
+
+      stubAddMission:clear()
+      stubGetMission.returns({ name = "SWEEP/TAOYUAN" })
+      MineClearing.startMineClearing(buildConfig(), zone, zoneState, ships)
+
+      assert.stub(stubAddMission).was_not.called()
+    end)
+
+    it("should use a Type 529 that waits in the mothership area, and ignore one outside both areas", function()
+      stubReferencePoints()
+      local inMothership = buildSweeper("529-M", -400, {
+        inArea = function(_, area) return area[1] == "RP-ANC" end,
+      })
+      local outside = buildSweeper("529-X", 400, { inArea = function() return false end })
+      stubUnits({ ["529-M"] = inMothership, ["529-X"] = outside })
+      local zoneState = {}
+      local ships = { { guid = "529-M" }, { guid = "529-X" } }
+
+      assert.is_true(MineClearing.startMineClearing(buildConfig(), buildZone(), zoneState, ships))
+
+      assert.are.equal(1, #zoneState.lanes.waterLanes)
+      assert.is_not_nil(zoneState.minesweepers["529-M"])
+      assert.is_nil(zoneState.minesweepers["529-X"])
+    end)
+
+    it("should place water lanes in the LST gaps even when they differ from even spacing", function()
+      stubReferencePoints()
+      stubUnits({
+        ["529-L"] = buildSweeper("529-L", -800),
+        ["529-R"] = buildSweeper("529-R", 800),
+        ["LST-1"] = buildLST("LST-1", -900),
+        ["LST-2"] = buildLST("LST-2", -100),
+        ["LST-3"] = buildLST("LST-3", 700),
+      })
+      local zoneState = {}
+      local ships = { { guid = "529-L" }, { guid = "529-R" }, { guid = "LST-1" }, { guid = "LST-2" }, { guid = "LST-3" } }
+
+      assert.is_true(MineClearing.startMineClearing(buildConfig(), buildZone(), zoneState, ships))
+
+      local _, left = LaneGeometry.projectPoint(frame, zoneState.lanes.waterLanes[1].launchPoint)
+      local _, right = LaneGeometry.projectPoint(frame, zoneState.lanes.waterLanes[2].launchPoint)
+      assert.is_near(-500, left, 0.5)
+      assert.is_near(300, right, 0.5)
+    end)
+
+    it("should warn and keep even spacing when there is a single LST and so no gap", function()
+      stubReferencePoints()
+      stubUnits({
+        ["529-L"] = buildSweeper("529-L", -800),
+        ["529-R"] = buildSweeper("529-R", 800),
+        ["LST-1"] = buildLST("LST-1", 0),
+      })
+      local zoneState = {}
+      local ships = { { guid = "529-L" }, { guid = "529-R" }, { guid = "LST-1" } }
+
+      assert.is_true(MineClearing.startMineClearing(buildConfig(), buildZone(), zoneState, ships))
+
+      local logged = ""
+      for _, call in ipairs(logStub.calls) do logged = logged .. tostring(call.vals[2]) end
+      assert.truthy(string.find(logged, "ship_gaps_cannot_hold_lanes"))
+    end)
+
+    it("should fail when the obstacle area has fewer than 3 points even if the lane center exists", function()
+      trackStub(stub(GameApi, "ScenEdit_GetReferencePoints").invokes(function(query)
+        if query.area[1] == "RP-CENTER" then return { CENTER } end
+        return { LaneGeometry.buildPoint(frame, 0, -2000), LaneGeometry.buildPoint(frame, 300, 0) }
+      end))
+      stubUnits({ ["529-1"] = buildSweeper("529-1", 0) })
+      local zoneState = {}
+      local ships = { { guid = "529-1" } }
+
+      local ok = MineClearing.startMineClearing(buildConfig(), buildZone(), zoneState, ships)
+
+      assert.is_false(ok)
+      assert.is_nil(zoneState.lanes)
+    end)
+
+    it("should fail when the lane center is missing even if the obstacle area exists", function()
+      trackStub(stub(GameApi, "ScenEdit_GetReferencePoints").invokes(function(query)
+        if query.area[1] == "RP-CENTER" then return {} end
+        return {
+          LaneGeometry.buildPoint(frame, 0, -2000),
+          LaneGeometry.buildPoint(frame, 300, 0),
+          LaneGeometry.buildPoint(frame, 0, 2000),
+        }
+      end))
+      stubUnits({ ["529-1"] = buildSweeper("529-1", 0) })
+      local zoneState = {}
+      local ships = { { guid = "529-1" } }
+
+      assert.is_false(MineClearing.startMineClearing(buildConfig(), buildZone(), zoneState, ships))
+      assert.is_nil(zoneState.lanes)
+    end)
+
+    it("should move each sweeper to the end of its course in fast-forward", function()
+      stubReferencePoints()
+      stubUnits({ ["529-1"] = buildSweeper("529-1", 0) })
+      local stubSetUnit = trackStub(stub(GameApi, "ScenEdit_SetUnit"))
+      local config = buildConfig()
+      config.debug = { enabled = true }
+      local zoneState = {}
+
+      local ships = { { guid = "529-1" } }
+
+      MineClearing.startMineClearing(config, buildZone(), zoneState, ships)
+
+      local course = zoneState.lanes.waterLanes[1].sweepCourse
+      local last = course[#course]
+      assert.stub(stubSetUnit).was.called_with({ guid = "529-1", latitude = last.latitude, longitude = last.longitude })
+    end)
+
+    it("should not touch the minefield in fast-forward when the zone has none", function()
+      stubReferencePoints()
+      stubUnits({ ["529-1"] = buildSweeper("529-1", 0) })
+      trackStub(stub(GameApi, "ScenEdit_SetUnit"))
+      local stubGetMinefield = trackStub(stub(GameApi, "ScenEdit_GetMinefield"))
+      local stubDeleteMine = trackStub(stub(GameApi, "ScenEdit_DeleteMine"))
+      local config = buildConfig()
+      config.debug = { enabled = true }
+
+      local ships = { { guid = "529-1" } }
+      local zoneState = {}
+
+      MineClearing.startMineClearing(config, buildZone(), zoneState, ships)
+
+      assert.stub(stubGetMinefield).was_not.called()
+      assert.stub(stubDeleteMine).was_not.called()
+    end)
+
     it("should fail without changes when lane reference points are not set", function()
       trackStub(stub(GameApi, "ScenEdit_GetReferencePoints").returns({}))
       local zoneState = {}
@@ -276,6 +459,34 @@ describe("MineClearing", function()
       assert.is_true(done)
       assert.is_true(rtbCalled)
       assert.is_true(zoneState.minesweepers["529-1"].isDone)
+    end)
+
+    it("should send the sweeper home with its return-to-base order", function()
+      local sweeper = buildSweeper("529-1", 0, { RTB = spy.new(function() end) })
+      stubUnits({ ["529-1"] = sweeper })
+      trackStub(stub(GameApi, "Tool_Range").returns(0.05))
+      local zoneState = { minesweepers = { ["529-1"] = { finalPoint = FINAL, isDone = false } } }
+
+      MineClearing.updateMineClearing(buildConfig(), zoneState)
+
+      assert.spy(sweeper.RTB).was.called_with(sweeper, true)
+    end)
+
+    it("should place a finished sweeper back at its base in fast-forward", function()
+      local sweeper = buildSweeper("529-1", 0, { base = { latitude = 24.5, longitude = 120.5 } })
+      stubUnits({ ["529-1"] = sweeper })
+      trackStub(stub(GameApi, "Tool_Range").returns(0.05))
+      local stubSetUnit = trackStub(stub(GameApi, "ScenEdit_SetUnit"))
+      local config = buildConfig()
+      config.debug = { enabled = true, startStage = constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT }
+      local zoneState = {
+        phase = constants.AMPHIBIOUS_PHASES.MINE_CLEARING,
+        minesweepers = { ["529-1"] = { finalPoint = FINAL, isDone = false } },
+      }
+
+      MineClearing.updateMineClearing(config, zoneState)
+
+      assert.stub(stubSetUnit).was.called_with({ guid = "529-1", latitude = 24.5, longitude = 120.5 })
     end)
 
     it("should not report done while a sweeper is still under way", function()
