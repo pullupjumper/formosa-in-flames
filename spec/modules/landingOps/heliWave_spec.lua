@@ -7,17 +7,10 @@ local LaneGeometry = require("src.modules.landingOps.laneGeometry")
 local GameApi = require("src.utils.gameApi")
 local Logger = require("src.utils.logger")
 local constants = require("src.core.constants")
+local StubTracker = require("spec.support.stubTracker")
 
 describe("HeliWave", function()
-  ---@type luassert.spy[]
-  local activeStubs
-  ---Track and register test stub for automatic cleanup.
-  ---@param s any
-  ---@return luassert.spy
-  local function trackStub(s)
-    table.insert(activeStubs, s)
-    return s
-  end
+  local trackStub = StubTracker.track
 
   local TRANSPORT_DBID, ATTACK_DBID, AIRLIFT_DBID = 1001, 1002, 1003
   local FRAME = { origin = { latitude = 25.0, longitude = 121.0 }, bearing = 150 }
@@ -230,7 +223,6 @@ describe("HeliWave", function()
   end
 
   before_each(function()
-    activeStubs = {}
     units, ranges = {}, {}
     stubLog = trackStub(stub(Logger, "log"))
     trackStub(stub(Logger, "warn"))
@@ -250,10 +242,7 @@ describe("HeliWave", function()
   end)
 
   after_each(function()
-    for i = #activeStubs, 1, -1 do
-      activeStubs[i]:revert()
-    end
-    activeStubs = {}
+    StubTracker.revertAll()
   end)
 
   describe("schedule", function()

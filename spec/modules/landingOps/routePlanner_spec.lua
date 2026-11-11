@@ -4,8 +4,15 @@ local RoutePlanner = require("src.modules.landingOps.routePlanner")
 local LaneGeometry = require("src.modules.landingOps.laneGeometry")
 local GameApi = require("src.utils.gameApi")
 local constants = require("src.core.constants")
+local StubTracker = require("spec.support.stubTracker")
 
 describe("RoutePlanner", function()
+  local trackStub = StubTracker.track
+
+  after_each(function()
+    StubTracker.revertAll()
+  end)
+
   local ORIGIN = { latitude = 25.0, longitude = 121.0 }
   local BEARING = 150
   local frame = { origin = ORIGIN, bearing = BEARING }
@@ -365,13 +372,6 @@ describe("RoutePlanner", function()
   end)
 
   describe("reserveCourse", function()
-    local getUnit
-
-    after_each(function()
-      if getUnit then getUnit:revert() end
-      getUnit = nil
-    end)
-
     ---@param guid string
     ---@return SBJ__CourseRequest
     local function buildRequest(guid)
@@ -398,7 +398,7 @@ describe("RoutePlanner", function()
       for _, beachLane in ipairs(zoneState.lanes.waterLanes[1].beachLanes) do
         zoneState.laneSlots[beachLane.id] = { "ACV-DEAD" }
       end
-      getUnit = stub(GameApi, "ScenEdit_GetUnit").returns(nil)
+      trackStub(stub(GameApi, "ScenEdit_GetUnit").returns(nil))
 
       local plan = RoutePlanner.reserveCourse(zoneState, buildRequest("ACV-1"))
 
