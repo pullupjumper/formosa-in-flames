@@ -399,15 +399,15 @@ end
 ---Checks BDA (Battle Damage Assessment), contact age, and special helipad conditions
 ---@param target CMO__Contact
 ---@param contactAge number Maximum acceptable contact age in seconds
----@param isFirstWave boolean If true, accepts all targets; if false, applies BDA filtering
+---@param opts? SBJ__ProcessTargetsOpts isFirstWave accepts every live target and skips BDA filtering
 ---@return boolean # True if target is valid for strike
-local function evaluateTarget(target, contactAge, isFirstWave)
+local function evaluateTarget(target, contactAge, opts)
   local actualUnit = GameApi.ScenEdit_GetUnit(target.actualunitid)
   if not actualUnit then
     return false
   end
 
-  if isFirstWave then
+  if opts and opts.isFirstWave then
     return true
   end
 
@@ -428,15 +428,15 @@ end
 ---Filters target list based on BDA, excluding heavily damaged targets (unless first wave)
 ---@param guids string[] Candidate target contact GUIDs
 ---@param contactAge number Maximum acceptable contact age in seconds
----@param isFirstWave boolean If true, includes all targets; if false, filters by damage status
+---@param opts? SBJ__ProcessTargetsOpts
 ---@return string[] # Array of target GUIDs that passed BDA evaluation
-local function evaluateTargetsDamage(guids, contactAge, isFirstWave)
+local function evaluateTargetsDamage(guids, contactAge, opts)
   local evaluatedTargetlist = {}
 
   for _, guid in ipairs(guids) do
     local actualTarget = GameApi.ScenEdit_GetContact(constants.SIDES.RED, guid)
 
-    if actualTarget and evaluateTarget(actualTarget, contactAge, isFirstWave) then
+    if actualTarget and evaluateTarget(actualTarget, contactAge, opts) then
       table.insert(evaluatedTargetlist, actualTarget.guid)
     end
   end
@@ -572,15 +572,15 @@ end
 ---Process fixed targets using BDA assessment
 ---@param plannerState SBJ__StrikePlannerState
 ---@param targetConfig SBJ__TargetTemplate
----@param isFirstWave boolean
+---@param opts? SBJ__ProcessTargetsOpts
 ---@return string[] # Array of target GUIDs that passed BDA assessment
-local function processFixedTargets(plannerState, targetConfig, isFirstWave)
+local function processFixedTargets(plannerState, targetConfig, opts)
   if not targetConfig.objs then
     return {}
   end
 
   local candidates = TargetingProcess.filterTargetsByTypeAndBase(plannerState.targetlist, targetConfig.objs)
-  return evaluateTargetsDamage(candidates, targetConfig.contactAge, isFirstWave)
+  return evaluateTargetsDamage(candidates, targetConfig.contactAge, opts)
 end
 
 -- ============================================================================
@@ -601,7 +601,7 @@ function TargetingProcess.processTargets(config, plannerState, params, opts)
     return processDynamicTargets(config, plannerState, params.contacts, targetConfig)
   end
 
-  return processFixedTargets(plannerState, targetConfig, opts and opts.isFirstWave or false), {}
+  return processFixedTargets(plannerState, targetConfig, opts), {}
 end
 
 return TargetingProcess

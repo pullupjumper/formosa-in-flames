@@ -1434,6 +1434,22 @@ function ScenEdit_DeleteMine(params) end
 ---@class SBJ__ProcessTargetsOpts: table
 ---@field isFirstWave? boolean Whether this is the first wave (default: false)
 
+---@class SBJ__NewOperationParams: table
+---@field name string Template name
+---@field templateEntries SBJ__PackageTemplate[]|SBJ__FireSupportTaskTemplate[]
+---@field isFirstWave boolean
+---@field strikeInterval number
+
+---@class SBJ__DynamicPlanTickContext: table
+---@field contacts CMO__Contact[]
+---@field builder SBJ__DynamicBuilder
+
+---@class SBJ__ResolveDestroyedUAVOutcomeOpts: table
+---@field isEndTimeReached? boolean Whether endTime was reached before destruction (default: false)
+
+---@class SBJ__ScheduleRowOpts: table
+---@field isGenerated? boolean Whether the plan was generated from recon (default: false)
+
 ---One path that sends a battery unit somewhere: where, how, and what the log calls it
 ---@class SBJ__MoveOrder: table
 ---@field action string Log action of this path

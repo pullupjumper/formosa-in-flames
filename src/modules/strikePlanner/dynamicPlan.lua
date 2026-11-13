@@ -48,12 +48,12 @@ end
 ---@param config SBJ__Config
 ---@param plannerState SBJ__StrikePlannerState
 ---@param contacts CMO__Contact[]
----@param operationType SBJ__OperationType
----@param template SBJ__WaveTemplate|SBJ__FireSupportExecutionMatrixTemplate
+---@param operation SBJ__Operation
 ---@return table<integer, string[]> targetsByIndex Evaluated targets keyed by entry index, qualified entries only
 ---@return integer qualifiedCount Number of entries with enough targets
-local function evaluateTargets(config, plannerState, contacts, operationType, template)
-  local profile = OperationType.resolve(operationType)
+local function evaluateTargets(config, plannerState, contacts, operation)
+  local template = operation.template
+  local profile = OperationType.resolve(operation.type)
   local targetsByIndex = {}
   local qualifiedCount = 0
   local trackingRequests = {}
@@ -107,15 +107,13 @@ end
 ---Turn one due operation into an inserted plan, or explain why not
 ---@param config SBJ__Config
 ---@param plannerState SBJ__StrikePlannerState
----@param contacts CMO__Contact[]
----@param builder SBJ__DynamicBuilder
+---@param tickCtx SBJ__DynamicPlanTickContext
 ---@param batchedOp SBJ__BatchedOperation
 ---@return SBJ__OperationProcessResult
-local function tryInsert(config, plannerState, contacts, builder, batchedOp)
+local function tryInsert(config, plannerState, tickCtx, batchedOp)
+  local builder = tickCtx.builder
   local template = batchedOp.operation.template
-  local targetsByIndex, qualifiedCount = evaluateTargets(
-    config, plannerState, contacts, builder.operationType, template
-  )
+  local targetsByIndex, qualifiedCount = evaluateTargets(config, plannerState, tickCtx.contacts, batchedOp.operation)
 
   if qualifiedCount == 0 then
     return {
@@ -142,12 +140,13 @@ end
 ---@param builder SBJ__DynamicBuilder
 ---@return SBJ__OperationBatchRunResult # One entry per attempted operation
 function DynamicPlan.process(config, plannerState, contacts, builder)
+  local tickCtx = { contacts = contacts, builder = builder }
   return OperationBatch.process(plannerState.dynamicOperations.reconTriggeredOperationBatches, builder.operationType, {
     currentTime = builder.currentTime,
     windowSec = config.red.recon.observationWindowSec,
     retryableReasonSet = builder.retryableReasonSet,
     tryInsert = function(batchedOp)
-      return tryInsert(config, plannerState, contacts, builder, batchedOp)
+      return tryInsert(config, plannerState, tickCtx, batchedOp)
     end
   })
 end

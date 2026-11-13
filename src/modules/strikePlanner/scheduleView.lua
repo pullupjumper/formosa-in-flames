@@ -80,9 +80,9 @@ end
 
 ---@param name string
 ---@param wave SBJ__Wave
----@param isGenerated boolean
+---@param opts? SBJ__ScheduleRowOpts
 ---@return SBJ__ScheduleWave
-local function buildWave(name, wave, isGenerated)
+local function buildWave(name, wave, opts)
   local packages = {}
   for index, packageData in ipairs(wave.packages) do
     table.insert(packages, buildPackage(packageData, index))
@@ -90,7 +90,7 @@ local function buildWave(name, wave, isGenerated)
 
   return {
     name = name,
-    isGenerated = isGenerated,
+    isGenerated = opts ~= nil and opts.isGenerated == true,
     isActivated = wave.isActivated == true,
     hasLaunched = wave.hasLaunched == true,
     packages = packages,
@@ -99,9 +99,9 @@ end
 
 ---@param name string
 ---@param matrix SBJ__FireSupportExecutionMatrix
----@param isGenerated boolean
+---@param opts? SBJ__ScheduleRowOpts
 ---@return SBJ__ScheduleMatrix
-local function buildMatrix(name, matrix, isGenerated)
+local function buildMatrix(name, matrix, opts)
   local tasks = {}
   for _, task in ipairs(matrix.fireSupportTasks) do
     if task.startTime then
@@ -116,7 +116,7 @@ local function buildMatrix(name, matrix, isGenerated)
 
   return {
     name = name,
-    isGenerated = isGenerated,
+    isGenerated = opts ~= nil and opts.isGenerated == true,
     isActivated = matrix.isActivated == true,
     allLaunchersInPosition = matrix.allLaunchersInPosition == true,
     isFinished = matrix.isFinished == true,
@@ -128,14 +128,14 @@ end
 ---@generic T
 ---@param plan table<string, T>
 ---@param generatedNames table<string, boolean>
----@param build fun(name: string, entry: T, isGenerated: boolean): table
+---@param build fun(name: string, entry: T, opts?: SBJ__ScheduleRowOpts): table
 ---@param collectTimes fun(row: table): number[]
 ---@return table[]
 local function buildSortedRows(plan, generatedNames, build, collectTimes)
   local rows = {}
   local earliestByName = {}
   for name, entry in pairs(plan) do
-    local row = build(name, entry, generatedNames[name] == true)
+    local row = build(name, entry, { isGenerated = generatedNames[name] == true })
     local earliest = math.huge
     for _, time in ipairs(collectTimes(row)) do
       earliest = math.min(earliest, time)

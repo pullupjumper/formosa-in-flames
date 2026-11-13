@@ -240,11 +240,11 @@ end
 
 ---Determine outcome when UAV is destroyed or missing
 ---@param entry SBJ__ReconUAVEntry
----@param isEndTimeReached boolean Whether endTime was reached before destruction
+---@param opts? SBJ__ResolveDestroyedUAVOutcomeOpts
 ---@return boolean success Whether mission should be considered successful
 ---@return SBJ__LogResult result Destruction outcome row
-local function resolveDestroyedUAVOutcome(entry, isEndTimeReached)
-  if isEndTimeReached then
+local function resolveDestroyedUAVOutcome(entry, opts)
+  if opts and opts.isEndTimeReached then
     return true, {
       tag = "OK",
       fields = { guid = entry.unitGUID, state = "destroyed", result = "success", reason = "end_time_reached" }
@@ -300,7 +300,7 @@ local function processUAVEntry(completed, entry)
   local isEndTimeReached = GameUtils.isAfterStartTime(entry.endTime)
 
   if not reconUnit then
-    local success, result = resolveDestroyedUAVOutcome(entry, isEndTimeReached)
+    local success, result = resolveDestroyedUAVOutcome(entry, { isEndTimeReached = isEndTimeReached })
     settleReconMission(completed, entry, success)
     return result
   end
