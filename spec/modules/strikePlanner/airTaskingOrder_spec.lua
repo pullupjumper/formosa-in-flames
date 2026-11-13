@@ -56,7 +56,7 @@ describe("AirTaskingOrder", function()
     overrides = overrides or {}
     return {
       hasLaunched = overrides.hasLaunched or false,
-      timeToReady = overrides.timeToReady,
+      timeToReady = overrides.timeToReady or 540,
       loadoutStatus = overrides.loadoutStatus or {
         isLoadoutInitiated = true,
         loadoutInitiatedTime = 1000,
@@ -208,20 +208,6 @@ describe("AirTaskingOrder", function()
       AirTaskingOrder.process(config, plannerState)
 
       assert.stub(stubIsAfter).was.called_with(4400, 900)
-    end)
-
-    it("should default timeToReady to 9*60 when not specified", function()
-      local pkg = makePackage({
-        loadoutStatus = { isLoadoutInitiated = false, loadoutStartTime = nil }
-      })
-      local plannerState = makePlannerState({ packages = { pkg } })
-
-      stub(Utils, "parseDatetimeToTimestamp").returns(5000)
-      stub(GameUtils, "isAfterStartTime").returns(false)
-
-      AirTaskingOrder.process(makeConfig(), plannerState)
-
-      assert.are.equal(5000 - 540, pkg.loadoutStatus.loadoutStartTime)
     end)
 
     it("should pick earliest startTime across all roles", function()
@@ -957,8 +943,7 @@ describe("AirTaskingOrder", function()
         startTime = "2026-02-14 05:50:00"
       })
       local tanker = makeRole({
-        missionName = "TANKER-1",
-        missionType = "support",
+        missionCreationParams = { { name = "TANKER-1", type = "support", opts = {} } },
         startTime = "2026-02-14 05:40:00"
       })
       local pkg = makePackage({ escort = escort, tanker = tanker })
@@ -996,7 +981,8 @@ describe("AirTaskingOrder", function()
       local pkg = makePackage({
         reconUAV = reconUAV,
         striker = {
-          startTime = "1970-01-03 08:03:20", endTime = "1970-01-03 11:03:20", missionCreationParams = { name = "" }
+          startTime = "1970-01-03 08:03:20", endTime = "1970-01-03 11:03:20", missionCreationParams = { name = "" },
+          unitCount = 2
         },
       })
       local plannerState = makePlannerState({
@@ -1011,7 +997,8 @@ describe("AirTaskingOrder", function()
           }
         }
       })
-      local config = { red = { ground = { missileSystemTypes = { srbm = { reloadTime = 300 } } } } }
+      local config = makeConfig()
+      config.red.ground.missileSystemTypes.srbm.reloadTime = 300
       stub(GameUtils, "isAfterStartTime").returns(true)
       -- stub(Utils, "parseDatetimeToTimestamp").returns(2000)
       stubMissionAndAssignment()
@@ -1041,7 +1028,8 @@ describe("AirTaskingOrder", function()
       local pkg = makePackage({ reconUAV = reconUAV })
       -- Default recon queue has no satellite pass, so addEntry has no window to anchor.
       local plannerState = makePlannerState({ packages = { pkg } })
-      local config = { red = { ground = { missileSystemTypes = { srbm = { reloadTime = 300 } } } } }
+      local config = makeConfig()
+      config.red.ground.missileSystemTypes.srbm.reloadTime = 300
 
       stub(GameUtils, "isAfterStartTime").returns(true)
       stub(Utils, "parseDatetimeToTimestamp").returns(2000)
@@ -1286,8 +1274,7 @@ describe("AirTaskingOrder", function()
         startTime = "2026-02-14 05:55:00"
       })
       local tanker = makeRole({
-        missionName = "TANKER-1",
-        missionType = "support",
+        missionCreationParams = { { name = "TANKER-1", type = "support", opts = {} } },
         startTime = "2026-02-14 05:30:00"
       })
       local pkg = makePackage({

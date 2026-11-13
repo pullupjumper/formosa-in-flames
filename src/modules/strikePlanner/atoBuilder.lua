@@ -3,14 +3,11 @@ local Utils = require("src.utils.utils")
 local LogFormat = require("src.utils.logFormat")
 local DynamicPlan = require("src.modules.strikePlanner.dynamicPlan")
 local OperationBatch = require("src.modules.strikePlanner.operationBatch")
-local TankerMission = require("src.modules.strikePlanner.tankerMission")
 local PackageTiming = require("src.modules.strikePlanner.packageTiming")
+local PackageRole = require("src.modules.strikePlanner.packageRole")
 local constants = require("src.core.constants")
 
 local AtoBuilder = {}
-
-local PACKAGE_ROLES = { "striker", "escort", "wildWeasel", "jammer", "tanker" }
----@cast PACKAGE_ROLES SBJ__RoleKey[]
 
 local LOG_SCOPE = "dynamicAirOperations"
 local LOG_ACTION = "Process operations"
@@ -48,7 +45,7 @@ end
 ---@param packageData SBJ__Package
 ---@param reservedAircraftMap table<string, integer> Map of reservation key to reserved count
 local function addPackageAircraft(packageData, reservedAircraftMap)
-  for _, role in ipairs(PACKAGE_ROLES) do
+  for _, role in ipairs(PackageRole.ALL) do
     local roleData = packageData[role]
 
     if roleData then
@@ -191,11 +188,7 @@ local function validateTankerMissionConfig(tankerData, packageIndex)
     return true, nil
   end
 
-  local missionParamsEntries, isSingle = TankerMission.normalizeCreationParams(tankerData.missionCreationParams)
-  if isSingle then
-    return true, nil
-  end
-
+  local missionParamsEntries = tankerData.missionCreationParams
   local missionCount = #missionParamsEntries
   local context = { package = packageIndex, role = "tanker" }
 
@@ -253,7 +246,7 @@ local function validateIndividualPackage(packageData, packageIndex, context)
     freeAircraftCache = context.freeAircraftCache,
     minimumStrengthRatio = context.minimumStrengthRatio
   }
-  for _, role in ipairs(PACKAGE_ROLES) do
+  for _, role in ipairs(PackageRole.ALL) do
     local isValid, errorFields = validateAircraftRole(packageData[role], role, packageIndex, validationCtx)
 
     if not isValid then
@@ -351,7 +344,7 @@ local function collectWaveTimingResults(wave)
   local timingResults = {}
 
   for packageIndex, packageData in ipairs(wave.packages) do
-    for _, role in ipairs(PACKAGE_ROLES) do
+    for _, role in ipairs(PackageRole.ALL) do
       local roleData = packageData[role]
 
       if roleData then

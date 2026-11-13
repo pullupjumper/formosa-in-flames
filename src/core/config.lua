@@ -4412,13 +4412,15 @@ config.red.packageTemplates = {
         unitCount = 3,
         loadoutID = nil,
         missionCreationParams = {
-          name = "AAR/E",
-          type = "support",
-          opts = {
-            OneThirdRule = false,
-            FlightSize = 1,
-            Zone = constants.AREAS.AAR_PATROL_3
-          }
+          {
+            name = "AAR/E",
+            type = "support",
+            opts = {
+              OneThirdRule = false,
+              FlightSize = 1,
+              Zone = constants.AREAS.AAR_PATROL_3
+            }
+          },
         },
         emcon = "Radar=Passive;OECM=Passive"
       },

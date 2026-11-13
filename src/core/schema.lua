@@ -1207,10 +1207,6 @@ function ScenEdit_DeleteMine(params) end
 ---@field type string The type of the mission
 ---@field opts CMO__MissionOpts The options for the mission
 
----Tanker mission creation parameters
----Supports one mission or multiple independently configured tanker missions
----@alias SBJ__TankerMissionCreationParams SBJ__MissionCreationParams|SBJ__MissionCreationParams[]
-
 ---Mission deployment descriptor for air operations
 ---Complete mission deployment configuration including base, units, weapons, and timing
 ---@class SBJ__MissionDeploymentDescriptor: table
@@ -1234,7 +1230,7 @@ function ScenEdit_DeleteMine(params) end
 
 ---Tanker deployment descriptor supporting multiple tanker missions
 ---@class SBJ__TankerMissionDeploymentDescriptor: SBJ__MissionDeploymentDescriptor
----@field missionCreationParams SBJ__TankerMissionCreationParams The tanker mission parameters
+---@field missionCreationParams SBJ__MissionCreationParams[] One entry per tanker mission; unitCount splits evenly across them
 
 ---Air operations state managing air tasking orders and aircraft status
 ---@class SBJ__AirOperationsState: table
@@ -1959,7 +1955,7 @@ function ScenEdit_DeleteMine(params) end
 ---@field strikeInterval number Strike interval time (seconds)
 ---@field packages SBJ__PackageTemplate[] ATO package array
 
----@class SBJ__RoleKey: table
+---@alias SBJ__RoleKey "tanker"|"striker"|"escort"|"wildWeasel"|"jammer"
 
 ---Package template for air operation coordination
 ---@class SBJ__PackageTemplate: SBJ__Task

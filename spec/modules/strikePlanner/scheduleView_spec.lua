@@ -92,7 +92,10 @@ describe("ScheduleView", function()
           {
             hasLaunched = true,
             loadoutStatus = { expectedReadyTime = 500 },
-            tanker = { startTime = "2027-06-09 06:30:00", missionCreationParams = { name = "TANKER-1" } },
+            tanker = {
+              startTime = "2027-06-09 06:30:00",
+              missionCreationParams = { { name = "TANKER-1" }, { name = "TANKER-2" } },
+            },
             striker = { startTime = TAKEOFF, missionCreationParams = { name = "STRIKE-1" } },
           },
         } },
@@ -109,7 +112,7 @@ describe("ScheduleView", function()
       hasLaunched = true,
       readyTime = 500,
       roles = {
-        { role = "tanker", missionName = "TANKER-1", startTime = Utils.parseDatetimeToTimestamp("2027-06-09 06:30:00") },
+        { role = "tanker", missionName = "TANKER-1, TANKER-2", startTime = Utils.parseDatetimeToTimestamp("2027-06-09 06:30:00") },
         { role = "striker", missionName = "STRIKE-1", startTime = Utils.parseDatetimeToTimestamp(TAKEOFF) },
       },
     }, early.packages[1])

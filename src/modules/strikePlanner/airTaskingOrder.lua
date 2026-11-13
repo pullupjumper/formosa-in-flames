@@ -4,15 +4,13 @@ local GameUtils = require("src.utils.gameUtils")
 local LogFormat = require("src.utils.logFormat")
 local AssignMission = require("src.modules.assignMission")
 local Recon = require("src.modules.strikePlanner.recon")
-local TankerMission = require("src.modules.strikePlanner.tankerMission")
+local PackageRole = require("src.modules.strikePlanner.packageRole")
 local constants = require("src.core.constants")
 
 local AirTaskingOrder = {}
 
--- Tanker missions must be prepared before receiver missions.
-local PACKAGE_ROLE_ORDER = { "tanker", "striker", "escort", "wildWeasel", "jammer" }
----@cast PACKAGE_ROLE_ORDER SBJ__RoleKey[]
-AirTaskingOrder.PACKAGE_ROLE_ORDER = PACKAGE_ROLE_ORDER
+-- A loadout counts as ready this many seconds before its expected ready time.
+local LOADOUT_READY_ADVANCE_SEC = 5
 
 local LOG_SCOPE = "airTaskingOrder"
 local LOG_ACTION = "Execute packages"
@@ -27,7 +25,7 @@ local LOG_ACTION = "Execute packages"
 local function calculateLoadoutStartTime(packageData)
   local earliestStartTimestamp = nil
 
-  for _, role in ipairs(PACKAGE_ROLE_ORDER) do
+  for _, role in ipairs(PackageRole.ALL) do
     local roleData = packageData[role]
 
     if roleData and roleData.startTime then
@@ -42,8 +40,7 @@ local function calculateLoadoutStartTime(packageData)
     return nil
   end
 
-  local timeToReady = packageData.timeToReady or (9 * 60)
-  return earliestStartTimestamp - timeToReady
+  return earliestStartTimestamp - packageData.timeToReady
 end
 
 ---Ensure loadout start time is calculated and cached
@@ -66,15 +63,6 @@ local function isTimeToStartLoadout(packageData, assignmentSafetyMargin)
   end
 
   return GameUtils.isAfterStartTime(loadoutStatus.loadoutStartTime, assignmentSafetyMargin)
-end
-
----Resolve the assignment safety margin with legacy fallback
----@param config SBJ__Config
----@return number # Assignment safety margin in seconds
-local function resolveAssignmentSafetyMargin(config)
-  local airConfig = config.red.air
-  local timingConfig = airConfig and airConfig.timing
-  return timingConfig and timingConfig.assignmentSafetyMargin or (5 * 60)
 end
 
 -- ============================================================================
@@ -123,9 +111,9 @@ end
 ---Set weapon loadouts for all flight groups and update loadout status
 ---@param packageData SBJ__Package
 local function startLoadoutForPackage(packageData)
-  local timeToReady = packageData.timeToReady or (9 * 60)
+  local timeToReady = packageData.timeToReady
 
-  for _, role in ipairs(PACKAGE_ROLE_ORDER) do
+  for _, role in ipairs(PackageRole.ALL) do
     local roleData = packageData[role]
 
     if roleData and roleData.loadoutID then
@@ -149,7 +137,7 @@ local function isLoadoutReady(packageData)
     return false
   end
 
-  return GameUtils.isAfterStartTime(loadoutStatus.expectedReadyTime, 5)
+  return GameUtils.isAfterStartTime(loadoutStatus.expectedReadyTime, LOADOUT_READY_ADVANCE_SEC)
 end
 
 -- ============================================================================
@@ -173,61 +161,6 @@ local function createPackageMission(roleData, missionCreationParams)
   return mission
 end
 
----Store a created mission by its configured name
----@param createdMissionMap table<string, CMO__Mission>
----@param missionCreationParams SBJ__MissionCreationParams
----@param mission CMO__Mission|nil
-local function addCreatedMission(createdMissionMap, missionCreationParams, mission)
-  if not mission then
-    return
-  end
-
-  createdMissionMap[missionCreationParams.name] = mission
-end
-
----Create and register all missions configured for a tanker role
----@param roleData SBJ__TankerMissionDeploymentDescriptor
----@param createdMissionMap table<string, CMO__Mission>
-local function createTankerMissions(roleData, createdMissionMap)
-  local missionParamsEntries = TankerMission.normalizeCreationParams(roleData.missionCreationParams)
-
-  for _, missionCreationParams in ipairs(missionParamsEntries) do
-    local mission = createPackageMission(roleData, missionCreationParams)
-    addCreatedMission(createdMissionMap, missionCreationParams, mission)
-  end
-end
-
----Create and register one non-tanker role mission
----@param role SBJ__RoleKey
----@param roleData SBJ__MissionDeploymentDescriptor
----@param createdMissionMap table<string, CMO__Mission>
----@return boolean # True when mission creation may continue
-local function createNonTankerMission(role, roleData, createdMissionMap)
-  local missionCreationParams = roleData.missionCreationParams
-  local mission = createPackageMission(roleData, missionCreationParams)
-  addCreatedMission(createdMissionMap, missionCreationParams, mission)
-
-  if role == "striker" and not mission then
-    return false
-  end
-
-  return true
-end
-
----Create missions for one package role
----@param role SBJ__RoleKey
----@param roleData SBJ__MissionDeploymentDescriptor
----@param createdMissionMap table<string, CMO__Mission>
----@return boolean # True when critical mission creation succeeded
-local function createMissionsForRole(role, roleData, createdMissionMap)
-  if role == "tanker" then
-    createTankerMissions(roleData --[[@as SBJ__TankerMissionDeploymentDescriptor]], createdMissionMap)
-    return true
-  end
-
-  return createNonTankerMission(role, roleData, createdMissionMap)
-end
-
 ---Create all missions for a package, abort if striker creation fails
 ---@param packageData SBJ__Package
 ---@return boolean success True if all critical missions created successfully
@@ -235,11 +168,19 @@ end
 local function createPackageMissions(packageData)
   local createdMissionMap = {}
 
-  for _, role in ipairs(PACKAGE_ROLE_ORDER) do
+  for _, role in ipairs(PackageRole.ALL) do
     local roleData = packageData[role]
 
-    if roleData and not createMissionsForRole(role, roleData, createdMissionMap) then
-      return false, createdMissionMap
+    if roleData then
+      for _, missionCreationParams in ipairs(PackageRole.missions(role, roleData)) do
+        local mission = createPackageMission(roleData, missionCreationParams)
+
+        if mission then
+          createdMissionMap[missionCreationParams.name] = mission
+        elseif role == "striker" then
+          return false, createdMissionMap
+        end
+      end
     end
   end
 
@@ -274,15 +215,11 @@ end
 ---@param packageData SBJ__Package
 ---@param createdMissionMap table<string, CMO__Mission>
 local function setPackageMissionSchedules(packageData, createdMissionMap)
-  for _, role in ipairs(PACKAGE_ROLE_ORDER) do
+  for _, role in ipairs(PackageRole.ALL) do
     local roleData = packageData[role]
 
     if roleData then
-      local missionParamsEntries = role == "tanker" and
-          TankerMission.normalizeCreationParams(roleData.missionCreationParams) or
-          { roleData.missionCreationParams }
-
-      for _, missionCreationParams in ipairs(missionParamsEntries) do
+      for _, missionCreationParams in ipairs(PackageRole.missions(role, roleData)) do
         local mission = createdMissionMap[missionCreationParams.name]
         if mission then
           setMissionSchedule(mission, roleData)
@@ -333,71 +270,38 @@ end
 -- Unit Assignment
 -- ============================================================================
 
----Assign units from one role to one mission
----@param roleData SBJ__MissionDeploymentDescriptor
----@param missionName string
----@param unitCount integer
----@return string[]|nil # Assigned unit GUIDs
-local function assignRoleUnitsToMission(roleData, missionName, unitCount)
-  return AssignMission.assignEmbarkedUnitToStrikeMission({
-    baseGUID = roleData.baseGUID,
-    unitCount = unitCount,
-    weaponDBID = roleData.weaponDBID,
-    unitDBID = roleData.unitDBID,
-    missionName = missionName
-  })
-end
-
----Assign tanker units evenly across all configured tanker missions
----@param roleData SBJ__TankerMissionDeploymentDescriptor
-local function assignTankerUnitsToMissions(roleData)
-  local missionParamsEntries = TankerMission.normalizeCreationParams(roleData.missionCreationParams)
-  local missionCount = #missionParamsEntries
-
-  if missionCount == 0 or roleData.unitCount % missionCount ~= 0 then
-    return
-  end
-
-  local unitCountPerMission = roleData.unitCount / missionCount
-
-  for _, missionCreationParams in ipairs(missionParamsEntries) do
-    assignRoleUnitsToMission(roleData, missionCreationParams.name, unitCountPerMission)
-  end
-end
-
----Assign units for a non-tanker role and prepare support flight plans
----@param role SBJ__RoleKey
----@param roleData SBJ__MissionDeploymentDescriptor
----@return boolean # True when striker units were assigned
-local function assignNonTankerUnitsToMission(role, roleData)
-  local assignedUnitGUIDs = assignRoleUnitsToMission(
-    roleData,
-    roleData.missionCreationParams.name,
-    roleData.unitCount
-  )
-
-  if role ~= "striker" then
-    GameApi.ScenEdit_CreateMissionFlightPlan(
-      constants.SIDES.RED,
-      roleData.missionCreationParams.name,
-      {}
-    )
-  end
-
-  return role == "striker" and assignedUnitGUIDs and #assignedUnitGUIDs > 0 or false
-end
-
----Assign units for one package role
+---Assign one role's units evenly across its missions and prepare support flight plans
 ---@param role SBJ__RoleKey
 ---@param roleData SBJ__MissionDeploymentDescriptor
 ---@return boolean # True when striker units were assigned
 local function assignUnitsForRole(role, roleData)
-  if role == "tanker" then
-    assignTankerUnitsToMissions(roleData --[[@as SBJ__TankerMissionDeploymentDescriptor]])
+  local missions = PackageRole.missions(role, roleData)
+  local missionCount = #missions
+
+  if missionCount == 0 or roleData.unitCount % missionCount ~= 0 then
     return false
   end
 
-  return assignNonTankerUnitsToMission(role, roleData)
+  local isStrikerAssigned = false
+
+  for _, missionCreationParams in ipairs(missions) do
+    local missionName = missionCreationParams.name
+    local assignedUnitGUIDs = AssignMission.assignEmbarkedUnitToStrikeMission({
+      baseGUID = roleData.baseGUID,
+      unitCount = roleData.unitCount / missionCount,
+      weaponDBID = roleData.weaponDBID,
+      unitDBID = roleData.unitDBID,
+      missionName = missionName
+    })
+
+    if role == "striker" then
+      isStrikerAssigned = assignedUnitGUIDs ~= nil and #assignedUnitGUIDs > 0
+    elseif role ~= "tanker" then
+      GameApi.ScenEdit_CreateMissionFlightPlan(constants.SIDES.RED, missionName, {})
+    end
+  end
+
+  return isStrikerAssigned
 end
 
 ---Assign all units in the package to their respective missions
@@ -406,7 +310,7 @@ end
 local function assignPackageUnits(packageData)
   local isStrikerAssigned = false
 
-  for _, role in ipairs(PACKAGE_ROLE_ORDER) do
+  for _, role in ipairs(PackageRole.ALL) do
     local roleData = packageData[role]
 
     if roleData and assignUnitsForRole(role, roleData) then
@@ -556,8 +460,10 @@ local function processPackage(config, plannerState, packageData)
     return false, validationResult
   end
 
-  local assignmentSafetyMargin = resolveAssignmentSafetyMargin(config)
-  local isReadyForAssignment, preparationResult = updatePackagePreparation(packageData, assignmentSafetyMargin)
+  local isReadyForAssignment, preparationResult = updatePackagePreparation(
+    packageData,
+    config.red.air.timing.assignmentSafetyMargin
+  )
 
   if not isReadyForAssignment then
     return false, preparationResult

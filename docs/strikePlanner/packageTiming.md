@@ -23,7 +23,7 @@
 ```mermaid
 flowchart TD
     ENTRY["createPackageWithTiming(config, packageData, previousPackage, strikeInterval)"]
-    ANCHOR["resolveStrikerTimeOnTargetAnchor<br/>取得 striker TOT 錨點"]
+    ANCHOR["calculateStrikerTimeOnTarget or currentTime<br/>取得 striker TOT 錨點"]
     BUILD["buildRoleTimings<br/>建立各角色相對時序"]
     READY["earliestAllowedTakeoff = currentTime + timeToReady + assignmentSafetyMargin<br/>readinessShift = earliestAllowedTakeoff - getEarliestTakeoff"]
     PREV{"previousPackage 存在?"}
@@ -43,7 +43,7 @@ flowchart TD
 
 ### striker TOT 錨點解析
 
-所有角色時序都以 striker 的 Time-on-Target 為基準。`resolveStrikerTimeOnTargetAnchor()` 依 striker descriptor 的排程模式決定錨點：
+所有角色時序都以 striker 的 Time-on-Target 為基準。`createPackageWithTiming()` 用 `calculateStrikerTimeOnTarget()` 依 striker descriptor 的排程模式決定錨點，算不出來時用目前時間：
 
 | 模式 | 條件 | TOT 錨點 |
 |---|---|---|
@@ -104,7 +104,7 @@ tanker                          : plannedTOS = earliestReceiverArrival - tankerS
 
 ### 加油機受油協調
 
-tanker 到站時間反推自受油機抵達加油區的最早時間。`calculateEarliestReceiverArrival()` 掃描 `TANKER_RECEIVER_ROLES`（`striker`、`escort`、`wildWeasel`、`jammer`），對每個有設定 `missionCreationParams.opts.TankerMissionList` 的角色：
+tanker 到站時間反推自受油機抵達加油區的最早時間。`calculateEarliestReceiverArrival()` 掃描 `PackageRole.RECEIVERS`（`striker`、`escort`、`wildWeasel`、`jammer`），對每個有設定 `missionCreationParams.opts.TankerMissionList` 的角色：
 
 ```mermaid
 flowchart TD
@@ -148,7 +148,7 @@ scheduleShift = max(0, readinessShift, intervalShift)
 
 ### 輸出寫回
 
-`setRoleTiming()` 依 `PACKAGE_ROLES` 逐一把計算出的時間戳格式化寫回 descriptor：
+`setRoleTiming()` 依 `PackageRole.ALL` 逐一把計算出的時間戳格式化寫回 descriptor：
 
 - `startTime` / `endTime`：以 `os.date(constants.DATE_FORMAT, ...)` 寫入 UTC 字串。
 - `timeOnStation`：TOS 模式寫入 UTC 字串；TakeOffTime 模式清為 `nil`。
@@ -170,12 +170,13 @@ scheduleShift = max(0, readinessShift, intervalShift)
 
 ---
 
-## local constants
+## 角色清單
 
 | 名稱 | 內容 | 用途 |
 |---|---|---|
-| `PACKAGE_ROLES` | `striker`、`escort`、`wildWeasel`、`jammer`、`tanker` | `setRoleTiming` 寫回時序時的角色列舉順序。 |
-| `TANKER_RECEIVER_ROLES` | `striker`、`escort`、`wildWeasel`、`jammer` | 計算受油機到加油區最早到場時間的掃描範圍。 |
+| `PackageRole.ALL` | `tanker`、`striker`、`escort`、`wildWeasel`、`jammer` | `setRoleTiming` 寫回時序時的角色列舉。 |
+| `PackageRole.RECEIVERS` | `striker`、`escort`、`wildWeasel`、`jammer` | 計算受油機到加油區最早到場時間的掃描範圍。 |
+| `PackageRole.SUPPORT` | `escort`、`wildWeasel`、`jammer` | 以 `supportLeadTime` 相對 striker TOT 排時序的角色。 |
 
 ---
 
@@ -202,7 +203,7 @@ scheduleShift = max(0, readinessShift, intervalShift)
 |---|---|
 | `src.utils.gameApi` | 取得目前時間、reference point、weapon DB 查詢與距離計算。 |
 | `src.utils.utils` | UTC datetime 字串轉 timestamp。 |
-| `src.modules.strikePlanner.tankerMission` | 正規化 tanker `missionCreationParams`，供多任務加油機航程與受油協調使用。 |
+| `src.modules.strikePlanner.packageRole` | `ALL`／`RECEIVERS`／`SUPPORT` 角色清單，以及 `missions(role, roleData)`：每個角色要建立的 mission 參數陣列。 |
 | `src.core.constants` | 提供 side name 與 UTC 日期格式。 |
 
 ---

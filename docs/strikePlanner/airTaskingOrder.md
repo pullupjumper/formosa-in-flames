@@ -23,7 +23,8 @@
 | 名稱 | 類型 | 用途 |
 |---|---|---|
 | `config.red.air.timing.assignmentSafetyMargin` | `number` | 掛彈與 assign 必須早於預估起飛時間的安全秒數。 |
-| `PACKAGE_ROLE_ORDER` | `string[]` | ATO Package 會依序處理 `tanker`、`striker`、`escort`、`wildWeasel`、`jammer`。 |
+| `PackageRole.ALL` | `SBJ__RoleKey[]` | ATO Package 會依序處理 `tanker`、`striker`、`escort`、`wildWeasel`、`jammer`。tanker 排第一，因為 receiver mission 用 `opts.TankerMissionList` 指名 tanker mission。 |
+| `LOADOUT_READY_ADVANCE_SEC` | `number` | 掛載預估完成前幾秒就視為完成（5 秒）。 |
 | `LOG_SCOPE`／`LOG_ACTION` | string | report 的 scope `airTaskingOrder` 與 action `Execute packages`。 |
 
 各 helper 直接回傳 `SBJ__LogResult`，`fields` 使用的欄位：
@@ -98,15 +99,15 @@ flowchart TD
 
 排程欄位互斥：角色有 `timeOnStation` 時只設定 `TimeOnTargetStation`；否則才以 `startTime` 設定 `TakeOffTime`。`startTime` 在 TOS 模式下只作為內部掛載與 assign 的保守預估起飛時間，不會寫入 CMO。
 
-一般角色的 `missionCreationParams` 維持單一物件；只有 tanker 可設定為單一物件或陣列。tanker 使用陣列時，執行層會逐一建立所有 support mission，並對每個任務套用角色共用的 `endTime`、`timeOnStation` 與 `emcon`。既有單一 tanker mission 設定不需修改。
+一般角色的 `missionCreationParams` 是單一物件；tanker 的 `missionCreationParams` 一律是陣列，只有一個任務也要寫成一個元素的陣列。`PackageRole.missions()` 把兩者都轉成陣列，所以建立、指派、排程都走同一個迴圈。執行層會逐一建立所有 tanker support mission，並對每個任務套用角色共用的 `endTime`、`timeOnStation` 與 `emcon`。
 
 `processPackage()` 在生命週期一開始會檢查 `target.list` 是否存在且非空；空目標會標記為 `skip`，原因為 `invalid_package_targets`，並附上 `targets=0` 與 `required=<minTargetCount>`。
 
 任務建立成功後，`assignTargetsToMission()` 只負責把已存在的 `target.list` 指派給 striker 任務。若 CMO API 回傳 `nil`，處理結果會標記為 `fail`，原因為 `target_assignment_failed`，並附上目前目標數與 `target.minTargetCount` 供 log 判讀。
 
-`assignPackageUnits()` 依 `PACKAGE_ROLE_ORDER` 派遣各角色，透過 `AssignMission.assignEmbarkedUnitToStrikeMission()` 從基地派出指定數量飛機。非 `striker`、非 `tanker` 的支援任務會呼叫 `GameApi.ScenEdit_CreateMissionFlightPlan()` 建立空 flight plan；只有 striker 成功分配至少一架飛機時，Package 才會標記 `hasLaunched = true`。
+`assignPackageUnits()` 依 `PackageRole.ALL` 派遣各角色，透過 `AssignMission.assignEmbarkedUnitToStrikeMission()` 從基地派出指定數量飛機。非 `striker`、非 `tanker` 的支援任務會呼叫 `GameApi.ScenEdit_CreateMissionFlightPlan()` 建立空 flight plan；只有 striker 成功分配至少一架飛機時，Package 才會標記 `hasLaunched = true`。
 
-多任務 tanker 會先驗證 `unitCount` 可被任務數整除，再將相同數量依設定順序分派至各任務。例如 `unitCount = 8` 且有兩個任務時，每個任務分派 4 架。掛載仍依角色總 `unitCount` 執行一次，不會按任務重複設定。
+tanker 會先驗證 `unitCount` 可被任務數整除，再將相同數量依設定順序分派至各任務。例如 `unitCount = 8` 且有兩個任務時，每個任務分派 4 架。掛載仍依角色總 `unitCount` 執行一次，不會按任務重複設定。
 
 使用這些加油任務的 receiver mission 必須在 `opts.TankerMissionList` 列出所有 tanker mission name；執行層不會自動改寫 receiver 的任務設定。
 
@@ -170,7 +171,7 @@ saveData.red
 │               │   └── loadoutStartTime
 │               ├── striker / escort / wildWeasel / jammer / tanker
 │               │   ├── baseGUID
-│               │   ├── missionCreationParams  # tanker 可為單一物件或陣列
+│               │   ├── missionCreationParams  # tanker 為陣列，其他角色為單一物件
 │               │   ├── unitCount / unitDBID / weaponDBID
 │               │   ├── loadoutID
 │               │   ├── startTime / endTime / timeOnStation

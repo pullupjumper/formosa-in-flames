@@ -3,7 +3,6 @@
 local PackageTiming = require("src.modules.strikePlanner.packageTiming")
 local Utils = require("src.utils.utils")
 local GameApi = require("src.utils.gameApi")
-local TankerMission = require("src.modules.strikePlanner.tankerMission")
 local BaseConfig = require("src.core.config")
 local autoRevert = require("spec.support.autoRevert")
 
@@ -52,8 +51,8 @@ describe("PackageTiming", function()
     return Utils.deepCopy(BaseConfig) --[[@as SBJ__Config]]
   end
 
-  ---Stub every GameApi/Utils/TankerMission dependency the timing chain touches.
-  ---@param opts table|nil currentTime, anchor, range, weapon, point, tankerMissions overrides
+  ---Stub every GameApi/Utils dependency the timing chain touches.
+  ---@param opts table|nil currentTime, anchor, range, weapon, point overrides
   local function stubDependencies(opts)
     opts = opts or {}
     stub(GameApi, "ScenEdit_CurrentTime").returns(opts.currentTime or 1000)
@@ -64,7 +63,6 @@ describe("PackageTiming", function()
     stub(GameApi, "ScenEdit_GetReferencePoint").returns(
       opts.point or { latitude = 25.0, longitude = 121.0 }
     )
-    stub(TankerMission, "normalizeCreationParams").returns(opts.tankerMissions or {})
     stub(Utils, "parseDatetimeToTimestamp").returns(opts.anchor or ANCHOR)
   end
 
@@ -243,7 +241,6 @@ describe("PackageTiming", function()
 
   it("should time the tanker to the farthest referenced receiver arrival zone", function()
     local baseTimestamp = ANCHOR
-    -- Real TankerMission.normalizeCreationParams resolves the multi-mission list here.
     stub(GameApi, "ScenEdit_CurrentTime").returns(baseTimestamp)
     stub(GameApi, "ScenEdit_GetReferencePoint").invokes(function(params)
       if params.name == "RP-FAR" then
@@ -511,14 +508,17 @@ describe("PackageTiming", function()
     stubDependencies({
       anchor = ANCHOR,
       range = 0,
-      tankerMissions = { { name = "AAR-1", opts = { PatrolZone = { "RP-TANKER" } } } }
     })
     local pkg = makePackage({
       striker = makeStriker({
         timeOnStation = ANCHOR_STR,
         missionCreationParams = { opts = { TankerMissionList = { "AAR-1" } } }
       }),
-      tanker = { baseGUID = "TANKER-1", unitCount = 2, missionCreationParams = {} }
+      tanker = {
+        baseGUID = "TANKER-1",
+        unitCount = 2,
+        missionCreationParams = { { name = "AAR-1", opts = { PatrolZone = { "RP-TANKER" } } } }
+      }
     })
 
     PackageTiming.createPackageWithTiming(makeConfig(), pkg, nil, 0)

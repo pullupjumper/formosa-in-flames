@@ -104,10 +104,10 @@ flowchart TD
 
 ### 機隊資源驗證
 
-機隊驗證依 `PACKAGE_ROLES` 固定順序檢查：
+機隊驗證依 `PackageRole.ALL` 固定順序檢查：
 
 ```text
-striker -> escort -> wildWeasel -> jammer -> tanker
+tanker -> striker -> escort -> wildWeasel -> jammer
 ```
 
 `validateAircraftRole()` 把 `roleData.baseGUID` 與 `roleData.baseGUIDCandidates` 串成候選基地清單，依序尋找可用飛機。可用飛機由 `getFreeAircraftCount()` 計算，條件是基地 `embarkedUnits.Aircraft` 中的 aircraft `dbid` 符合 `roleData.unitDBID`，且 `aircraft.mission == ""` 或 `nil`。
@@ -144,7 +144,7 @@ striker -> escort -> wildWeasel -> jammer -> tanker
 
 機隊驗證通過後，`buildExecutablePackages()` 逐一委派 `PackageTiming.createPackageWithTiming()`，以前一個有效 package 為時序基準計算各角色的 `startTime` / `timeOnStation` / `endTime`。飛行時間估算、支援角色戰術提前量、加油機受油協調，以及依 `timeToReady` 與 `strikeInterval` 的整組平移約束，皆封裝於 [packageTiming](packageTiming.md)；本模組只負責串接前後 package 並提供 `strikeInterval`。
 
-timing log 的收集範圍與機隊驗證共用 `PACKAGE_ROLES`，`reconUAV` 刻意不在其中：`PackageTiming` 不替它排時間，收進 timing log 只會得到一列 `unknown`，它的航程由 recon 佇列計時。`atoBuilder_spec` 有「should not emit timing rows for reconUAV」釘住這點。
+timing log 的收集範圍與機隊驗證共用 `PackageRole.ALL`，`reconUAV` 刻意不在其中：`PackageTiming` 不替它排時間，收進 timing log 只會得到一列 `unknown`，它的航程由 recon 佇列計時。`atoBuilder_spec` 有「should not emit timing rows for reconUAV」釘住這點。
 
 ### 結果分類與 log
 
@@ -228,7 +228,7 @@ log 分成 `dynamicAirOperations` 與 `dynamicAirTiming` 兩份 report，tag 都
 | `src.modules.strikePlanner.operationBatch` | `run()` 驅動每個 tick：篩選 air operations、判定觀察窗、依 outcome 標記或移除 operation。 |
 | `src.modules.strikePlanner.dynamicPlan` | `evaluateTargets()` 依 package target template 取得可打擊目標；`insert()` 命名、寫入 `airTaskingOrder` 並登記 generated operation。 |
 | `src.modules.strikePlanner.packageTiming` | 機隊驗證後計算 package 內各角色時序、加油機受油協調與整組平移。 |
-| `src.modules.strikePlanner.tankerMission` | `normalizeCreationParams()` 正規化 tanker `missionCreationParams`，供多任務加油機設定驗證。 |
+| `src.modules.strikePlanner.packageRole` | `ALL`／`RECEIVERS`／`SUPPORT` 角色清單，以及 `missions(role, roleData)`：每個角色要建立的 mission 參數陣列。 |
 | `src.utils.gameApi` | `ScenEdit_CurrentTime()` 取目前時間、`ScenEdit_GetUnit()` 讀基地與掛載飛機。 |
 | `src.utils.utils` | `deepCopy()`，用於模板拷貝與預約暫存。 |
 | `src.utils.logFormat` | `merge()` 合併欄位、`report()` 產生 operation 與 timing 兩份摘要。 |

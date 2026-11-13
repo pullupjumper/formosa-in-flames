@@ -1,23 +1,10 @@
 local GameApi = require("src.utils.gameApi")
 local Utils = require("src.utils.utils")
-local TankerMission = require("src.modules.strikePlanner.tankerMission")
+local PackageRole = require("src.modules.strikePlanner.packageRole")
 local constants = require("src.core.constants")
 local GameUtils = require("src.utils.gameUtils")
 
 local PackageTiming = {}
-
-local ROLE_KEYS = {
-  STRIKER = "striker",
-  ESCORT = "escort",
-  WILD_WEASEL = "wildWeasel",
-  JAMMER = "jammer",
-  TANKER = "tanker",
-}
----@cast ROLE_KEYS table<string, SBJ__RoleKey>
-
-local PACKAGE_ROLES = { ROLE_KEYS.STRIKER, ROLE_KEYS.ESCORT, ROLE_KEYS.WILD_WEASEL, ROLE_KEYS.JAMMER, ROLE_KEYS.TANKER }
-local TANKER_RECEIVER_ROLES = { ROLE_KEYS.STRIKER, ROLE_KEYS.ESCORT, ROLE_KEYS.WILD_WEASEL, ROLE_KEYS.JAMMER }
-local SUPPORT_ROLES = { ROLE_KEYS.ESCORT, ROLE_KEYS.WILD_WEASEL, ROLE_KEYS.JAMMER }
 
 -- ============================================================================
 -- Flight Time Calculation
@@ -46,30 +33,13 @@ local function getMissionZonePoint(missionCreationParams)
   return { latitude = point.latitude, longitude = point.longitude }
 end
 
----Get normalized mission parameters for one role
----@param roleData SBJ__MissionDeploymentDescriptor
----@param role SBJ__RoleKey
----@return SBJ__MissionCreationParams[] # Mission parameter array
-local function getRoleMissionCreationParams(roleData, role)
-  if role == ROLE_KEYS.TANKER then
-    local result = TankerMission.normalizeCreationParams(roleData.missionCreationParams)
-    return result
-  end
-
-  if not roleData.missionCreationParams then
-    return {}
-  end
-
-  return { roleData.missionCreationParams }
-end
-
 ---Calculate flight time in seconds from distance in nautical miles
 ---@param distance number Distance in nautical miles
 ---@param role? SBJ__RoleKey Role name; "tanker" uses tanker cruise speed, others use fighter speed
 ---@param timingConfig SBJ__AirTimingConfig
 ---@return integer # Flight time in seconds, rounded up
 local function calculateFlightTimeFromDistance(distance, role, timingConfig)
-  local speed = role == ROLE_KEYS.TANKER and
+  local speed = role == "tanker" and
       timingConfig.cruiseSpeed.tanker or
       timingConfig.cruiseSpeed.combatAircraft
   return math.ceil((distance / speed) * 3600)
@@ -87,7 +57,7 @@ local function calculateSupportRoleFlightTime(packageData, role, timingConfig)
   end
 
   local maxFlightTime = nil
-  local missionParamsEntries = getRoleMissionCreationParams(roleData, role)
+  local missionParamsEntries = PackageRole.missions(role, roleData)
 
   for _, missionCreationParams in ipairs(missionParamsEntries) do
     local targetPoint = getMissionZonePoint(missionCreationParams)
@@ -179,7 +149,7 @@ local function findTankerMissionParams(packageData, missionName)
     return nil
   end
 
-  local missionParamsEntries = getRoleMissionCreationParams(packageData.tanker, ROLE_KEYS.TANKER)
+  local missionParamsEntries = PackageRole.missions("tanker", packageData.tanker)
   for _, missionParams in ipairs(missionParamsEntries) do
     if missionParams.name == missionName then
       return missionParams
@@ -257,7 +227,7 @@ end
 local function calculateEarliestReceiverArrival(packageData, roleTimingMap, timingConfig)
   local earliestArrival = nil
 
-  for _, role in ipairs(TANKER_RECEIVER_ROLES) do
+  for _, role in ipairs(PackageRole.RECEIVERS) do
     local arrivalTime = calculateEarliestRoleReceiverArrival(packageData, roleTimingMap, role, timingConfig)
     earliestArrival = findEarlierArrival(earliestArrival, arrivalTime)
   end
@@ -302,11 +272,11 @@ local function buildRoleTimings(packageData, strikerTimeOnTarget, timingConfig)
   roleTimingMap.striker = buildRoleTiming(
     packageData.striker,
     strikerTimeOnTarget,
-    resolveRoleFlightTime(packageData, ROLE_KEYS.STRIKER, timingConfig),
+    resolveRoleFlightTime(packageData, "striker", timingConfig),
     strikerDuration
   )
 
-  for _, role in ipairs(SUPPORT_ROLES) do
+  for _, role in ipairs(PackageRole.SUPPORT) do
     local roleData = packageData[role]
     if roleData then
       local leadTime = timingConfig.supportLeadTime[role] or 0
@@ -328,7 +298,7 @@ local function buildRoleTimings(packageData, strikerTimeOnTarget, timingConfig)
     roleTimingMap.tanker = buildRoleTiming(
       packageData.tanker,
       timeOnStation,
-      resolveRoleFlightTime(packageData, ROLE_KEYS.TANKER, timingConfig),
+      resolveRoleFlightTime(packageData, "tanker", timingConfig),
       timingConfig.missionDuration.tanker
     )
   end
@@ -378,18 +348,10 @@ local function calculateStrikerTimeOnTarget(packageData, timingConfig)
 
   if packageData.striker.startTime then
     return Utils.parseDatetimeToTimestamp(packageData.striker.startTime) +
-        resolveRoleFlightTime(packageData, ROLE_KEYS.STRIKER, timingConfig)
+        resolveRoleFlightTime(packageData, "striker", timingConfig)
   end
 
   return nil
-end
-
----Resolve the striker TOT anchor implied by one package's scheduling mode
----@param packageData SBJ__PackageTemplate
----@param timingConfig SBJ__AirTimingConfig
----@return number # Striker TOT anchor timestamp
-local function resolveStrikerTimeOnTargetAnchor(packageData, timingConfig)
-  return calculateStrikerTimeOnTarget(packageData, timingConfig) or GameApi.ScenEdit_CurrentTime()
 end
 
 ---Format and apply calculated role timing to a package descriptor
@@ -414,7 +376,8 @@ end
 ---@return SBJ__Package # Executable package with complete timing and loadout status
 function PackageTiming.createPackageWithTiming(config, packageData, previousPackage, strikeInterval)
   local timingConfig = config.red.air.timing
-  local strikerTimeOnTarget = resolveStrikerTimeOnTargetAnchor(packageData, timingConfig)
+  local strikerTimeOnTarget = calculateStrikerTimeOnTarget(packageData, timingConfig) or
+      GameApi.ScenEdit_CurrentTime()
   local roleTimingMap = buildRoleTimings(packageData, strikerTimeOnTarget, timingConfig)
   local earliestAllowedTakeoff = GameApi.ScenEdit_CurrentTime() +
       packageData.timeToReady + timingConfig.assignmentSafetyMargin
@@ -431,7 +394,7 @@ function PackageTiming.createPackageWithTiming(config, packageData, previousPack
   local scheduleShift = math.max(0, readinessShift, intervalShift)
   updateRoleTimings(roleTimingMap, scheduleShift)
 
-  for _, role in ipairs(PACKAGE_ROLES) do
+  for _, role in ipairs(PackageRole.ALL) do
     local roleData = packageData[role]
     if roleData and roleTimingMap[role] then
       setRoleTiming(roleData, roleTimingMap[role])

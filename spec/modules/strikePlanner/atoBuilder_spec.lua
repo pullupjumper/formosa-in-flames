@@ -540,10 +540,14 @@ describe("AtoBuilder", function()
     assert.is_table(plannerState.air.airTaskingOrder["STRIKE/TANKER/CASE/DYN-SAT-01"])
   end)
 
-  it("should accept a single-mission tanker without multi-mission checks", function()
-    local built = buildWithTanker(makeTanker(3, { name = "AAR-1", type = "support", opts = {} }))
+  it("should accept a single-mission tanker carrying any unit count", function()
+    local built = buildWithTanker(makeTanker(3, { { name = "AAR-1", type = "support", opts = {} } }))
 
     assert.is_true(built)
+  end)
+
+  it("should reject a tanker whose missions are one bare object instead of a list", function()
+    assertTankerRejected(makeTanker(3, { name = "AAR-1", type = "support", opts = {} }), "empty_tanker_missions")
   end)
 
   -- ============================================================================

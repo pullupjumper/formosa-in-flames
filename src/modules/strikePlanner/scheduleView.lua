@@ -1,4 +1,4 @@
-local AirTaskingOrder = require("src.modules.strikePlanner.airTaskingOrder")
+local PackageRole = require("src.modules.strikePlanner.packageRole")
 local OperationBatch = require("src.modules.strikePlanner.operationBatch")
 local Utils = require("src.utils.utils")
 
@@ -51,10 +51,14 @@ end
 local function buildPackage(packageData, index)
   local roles = {}
   local label
-  for _, role in ipairs(AirTaskingOrder.PACKAGE_ROLE_ORDER) do
+  for _, role in ipairs(PackageRole.ALL) do
     local roleData = packageData[role]
     if roleData and roleData.startTime then
-      local missionName = roleData.missionCreationParams and roleData.missionCreationParams.name
+      local missionNames = {}
+      for _, missionCreationParams in ipairs(PackageRole.missions(role, roleData)) do
+        table.insert(missionNames, missionCreationParams.name)
+      end
+      local missionName = #missionNames > 0 and table.concat(missionNames, ", ") or nil
       table.insert(roles, {
         role = role,
         missionName = missionName,
