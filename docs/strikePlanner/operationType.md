@@ -8,7 +8,7 @@
 
 ## Descriptor 欄位
 
-`OperationType.resolve(operationType)` 回傳 `SBJ__OperationTypeProfile`，未知型別直接 `error()`。來自 config 的型別字串先經 `OperationType.isKnown()` 檢查：[operationScheduler](operationScheduler.md) 遇到未知型別時記一列 `reason=unknown_operation_type`，不呼叫 `resolve`。
+`OperationType.resolve(operationType)` 回傳 `SBJ__OperationTypeProfile`，未知型別直接 `error()`。來自 config 的型別字串改用 `OperationType.find()`，未知型別回傳 `nil`：[operationScheduler](operationScheduler.md) 這時記一列 `reason=unknown_operation_type`。
 
 | 欄位 | air | ground | 誰在讀 |
 |---|---|---|---|
@@ -27,7 +27,7 @@ ground 的預設間隔固定為 `0`，因為地面 FSEM 採 TOT 導向，與空�
 
 | 函數 | 參數 | 回傳 |
 |---|---|---|
-| `isKnown(operationType)` | `string\|nil` | `boolean` |
+| `find(operationType)` | `string\|nil` | `SBJ__OperationTypeProfile\|nil` |
 | `resolve(operationType)` | `SBJ__OperationType` | `SBJ__OperationTypeProfile`；未知型別 `error()` |
 
 ---

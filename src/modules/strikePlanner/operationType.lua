@@ -18,11 +18,11 @@ local PROFILES = {
   }
 }
 
----Check whether a type names a profile
+---Find the profile for a type read from config
 ---@param operationType string|nil
----@return boolean
-function OperationType.isKnown(operationType)
-  return PROFILES[operationType] ~= nil
+---@return SBJ__OperationTypeProfile|nil # nil when the type names no profile
+function OperationType.find(operationType)
+  return PROFILES[operationType]
 end
 
 ---Resolve the profile for an operation type

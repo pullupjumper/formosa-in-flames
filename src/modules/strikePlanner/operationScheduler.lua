@@ -167,10 +167,10 @@ local function buildMappingOperation(config, plannerState, strikeMapping)
     return nil, mappingResult("HOLD", strikeMapping, { reason = "fire_support_on_hold" })
   end
 
-  if not OperationType.isKnown(strikeMapping.type) then
+  local typeProfile = OperationType.find(strikeMapping.type)
+  if not typeProfile then
     return nil, mappingResult("ERROR", strikeMapping, { reason = "unknown_operation_type" })
   end
-  local typeProfile = OperationType.resolve(strikeMapping.type)
 
   local operationBatches = plannerState.dynamicOperations.reconTriggeredOperationBatches
   if not OperationBatch.isScheduled(operationBatches, strikeMapping.name, strikeMapping.type) then
