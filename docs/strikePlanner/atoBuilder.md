@@ -96,7 +96,7 @@ air 側沒有自己的不可重試失敗：`no_valid_packages` 一律重試。�
 tanker -> striker -> escort -> wildWeasel -> jammer
 ```
 
-`validateAircraftRole()` 把 `roleData.baseGUID` 與 `roleData.baseGUIDCandidates` 串成候選基地清單，依序尋找可用飛機。可用飛機由 `getFreeAircraftCount()` 計算，條件是基地 `embarkedUnits.Aircraft` 中的 aircraft `dbid` 符合 `roleData.unitDBID`，且 `AssignMission.isIdleAircraft()` 成立：沒有任務（`mission == nil`），也已整補完成（`readytime_v == 0`）。這和實際派遣時用的是同一個判斷，所以規劃不會算進派不出去的飛機。
+`selectRoleBase()` 把 `roleData.baseGUID` 與 `roleData.baseGUIDCandidates` 串成候選基地清單，依序尋找可用飛機。可用飛機由 `getFreeAircraftCount()` 計算，條件是基地 `embarkedUnits.Aircraft` 中的 aircraft `dbid` 符合 `roleData.unitDBID`，且 `AssignMission.isIdleAircraft()` 成立：沒有任務（`mission == nil`），也已整補完成（`readytime_v == 0`）。這和實際派遣時用的是同一個判斷，所以規劃不會算進派不出去的飛機。
 
 ```text
 預約 key       = baseGUID .. "#" .. unitDBID
@@ -108,7 +108,7 @@ tanker -> striker -> escort -> wildWeasel -> jammer
 
 `minimumStrengthRatio` 決定「基地至少要能出幾成的兵才值得派」。低於門檻整個 package 跳過，達到門檻就以現有兵力出擊——半數兵力的打擊還是勝過不打。預設 `0.5`；調成 `1` 就是只接受滿編，調低則允許更零星的出擊。
 
-候選基地通過門檻時，模組把 `roleData.baseGUID` 改寫為實際選定基地，並把預訂量累加到 package 專用的暫存表。**只有所有已設定角色都通過驗證時**，暫存預約才會提交至 `reservedAircraft`；任一角色失敗就丟棄整包暫存，避免未執行的 package 占用後續 package 的飛機。`roleData.unitCount` 不會因未達滿編而改寫，實際派遣數仍由下游 [airTaskingOrder](airTaskingOrder.md) 依可用飛機處理。
+候選基地通過門檻時，`selectRoleBase()` 回傳該基地，並把預訂量累加到 package 專用的暫存表。**只有所有已設定角色都選到基地時**，`selectPackageBases()` 才把暫存預約提交至 `reservedAircraft`，`buildExecutablePackages()` 再把各角色的 `baseGUID` 改寫為選定基地；任一角色失敗就丟棄整包暫存，避免未執行的 package 占用後續 package 的飛機。`roleData.unitCount` 不會因未達滿編而改寫，實際派遣數仍由下游 [airTaskingOrder](airTaskingOrder.md) 依可用飛機處理。
 
 `collectReservedAircraft()` 另外掃描既有 `saveData.red.air.airTaskingOrder`，統計所有 `isActivated == true`、`hasLaunched ~= true` 且 package 尚未 launched 的 role `unitCount`，避免動態插入時和既有 active Wave 重複占用機隊。
 
@@ -169,7 +169,7 @@ log 分成 `dynamicAirOperations` 與 `dynamicAirTiming` 兩份 report，tag 都
 | `saveData.red.air.airTaskingOrder[wave.name]` | 成功建立 Wave 時由 dynamicPlan 的 `addPlan` 寫入 `buildWaveDraft()` 產生的 `SBJ__Wave`。 |
 | `saveData.red.dynamicOperations.generatedOperations.air[wave.name]` | 同一次 `addPlan` 呼叫內登記。 |
 | `operation.executed`、`operationBatch.operations`、`operationBatch.executed` | 本模組不寫；由 [operationBatch](operationBatch.md) 依 `tryInsert` 的 outcome 更新。 |
-| `roleData.baseGUID` | 機隊驗證選定候選基地時，就地改寫拷貝後的 package template。 |
+| `roleData.baseGUID` | 整個 package 都選到基地後，由 `buildExecutablePackages()` 就地改寫拷貝後的 package template。 |
 
 本模組**不寫任何遊戲狀態**，只透過 `GameApi.ScenEdit_GetUnit()` 讀取基地與掛載飛機。
 

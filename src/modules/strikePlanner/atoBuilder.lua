@@ -122,19 +122,15 @@ local function getFreeAircraftCount(freeAircraftCache, baseGUID, requiredUnitDBI
   return freeByDBID[requiredUnitDBID] or 0
 end
 
----Validate aircraft availability and resolve baseGUID via fallback candidates
----Mutates roleData.baseGUID and state.reservedAircraft when a candidate clears the ratio.
+---Select the first base, primary then fallback candidates, with enough spare aircraft for a role
+---Reserves the role's aircraft at that base in context.reservedAircraft.
 ---@param roleData SBJ__MissionDeploymentDescriptor
 ---@param role SBJ__RoleKey Role name for error messages (e.g., "striker", "escort", "SEAD")
 ---@param packageIndex integer
 ---@param context SBJ__AircraftValidationContext
----@return boolean success true if a base with sufficient aircraft was found
+---@return string|nil baseGUID Selected base, nil when no candidate has enough aircraft
 ---@return table<string, any>|nil errorFields Log fields describing the best candidate on failure, nil on success
-local function validateAircraftRole(roleData, role, packageIndex, context)
-  if not roleData then
-    return true, nil
-  end
-
+local function selectRoleBase(roleData, role, packageIndex, context)
   local requiredCount = roleData.unitCount or 0
   local requiredUnitDBID = roleData.unitDBID
   local minimumCount = requiredCount * context.minimumStrengthRatio
@@ -155,10 +151,8 @@ local function validateAircraftRole(roleData, role, packageIndex, context)
 
     if spareCount >= minimumCount then
       local reserveCount = math.min(spareCount, requiredCount)
-
-      roleData.baseGUID = baseGUID
       context.reservedAircraft[key] = reservedCount + reserveCount
-      return true, nil
+      return baseGUID, nil
     end
 
     if spareCount > bestSpareCount then
@@ -166,7 +160,7 @@ local function validateAircraftRole(roleData, role, packageIndex, context)
     end
   end
 
-  return false, {
+  return nil, {
     package = packageIndex,
     role = role,
     required = requiredCount,
@@ -225,17 +219,17 @@ local function validateTankerMissionConfig(tankerData, packageIndex)
   return true, nil
 end
 
----Check whether one package has sufficient aircraft resources
----Commits staged aircraft reservations only when every configured role passes.
+---Select a base for every configured role of one package
+---Commits staged aircraft reservations only when every configured role finds a base.
 ---@param packageData SBJ__PackageTemplate
 ---@param packageIndex integer
 ---@param context SBJ__AircraftValidationContext
----@return boolean success true if package is valid and can be executed
+---@return table<SBJ__RoleKey, string>|nil baseGUIDByRole Selected base per configured role, nil when the package cannot fly
 ---@return table<string, any>|nil errorFields Validation log fields, nil on success
-local function validateIndividualPackage(packageData, packageIndex, context)
+local function selectPackageBases(packageData, packageIndex, context)
   local tankerValid, tankerError = validateTankerMissionConfig(packageData.tanker, packageIndex)
   if not tankerValid then
-    return false, tankerError
+    return nil, tankerError
   end
 
   local stagedReservations = Utils.deepCopy(context.reservedAircraft)
@@ -244,11 +238,15 @@ local function validateIndividualPackage(packageData, packageIndex, context)
     freeAircraftCache = context.freeAircraftCache,
     minimumStrengthRatio = context.minimumStrengthRatio
   }
+  local baseGUIDByRole = {}
   for _, role in ipairs(PackageRole.ALL) do
-    local isValid, errorFields = validateAircraftRole(packageData[role], role, packageIndex, validationCtx)
-
-    if not isValid then
-      return false, errorFields
+    local roleData = packageData[role]
+    if roleData then
+      local baseGUID, errorFields = selectRoleBase(roleData, role, packageIndex, validationCtx)
+      if not baseGUID then
+        return nil, errorFields
+      end
+      baseGUIDByRole[role] = baseGUID
     end
   end
 
@@ -256,7 +254,7 @@ local function validateIndividualPackage(packageData, packageIndex, context)
     context.reservedAircraft[key] = reservedCount
   end
 
-  return true, nil
+  return baseGUIDByRole, nil
 end
 
 -- ============================================================================
@@ -287,9 +285,12 @@ local function buildExecutablePackages(plannerState, waveTemplate, targetsByPack
     local packageTargets = targetsByPackageIndex[packageIndex]
 
     if packageTargets then
-      local isValid, errorFields = validateIndividualPackage(packageTemplate, packageIndex, context)
+      local baseGUIDByRole, errorFields = selectPackageBases(packageTemplate, packageIndex, context)
 
-      if isValid then
+      if baseGUIDByRole then
+        for role, baseGUID in pairs(baseGUIDByRole) do
+          packageTemplate[role].baseGUID = baseGUID
+        end
         packageTemplate.target.list = packageTargets
         local builtPackage = PackageTiming.createPackageWithTiming(
           passCtx.config,
