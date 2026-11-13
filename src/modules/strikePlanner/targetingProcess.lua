@@ -44,7 +44,6 @@ local BDA_STATUS = {
   HEAVY_DAMAGE = "Heavy damage",
 }
 
----SBJ__AirfieldPatternConfig fields that mark a contact as an airfield facility
 local AIRFIELD_PATTERN_KEYS = {
   "runwayPattern", "taxiwayPattern", "shelterPattern", "hangarPattern",
   "tarmacPattern", "helipadPattern", "ammoBunkerPattern", "ammoRevetmentPattern",
@@ -288,7 +287,6 @@ local function isMobileFacility(contact)
 end
 
 ---Find ground targets (infantry or mobile vehicles) within specified areas
----Marks every mobile facility contact hostile, in or out of the areas
 ---@param params SBJ__FilterParams
 ---@return string[] # Array of ground unit GUIDs found in target areas
 local function findGroundTargets(params)
@@ -314,7 +312,6 @@ local function findAirborne(params)
 end
 
 ---Analyze radar emissions to identify SAM systems
----Detects Taiwanese SAM radar emissions (TK-3, TK-2, PAC-3, TC-2)
 ---@param params SBJ__FilterParams
 ---@return string[] # Array of SAM system GUIDs with active radar emissions
 local function evaluateEmissions(params)
@@ -327,7 +324,6 @@ local function evaluateEmissions(params)
 end
 
 ---Find Command and Control (C2) facilities
----Identifies ROCC and TAAOC command centers within target areas
 ---@param params SBJ__FilterParams
 ---@return string[] # Array of C2 facility GUIDs (ROCC/TAAOC)
 local function findC2(params)

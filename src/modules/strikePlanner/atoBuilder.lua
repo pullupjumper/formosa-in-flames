@@ -365,7 +365,6 @@ local function collectWaveTimingResults(wave)
 end
 
 ---Fill a wave template copy with the packages that have targets and aircraft
----Mutates the copy with target lists and resolved baseGUID values.
 ---@param plannerState SBJ__StrikePlannerState
 ---@param waveTemplate SBJ__WaveTemplate Template copy owned by this attempt
 ---@param targetsByPackageIndex table<integer, string[]>
@@ -405,9 +404,6 @@ end
 -- ============================================================================
 
 ---Main processing function for Dynamic ATO Insertion
----DynamicPlan drives each operation through target evaluation and insertion; this
----module only fills the wave. Retryable operations stay pending inside the window;
----expiry drops them.
 ---@param config SBJ__Config
 ---@param plannerState SBJ__StrikePlannerState
 ---@param contacts CMO__Contact[]

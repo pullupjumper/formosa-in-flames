@@ -64,8 +64,6 @@ function AirbaseAttrition.calculate(deployments, baseNames)
         expectedTotal = expectedTotal,
         actualByDBID = {},
         currentTotal = 0,
-        -- A destroyed base means the wing is combat-incapable (no ground crew/runway/refuel),
-        -- so currentTotal stays at 0 even if some of its aircraft are still airborne.
         isDestroyed = GameApi.ScenEdit_GetUnit(descriptor.baseGUID) == nil
       }
       table.insert(orderedGUIDs, descriptor.baseGUID)

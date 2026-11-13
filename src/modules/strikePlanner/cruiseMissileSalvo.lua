@@ -9,9 +9,6 @@ local CruiseMissileSalvo = {}
 ---@param config SBJ__Config
 ---@param lacmState SBJ__LACMState
 function CruiseMissileSalvo.launchLACM(config, lacmState)
-  -- lacm.enabled is sticky once the CSG reaches station, so hasLaunched is what
-  -- keeps the salvo one-shot. Strike scheduling reads enabled to tell whether the
-  -- LACM element is committed at all.
   if not lacmState.enabled
       or lacmState.hasLaunched
       or not GameUtils.isAfterStartTime(config.red.triggers.launchLACM.startTime) then

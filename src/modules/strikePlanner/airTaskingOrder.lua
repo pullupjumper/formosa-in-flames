@@ -9,7 +9,6 @@ local constants = require("src.core.constants")
 
 local AirTaskingOrder = {}
 
--- A loadout counts as ready this many seconds before its expected ready time.
 local LOADOUT_READY_ADVANCE_SEC = 5
 
 local LOG_SCOPE = "airTaskingOrder"

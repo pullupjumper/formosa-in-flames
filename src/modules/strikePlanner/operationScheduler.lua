@@ -8,10 +8,6 @@ local OperationScheduler = {}
 
 local LOG_SCOPE = "dynamicOperationScheduling"
 
--- ============================================================================
--- Helpers
--- ============================================================================
-
 ---Convert an operation template name into its config table key
 ---@param templateName string Slash-separated template name, e.g. "AIR/STRIKE/AB/W/1"
 ---@return string # Underscore-separated config key, e.g. "AIR_STRIKE_AB_W_1"
@@ -85,7 +81,6 @@ end
 ---@return string status "found_next"|"reused_current", or "parse_error" when nextOperation is nil
 local function buildNextOperation(previousOperation, baseName, typeProfile, config)
   local previousName = previousOperation.template.name
-  -- findLatestExecuted accepts any tonumber suffix; only plain digits ("1", not "1.5") advance
   local waveNumber = previousName:sub(#baseName + 1):match("^%d+$")
   if not waveNumber then
     return nil, "parse_error"
@@ -134,9 +129,6 @@ local function buildNextWaveOperation(strikeMapping, typeProfile, config, operat
     })
   end
 
-  -- Blocks a second pending copy of the same wave, which would double the strike
-  -- package. reused_current reuses the executed source's name, and OperationBatch.isPending
-  -- ignores executed operations, so the wave still re-queues once the copy has fired.
   if OperationBatch.isPending(operationBatches, nextOperation.template.name, strikeMapping.type) then
     return nil, mappingResult("SKIP", strikeMapping, {
       operation = nextOperation.template.name,

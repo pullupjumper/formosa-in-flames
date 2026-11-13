@@ -12,7 +12,6 @@ local READINESS = constants.MISSILE_SYSTEM_READINESS
 -- Planner-side status; every other status is a missile system readiness.
 local ASSIGNED_STATUS = "assigned"
 
--- Counted statuses with their log field, in the order they appear in a log row.
 local READINESS_COUNTERS = {
   { status = READINESS.READY,          field = "launcherAvailable" },
   { status = ASSIGNED_STATUS,          field = "launcherAssigned" },
@@ -343,8 +342,6 @@ end
 -- ============================================================================
 
 ---Retire stale FSEMs, then process recon-triggered ground operations and insert new FSEMs
----Retirement runs on every tick. DynamicPlan drives each operation through target
----evaluation and insertion; this module only fills the matrix.
 ---@param config SBJ__Config
 ---@param plannerState SBJ__StrikePlannerState
 ---@param contacts CMO__Contact[]

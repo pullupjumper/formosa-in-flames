@@ -18,7 +18,7 @@ local PROFILES = {
   }
 }
 
----Check whether a type names a profile; config input is checked here before resolve
+---Check whether a type names a profile
 ---@param operationType string|nil
 ---@return boolean
 function OperationType.isKnown(operationType)

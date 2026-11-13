@@ -141,7 +141,7 @@ local function abandonOperation(operationBatch, operation)
   return false
 end
 
----Unix time a recon-triggered batch opens its observation window (time + delay)
+---Unix time a recon-triggered batch opens its observation window
 ---@param operationBatch SBJ__ReconTriggeredOperationBatch
 ---@return integer
 function OperationBatch.resolveTriggerTime(operationBatch)

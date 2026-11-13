@@ -126,8 +126,6 @@ local function tryInsert(config, plannerState, contacts, builder, batchedOp)
     }
   end
 
-  -- Copied behind the target gate: the build writes resolved targets into the copy,
-  -- and a retrying tick should not pay for a copy it discards.
   local draft, failure = builder.build(Utils.deepCopy(template), targetsByIndex)
   if not draft then
     return failure --[[@as SBJ__OperationProcessResult]]
@@ -137,15 +135,7 @@ local function tryInsert(config, plannerState, contacts, builder, batchedOp)
   return { success = true, tag = "OK", fields = draft.fields, details = draft.details, planName = planName }
 end
 
--- ============================================================================
--- Public API
--- ============================================================================
-
 ---Run one tick of recon-triggered operations of the builder's type
----Every due operation goes through the same steps: evaluate targets, skip (retryably)
----when none qualify, let the builder fill a template copy, then name, insert and
----register the plan in one step so a generated name can never go unregistered.
----The builder only supplies the fill step; OperationBatch owns the observation window.
 ---@param config SBJ__Config
 ---@param plannerState SBJ__StrikePlannerState
 ---@param contacts CMO__Contact[]

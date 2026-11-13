@@ -220,7 +220,6 @@ local function updateTrackingCourse(entry, reconUnit)
 end
 
 ---Settle reconnaissance mission and collect it for scheduling on its first success
----An entry is collected at most once, gated by hasScheduledOperations.
 ---@param completed SBJ__ReconQueueEntry[] Entries settled successfully for the first time this tick
 ---@param entry SBJ__ReconQueueEntry
 ---@param success boolean

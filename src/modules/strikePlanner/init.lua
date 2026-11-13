@@ -48,7 +48,6 @@ end
 local function processRecon(config, plannerState)
   if not plannerState.recon.enabled then return end
 
-  -- Evaluated every tick so a quiet queue still activates the rewrite in time
   local activationFields = FrontlineRedirect.evaluate(config, plannerState.recon)
   if activationFields then
     Logger.log(constants.TAGS.RECON,
