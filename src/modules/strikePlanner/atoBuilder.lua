@@ -1,6 +1,7 @@
 local GameApi = require("src.utils.gameApi")
 local Utils = require("src.utils.utils")
 local LogFormat = require("src.utils.logFormat")
+local AssignMission = require("src.modules.assignMission")
 local DynamicPlan = require("src.modules.strikePlanner.dynamicPlan")
 local OperationBatch = require("src.modules.strikePlanner.operationBatch")
 local PackageTiming = require("src.modules.strikePlanner.packageTiming")
@@ -82,10 +83,10 @@ local function collectReservedAircraft(plannerState)
   return reservedAircraftMap
 end
 
----Read one base's mission-free aircraft, counted per unit DBID
+---Read one base's idle aircraft, counted per unit DBID
 ---One sweep answers every role, instead of re-reading the list once per DBID.
 ---@param baseGUID string
----@return table<number, integer> # Mission-free aircraft count keyed by unit DBID
+---@return table<number, integer> # Idle aircraft count keyed by unit DBID
 local function getBaseFreeAircraft(baseGUID)
   local freeByDBID = {}
 
@@ -99,7 +100,7 @@ local function getBaseFreeAircraft(baseGUID)
 
     -- dbid is guarded because it becomes a table key here; the equality check it
     -- replaced tolerated a nil the way an index never would.
-    if aircraft and aircraft.dbid and (aircraft.mission == "" or aircraft.mission == nil) then
+    if aircraft and aircraft.dbid and AssignMission.isIdleAircraft(aircraft) then
       freeByDBID[aircraft.dbid] = (freeByDBID[aircraft.dbid] or 0) + 1
     end
   end

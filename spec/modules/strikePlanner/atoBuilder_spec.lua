@@ -178,7 +178,7 @@ describe("AtoBuilder", function()
       if aircraftResolver then
         return aircraftResolver(guid)
       end
-      return { dbid = 100, mission = nil }
+      return { dbid = 100, mission = nil, readytime_v = 0 }
     end)
   end
 
@@ -449,8 +449,8 @@ describe("AtoBuilder", function()
     attachOperation(reconEntry, operation)
     stubTargets({ "TGT-1" })
     stubBases({ ["BASE-1"] = { "S1", "S2", "T1", "T2", "T3", "T4" } }, function(guid)
-      if string.sub(guid, 1, 1) == "S" then return { dbid = 100, mission = nil } end
-      return { dbid = 102, mission = nil }
+      if string.sub(guid, 1, 1) == "S" then return { dbid = 100, mission = nil, readytime_v = 0 } end
+      return { dbid = 102, mission = nil, readytime_v = 0 }
     end)
     stub(GameApi, "ScenEdit_GetReferencePoint").returns(nil)
     stub(GameApi, "Tool_Range").returns(200)
@@ -823,15 +823,37 @@ describe("AtoBuilder", function()
     stubTargets({ "TGT-1" })
     -- Base has 3 aircraft: AC-1 free, AC-2 on mission, AC-3 wrong DBID => only 1 available
     stubBases({ ["BASE-1"] = { "AC-1", "AC-2", "AC-3" } }, function(guid)
-      if guid == "AC-1" then return { dbid = 100, mission = nil } end
-      if guid == "AC-2" then return { dbid = 100, mission = "CAP Mission" } end
-      if guid == "AC-3" then return { dbid = 999, mission = nil } end
+      if guid == "AC-1" then return { dbid = 100, mission = nil, readytime_v = 0 } end
+      if guid == "AC-2" then return { dbid = 100, mission = "CAP Mission", readytime_v = 0 } end
+      if guid == "AC-3" then return { dbid = 999, mission = nil, readytime_v = 0 } end
       return nil
     end)
 
     local result = AtoBuilder.build(makeConfig(), plannerState, {})
 
     -- Only 1 available (AC-1), requires 4 => 1 < half-strength threshold (2) => fail
+    assert.is_false(result)
+  end)
+
+  it("should not count aircraft still rearming as available", function()
+    local reconEntry = makeReconEntry()
+    local operation = makeAirOperation({
+      packages = { makeStrikePackage({ striker = makeStriker({ unitCount = 4 }) }) }
+    })
+
+    local plannerState = makePlannerState({ reconEntry })
+
+    stubClock(1000)
+    attachOperation(reconEntry, operation)
+    stubTargets({ "TGT-1" })
+    stubBases({ ["BASE-1"] = { "AC-1", "AC-2", "AC-3", "AC-4" } }, function(guid)
+      if guid == "AC-1" then return { dbid = 100, mission = nil, readytime_v = 0 } end
+      return { dbid = 100, mission = nil, readytime_v = 600 }
+    end)
+
+    local result = AtoBuilder.build(makeConfig(), plannerState, {})
+
+    -- Only AC-1 is ready, requires 4 => 1 < half-strength threshold (2) => fail
     assert.is_false(result)
   end)
 
@@ -1032,8 +1054,8 @@ describe("AtoBuilder", function()
       ["BASE-1"] = { "S1", "E1", "E2" },
       ["BASE-2"] = { "S2", "S3", "S4", "S5" }
     }, function(guid)
-      if guid == "E1" or guid == "E2" then return { dbid = 101, mission = nil } end
-      return { dbid = 100, mission = nil }
+      if guid == "E1" or guid == "E2" then return { dbid = 101, mission = nil, readytime_v = 0 } end
+      return { dbid = 100, mission = nil, readytime_v = 0 }
     end)
     stub(GameApi, "Tool_Range").returns(200)
     stub(GameApi, "ScenEdit_QueryDB").returns({ ranges = { land = { max = 50 } } })
@@ -1143,8 +1165,8 @@ describe("AtoBuilder", function()
       ["BASE-1"] = { "AC-S1", "AC-T1" },
       ["BASE-2"] = { "AC-T2", "AC-T3", "AC-T4", "AC-T5" }
     }, function(guid)
-      if guid == "AC-S1" then return { dbid = 100, mission = nil } end
-      return { dbid = 102, mission = nil }
+      if guid == "AC-S1" then return { dbid = 100, mission = nil, readytime_v = 0 } end
+      return { dbid = 102, mission = nil, readytime_v = 0 }
     end)
     stub(GameApi, "ScenEdit_GetReferencePoint").returns(nil)
     stub(GameApi, "Tool_Range").returns(200)
@@ -1179,8 +1201,8 @@ describe("AtoBuilder", function()
       ["BASE-1"] = { "AC-S1", "AC-J1" },
       ["BASE-2"] = { "AC-J2", "AC-J3", "AC-J4", "AC-J5" }
     }, function(guid)
-      if guid == "AC-S1" then return { dbid = 100, mission = nil } end
-      return { dbid = 103, mission = nil }
+      if guid == "AC-S1" then return { dbid = 100, mission = nil, readytime_v = 0 } end
+      return { dbid = 103, mission = nil, readytime_v = 0 }
     end)
     stub(GameApi, "ScenEdit_GetReferencePoint").returns(nil)
     stub(GameApi, "Tool_Range").returns(200)
@@ -1438,8 +1460,8 @@ describe("AtoBuilder", function()
     stubTargets({ "TGT-1" })
     -- BASE-1 holds exactly what the package asks for: 2 strikers and 2 tankers, all free
     stubBases({ ["BASE-1"] = { "S1", "S2", "T1", "T2" } }, function(guid)
-      if guid == "S1" or guid == "S2" then return { dbid = 100, mission = nil } end
-      return { dbid = 102, mission = nil }
+      if guid == "S1" or guid == "S2" then return { dbid = 100, mission = nil, readytime_v = 0 } end
+      return { dbid = 102, mission = nil, readytime_v = 0 }
     end)
     stub(GameApi, "ScenEdit_GetReferencePoint").returns(nil)
     stub(GameApi, "Tool_Range").returns(200)
@@ -1482,8 +1504,8 @@ describe("AtoBuilder", function()
     -- BASE-1: 4 strikers (3 booked, 1 free -> half strength of the required 2) and
     -- 2 untouched tankers. The striker bookings must not spill onto the tankers.
     stubBases({ ["BASE-1"] = { "S1", "S2", "S3", "S4", "T1", "T2" } }, function(guid)
-      if guid == "T1" or guid == "T2" then return { dbid = 102, mission = nil } end
-      return { dbid = 100, mission = nil }
+      if guid == "T1" or guid == "T2" then return { dbid = 102, mission = nil, readytime_v = 0 } end
+      return { dbid = 100, mission = nil, readytime_v = 0 }
     end)
     stub(GameApi, "ScenEdit_GetReferencePoint").returns(nil)
     stub(GameApi, "Tool_Range").returns(200)
@@ -1528,8 +1550,8 @@ describe("AtoBuilder", function()
     end)
     -- 2 packages x 2 roles all draw from BASE-1; without the cache that is 4 reads
     local getUnitStub = stubBases({ ["BASE-1"] = { "S1", "S2", "E1", "E2" } }, function(guid)
-      if guid == "E1" or guid == "E2" then return { dbid = 101, mission = nil } end
-      return { dbid = 100, mission = nil }
+      if guid == "E1" or guid == "E2" then return { dbid = 101, mission = nil, readytime_v = 0 } end
+      return { dbid = 100, mission = nil, readytime_v = 0 }
     end)
     stub(GameApi, "Tool_Range").returns(200)
     stub(GameApi, "ScenEdit_QueryDB").returns({ ranges = { land = { max = 50 } } })
@@ -1604,7 +1626,7 @@ describe("AtoBuilder", function()
       if guid == "BASE-1" then
         return { guid = guid, embarkedUnits = { Aircraft = { "AC-1" } } }
       end
-      return { dbid = 100, mission = nil }
+      return { dbid = 100, mission = nil, readytime_v = 0 }
     end)
     -- Tick 1: not enough aircraft, operation stays queued
     assert.is_false(AtoBuilder.build(makeConfig(), plannerState, {}))

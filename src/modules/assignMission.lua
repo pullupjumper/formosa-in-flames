@@ -101,13 +101,20 @@ local function getWeaponCount(unitGuid, weaponDBID)
   return weaponCount
 end
 
+---Check whether an aircraft has no mission and has finished rearming and refueling
+---@param unit CMO__Unit
+---@return boolean
+function AssignMission.isIdleAircraft(unit)
+  return unit.readytime_v == 0 and unit.mission == nil
+end
+
 ---Check if unit is eligible for strike mission
 ---@param unit CMO__Unit
 ---@param weaponCount integer
 ---@param unitDBID number|nil The database ID of the unit to filter by, or nil for any unit
 ---@return boolean # True if the unit is eligible for the strike mission, false otherwise
 local function isUnitEligibleForStrikeMission(unit, weaponCount, unitDBID)
-  return unit.readytime_v == 0 and unit.mission == nil and (weaponCount > 0 or unit.dbid == unitDBID)
+  return AssignMission.isIdleAircraft(unit) and (weaponCount > 0 or unit.dbid == unitDBID)
 end
 
 ---Assign embarked units to strike mission

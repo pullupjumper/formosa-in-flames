@@ -110,7 +110,7 @@ flowchart TD
 tanker -> striker -> escort -> wildWeasel -> jammer
 ```
 
-`validateAircraftRole()` 把 `roleData.baseGUID` 與 `roleData.baseGUIDCandidates` 串成候選基地清單，依序尋找可用飛機。可用飛機由 `getFreeAircraftCount()` 計算，條件是基地 `embarkedUnits.Aircraft` 中的 aircraft `dbid` 符合 `roleData.unitDBID`，且 `aircraft.mission == ""` 或 `nil`。
+`validateAircraftRole()` 把 `roleData.baseGUID` 與 `roleData.baseGUIDCandidates` 串成候選基地清單，依序尋找可用飛機。可用飛機由 `getFreeAircraftCount()` 計算，條件是基地 `embarkedUnits.Aircraft` 中的 aircraft `dbid` 符合 `roleData.unitDBID`，且 `AssignMission.isIdleAircraft()` 成立：沒有任務（`mission == nil`），也已整補完成（`readytime_v == 0`）。這和實際派遣時用的是同一個判斷，所以規劃不會算進派不出去的飛機。
 
 ```text
 預約 key       = baseGUID .. "#" .. unitDBID
@@ -228,6 +228,7 @@ log 分成 `dynamicAirOperations` 與 `dynamicAirTiming` 兩份 report，tag 都
 | `src.modules.strikePlanner.operationBatch` | `run()` 驅動每個 tick：篩選 air operations、判定觀察窗、依 outcome 標記或移除 operation。 |
 | `src.modules.strikePlanner.dynamicPlan` | `evaluateTargets()` 依 package target template 取得可打擊目標；`insert()` 命名、寫入 `airTaskingOrder` 並登記 generated operation。 |
 | `src.modules.strikePlanner.packageTiming` | 機隊驗證後計算 package 內各角色時序、加油機受油協調與整組平移。 |
+| `src.modules.assignMission` | `isIdleAircraft()` 判斷飛機是否可用，與實際派遣共用。 |
 | `src.modules.strikePlanner.packageRole` | `ALL`／`RECEIVERS`／`SUPPORT` 角色清單，以及 `missions(role, roleData)`：每個角色要建立的 mission 參數陣列。 |
 | `src.utils.gameApi` | `ScenEdit_CurrentTime()` 取目前時間、`ScenEdit_GetUnit()` 讀基地與掛載飛機。 |
 | `src.utils.utils` | `deepCopy()`，用於模板拷貝與預約暫存。 |
