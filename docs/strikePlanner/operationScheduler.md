@@ -86,13 +86,15 @@ flowchart TD
 
 ## 為什麼 REUSED_CURRENT 也要去重
 
-推進路徑呼叫 `buildNextOperation` 生成 `/N+1`，接著以 `OperationBatch.isPending` 檢查同名波次是否已排入但尚未執行，若已存在輸出 `[SKIP] reason=already_pending`。
+推進路徑先找 `/N+1` 模板。找到時以 `/N+1` 排入，狀態是 `found_next`；找不到時以 `/N` 的名稱與模板重跑一次，狀態是 `reused_current`。作戰名稱永遠是實際使用的模板名稱。
+
+`buildNextOperation` 產生下一個作戰後，接著以 `OperationBatch.isPending` 檢查同名波次是否已排入但尚未執行，若已存在輸出 `[SKIP] reason=already_pending`。
 
 這道檢查**必須同時涵蓋 `FOUND_NEXT` 與 `REUSED_CURRENT`**。曾經只擋 `FOUND_NEXT`，理由是「`REUSED_CURRENT` 本來就要重跑同一波」——但那讓沒有 `/N+1` 模板的 mapping 在每次偵察完成時各疊一份待執行副本。實測連續三次偵察完成會累積三份。
 
 副本能共存的原因在下游：`fsemBuilder` 對可重試原因（目標不足、發射單位不可用）會**刻意保留 pending**，地面作戰因此可能長時間掛著，期間新的偵察完成就疊上一份，等目標出現時全部一起發射。
 
-去重不會封死重跑：`REUSED_CURRENT` 沿用已執行來源 `/N` 的名稱，而 `OperationBatch.isPending` 只比對未執行的作戰，所以只有先前重複排入的待執行副本會被擋，該副本執行完仍會重新排入。
+去重不會封死重跑：`OperationBatch.isPending` 只看未執行的作戰，所以「同一波最多一份待執行」。待執行的 `/N` 執行完，下一次偵察完成就能再排一份 `/N`。同名的已執行作戰有多份時，`findLatestExecuted` 取 batch 時間最晚的那份。
 
 ---
 
@@ -112,9 +114,9 @@ flowchart TD
 
 ---
 
-## 為什麼推導不出下一波時不排程
+## 波次名稱怎麼解析
 
-`OperationBatch.findLatestExecuted` 接受任何 `tonumber` 吃得下的後綴，`buildNextOperation` 只接受純數字。所以後綴像 `1.5` 這種名稱會被選為最新波次，卻推導不出下一波。這時 `buildNextOperation` 回傳 `nil, "parse_error"`，`buildNextWaveOperation` 輸出 `[WARN] reason=parse_error`，不排程。
+波次名稱只由 `OperationBatch.parseWaveName` 解析：結尾必須是 `/<純數字>`，例如 `AIR/STRIKE/AB/W/2`。mapping 名稱、`findLatestExecuted` 的比對、下一波的編號都用它。後綴像 `1.5` 的名稱不算波次，`findLatestExecuted` 直接略過。
 
 ---
 
@@ -150,7 +152,7 @@ producer（`buildMappingOperation` 與它分派的 `buildFirstWaveOperation`、`
   [SKIP] operation=GND/STRIKE/C2/N/2 type=ground reason=already_pending
 ```
 
-沒有任何 mapping 產生結果時，report 補上一筆 `[SKIP] reason=no_operations_to_schedule`，避免整批靜默。`buildNextOperation` 回傳的 status（`found_next`、`reused_current`、`parse_error`）直接就是 log token。
+沒有任何 mapping 產生結果時，report 補上一筆 `[SKIP] reason=no_operations_to_schedule`，避免整批靜默。`buildNextOperation` 回傳的 status（`found_next`、`reused_current`）直接就是 log token。
 
 ---
 

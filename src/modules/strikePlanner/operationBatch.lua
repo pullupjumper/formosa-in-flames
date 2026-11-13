@@ -268,12 +268,25 @@ function OperationBatch.isPending(batches, templateName, operationType)
   end) ~= nil
 end
 
+---Split a numbered template name into its series prefix and wave number
+---@param templateName string e.g. "AIR/STRIKE/AB/W/2"
+---@return string|nil seriesPrefix e.g. "AIR/STRIKE/AB/W/"; nil when the name does not end in "/<digits>"
+---@return integer|nil waveNumber
+function OperationBatch.parseWaveName(templateName)
+  local seriesPrefix, digits = templateName:match("^(.+/)(%d+)$")
+  if not seriesPrefix then
+    return nil, nil
+  end
+  return seriesPrefix, tonumber(digits)
+end
+
 ---Find the highest-numbered executed operation of a numbered series
 ---Ties on wave number fall back to the later batch time.
 ---@param batches SBJ__ReconTriggeredOperationBatch[]
 ---@param seriesPrefix string Template name prefix ending with "/", e.g. "AIR/STRIKE/AB/W/"
 ---@param operationType string Operation type ("air" or "ground")
----@return SBJ__Operation|nil # Latest executed operation, or nil when the series has none
+---@return SBJ__Operation|nil operation Latest executed operation, or nil when the series has none
+---@return integer|nil waveNumber Wave number of that operation
 function OperationBatch.findLatestExecuted(batches, seriesPrefix, operationType)
   local bestOperation, bestBatch
   -- Parsing a batch timestamp costs an os.time/os.date/os.difftime round trip, so
@@ -288,15 +301,11 @@ function OperationBatch.findLatestExecuted(batches, seriesPrefix, operationType)
       return
     end
 
-    local operationName = operation.template.name
-    if operationName:sub(1, #seriesPrefix) ~= seriesPrefix then
+    local prefix, waveNumber = OperationBatch.parseWaveName(operation.template.name)
+    if prefix ~= seriesPrefix then
       return
     end
-
-    local waveNumber = tonumber(operationName:sub(#seriesPrefix + 1))
-    if not waveNumber then
-      return
-    end
+    ---@cast waveNumber integer
 
     if waveNumber > bestWaveNumber then
       bestWaveNumber = waveNumber
@@ -314,7 +323,10 @@ function OperationBatch.findLatestExecuted(batches, seriesPrefix, operationType)
     end
   end)
 
-  return bestOperation
+  if not bestOperation then
+    return nil, nil
+  end
+  return bestOperation, bestWaveNumber
 end
 
 ---Snapshot the most recent batch's operations by type and the next batch time

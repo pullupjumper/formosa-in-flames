@@ -72,22 +72,15 @@ local function buildFirstWaveOperation(config, strikeMapping, typeProfile)
   return operation, mappingResult("OK", strikeMapping, { action = "schedule_new" })
 end
 
----Build the operation for the wave after an executed one
+---Build the next wave of a series, or repeat the previous wave when the next one has no template
 ---@param config SBJ__Config
 ---@param previousOperation SBJ__Operation Executed wave of the series
----@param baseName string Series prefix the previous operation's name starts with, e.g. "AIR/STRIKE/AB/W/"
+---@param nextName string Name of the next wave, e.g. "AIR/STRIKE/AB/W/3"
 ---@param typeProfile SBJ__OperationTypeProfile
----@return SBJ__Operation|nil nextOperation Nil when the previous name has no plain wave number
----@return string status "found_next"|"reused_current", or "parse_error" when nextOperation is nil
-local function buildNextOperation(config, previousOperation, baseName, typeProfile)
-  local previousName = previousOperation.template.name
-  local waveNumber = previousName:sub(#baseName + 1):match("^%d+$")
-  if not waveNumber then
-    return nil, "parse_error"
-  end
-
+---@return SBJ__Operation nextOperation
+---@return string status "found_next" or "reused_current"
+local function buildNextOperation(config, previousOperation, nextName, typeProfile)
   local strikeInterval = previousOperation.template.strikeInterval or typeProfile.resolveDefaultInterval(config)
-  local nextName = baseName .. (tonumber(waveNumber) + 1)
   local nextTemplate = config.red[typeProfile.templateSource][buildTemplateKey(nextName)]
 
   if nextTemplate then
@@ -100,7 +93,7 @@ local function buildNextOperation(config, previousOperation, baseName, typeProfi
   end
 
   return newOperation(previousOperation.type, typeProfile, {
-    name = previousName,
+    name = previousOperation.template.name,
     templateEntries = previousOperation.template[typeProfile.templateField],
     isFirstWave = false,
     strikeInterval = strikeInterval,
@@ -116,26 +109,21 @@ end
 ---@return SBJ__Operation|nil nextOperation Generated next operation, or nil when none applies
 ---@return SBJ__LogResult result Deferred log result describing the outcome
 local function buildNextWaveOperation(config, operationBatches, strikeMapping, typeProfile)
-  local baseName = strikeMapping.name:match("^(.+/)%d+$")
-  if not baseName then
+  local seriesPrefix = OperationBatch.parseWaveName(strikeMapping.name)
+  if not seriesPrefix then
     return nil, mappingResult("SKIP", strikeMapping, { action = "schedule_next", reason = "unnumbered_template" })
   end
 
-  local previousOperation = OperationBatch.findLatestExecuted(operationBatches, baseName, strikeMapping.type)
+  local previousOperation, previousWaveNumber =
+      OperationBatch.findLatestExecuted(operationBatches, seriesPrefix, strikeMapping.type)
   -- Only executed operations qualify, so a nil here means the series is scheduled
   -- but has not fired yet; there is nothing to advance from.
   if not previousOperation then
     return nil, mappingResult("SKIP", strikeMapping, { action = "schedule_next", reason = "no_executed_predecessor" })
   end
 
-  local nextOperation, status = buildNextOperation(config, previousOperation, baseName, typeProfile)
-  if not nextOperation then
-    return nil, mappingResult("WARN", strikeMapping, {
-      operation = previousOperation.template.name,
-      action = "schedule_next",
-      reason = status
-    })
-  end
+  local nextOperation, status = buildNextOperation(config, previousOperation,
+    seriesPrefix .. (previousWaveNumber + 1), typeProfile)
 
   if OperationBatch.isPending(operationBatches, nextOperation.template.name, strikeMapping.type) then
     return nil, mappingResult("SKIP", strikeMapping, {

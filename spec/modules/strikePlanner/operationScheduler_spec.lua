@@ -511,7 +511,6 @@ describe("OperationScheduler", function()
         }
       }
       addExecutedSeries(operationBatches, "GND/STRIKE/C2/N/1", "ground")
-      -- Without a /2 template the scheduler falls back to the already-executed /1
       config.red.fireSupportTaskTemplates.GND_STRIKE_C2_N_2 = nil
 
       OperationScheduler.schedule(
@@ -538,8 +537,6 @@ describe("OperationScheduler", function()
           operations = { { type = "ground", executed = true, template = { name = "GND/STRIKE/C2/N/1" } } },
         }
       }
-      -- The executed /1 batch above is what the series advances from; without a /2
-      -- template it can only reuse /1
       config.red.fireSupportTaskTemplates.GND_STRIKE_C2_N_2 = nil
 
       OperationScheduler.schedule(
@@ -637,11 +634,9 @@ describe("OperationScheduler", function()
       assert.are.equal("AIR/STRIKE/AB/W/AAR/1", operationNames[2])
     end)
 
-    it("should warn instead of scheduling when the latest wave name cannot be parsed", function()
+    it("should advance from the latest plain-digit wave and ignore other suffixes", function()
       local config = makeConfig()
       local operationBatches = {}
-      -- The series lookup accepts any tonumber-able suffix, but the wave parser only
-      -- takes plain digits, so "1.5" wins as latest wave and then fails to parse.
       addExecutedSeries(operationBatches, "GND/STRIKE/C2/N/1", "ground")
       addExecutedSeries(operationBatches, "GND/STRIKE/C2/N/1.5", "ground")
 
@@ -650,10 +645,8 @@ describe("OperationScheduler", function()
         makeReconEntry({ type = "UAV", reconObjectiveId = "C2_NORTH_TARGETING" })
       )
 
-      -- Only the seeded batches remain; nothing was scheduled
-      assert.are.equal(2, #operationBatches)
-      assert.is_true(hasLogCall(constants.TAGS.DYNAMIC_OPERATIONS, "%[WARN%]"))
-      assert.is_true(hasLogCall(constants.TAGS.DYNAMIC_OPERATIONS, "reason=parse_error"))
+      assert.are.equal(3, #operationBatches)
+      assert.are.equal("GND/STRIKE/C2/N/2", operationBatches[3].operations[1].template.name)
       assert.is_false(hasErrorCall("."))
     end)
 
