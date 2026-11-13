@@ -246,9 +246,7 @@ describe("AtoBuilder", function()
     stubTargets({ "TGT-1" })
     stubBases({ ["BASE-1"] = { "AC-1", "AC-2", "AC-3", "AC-4" } })
 
-    local result = AtoBuilder.build(makeConfig(), plannerState, {})
-
-    assert.is_true(result)
+    AtoBuilder.build(makeConfig(), plannerState, {})
     -- Naming and registration happen together: the generated name is registered and executed
     assert.is_true(plannerState.dynamicOperations.generatedOperations.air["STRIKE/AB/1/DYN-SAT-01"])
     assert.is_true(operation.executed)
@@ -328,9 +326,7 @@ describe("AtoBuilder", function()
     stubTargets({ "SHIP-1", "SHIP-2" })
     stubBases({ ["BASE-1"] = { "AC-1", "AC-2", "AC-3" } })
 
-    local result = AtoBuilder.build(makeConfig(), plannerState, {})
-
-    assert.is_true(result)
+    AtoBuilder.build(makeConfig(), plannerState, {})
     assert.is_table(plannerState.air.airTaskingOrder["ANTISHIP/1/DYN-AIRCRAFT-01"])
   end)
 
@@ -374,9 +370,7 @@ describe("AtoBuilder", function()
       ["BASE-2"] = { "AC-1", "AC-2", "AC-3", "AC-4" }
     })
 
-    local result = AtoBuilder.build(makeConfig(), plannerState, {})
-
-    assert.is_true(result)
+    AtoBuilder.build(makeConfig(), plannerState, {})
     local wave = plannerState.air.airTaskingOrder["STRIKE/1/DYN-SAT-01"]
     assert.is_table(wave)
     -- Only package 1 should be in the wave (package 2 failed target validation)
@@ -419,9 +413,7 @@ describe("AtoBuilder", function()
     end)
     stubBases({ ["BASE-2"] = { "AC-1", "AC-2" } })
 
-    local result = AtoBuilder.build(makeConfig(), plannerState, {})
-
-    assert.is_true(result)
+    AtoBuilder.build(makeConfig(), plannerState, {})
     local wave = plannerState.air.airTaskingOrder["STRIKE/1/DYN-SAT-01"]
     assert.are.equal(1, #wave.packages)
     assert.are.equal("BASE-2", wave.packages[1].striker.baseGUID)
@@ -435,7 +427,6 @@ describe("AtoBuilder", function()
   ---Build one wave whose only package carries the given tanker descriptor
   ---BASE-1 holds plenty of strikers and tankers, so aircraft supply never decides the outcome.
   ---@param tanker table Tanker deployment descriptor
-  ---@return boolean built Result of AtoBuilder.build
   ---@return table plannerState
   local function buildWithTanker(tanker)
     local reconEntry = makeReconEntry()
@@ -456,7 +447,9 @@ describe("AtoBuilder", function()
     stub(GameApi, "Tool_Range").returns(200)
     stub(GameApi, "ScenEdit_QueryDB").returns({ ranges = { land = { max = 50 } } })
 
-    return AtoBuilder.build(makeConfig(), plannerState, {}), plannerState
+    AtoBuilder.build(makeConfig(), plannerState, {})
+
+    return plannerState
   end
 
   ---@param unitCount integer|nil
@@ -467,9 +460,8 @@ describe("AtoBuilder", function()
   end
 
   local function assertTankerRejected(tanker, reason)
-    local built, plannerState = buildWithTanker(tanker)
+    local plannerState = buildWithTanker(tanker)
 
-    assert.is_false(built)
     assert.is_nil(plannerState.air.airTaskingOrder["STRIKE/TANKER/CASE/DYN-SAT-01"])
     local rejection
     for _, call in ipairs(logStub.calls) do
@@ -531,19 +523,18 @@ describe("AtoBuilder", function()
   end)
 
   it("should accept a multi-mission tanker with an even split and distinct names", function()
-    local built, plannerState = buildWithTanker(makeTanker(4, {
+    local plannerState = buildWithTanker(makeTanker(4, {
       { name = "AAR-1", type = "support", opts = {} },
       { name = "AAR-2", type = "support", opts = {} }
     }))
 
-    assert.is_true(built)
     assert.is_table(plannerState.air.airTaskingOrder["STRIKE/TANKER/CASE/DYN-SAT-01"])
   end)
 
   it("should accept a single-mission tanker carrying any unit count", function()
-    local built = buildWithTanker(makeTanker(3, { { name = "AAR-1", type = "support", opts = {} } }))
+    local plannerState = buildWithTanker(makeTanker(3, { { name = "AAR-1", type = "support", opts = {} } }))
 
-    assert.is_true(built)
+    assert.is_table(plannerState.air.airTaskingOrder["STRIKE/TANKER/CASE/DYN-SAT-01"])
   end)
 
   it("should reject a tanker whose missions are one bare object instead of a list", function()
@@ -567,9 +558,7 @@ describe("AtoBuilder", function()
     stubTargets({ "TGT-1" })
     stubBases({ ["BASE-1"] = { "AC-1", "AC-2" } })
 
-    local result = AtoBuilder.build(makeConfig(), plannerState, {})
-
-    assert.is_true(result)
+    AtoBuilder.build(makeConfig(), plannerState, {})
     assert.is_true(operation.executed)
   end)
 
@@ -577,23 +566,17 @@ describe("AtoBuilder", function()
   -- Negative: Configuration Guards
   -- ============================================================================
 
-  it("should return false when dynamicOperations is disabled", function()
-    local plannerState = {
-      dynamicOperations = { enabled = false }
-    }
-    assert.is_false(AtoBuilder.build(makeConfig(), plannerState, {}))
-  end)
-
-  it("should return false when reconTriggeredOperationBatches is empty", function()
+  it("should not build a wave when reconTriggeredOperationBatches is empty", function()
     local plannerState = {
       dynamicOperations = { enabled = true, reconTriggeredOperationBatches = {} }
     }
     stub(GameApi, "ScenEdit_CurrentTime").returns(1000)
 
-    assert.is_false(AtoBuilder.build(makeConfig(), plannerState, {}))
+    AtoBuilder.build(makeConfig(), plannerState, {})
+    assert.stub(logStub).was_not.called()
   end)
 
-  it("should return false when no air operations are pending", function()
+  it("should not build a wave when no air operations are pending", function()
     local groundOperation = { type = "ground", executed = false, template = { name = "GND/1" } }
     local plannerState = {
       dynamicOperations = {
@@ -605,7 +588,7 @@ describe("AtoBuilder", function()
     }
     stubClock(1000)
 
-    assert.is_false(AtoBuilder.build(makeConfig(), plannerState, {}))
+    AtoBuilder.build(makeConfig(), plannerState, {})
     -- The ground operation is not ours to touch
     assert.is_false(groundOperation.executed)
     assert.stub(logStub).was_not.called()
@@ -615,7 +598,7 @@ describe("AtoBuilder", function()
   -- Negative: Trigger and Template
   -- ============================================================================
 
-  it("should return false when trigger time has not been reached", function()
+  it("should not build a wave when trigger time has not been reached", function()
     local reconEntry = makeReconEntry({ time = "2026-02-14 12:00:00", delay = 600 })
     local operation = { type = "air", executed = false, template = { name = "STRIKE/1" } }
     local plannerState = {
@@ -630,7 +613,7 @@ describe("AtoBuilder", function()
     stub(Utils, "parseDatetimeToTimestamp").returns(50)
     attachOperation(reconEntry, operation)
 
-    assert.is_false(AtoBuilder.build(makeConfig(), plannerState, {}))
+    AtoBuilder.build(makeConfig(), plannerState, {})
     assert.is_false(operation.executed)
     -- Pre-trigger is a silent skip: the operation stays queued for a later tick
     assert.are.equal(1, #reconEntry.operations)
@@ -659,10 +642,9 @@ describe("AtoBuilder", function()
     -- Returns only 1 target but minTargetCount = 5
     stubTargets({ "TGT-1" })
 
-    local result = AtoBuilder.build(makeConfig(), plannerState, {})
+    AtoBuilder.build(makeConfig(), plannerState, {})
 
     -- No valid packages => no ATO wave inserted, nothing named or registered
-    assert.is_false(result)
     assert.is_nil(next(plannerState.air.airTaskingOrder))
     assert.is_nil(next(plannerState.dynamicOperations.generatedOperations.air))
   end)
@@ -686,9 +668,8 @@ describe("AtoBuilder", function()
     -- Base has only 1 aircraft; package requires 4 (below the half-strength threshold of 2)
     stubBases({ ["BASE-1"] = { "AC-1" } })
 
-    local result = AtoBuilder.build(makeConfig(), plannerState, {})
-
-    assert.is_false(result)
+    AtoBuilder.build(makeConfig(), plannerState, {})
+    assert.is_nil(plannerState.air.airTaskingOrder["STRIKE/1/DYN-SAT-01"])
   end)
 
   -- ============================================================================
@@ -709,9 +690,7 @@ describe("AtoBuilder", function()
     stubTargets({ "TGT-1", "TGT-2", "TGT-3" })
     stubBases({ ["BASE-1"] = { "AC-1", "AC-2" } })
 
-    local result = AtoBuilder.build(makeConfig(), plannerState, {})
-
-    assert.is_true(result)
+    AtoBuilder.build(makeConfig(), plannerState, {})
     assert.are.equal(1, #plannerState.air.airTaskingOrder["STRIKE/1/DYN-SAT-01"].packages)
   end)
 
@@ -728,9 +707,8 @@ describe("AtoBuilder", function()
     -- Only 2 targets, minTargetCount = 3
     stubTargets({ "TGT-1", "TGT-2" })
 
-    local result = AtoBuilder.build(makeConfig(), plannerState, {})
-
-    assert.is_false(result)
+    AtoBuilder.build(makeConfig(), plannerState, {})
+    assert.is_nil(plannerState.air.airTaskingOrder["STRIKE/1/DYN-SAT-01"])
   end)
 
   -- ============================================================================
@@ -765,10 +743,10 @@ describe("AtoBuilder", function()
     -- Base has 4 free, 3 reserved, needs 4 => 4-3=1 < the half-strength threshold of 2
     stubBases({ ["BASE-1"] = { "AC-1", "AC-2", "AC-3", "AC-4" } })
 
-    local result = AtoBuilder.build(makeConfig(), plannerState, {})
+    AtoBuilder.build(makeConfig(), plannerState, {})
+    assert.is_nil(plannerState.air.airTaskingOrder["STRIKE/1/DYN-SAT-01"])
 
     -- 4 available - 3 assigned = 1, below half-strength threshold (2) => fail
-    assert.is_false(result)
   end)
 
   it("should not count launched wave packages as reserved", function()
@@ -804,10 +782,10 @@ describe("AtoBuilder", function()
     -- Base has 4 aircraft available
     stubBases({ ["BASE-1"] = { "AC-1", "AC-2", "AC-3", "AC-4" } })
 
-    local result = AtoBuilder.build(makeConfig(), plannerState, {})
+    AtoBuilder.build(makeConfig(), plannerState, {})
+    assert.is_table(plannerState.air.airTaskingOrder["STRIKE/1/DYN-SAT-01"])
 
     -- Launched waves not counted: 4 available - 0 assigned >= 3 required => pass
-    assert.is_true(result)
   end)
 
   it("should not count aircraft already on missions as available", function()
@@ -829,10 +807,10 @@ describe("AtoBuilder", function()
       return nil
     end)
 
-    local result = AtoBuilder.build(makeConfig(), plannerState, {})
+    AtoBuilder.build(makeConfig(), plannerState, {})
+    assert.is_nil(plannerState.air.airTaskingOrder["STRIKE/1/DYN-SAT-01"])
 
     -- Only 1 available (AC-1), requires 4 => 1 < half-strength threshold (2) => fail
-    assert.is_false(result)
   end)
 
   it("should not count aircraft still rearming as available", function()
@@ -851,17 +829,17 @@ describe("AtoBuilder", function()
       return { dbid = 100, mission = nil, readytime_v = 600 }
     end)
 
-    local result = AtoBuilder.build(makeConfig(), plannerState, {})
+    AtoBuilder.build(makeConfig(), plannerState, {})
+    assert.is_nil(plannerState.air.airTaskingOrder["STRIKE/1/DYN-SAT-01"])
 
     -- Only AC-1 is ready, requires 4 => 1 < half-strength threshold (2) => fail
-    assert.is_false(result)
   end)
 
   -- ============================================================================
   -- Boundary: Base and Structure
   -- ============================================================================
 
-  it("should return false when base has no embarked aircraft", function()
+  it("should not build a wave when base has no embarked aircraft", function()
     local reconEntry = makeReconEntry()
     local operation = makeAirOperation({
       packages = { makeStrikePackage({ striker = makeStriker({ unitCount = 2 }) }) }
@@ -879,9 +857,8 @@ describe("AtoBuilder", function()
       embarkedUnits = nil
     })
 
-    local result = AtoBuilder.build(makeConfig(), plannerState, {})
-
-    assert.is_false(result)
+    AtoBuilder.build(makeConfig(), plannerState, {})
+    assert.is_nil(plannerState.air.airTaskingOrder["STRIKE/1/DYN-SAT-01"])
   end)
 
   it("should fail aircraft validation when base unit not found", function()
@@ -898,12 +875,11 @@ describe("AtoBuilder", function()
     -- Base not found
     stub(GameApi, "ScenEdit_GetUnit").returns(nil)
 
-    local result = AtoBuilder.build(makeConfig(), plannerState, {})
-
-    assert.is_false(result)
+    AtoBuilder.build(makeConfig(), plannerState, {})
+    assert.is_nil(plannerState.air.airTaskingOrder["STRIKE/1/DYN-SAT-01"])
   end)
 
-  it("should return false when template has empty packages", function()
+  it("should not build a wave when template has empty packages", function()
     local reconEntry = makeReconEntry()
     local operation = makeAirOperation({ packages = {} })
 
@@ -912,10 +888,10 @@ describe("AtoBuilder", function()
     stubClock(1000)
     attachOperation(reconEntry, operation)
 
-    local result = AtoBuilder.build(makeConfig(), plannerState, {})
+    AtoBuilder.build(makeConfig(), plannerState, {})
+    assert.is_nil(plannerState.air.airTaskingOrder["STRIKE/1/DYN-SAT-01"])
 
     -- No valid packages (empty) => no wave inserted
-    assert.is_false(result)
   end)
 
   -- ============================================================================
@@ -934,10 +910,10 @@ describe("AtoBuilder", function()
     stubClock(1000)
     attachOperation(reconEntry, operation)
 
-    local result = AtoBuilder.build(makeConfig(), plannerState, {})
+    AtoBuilder.build(makeConfig(), plannerState, {})
+    assert.is_nil(plannerState.air.airTaskingOrder["STRIKE/1/DYN-SAT-01"])
 
     -- Fixed path with no objs => empty targets => insufficient
-    assert.is_false(result)
   end)
 
   it("should handle unknown dynamic filter function gracefully", function()
@@ -960,10 +936,9 @@ describe("AtoBuilder", function()
     stubClock(2000)
     attachOperation(reconEntry, operation)
 
-    local result = AtoBuilder.build(makeConfig(), plannerState, {})
+    AtoBuilder.build(makeConfig(), plannerState, {})
 
     -- Unknown filter => no targets found => package invalid => false
-    assert.is_false(result)
     assert.stub(warnStub).was.called(1)
   end)
 
@@ -991,9 +966,7 @@ describe("AtoBuilder", function()
       ["BASE-2"] = { "AC-3", "AC-4", "AC-5", "AC-6" }
     })
 
-    local result = AtoBuilder.build(makeConfig(), plannerState, {})
-
-    assert.is_true(result)
+    AtoBuilder.build(makeConfig(), plannerState, {})
     local wave = plannerState.air.airTaskingOrder["STRIKE/FALLBACK/1/DYN-SAT-01"]
     assert.is_table(wave)
     assert.are.equal(1, #wave.packages)
@@ -1022,9 +995,7 @@ describe("AtoBuilder", function()
       ["BASE-3"] = { "AC-3" }
     })
 
-    local result = AtoBuilder.build(makeConfig(), plannerState, {})
-
-    assert.is_false(result)
+    AtoBuilder.build(makeConfig(), plannerState, {})
     -- The rejected package is a detail row, so the rollup counts only the operation
     assert.is_true(hasLogCall(OPERATIONS_LOG_SCOPE, "total=1 skip=1"))
     assert.is_true(hasLogCall(OPERATIONS_LOG_SCOPE, "[SKIP] package=1 role=striker"))
@@ -1060,9 +1031,7 @@ describe("AtoBuilder", function()
     stub(GameApi, "Tool_Range").returns(200)
     stub(GameApi, "ScenEdit_QueryDB").returns({ ranges = { land = { max = 50 } } })
 
-    local result = AtoBuilder.build(makeConfig(), plannerState, {})
-
-    assert.is_true(result)
+    AtoBuilder.build(makeConfig(), plannerState, {})
     local wave = plannerState.air.airTaskingOrder["STRIKE/FALLBACK/3/DYN-SAT-01"]
     assert.is_table(wave)
     assert.are.equal("BASE-2", wave.packages[1].striker.baseGUID)
@@ -1099,9 +1068,7 @@ describe("AtoBuilder", function()
     stub(GameApi, "Tool_Range").returns(200)
     stub(GameApi, "ScenEdit_QueryDB").returns({ ranges = { land = { max = 50 } } })
 
-    local result = AtoBuilder.build(makeConfig(), plannerState, {})
-
-    assert.is_true(result)
+    AtoBuilder.build(makeConfig(), plannerState, {})
     local wave = plannerState.air.airTaskingOrder["STRIKE/TRANSACTION/1/DYN-SAT-01"]
     assert.are.equal(1, #wave.packages)
     assert.are.equal("SECOND", wave.packages[1].target.list[1])
@@ -1134,9 +1101,7 @@ describe("AtoBuilder", function()
       ["BASE-2"] = { "AC-5", "AC-6", "AC-7", "AC-8" }
     })
 
-    local result = AtoBuilder.build(makeConfig(), plannerState, {})
-
-    assert.is_true(result)
+    AtoBuilder.build(makeConfig(), plannerState, {})
     local wave = plannerState.air.airTaskingOrder["STRIKE/FALLBACK/4/DYN-SAT-01"]
     assert.is_table(wave)
     assert.are.equal(2, #wave.packages)
@@ -1172,9 +1137,7 @@ describe("AtoBuilder", function()
     stub(GameApi, "Tool_Range").returns(200)
     stub(GameApi, "ScenEdit_QueryDB").returns({ ranges = { land = { max = 50 } } })
 
-    local result = AtoBuilder.build(makeConfig(), plannerState, {})
-
-    assert.is_true(result)
+    AtoBuilder.build(makeConfig(), plannerState, {})
     local wave = plannerState.air.airTaskingOrder["STRIKE/FALLBACK/TANKER/DYN-SAT-01"]
     assert.is_table(wave)
     assert.are.equal("BASE-1", wave.packages[1].striker.baseGUID)
@@ -1208,9 +1171,7 @@ describe("AtoBuilder", function()
     stub(GameApi, "Tool_Range").returns(200)
     stub(GameApi, "ScenEdit_QueryDB").returns({ ranges = { land = { max = 50 } } })
 
-    local result = AtoBuilder.build(makeConfig(), plannerState, {})
-
-    assert.is_true(result)
+    AtoBuilder.build(makeConfig(), plannerState, {})
     local wave = plannerState.air.airTaskingOrder["STRIKE/FALLBACK/JAMMER/DYN-SAT-01"]
     assert.is_table(wave)
     assert.are.equal("BASE-1", wave.packages[1].striker.baseGUID)
@@ -1236,9 +1197,7 @@ describe("AtoBuilder", function()
     -- BASE-1 has exactly 2 of dbid 100 = half of the required 4 -> accepted at half strength
     stubBases({ ["BASE-1"] = { "AC-1", "AC-2" } })
 
-    local result = AtoBuilder.build(makeConfig(), plannerState, {})
-
-    assert.is_true(result)
+    AtoBuilder.build(makeConfig(), plannerState, {})
     local wave = plannerState.air.airTaskingOrder["STRIKE/PARTIAL/1/DYN-SAT-01"]
     assert.is_table(wave)
     assert.are.equal("BASE-1", wave.packages[1].striker.baseGUID)
@@ -1263,7 +1222,7 @@ describe("AtoBuilder", function()
     -- 2 of the required 4: enough under the default 0.5, not enough at 1
     stubBases({ ["BASE-1"] = { "AC-1", "AC-2" } })
 
-    assert.is_false(AtoBuilder.build(config, plannerState, {}))
+    AtoBuilder.build(config, plannerState, {})
     assert.is_nil(next(plannerState.air.airTaskingOrder))
   end)
 
@@ -1284,7 +1243,7 @@ describe("AtoBuilder", function()
     -- 1 of the required 4 is below the default 0.5 but clears 0.25
     stubBases({ ["BASE-1"] = { "AC-1" } })
 
-    assert.is_true(AtoBuilder.build(config, plannerState, {}))
+    AtoBuilder.build(config, plannerState, {})
     assert.are.equal("BASE-1", plannerState.air.airTaskingOrder["STRIKE/PARTIAL/5/DYN-SAT-01"].packages[1].striker.baseGUID)
   end)
 
@@ -1313,7 +1272,7 @@ describe("AtoBuilder", function()
       ["BASE-2"] = { "AC-2", "AC-3", "AC-4", "AC-5" }
     })
 
-    assert.is_true(AtoBuilder.build(makeConfig(), plannerState, {}))
+    AtoBuilder.build(makeConfig(), plannerState, {})
 
     local wave = plannerState.air.airTaskingOrder["STRIKE/TEMPLATE/1/DYN-SAT-01"]
     assert.are.equal("BASE-2", wave.packages[1].striker.baseGUID)
@@ -1338,7 +1297,7 @@ describe("AtoBuilder", function()
     stubTargets({ "TGT-1" })
     local deepCopyStub = stub(Utils, "deepCopy").invokes(function(value) return value end)
 
-    assert.is_false(AtoBuilder.build(config, plannerState, {}))
+    AtoBuilder.build(config, plannerState, {})
 
     -- The wave template copy sits behind the target gate; nothing else on this path
     -- copies, so any call at all means it moved back in front of it
@@ -1372,7 +1331,7 @@ describe("AtoBuilder", function()
     stubTargets({ "TGT-1" })
     stubBases({ ["BASE-1"] = { "AC-1", "AC-2" } })
 
-    assert.is_true(AtoBuilder.build(makeConfig(), plannerState, {}))
+    AtoBuilder.build(makeConfig(), plannerState, {})
 
     assert.is_true(hasLogCall(TIMING_LOG_SCOPE, "role=striker"))
     -- PackageTiming never schedules reconUAV, so a row for it could only read unknown
@@ -1395,9 +1354,7 @@ describe("AtoBuilder", function()
     -- required=3 -> threshold is 1.5; 1 available is below it (would wrongly pass if the threshold were floored to 1)
     stubBases({ ["BASE-1"] = { "AC-1" } })
 
-    local result = AtoBuilder.build(makeConfig(), plannerState, {})
-
-    assert.is_false(result)
+    AtoBuilder.build(makeConfig(), plannerState, {})
     assert.is_nil(next(plannerState.air.airTaskingOrder))
   end)
 
@@ -1428,9 +1385,7 @@ describe("AtoBuilder", function()
       ["BASE-2"] = { "AC-4", "AC-5", "AC-6", "AC-7" }
     })
 
-    local result = AtoBuilder.build(makeConfig(), plannerState, {})
-
-    assert.is_true(result)
+    AtoBuilder.build(makeConfig(), plannerState, {})
     local wave = plannerState.air.airTaskingOrder["STRIKE/PARTIAL/3/DYN-SAT-01"]
     assert.is_table(wave)
     assert.are.equal(2, #wave.packages)
@@ -1467,7 +1422,7 @@ describe("AtoBuilder", function()
     stub(GameApi, "Tool_Range").returns(200)
     stub(GameApi, "ScenEdit_QueryDB").returns({ ranges = { land = { max = 50 } } })
 
-    assert.is_true(AtoBuilder.build(makeConfig(), plannerState, {}))
+    AtoBuilder.build(makeConfig(), plannerState, {})
 
     local wave = plannerState.air.airTaskingOrder["STRIKE/AIRFRAME/1/DYN-SAT-01"]
     assert.is_table(wave)
@@ -1511,7 +1466,7 @@ describe("AtoBuilder", function()
     stub(GameApi, "Tool_Range").returns(200)
     stub(GameApi, "ScenEdit_QueryDB").returns({ ranges = { land = { max = 50 } } })
 
-    assert.is_true(AtoBuilder.build(makeConfig(), plannerState, {}))
+    AtoBuilder.build(makeConfig(), plannerState, {})
 
     local wave = plannerState.air.airTaskingOrder["STRIKE/AIRFRAME/2/DYN-SAT-01"]
     assert.are.equal("BASE-1", wave.packages[1].striker.baseGUID)
@@ -1556,7 +1511,7 @@ describe("AtoBuilder", function()
     stub(GameApi, "Tool_Range").returns(200)
     stub(GameApi, "ScenEdit_QueryDB").returns({ ranges = { land = { max = 50 } } })
 
-    assert.is_true(AtoBuilder.build(makeConfig(), plannerState, {}))
+    AtoBuilder.build(makeConfig(), plannerState, {})
 
     assert.are.equal(1, countBaseReads(getUnitStub, "BASE-1"))
   end)
@@ -1603,7 +1558,7 @@ describe("AtoBuilder", function()
     -- Only 1 of the 4 required aircraft is free, below the half-strength threshold
     stubBases({ ["BASE-1"] = { "AC-1" } })
 
-    assert.is_false(AtoBuilder.build(makeConfig(), plannerState, {}))
+    AtoBuilder.build(makeConfig(), plannerState, {})
 
     assert.are.equal(1, #reconEntry.operations)
     assert.is_false(operation.executed)
@@ -1629,14 +1584,14 @@ describe("AtoBuilder", function()
       return { dbid = 100, mission = nil, readytime_v = 0 }
     end)
     -- Tick 1: not enough aircraft, operation stays queued
-    assert.is_false(AtoBuilder.build(makeConfig(), plannerState, {}))
+    AtoBuilder.build(makeConfig(), plannerState, {})
     assert.is_false(operation.executed)
 
     -- Tick 2: the rest of the squadron is back on the ramp
     getUnitStub:revert()
     stubBases({ ["BASE-1"] = { "AC-1", "AC-2", "AC-3", "AC-4" } })
 
-    assert.is_true(AtoBuilder.build(makeConfig(), plannerState, {}))
+    AtoBuilder.build(makeConfig(), plannerState, {})
     assert.is_true(operation.executed)
     assert.is_table(plannerState.air.airTaskingOrder["STRIKE/WINDOW/2/DYN-SAT-01"])
   end)
@@ -1653,7 +1608,7 @@ describe("AtoBuilder", function()
     stub(Utils, "parseDatetimeToTimestamp").returns(1000)
     attachOperation(reconEntry, operation)
 
-    assert.is_false(AtoBuilder.build(config, plannerState, {}))
+    AtoBuilder.build(config, plannerState, {})
 
     assert.is_nil(next(plannerState.air.airTaskingOrder))
     assert.is_false(operation.executed)

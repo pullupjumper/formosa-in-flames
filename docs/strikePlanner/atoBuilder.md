@@ -12,7 +12,7 @@
 
 模組的主要工作分成三段：先透過 [targetingProcess](targetingProcess.md) 依每個 package 的 target template 取得可打擊目標；再檢查各角色基地是否有足夠且未被任務占用的指定 DBID 飛機，並支援 `baseGUIDCandidates` 跨基地 fallback；最後委派 [packageTiming](packageTiming.md) 依支援角色飛行時間、striker 武器射程與 `strikeInterval` 產生所有角色的 `startTime` / `endTime`。
 
-插入 Wave 的命名、寫入與登記由 [dynamicPlan](dynamicPlan.md) 一次做完，避免後續 tick 產生同名任務。觀察窗、重試與放棄不在本模組決定：[operationBatch](operationBatch.md) 驅動每個 tick，本模組只回答「現在能不能插這個 Wave」。目標尚未偵測到或基地飛機暫時被占用時回報可重試的 reason，operation 留在窗內等下一個 tick；缺 template、ATO 尚未初始化這類不可重試的狀況則被 operationBatch 從 batch 移除，讓 [operationScheduler](operationScheduler.md) 在下次偵察完成時重開同一波。
+目標評估、模板拷貝，以及 Wave 的命名、寫入與登記由 [dynamicPlan](dynamicPlan.md) 做完，避免後續 tick 產生同名任務。觀察窗、重試與放棄不在本模組決定：dynamicPlan 透過 [operationBatch](operationBatch.md) 驅動每個 tick，本模組只把已達標的 package 填進模板拷貝。目標尚未偵測到或基地飛機暫時被占用時回報可重試的 reason，operation 留在窗內等下一個 tick；觀察窗逾時則被 operationBatch 從 batch 移除，讓 [operationScheduler](operationScheduler.md) 在下次偵察完成時重開同一波。
 
 ---
 
@@ -23,56 +23,42 @@
 ```mermaid
 flowchart TD
     ENTRY["AtoBuilder.build"]
-    ENABLED{"dynamicOperations enabled?"}
-    STOP["return false"]
     CACHE["建立 freeAircraftCache"]
-    RUN["OperationBatch.process(batches, air, params)"]
-    TRY["tryInsert = processAirOperation"]
-    ENTRIES["逐筆 entry：opReport.add + timingReport.addAll"]
+    RUN["DynamicPlan.process(config, plannerState, contacts, builder)"]
+    TRY["build = buildWaveDraft"]
+    ENTRIES["逐筆 entry：opReport.add<br>成功者以 planName 取回 Wave，timingReport.addAll"]
     EMIT["opReport.emit + timingReport.emit"]
-    RETURN["return result.hasExecutedAny"]
 
-    ENTRY --> ENABLED
-    ENABLED -->|否| STOP
-    ENABLED -->|是| CACHE --> RUN
-    RUN -.->|每個到期 operation| TRY -.-> RUN
-    RUN --> ENTRIES --> EMIT --> RETURN
+    ENTRY --> CACHE --> RUN
+    RUN -.->|每個有達標 package 的 operation| TRY -.-> RUN
+    RUN --> ENTRIES --> EMIT
 ```
 
-本模組交給 `OperationBatch.process` 的 `params` 只有四樣：目前時間、`observationWindowSec`、`RETRYABLE_REASON`，以及 `tryInsert`。篩選 operation、判定觀察窗、標記 executed、移除放棄的 operation、合併 `operation=` / `batch=` / `state=` 欄位，全在 [operationBatch](operationBatch.md) 內完成；本模組拿回 entries 後只負責餵兩份 report。沒有到期 operation 時 entries 為空，report 零列不輸出。
+本模組交給 `DynamicPlan.process` 的 `SBJ__DynamicBuilder` 只有：`operationType = "air"`、目前時間、`RETRYABLE_REASON`、無目標時的 `no_valid_packages` 與對應欄位 `packages=0/N targets=0`，以及 `build`。目標評估、模板拷貝、命名插入在 [dynamicPlan](dynamicPlan.md) 內完成；篩選 operation、判定觀察窗、標記 executed、移除放棄的 operation、合併 `operation=` / `batch=` / `state=` 欄位，全在 [operationBatch](operationBatch.md) 內完成。本模組拿回 entries 後只負責餵兩份 report：每筆成功的 entry 以 `outcome.planName` 從 `airTaskingOrder` 取回剛插入的 Wave，交給 `collectWaveTimingResults()`。沒有到期 operation 時 entries 為空，report 零列不輸出。
 
-### 單一 operation：processAirOperation 的建構決策
+### 單一 operation 的建構決策
 
 ```mermaid
 flowchart TD
-    ENTRY["processAirOperation"]
-    TEMPLATE{"template.packages 存在?"}
-    ATO{"airTaskingOrder 已初始化?"}
-    TARGETS["DynamicPlan.evaluateTargets(..., air, template)"]
+    ENTRY["DynamicPlan tryInsert"]
+    TARGETS["evaluateTargets(..., air, template)"]
     HAS_TARGETS{"qualifiedCount > 0?"}
     COPY["Utils.deepCopy(operation.template)"]
-    CREATE["createAndInsertATOWaveFromTemplate"]
+    CREATE["buildWaveDraft"]
     BUILD["buildExecutablePackages"]
     HAS_PKG{"validPackages 非空?"}
-    INSERT["DynamicPlan.add(..., air, ...)<br>命名 → buildATOWave → 寫入 → 登記"]
-    TIMING["collectWaveTimingResults"]
+    INSERT["DynamicPlan addPlan<br>命名 → buildATOWave → 寫入 → 登記"]
     OK["success = true"]
-    ERR["missing_wave_template"]
-    FAIL["insertion_failed"]
     SKIP["no_valid_packages"]
 
-    ENTRY --> TEMPLATE
-    TEMPLATE -->|否| ERR
-    TEMPLATE -->|是| ATO
-    ATO -->|否| FAIL
-    ATO -->|是| TARGETS --> HAS_TARGETS
+    ENTRY --> TARGETS --> HAS_TARGETS
     HAS_TARGETS -->|否| SKIP
     HAS_TARGETS -->|是| COPY --> CREATE --> BUILD --> HAS_PKG
     HAS_PKG -->|否| SKIP
-    HAS_PKG -->|是| INSERT --> TIMING --> OK
+    HAS_PKG -->|是| INSERT --> OK
 ```
 
-四個出口節點就是 `reason` token 本身，對應的 tag 與後續處理見下方[結果分類與 log](#結果分類與-log)。`no_valid_packages` 有兩個來源——目標全數不足，以及目標夠但機隊驗證後一個 package 都留不下來——兩者回傳同一個 reason，也因此共用同一條重試路徑。
+出口節點就是 `reason` token 本身（成功時無 reason），對應的 tag 與後續處理見下方[結果分類與 log](#結果分類與-log)。`no_valid_packages` 有兩個來源——目標全數不足，以及目標夠但機隊驗證後一個 package 都留不下來——兩者回傳同一個 reason，也因此共用同一條重試路徑。
 
 ### 觀察窗與重試
 
@@ -86,21 +72,21 @@ flowchart TD
 
 ### 為什麼失敗要移除 operation，而不是標記 executed
 
-不可重試的失敗（缺 template、ATO 未初始化、未知原因）不等窗口逾時，`OperationBatch.process` 在同一個 tick 就把 operation 從 batch 陣列移除。
+air 側沒有自己的不可重試失敗：`no_valid_packages` 一律重試。觀察窗逾時，或未列入 `RETRYABLE_REASON` 的未知 reason，會讓 `OperationBatch.process` 把 operation 從 batch 陣列移除。
 
 移除而非標記 `executed`，是為了讓排程器把同一波重新排一次，而不是把沒打成的波次當成推進基準跳過去。`executed` 因此有嚴格語義：**只代表「Wave 真的插進計畫了」**，不代表飛機起飛。細節見 [operationBatch](operationBatch.md) 與 [operationScheduler](operationScheduler.md) 的排程不變式。
 
 ### 目標評估與 package 篩選
 
-`DynamicPlan.evaluateTargets()` 依 `waveTemplate.packages` 順序處理每個 package，呼叫 `TargetingProcess.processTargets(config, plannerState, { contacts, targetConfig = packageData.target }, { isFirstWave })` 取得候選目標。目標數達到 `packageData.target.minTargetCount` 時，該 package index 才會被記進 `targetsByPackageIndex`，`qualifiedCount` 同時加一。
+[dynamicPlan](dynamicPlan.md) 的 `evaluateTargets` 依 `waveTemplate.packages` 順序處理每個 package，呼叫 `TargetingProcess.processTargets(config, plannerState, { contacts, targetConfig = packageData.target }, { isFirstWave })` 取得候選目標。目標數達到 `packageData.target.minTargetCount` 時，該 package index 才會被記進 `targetsByPackageIndex`，`qualifiedCount` 同時加一。
 
 `buildExecutablePackages()` 只處理已通過目標門檻的 package。它把 `package.target.list` 改成實際目標清單，並在機隊驗證成功後委派 `PackageTiming.createPackageWithTiming()` 補齊 timing 與 `loadoutStatus`。時序串接以「前一個**有效** package」為基準，因此即使原始第 1 個 package 被跳過，第 1 個成功建立的 package 仍會被視為第一個有效 package。
 
 ### 為什麼深拷貝擺在目標門檻之後
 
-上游模板會被同一系列的後續波次重複使用，而執行態的 `target.list` 與解析後的 `baseGUID` 絕不能寫回模板，所以 `processAirOperation()` 一定要 deep copy。
+上游模板會被同一系列的後續波次重複使用，而執行態的 `target.list` 與解析後的 `baseGUID` 絕不能寫回模板，所以 dynamicPlan 一定先 deep copy，再把拷貝交給 `buildWaveDraft()`。
 
-但拷貝刻意擺在 `qualifiedCount == 0` 檢查**後面**：沒有任何目標的 tick 完全不用付這個成本。觀察窗內重試的作戰每個 tick 都會走這條路，而其中多數 tick 就是因為還沒偵測到目標才在重試。`atoBuilder_spec` 有一條「should not copy the template when no package has targets」的測試釘住這個順序。
+但 dynamicPlan 把拷貝刻意擺在 `qualifiedCount == 0` 檢查**後面**：沒有任何目標的 tick 完全不用付這個成本。觀察窗內重試的作戰每個 tick 都會走這條路，而其中多數 tick 就是因為還沒偵測到目標才在重試。`atoBuilder_spec` 有一條「should not copy the template when no package has targets」的測試釘住這個順序。
 
 ### 機隊資源驗證
 
@@ -132,13 +118,13 @@ tanker -> striker -> escort -> wildWeasel -> jammer
 
 預約 key 由 `buildReservationKey(baseGUID, unitDBID)` 產生，形如 `BASE-1#100`。單純以 baseGUID 記帳會出錯：把某基地的戰機全部訂走，不該讓同一基地的加油機或電戰機看起來也沒了。既有波次同樣以 (基地, 機型) 記帳，所以某基地的戰機被前一波訂滿，不會連帶擋掉這一波的其他機型。
 
-### 為什麼快取只活一次 execute()
+### 為什麼快取只活一次 build()
 
-`getBaseFreeAircraft()` 對一個基地做**一次掃描**，回傳 `dbid -> 閒置架數`；`getFreeAircraftCount()` 把結果存進 `execute()` 建立的 `freeAircraftCache` 並在整趟共用。這取代了原本按 dbid 分次掃描的作法——同一基地的 5 個角色以前會把掛載機清單各讀一遍，現在讀一次就答完所有機型。
+`getBaseFreeAircraft()` 對一個基地做**一次掃描**，回傳 `dbid -> 閒置架數`；`getFreeAircraftCount()` 把結果存進 `AtoBuilder.build()` 建立的 `freeAircraftCache` 並在整趟共用。這取代了原本按 dbid 分次掃描的作法——同一基地的 5 個角色以前會把掛載機清單各讀一遍，現在讀一次就答完所有機型。
 
-快取的生命週期**剛好是一次 `execute()`**，理由是這段期間基地機隊是恆定的：本模組只讀不寫遊戲狀態，而 CMO 的事件腳本執行期間模擬時間不前進。機場被炸、飛機被指派任務、玩家操作都發生在兩次 `execute()` 之間，每趟重建剛好涵蓋。
+快取的生命週期**剛好是一次 `AtoBuilder.build()`**，理由是這段期間基地機隊是恆定的：本模組只讀不寫遊戲狀態，而 CMO 的事件腳本執行期間模擬時間不前進。機場被炸、飛機被指派任務、玩家操作都發生在兩次 `AtoBuilder.build()` 之間，每趟重建剛好涵蓋。
 
-因此 `freeAircraftCache` **必須是 `execute()` 的區域變數**。打包後模組 table 會變全域，把它提到 module scope 會讓快取跨 tick 存活、繼續計入已被摧毀的飛機。`atoBuilder_spec` 的「should read a base only once per pass」與「should re-read a base on the next pass」兩條測試分別釘住快取有效與快取不得跨 tick。
+因此 `freeAircraftCache` **必須是 `AtoBuilder.build()` 的區域變數**。打包後模組 table 會變全域，把它提到 module scope 會讓快取跨 tick 存活、繼續計入已被摧毀的飛機。`atoBuilder_spec` 的「should read a base only once per pass」與「should re-read a base on the next pass」兩條測試分別釘住快取有效與快取不得跨 tick。
 
 ### 飛行時間與任務時序
 
@@ -148,13 +134,11 @@ timing log 的收集範圍與機隊驗證共用 `PackageRole.ALL`，`reconUAV` �
 
 ### 結果分類與 log
 
-`processAirOperation()` 回傳 `SBJ__AirOperationProcessResult`。`success` 與 `reason` 供 `OperationBatch.process()` 判斷該 operation 是標記已執行、留在窗內重試，還是從 batch 移除。`reason` 的字串同時是控制流程的判斷值與 log 的 `reason=` 內容，所以任何一行 log 都能直接反查到產生它的分支。
+dynamicPlan 的 `tryInsert` 回傳 `SBJ__OperationProcessResult`。`success` 與 `reason` 供 `OperationBatch.process()` 判斷該 operation 是標記已執行、留在窗內重試，還是從 batch 移除。`reason` 的字串同時是控制流程的判斷值與 log 的 `reason=` 內容，所以任何一行 log 都能直接反查到產生它的分支。
 
 | reason | tag | 條件 | 後續處理 |
 |---|---|---|---|
-| `missing_wave_template` | `ERROR` | operation 缺 `template` 或 `template.packages` | 移除，附 `state=abandoned` |
-| `no_valid_packages` | `SKIP` | 目標不足或機隊驗證後沒有有效 package | 保留重試，附 `state=observing` |
-| `insertion_failed` | `FAIL` | `airTaskingOrder` 未初始化 | 移除，附 `state=abandoned` |
+| `no_valid_packages` | `SKIP` | 沒有 package 達到 `minTargetCount`（dynamicPlan 以 `noTargetsReason` 產生），或機隊驗證後沒有有效 package（`buildWaveDraft()` 產生） | 保留重試，附 `state=observing` |
 | `observation_window_expired` | `WARN` | 觀察窗逾時，由 operationBatch 產生，不經 `tryInsert` | 移除，附 `state=abandoned` |
 | `nil` | `OK` | Wave 成功插入 | 標記 executed，另外輸出 timing report |
 
@@ -178,12 +162,12 @@ log 分成 `dynamicAirOperations` 與 `dynamicAirTiming` 兩份 report，tag 都
 
 ## 型別與寫入副作用
 
-本模組操作的型別（`SBJ__WaveTemplate`、`SBJ__Wave`、`SBJ__Package`、`SBJ__PackageTemplate`、`SBJ__MissionDeploymentDescriptor`、`SBJ__TankerMissionDeploymentDescriptor`、`SBJ__BatchedOperation`、`SBJ__AirOperationProcessResult`）欄位定義一律以 `src/core/schema.lua` 為準。
+本模組操作的型別（`SBJ__WaveTemplate`、`SBJ__Wave`、`SBJ__Package`、`SBJ__PackageTemplate`、`SBJ__MissionDeploymentDescriptor`、`SBJ__TankerMissionDeploymentDescriptor`、`SBJ__BatchedOperation`、`SBJ__OperationProcessResult`、`SBJ__DynamicBuilder`、`SBJ__DynamicPlanDraft`、`SBJ__AtoPassContext`）欄位定義一律以 `src/core/schema.lua` 為準。
 
 | 路徑或 API | 行為 |
 |---|---|
-| `saveData.red.air.airTaskingOrder[wave.name]` | 成功建立 Wave 時透過 `DynamicPlan.add()` 寫入新的 `SBJ__Wave`。 |
-| `saveData.red.dynamicOperations.generatedOperations.air[wave.name]` | 同一次 `DynamicPlan.add()` 呼叫內登記。 |
+| `saveData.red.air.airTaskingOrder[wave.name]` | 成功建立 Wave 時由 dynamicPlan 的 `addPlan` 寫入 `buildWaveDraft()` 產生的 `SBJ__Wave`。 |
+| `saveData.red.dynamicOperations.generatedOperations.air[wave.name]` | 同一次 `addPlan` 呼叫內登記。 |
 | `operation.executed`、`operationBatch.operations`、`operationBatch.executed` | 本模組不寫；由 [operationBatch](operationBatch.md) 依 `tryInsert` 的 outcome 更新。 |
 | `roleData.baseGUID` | 機隊驗證選定候選基地時，就地改寫拷貝後的 package template。 |
 
@@ -195,7 +179,7 @@ log 分成 `dynamicAirOperations` 與 `dynamicAirTiming` 兩份 report，tag 都
 
 | 函數 | 參數 | 回傳 | 說明 |
 |---|---|---|---|
-| `AtoBuilder.build(config, saveData, contacts)` | `SBJ__Config`, `SBJ__SaveData`, `CMO__Contact[]` | `boolean` | 處理所有落在觀察窗內的未執行 air operations；至少成功插入一個 ATO Wave 時回傳 `true`。 |
+| `AtoBuilder.build(config, plannerState, contacts)` | `SBJ__Config`, `SBJ__StrikePlannerState`, `CMO__Contact[]` | 無 | 處理所有落在觀察窗內的未執行 air operations，並輸出 operation 與 timing 兩份 report。 |
 
 ### 呼叫者與觸發方式
 
@@ -214,10 +198,9 @@ log 分成 `dynamicAirOperations` 與 `dynamicAirTiming` 兩份 report，tag 都
 | 類型 | 路徑 | 使用方式 |
 |---|---|---|
 | `config` | `config.red.air.minimumStrengthRatio` | 基地至少要能供應該角色幾成的請求架數才接受；預設 `0.5`。 |
-| `config` | `config.red.recon.observationWindowSec` | 動態作戰觀察窗長度，與 [fsemBuilder](fsemBuilder.md) 共用；目前配置為 `30 * 60` 秒。 |
 | `constants` | `constants.TAGS.DYNAMIC_OPERATIONS` | 兩份 report 的 log tag。 |
 
-以下設定不由本模組讀取，但會影響它產出的 Wave：`config.red.packageTemplates`（[operationScheduler](operationScheduler.md) 據此建立 air operation template，最終攜帶 `SBJ__WaveTemplate` 進入本模組）、`config.red.air.timing` 與 package template 的 `timeToReady`（本模組把 `config` 原樣轉交 [packageTiming](packageTiming.md) 消費）。
+以下設定不由本模組讀取，但會影響它產出的 Wave：`config.red.recon.observationWindowSec`（[dynamicPlan](dynamicPlan.md) 轉交 operationBatch 的觀察窗長度，與 [fsemBuilder](fsemBuilder.md) 共用；目前配置為 `30 * 60` 秒）、`config.red.packageTemplates`（[operationScheduler](operationScheduler.md) 據此建立 air operation template，最終攜帶 `SBJ__WaveTemplate` 進入本模組）、`config.red.air.timing` 與 package template 的 `timeToReady`（本模組把 `config` 原樣轉交 [packageTiming](packageTiming.md) 消費）。
 
 ---
 
@@ -225,13 +208,12 @@ log 分成 `dynamicAirOperations` 與 `dynamicAirTiming` 兩份 report，tag 都
 
 | 模組 | 用途 |
 |---|---|
-| `src.modules.strikePlanner.operationBatch` | `run()` 驅動每個 tick：篩選 air operations、判定觀察窗、依 outcome 標記或移除 operation。 |
-| `src.modules.strikePlanner.dynamicPlan` | `evaluateTargets()` 依 package target template 取得可打擊目標；`insert()` 命名、寫入 `airTaskingOrder` 並登記 generated operation。 |
+| `src.modules.strikePlanner.dynamicPlan` | `process()` 驅動每個 tick：經 operationBatch 篩選 air operations 與判定觀察窗，評估 package 目標、拷貝模板、呼叫 `build`，再命名、寫入 `airTaskingOrder` 並登記 generated operation。 |
 | `src.modules.strikePlanner.packageTiming` | 機隊驗證後計算 package 內各角色時序、加油機受油協調與整組平移。 |
 | `src.modules.assignMission` | `isIdleAircraft()` 判斷飛機是否可用，與實際派遣共用。 |
 | `src.modules.strikePlanner.packageRole` | `ALL`／`RECEIVERS`／`SUPPORT` 角色清單，以及 `missions(role, roleData)`：每個角色要建立的 mission 參數陣列。 |
 | `src.utils.gameApi` | `ScenEdit_CurrentTime()` 取目前時間、`ScenEdit_GetUnit()` 讀基地與掛載飛機。 |
-| `src.utils.utils` | `deepCopy()`，用於模板拷貝與預約暫存。 |
+| `src.utils.utils` | `deepCopy()`，用於預約暫存。 |
 | `src.utils.logFormat` | `merge()` 合併欄位、`report()` 產生 operation 與 timing 兩份摘要。 |
 | `src.core.constants` | 提供 log tag。 |
 
@@ -242,8 +224,8 @@ log 分成 `dynamicAirOperations` 與 `dynamicAirTiming` 兩份 report，tag 都
 - [airTaskingOrder](airTaskingOrder.md) — 執行本模組插入的 ATO Wave。
 - [packageTiming](packageTiming.md) — 機隊驗證後計算 package 各角色時序與加油機受油協調。
 - [targetingProcess](targetingProcess.md) — 動態目標評估與 BDA 過濾（經 dynamicPlan 呼叫）。
-- [operationBatch](operationBatch.md) — recon-triggered operation batch 的生命週期，驅動本模組的 `tryInsert`。
-- [dynamicPlan](dynamicPlan.md) — 目標評估與計畫插入 pipeline。
+- [operationBatch](operationBatch.md) — recon-triggered operation batch 的生命週期，經 dynamicPlan 驅動每個 tick。
+- [dynamicPlan](dynamicPlan.md) — 目標評估與計畫插入 pipeline，呼叫本模組的 `build`。
 - [operationScheduler](operationScheduler.md) — 偵察完成後建立 air operation template。
 - [fsemBuilder](fsemBuilder.md) — 對應的動態地面 FSEM 生成流程。
 - [系統架構](README.md)

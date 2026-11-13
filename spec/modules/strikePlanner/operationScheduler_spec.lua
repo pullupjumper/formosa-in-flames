@@ -657,24 +657,6 @@ describe("OperationScheduler", function()
       assert.is_false(hasErrorCall("."))
     end)
 
-    it("should report an unknown type even when its series is already scheduled", function()
-      local config = makeConfig()
-      config.red.recon.strikeMappings.FIXED_SITE_TARGETING = {
-        { name = "SEA/STRIKE/PORT/1", type = "naval" },
-      }
-      local operationBatches = {}
-      -- Already scheduled, so the mapping advances instead of failing on the first-wave path
-      addExecutedSeries(operationBatches, "SEA/STRIKE/PORT/1", "naval")
-
-      OperationScheduler.schedule(
-        config, makePlannerState(makeReconState(), operationBatches, makeLacmState(false), false),
-        makeReconEntry({ reconObjectiveId = "FIXED_SITE_TARGETING" })
-      )
-
-      assert.are.equal(1, #operationBatches)
-      assert.is_true(hasErrorCall("%[ERROR%].*reason=unknown_operation_type"))
-    end)
-
     it("should emit the next operation status as a snake_case token", function()
       local config = makeConfig()
       local operationBatches = {}

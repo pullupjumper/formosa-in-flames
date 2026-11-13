@@ -7,24 +7,33 @@ local PROFILES = {
   air = {
     templateSource = "packageTemplates",
     templateField = "packages",
-    registryKey = "air",
     resolvePlan = function(plannerState) return plannerState.air.airTaskingOrder end,
     resolveDefaultInterval = function(config) return config.red.air.strikeInterval end,
   },
   ground = {
     templateSource = "fireSupportTaskTemplates",
     templateField = "fireSupportTasks",
-    registryKey = "ground",
     resolvePlan = function(plannerState) return plannerState.ground.fireSupportPlan end,
     resolveDefaultInterval = function() return 0 end,
   }
 }
 
----Resolve the descriptor for an operation type
----@param operationType string Operation type to look up ("air" or "ground")
----@return SBJ__OperationTypeProfile|nil # Profile, or nil for an unknown type
+---Check whether a type names a profile; config input is checked here before resolve
+---@param operationType string|nil
+---@return boolean
+function OperationType.isKnown(operationType)
+  return PROFILES[operationType] ~= nil
+end
+
+---Resolve the profile for an operation type
+---@param operationType SBJ__OperationType
+---@return SBJ__OperationTypeProfile
 function OperationType.resolve(operationType)
-  return PROFILES[operationType]
+  local profile = PROFILES[operationType]
+  if not profile then
+    error("OperationType: unknown operation type " .. tostring(operationType))
+  end
+  return profile
 end
 
 return OperationType

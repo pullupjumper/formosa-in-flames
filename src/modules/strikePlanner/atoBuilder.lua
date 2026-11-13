@@ -3,7 +3,6 @@ local Utils = require("src.utils.utils")
 local LogFormat = require("src.utils.logFormat")
 local AssignMission = require("src.modules.assignMission")
 local DynamicPlan = require("src.modules.strikePlanner.dynamicPlan")
-local OperationBatch = require("src.modules.strikePlanner.operationBatch")
 local PackageTiming = require("src.modules.strikePlanner.packageTiming")
 local PackageRole = require("src.modules.strikePlanner.packageRole")
 local constants = require("src.core.constants")
@@ -19,9 +18,7 @@ local TIMING_LOG_ACTION = "Build ATO wave timing"
 -- drives the retry decision OperationBatch makes, so a log line is always
 -- greppable back to the branch that produced it.
 local PROCESS_REASON = {
-  MISSING_TEMPLATE = "missing_wave_template",
   NO_VALID_PACKAGES = "no_valid_packages",
-  INSERTION_FAILED = "insertion_failed"
 }
 
 -- Reasons that keep an operation pending for a later tick inside the window.
@@ -367,23 +364,24 @@ local function collectWaveTimingResults(wave)
   return timingResults
 end
 
----Create actual ATO wave from template and evaluation results
----Constructs executable packages, calculates timing, and inserts the wave.
+---Fill a wave template copy with the packages that have targets and aircraft
+---Mutates the copy with target lists and resolved baseGUID values.
 ---@param plannerState SBJ__StrikePlannerState
----@param params SBJ__WaveInsertParams
+---@param waveTemplate SBJ__WaveTemplate Template copy owned by this attempt
+---@param targetsByPackageIndex table<integer, string[]>
 ---@param passCtx SBJ__AtoPassContext
----@return SBJ__AirOperationProcessResult # Outcome of the wave insertion attempt
-local function createAndInsertATOWaveFromTemplate(plannerState, params, passCtx)
-  local waveTemplate = params.waveTemplate
+---@return SBJ__DynamicPlanDraft|nil draft Wave ready to insert, nil when no package survived
+---@return SBJ__OperationProcessResult|nil failure Why no wave was built
+local function buildWaveDraft(plannerState, waveTemplate, targetsByPackageIndex, passCtx)
   local validPackages, fields, details = buildExecutablePackages(
     plannerState,
     waveTemplate,
-    params.targetsByPackageIndex,
+    targetsByPackageIndex,
     passCtx
   )
 
   if #validPackages == 0 then
-    return {
+    return nil, {
       success = false,
       tag = "SKIP",
       reason = PROCESS_REASON.NO_VALID_PACKAGES,
@@ -392,65 +390,14 @@ local function createAndInsertATOWaveFromTemplate(plannerState, params, passCtx)
     }
   end
 
-  -- Naming, insertion and registration happen in one call, so the generated name can
-  -- never go unregistered.
-  local wave
-  local waveName = DynamicPlan.add(plannerState, {
-    operationType = "air",
-    templateName = waveTemplate.name,
-    reconType = params.reconType,
-    buildPlan = function(planName)
-      wave = buildATOWave(waveTemplate, planName, validPackages)
-      return wave
-    end
-  })
-  fields.wave = waveName
   return {
-    success = true,
-    tag = "OK",
     fields = fields,
     details = details,
-    timing = collectWaveTimingResults(wave),
-    planName = waveName,
+    buildPlan = function(waveName)
+      fields.wave = waveName
+      return buildATOWave(waveTemplate, waveName, validPackages)
+    end
   }
-end
-
--- ============================================================================
--- Recon Schedule Orchestration
--- ============================================================================
-
----Process single air operation: evaluate targets, validate packages, insert ATO wave
----@param plannerState SBJ__StrikePlannerState
----@param batchedOp SBJ__BatchedOperation
----@param passCtx SBJ__AtoPassContext
----@return SBJ__AirOperationProcessResult # Outcome of the wave insertion attempt
-local function processAirOperation(plannerState, batchedOp, passCtx)
-  local operationBatch = batchedOp.operationBatch
-  local operation = batchedOp.operation
-
-  local targetsByPackageIndex, qualifiedCount = DynamicPlan.evaluateTargets(passCtx.config, plannerState, {
-    contacts = passCtx.contacts,
-    operationType = "air",
-    template = operation.template
-  })
-
-  if qualifiedCount == 0 then
-    return {
-      success = false,
-      tag = "SKIP",
-      reason = PROCESS_REASON.NO_VALID_PACKAGES,
-      fields = { packages = string.format("0/%d", #operation.template.packages), targets = 0 }
-    }
-  end
-
-  -- Copied behind the target gate: the build writes resolved targets and baseGUIDs
-  -- into the packages, and a retrying tick should not pay for a copy it discards.
-  local waveTemplate = Utils.deepCopy(operation.template)
-  return createAndInsertATOWaveFromTemplate(plannerState, {
-    waveTemplate = waveTemplate,
-    targetsByPackageIndex = targetsByPackageIndex,
-    reconType = operationBatch.type
-  }, passCtx)
 end
 
 -- ============================================================================
@@ -458,33 +405,31 @@ end
 -- ============================================================================
 
 ---Main processing function for Dynamic ATO Insertion
----OperationBatch drives the observation window; this module only answers whether a
----wave can be inserted right now. Retryable operations stay pending inside the
----window; expiry drops them.
+---DynamicPlan drives each operation through target evaluation and insertion; this
+---module only fills the wave. Retryable operations stay pending inside the window;
+---expiry drops them.
 ---@param config SBJ__Config
 ---@param plannerState SBJ__StrikePlannerState
 ---@param contacts CMO__Contact[]
----@return boolean # True if any air operation was processed and executed, false if disabled or none ready
 function AtoBuilder.build(config, plannerState, contacts)
-  if not plannerState.dynamicOperations.enabled then
-    return false
-  end
-
   -- Must stay a local: base counts only hold still within one pass, so a module-level
   -- table would keep counting aircraft destroyed or committed since an earlier tick.
   ---@type SBJ__AtoPassContext
   local passCtx = {
     config = config,
-    contacts = contacts,
     freeAircraftCache = {}
   }
 
-  local result = OperationBatch.process(plannerState.dynamicOperations.reconTriggeredOperationBatches, "air", {
+  local result = DynamicPlan.process(config, plannerState, contacts, {
+    operationType = "air",
     currentTime = GameApi.ScenEdit_CurrentTime(),
-    windowSec = config.red.recon.observationWindowSec,
     retryableReasonSet = RETRYABLE_REASON,
-    tryInsert = function(batchedOp)
-      return processAirOperation(plannerState, batchedOp, passCtx)
+    noTargetsReason = PROCESS_REASON.NO_VALID_PACKAGES,
+    noTargetsFields = function(waveTemplate)
+      return { packages = string.format("0/%d", #waveTemplate.packages), targets = 0 }
+    end,
+    build = function(waveTemplate, targetsByPackageIndex)
+      return buildWaveDraft(plannerState, waveTemplate, targetsByPackageIndex, passCtx)
     end
   })
 
@@ -492,14 +437,14 @@ function AtoBuilder.build(config, plannerState, contacts)
   local timingReport = LogFormat.report(constants.TAGS.DYNAMIC_OPERATIONS, TIMING_LOG_SCOPE, TIMING_LOG_ACTION)
 
   for _, entry in ipairs(result.entries) do
-    local outcome = entry.outcome --[[@as SBJ__AirOperationProcessResult]]
-    opReport.add(entry.tag, entry.fields, outcome.details)
-    timingReport.addAll(outcome.timing)
+    opReport.add(entry.tag, entry.fields, entry.outcome.details)
+    if entry.outcome.success then
+      timingReport.addAll(collectWaveTimingResults(plannerState.air.airTaskingOrder[entry.outcome.planName]))
+    end
   end
 
   opReport.emit()
   timingReport.emit()
-  return result.hasExecutedAny
 end
 
 return AtoBuilder

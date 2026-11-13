@@ -1431,19 +1431,6 @@ function ScenEdit_DeleteMine(params) end
 ---@class SBJ__ProcessTargetsOpts: table
 ---@field isFirstWave? boolean Whether this is the first wave (default: false)
 
----Required input for DynamicPlan.evaluateTargets
----@class SBJ__EvaluateTargetsParams: table
----@field contacts CMO__Contact[] Available sensor contacts from the game
----@field operationType SBJ__OperationType Operation type the template belongs to
----@field template SBJ__WaveTemplate|SBJ__FireSupportExecutionMatrixTemplate Template whose entries are evaluated
-
----Required input for DynamicPlan.add
----@class SBJ__InsertPlanParams: table
----@field operationType SBJ__OperationType Operation type deciding which plan table and registry are used
----@field templateName string Full operation template name, wave-stage number included
----@field reconType string Reconnaissance source that triggered the operation
----@field buildPlan fun(planName: string): table Builds the plan entry for the generated name
-
 ---One path that sends a battery unit somewhere: where, how, and what the log calls it
 ---@class SBJ__MoveOrder: table
 ---@field action string Log action of this path
@@ -1712,7 +1699,7 @@ function ScenEdit_DeleteMine(params) end
 ---@field isActivated boolean Whether FSEM is activated
 ---@field allLaunchersInPosition boolean Whether all launchers are in position
 ---@field isFinished boolean Whether FSEM is finished
----@field createdAt? number Creation unix timestamp for stale retirement; nil on legacy saves (never stale)
+---@field createdAt number Creation unix timestamp for stale retirement
 ---@field fireSupportTasks SBJ__FireSupportTask[] Fire support tasks array
 
 ---Attack contacts parameters for coordinating strikes
@@ -1852,7 +1839,6 @@ function ScenEdit_DeleteMine(params) end
 ---@class SBJ__OperationTypeProfile: table
 ---@field templateSource string Key under config.red holding the templates ("packageTemplates" or "fireSupportTaskTemplates")
 ---@field templateField string Array field inside an operation template ("packages" or "fireSupportTasks")
----@field registryKey string Key under generatedOperations that tracks names of this type
 ---@field resolvePlan fun(plannerState: SBJ__StrikePlannerState): table<string, any> The plan table generated operations are inserted into
 ---@field resolveDefaultInterval fun(config: SBJ__Config): number Strike interval used when a template carries none
 
@@ -1872,9 +1858,22 @@ function ScenEdit_DeleteMine(params) end
 ---@field details? SBJ__LogResult[] Complete rows nested under the operation row
 ---@field planName? string Name the wave or FSEM was inserted under; set when success is true
 
----Air-path outcome adding the wave timing rows emitted into a separate report
----@class SBJ__AirOperationProcessResult: SBJ__OperationProcessResult
----@field timing? SBJ__LogResult[] Complete rows for the separate timing report
+---What an ATO or FSEM builder hands DynamicPlan.process for one tick
+---DynamicPlan owns target evaluation, the no-target skip, the template copy and the
+---insert; the builder only fills the copy with aircraft or launchers.
+---@class SBJ__DynamicBuilder: table
+---@field operationType SBJ__OperationType Which pending operations, plan table and registry this tick serves
+---@field currentTime integer Scenario time for the observation window
+---@field retryableReasonSet table<string, true> Failure reasons that keep an operation pending inside the window; must include noTargetsReason
+---@field noTargetsReason string SKIP reason when no entry of the template has enough targets
+---@field noTargetsFields fun(template: table): table<string, any> Row fields for that SKIP
+---@field build fun(templateCopy: table, targetsByIndex: table<integer, string[]>): SBJ__DynamicPlanDraft|nil, SBJ__OperationProcessResult|nil Fill the copy; return a draft, or nil and the failure
+
+---A filled plan waiting for its generated name
+---@class SBJ__DynamicPlanDraft: table
+---@field fields table<string, any> Counters merged into the OK row
+---@field details? SBJ__LogResult[] Rows nested under the OK row
+---@field buildPlan fun(planName: string): table Builds the wave or matrix stored under the generated name
 
 ---Dynamic operations state managing intelligence-driven adaptive strike planning
 ---@class SBJ__DynamicOperationsState: table
@@ -1931,7 +1930,6 @@ function ScenEdit_DeleteMine(params) end
 
 ---Outcome of one OperationBatch.process tick
 ---@class SBJ__OperationBatchRunResult: table
----@field hasExecutedAny boolean True when at least one operation had its plan inserted
 ---@field entries SBJ__OperationBatchRunEntry[] One entry per operation that was due this tick
 
 ---Most recent batch's operations by type plus the next batch time
@@ -2435,19 +2433,11 @@ function ScenEdit_DeleteMine(params) end
 ---The free aircraft cache is local to the pass so a later tick never counts aircraft already committed
 ---@class SBJ__AtoPassContext: table
 ---@field config SBJ__Config Global configuration
----@field contacts CMO__Contact[] Sensor contacts for this pass
 ---@field freeAircraftCache table<string, table<number, integer>> Free aircraft per base GUID and DBID; mutated as packages are built
-
----Inputs for inserting one evaluated ATO wave
----@class SBJ__WaveInsertParams: table
----@field waveTemplate SBJ__WaveTemplate Template defining ATO wave and package configurations
----@field targetsByPackageIndex table<integer, string[]> Evaluated targets grouped by package index
----@field reconType string Reconnaissance type identifier used for wave naming
 
 ---Pass-scoped caches for launcher lookups within one execution pass
 ---Caches are local to prevent cross-tick stale data while building FSEMs
 ---@class SBJ__FsemPassContext: table
----@field contacts CMO__Contact[] Sensor contacts for this pass
 ---@field currentTime integer Game time captured at the start of this pass
 ---@field config SBJ__Config Scenario config, for launcher readiness
 ---@field launcherCache table<string, CMO__Unit|false> Launcher lookups resolved in this pass; false means "looked up and missing"
@@ -2500,12 +2490,6 @@ function ScenEdit_DeleteMine(params) end
 ---@field fleet SBJ__FleetDescriptor Fleet configuration of the zone
 ---@field shipSettings SBJ__AmphibiousFormationConfig Amphibious layout configuration
 ---@field ships table<SBJ__AmphibiousShipType, SBJ__AmphibShipDescriptor> Ship definitions
-
----Inputs for inserting one evaluated FSEM
----@class SBJ__MatrixInsertParams: table
----@field matrixTemplate SBJ__FireSupportExecutionMatrixTemplate Template defining FSEM structure
----@field targetsByTaskIndex table<integer, string[]> Evaluated targets keyed by FST index
----@field reconType string Reconnaissance type identifier used for FSEM naming
 
 ---Position emitter describing one opArea field and where to find its AREAS const
 ---@class SBJ__OpAreaPositionEmitter

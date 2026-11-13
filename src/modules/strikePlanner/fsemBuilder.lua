@@ -3,7 +3,6 @@ local Utils = require("src.utils.utils")
 local LogFormat = require("src.utils.logFormat")
 local MissileSystem = require("src.modules.missileSystem.init")
 local DynamicPlan = require("src.modules.strikePlanner.dynamicPlan")
-local OperationBatch = require("src.modules.strikePlanner.operationBatch")
 local constants = require("src.core.constants")
 
 local FsemBuilder = {}
@@ -13,23 +12,14 @@ local READINESS = constants.MISSILE_SYSTEM_READINESS
 -- Planner-side status; every other status is a missile system readiness.
 local ASSIGNED_STATUS = "assigned"
 
--- Single source for the counter keys and the order they appear in a log row.
-local READINESS_COUNT_ORDER = {
-  READINESS.READY,
-  ASSIGNED_STATUS,
-  READINESS.UNIT_NOT_FOUND,
-  READINESS.NO_STATE,
-  READINESS.NOT_HIDDEN,
-  READINESS.LOW_AMMO
-}
-
-local READINESS_COUNT_LOG_FIELD = {
-  [READINESS.READY] = "launcherAvailable",
-  [ASSIGNED_STATUS] = "launcherAssigned",
-  [READINESS.UNIT_NOT_FOUND] = "launcherNotFound",
-  [READINESS.NO_STATE] = "launcherContextNotFound",
-  [READINESS.NOT_HIDDEN] = "launcherBadState",
-  [READINESS.LOW_AMMO] = "launcherLowAmmo"
+-- Counted statuses with their log field, in the order they appear in a log row.
+local READINESS_COUNTERS = {
+  { status = READINESS.READY,          field = "launcherAvailable" },
+  { status = ASSIGNED_STATUS,          field = "launcherAssigned" },
+  { status = READINESS.UNIT_NOT_FOUND, field = "launcherNotFound" },
+  { status = READINESS.NO_STATE,       field = "launcherContextNotFound" },
+  { status = READINESS.NOT_HIDDEN,     field = "launcherBadState" },
+  { status = READINESS.LOW_AMMO,       field = "launcherLowAmmo" },
 }
 
 -- Failure reasons written straight into reason=<token>. INSUFFICIENT_TARGETS and
@@ -61,8 +51,8 @@ local NO_LAUNCHERS_FIELDS = { launchers = "none" }
 local function createReadinessCount()
   local readinessCount = {}
 
-  for _, status in ipairs(READINESS_COUNT_ORDER) do
-    readinessCount[status] = 0
+  for _, counter in ipairs(READINESS_COUNTERS) do
+    readinessCount[counter.status] = 0
   end
 
   return readinessCount
@@ -84,10 +74,10 @@ local function formatReadinessCount(readinessCount)
   local statusFields = {}
   local hasAnyCount = false
 
-  for _, status in ipairs(READINESS_COUNT_ORDER) do
-    local count = readinessCount[status] or 0
+  for _, counter in ipairs(READINESS_COUNTERS) do
+    local count = readinessCount[counter.status] or 0
     if count > 0 then
-      statusFields[READINESS_COUNT_LOG_FIELD[status]] = count
+      statusFields[counter.field] = count
       hasAnyCount = true
     end
   end
@@ -274,14 +264,14 @@ local function buildMatrix(matrixTemplate, matrixName, fireSupportTasks, created
   return matrix
 end
 
----Build an FSEM from the template and insert it into the fire support plan
+---Fill a matrix template copy with the tasks that have targets and free launchers
 ---@param plannerState SBJ__StrikePlannerState
----@param params SBJ__MatrixInsertParams
+---@param matrixTemplate SBJ__FireSupportExecutionMatrixTemplate Template copy owned by this attempt
+---@param targetsByTaskIndex table<integer, string[]>
 ---@param passCtx SBJ__FsemPassContext
----@return SBJ__OperationProcessResult # Outcome of the FSEM insertion attempt
-local function createAndInsertMatrixFromTemplate(plannerState, params, passCtx)
-  local matrixTemplate, targetsByTaskIndex = params.matrixTemplate, params.targetsByTaskIndex
-  local reconType = params.reconType
+---@return SBJ__DynamicPlanDraft|nil draft Matrix ready to insert, nil when no task survived
+---@return SBJ__OperationProcessResult|nil failure Why no matrix was built
+local function buildMatrixDraft(plannerState, matrixTemplate, targetsByTaskIndex, passCtx)
   local fireSupportTasks, readinessCount, launcherBlockedTaskCount = buildExecutableTasks(
     plannerState,
     matrixTemplate,
@@ -292,7 +282,7 @@ local function createAndInsertMatrixFromTemplate(plannerState, params, passCtx)
 
   if #fireSupportTasks == 0 then
     local isRetryable = launcherBlockedTaskCount > 0
-    return {
+    return nil, {
       success = false,
       tag = isRetryable and "SKIP" or "FAIL",
       reason = isRetryable and PROCESS_REASON.NO_AVAILABLE_LAUNCHERS or PROCESS_REASON.NO_VALID_TASKS,
@@ -300,50 +290,12 @@ local function createAndInsertMatrixFromTemplate(plannerState, params, passCtx)
     }
   end
 
-  -- Naming, insertion and registration happen in one call, so the generated name can
-  -- never go unregistered.
-  local planName = DynamicPlan.add(plannerState, {
-    operationType = "ground",
-    templateName = matrixTemplate.name,
-    reconType = reconType,
-    buildPlan = function(planName)
-      return buildMatrix(matrixTemplate, planName, fireSupportTasks, passCtx.currentTime)
+  return {
+    fields = statusFields,
+    buildPlan = function(matrixName)
+      return buildMatrix(matrixTemplate, matrixName, fireSupportTasks, passCtx.currentTime)
     end
-  })
-  return { success = true, tag = "OK", fields = statusFields, planName = planName }
-end
-
----Evaluate one ground operation and insert its FSEM when targets and launchers allow
----@param config SBJ__Config
----@param plannerState SBJ__StrikePlannerState
----@param batchedOp SBJ__BatchedOperation
----@param passCtx SBJ__FsemPassContext
----@return SBJ__OperationProcessResult # Outcome of the FSEM insertion attempt
-local function processGroundOperation(config, plannerState, batchedOp, passCtx)
-  local operation = batchedOp.operation
-  local reconType = batchedOp.operationBatch.type
-
-  local targetsByTaskIndex, targetQualifiedTaskCount = DynamicPlan.evaluateTargets(config, plannerState, {
-    contacts = passCtx.contacts,
-    operationType = "ground",
-    template = operation.template
-  })
-
-  if targetQualifiedTaskCount == 0 then
-    return {
-      success = false,
-      tag = "SKIP",
-      reason = PROCESS_REASON.INSUFFICIENT_TARGETS,
-      fields = NO_LAUNCHERS_FIELDS
-    }
-  end
-
-  local matrixTemplate = Utils.deepCopy(operation.template)
-  return createAndInsertMatrixFromTemplate(plannerState, {
-    matrixTemplate = matrixTemplate,
-    targetsByTaskIndex = targetsByTaskIndex,
-    reconType = reconType
-  }, passCtx)
+  }
 end
 
 -- ============================================================================
@@ -351,13 +303,12 @@ end
 -- ============================================================================
 
 ---Check whether an active matrix has exceeded the stale timeout
----Matrices without createdAt (legacy saves) never go stale.
 ---@param matrix SBJ__FireSupportExecutionMatrix
 ---@param currentTime integer
 ---@param staleAfterSec number
 ---@return boolean # True when the matrix age exceeds the timeout
 local function isMatrixStale(matrix, currentTime, staleAfterSec)
-  return matrix.createdAt ~= nil and (currentTime - matrix.createdAt) > staleAfterSec
+  return (currentTime - matrix.createdAt) > staleAfterSec
 end
 
 ---Retire active matrices that exceeded the stale timeout
@@ -392,17 +343,12 @@ end
 -- ============================================================================
 
 ---Retire stale FSEMs, then process recon-triggered ground operations and insert new FSEMs
----Retirement runs on every enabled tick. OperationBatch drives the observation window;
----this module only answers whether an FSEM can be inserted right now.
+---Retirement runs on every tick. DynamicPlan drives each operation through target
+---evaluation and insertion; this module only fills the matrix.
 ---@param config SBJ__Config
 ---@param plannerState SBJ__StrikePlannerState
 ---@param contacts CMO__Contact[]
----@return boolean # True if any ground operation was processed and executed, false if disabled or none ready
 function FsemBuilder.build(config, plannerState, contacts)
-  if not plannerState.dynamicOperations.enabled then
-    return false
-  end
-
   local currentTime = GameApi.ScenEdit_CurrentTime()
   local opReport = LogFormat.report(constants.TAGS.DYNAMIC_OPERATIONS, LOG_SCOPE, LOG_ACTION)
 
@@ -419,18 +365,19 @@ function FsemBuilder.build(config, plannerState, contacts)
   ---@type SBJ__FsemPassContext
   local passCtx = {
     config = config,
-    contacts = contacts,
     currentTime = currentTime,
     launcherCache = {},
     assignedLauncherNames = collectAssignedLauncherNames(plannerState)
   }
 
-  local result = OperationBatch.process(plannerState.dynamicOperations.reconTriggeredOperationBatches, "ground", {
+  local result = DynamicPlan.process(config, plannerState, contacts, {
+    operationType = "ground",
     currentTime = currentTime,
-    windowSec = config.red.recon.observationWindowSec,
     retryableReasonSet = RETRYABLE_REASON,
-    tryInsert = function(batchedOp)
-      return processGroundOperation(config, plannerState, batchedOp, passCtx)
+    noTargetsReason = PROCESS_REASON.INSUFFICIENT_TARGETS,
+    noTargetsFields = function() return NO_LAUNCHERS_FIELDS end,
+    build = function(matrixTemplate, targetsByTaskIndex)
+      return buildMatrixDraft(plannerState, matrixTemplate, targetsByTaskIndex, passCtx)
     end
   })
 
@@ -440,7 +387,6 @@ function FsemBuilder.build(config, plannerState, contacts)
 
   -- Retirement rows still have to reach the log on a tick with nothing to process.
   opReport.emit()
-  return result.hasExecutedAny
 end
 
 return FsemBuilder

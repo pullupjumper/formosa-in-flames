@@ -197,10 +197,10 @@ end
 ---@param batches SBJ__ReconTriggeredOperationBatch[]
 ---@param operationType SBJ__OperationType
 ---@param params SBJ__OperationBatchRunParams Tick inputs and the builder's insertion attempt
----@return SBJ__OperationBatchRunResult # Whether anything executed, plus one entry per attempted operation
+---@return SBJ__OperationBatchRunResult # One entry per attempted operation
 function OperationBatch.process(batches, operationType, params)
   ---@type SBJ__OperationBatchRunResult
-  local result = { hasExecutedAny = false, entries = {} }
+  local result = { entries = {} }
 
   for _, batchedOp in ipairs(filterOperationsByType(batches, operationType)) do
     local operationBatch = batchedOp.operationBatch
@@ -224,7 +224,6 @@ function OperationBatch.process(batches, operationType, params)
 
       if outcome.success then
         setOperationExecuted(operationBatch, operation, outcome.planName)
-        result.hasExecutedAny = true
       elseif params.retryableReasonSet[outcome.reason] then
         -- Retryable operations stay pending inside the window and re-report the
         -- blocking counters every tick, so the log shows what is holding them back.
@@ -348,11 +347,7 @@ function OperationBatch.findMostRecentSnapshot(batches)
     snapshot.mostRecentTime = mostRecentBatch.time
     if mostRecentBatch.operations then
       for _, operation in ipairs(mostRecentBatch.operations) do
-        if operation.type == "air" then
-          table.insert(snapshot.air, operation)
-        elseif operation.type == "ground" then
-          table.insert(snapshot.ground, operation)
-        end
+        table.insert(snapshot[operation.type], operation)
       end
     end
   end

@@ -209,8 +209,7 @@ function StrikePlanner.buildScheduleDebugData(config, saveData)
     windowSec = config.red.recon.observationWindowSec,
     airTaskingOrder = saveData.red.air.airTaskingOrder,
     fireSupportPlan = PersistentState.ground(saveData, constants.SIDES.RED).fireSupportPlan,
-    -- Saves from before generatedOperations was seeded lack it; see DynamicPlan
-    generatedOperations = saveData.red.dynamicOperations.generatedOperations or { air = {}, ground = {} },
+    generatedOperations = saveData.red.dynamicOperations.generatedOperations,
     currentTime = GameApi.ScenEdit_CurrentTime(),
   })
 end

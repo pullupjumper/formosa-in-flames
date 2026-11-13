@@ -8,18 +8,21 @@
 
 ## 概述
 
-一個 operation 從「排入 batch」到「計畫真的被插進去」或「被放棄」的整段過程，只有本模組會改寫 batch 內容。兩個建構器（[atoBuilder](atoBuilder.md)、[fsemBuilder](fsemBuilder.md)）縮成 adapter：它們只回答「現在能不能把這個 template 插進計畫」，不碰 batch 陣列、不判斷觀察窗、不標記 `executed`。[operationScheduler](operationScheduler.md) 則只透過 `add` 與四個查詢接觸 batch。
+一個 operation 從「排入 batch」到「計畫真的被插進去」或「被放棄」的整段過程，只有本模組會改寫 batch 內容。[dynamicPlan](dynamicPlan.md) 以 `tryInsert` 回答「現在能不能把這個 template 插進計畫」，兩個建構器（[atoBuilder](atoBuilder.md)、[fsemBuilder](fsemBuilder.md)）只透過 dynamicPlan 填入 template，都不碰 batch 陣列、不判斷觀察窗、不標記 `executed`。[operationScheduler](operationScheduler.md) 則只透過 `add` 與四個查詢接觸 batch。
 
 ```mermaid
 flowchart LR
     OS["operationScheduler"]
     OB["operationBatch"]
-    ATO["atoBuilder<br>tryInsert"]
-    FSEM["fsemBuilder<br>tryInsert"]
+    DP["dynamicPlan<br>tryInsert"]
+    ATO["atoBuilder"]
+    FSEM["fsemBuilder"]
 
     OS -->|add / isScheduled / isPending<br>findLatestExecuted / findMostRecentSnapshot| OB
-    OB -->|run| ATO
-    OB -->|run| FSEM
+    ATO -->|DynamicPlan.process| DP
+    FSEM -->|DynamicPlan.process| DP
+    DP -->|process| OB
+    OB -->|tryInsert| DP
 ```
 
 ---
@@ -30,16 +33,16 @@ flowchart LR
 
 ---
 
-## 執行：`run`
+## 執行：`process`
 
 `OperationBatch.process(batches, operationType, params)` 跑一個 tick。`params` 是 `SBJ__OperationBatchRunParams`：
 
 | 欄位 | 用途 |
 |---|---|
 | `currentTime` | 目前劇本時間 |
-| `windowSec` | 觀察窗長度，兩個建構器都傳 `config.red.recon.observationWindowSec` |
+| `windowSec` | 觀察窗長度，dynamicPlan 對 air 與 ground 都傳 `config.red.recon.observationWindowSec` |
 | `retryableReasonSet` | 哪些 `reason` 讓 operation 留在窗內重試 |
-| `tryInsert(batchedOp)` | 建構器的插入嘗試，回傳 `SBJ__OperationProcessResult` |
+| `tryInsert(batchedOp)` | dynamicPlan 的插入嘗試，回傳 `SBJ__OperationProcessResult` |
 
 ```mermaid
 flowchart TD
@@ -65,7 +68,7 @@ flowchart TD
     RETRY -->|否| ABANDON --> ENTRY
 ```
 
-回傳 `SBJ__OperationBatchRunResult`：`hasExecutedAny` 與 `entries[]`。每筆 entry 的 `fields` 已經合併 `operation=`、`batch=`、`reason=`、`state=`，建構器只要 `opReport.add(entry.tag, entry.fields, entry.outcome.details)`。
+回傳 `SBJ__OperationBatchRunResult`：每個到期 operation 一筆 `entries[]`。每筆 entry 的 `fields` 已經合併 `operation=`、`batch=`、`reason=`、`state=`，dynamicPlan 把結果原樣交回建構器，建構器只要 `opReport.add(entry.tag, entry.fields, entry.outcome.details)`。
 
 ### 觀察窗
 
@@ -110,13 +113,13 @@ flowchart TD
 | 函數 | 參數 | 回傳 |
 |---|---|---|
 | `add(batches, reconEntry, operations)` | `SBJ__ReconTriggeredOperationBatch[]`, `SBJ__ReconQueueEntry`, `SBJ__Operation[]` | 無 |
-| `run(batches, operationType, params)` | `SBJ__ReconTriggeredOperationBatch[]`, `SBJ__OperationType`, `SBJ__OperationBatchRunParams` | `SBJ__OperationBatchRunResult` |
+| `process(batches, operationType, params)` | `SBJ__ReconTriggeredOperationBatch[]`, `SBJ__OperationType`, `SBJ__OperationBatchRunParams` | `SBJ__OperationBatchRunResult` |
 | `isScheduled(batches, templateName, operationType)` | `SBJ__ReconTriggeredOperationBatch[]`, `string`, `string` | `boolean` |
 | `isPending(batches, templateName, operationType)` | 同上 | `boolean` |
 | `findLatestExecuted(batches, seriesPrefix, operationType)` | 同上，第二參數是以 `/` 結尾的系列前綴 | `SBJ__Operation\|nil` |
 | `findMostRecentSnapshot(batches)` | `SBJ__ReconTriggeredOperationBatch[]` | `SBJ__OperationBatchSnapshot` |
 
-觀察窗判定、篩選、標記、移除、`settleBatch` 都是私有函式，只能透過 `run` 觸發。
+觀察窗判定、篩選、標記、移除、`settleBatch` 都是私有函式，只能透過 `process` 觸發。
 
 ---
 
@@ -127,8 +130,8 @@ flowchart TD
 | 路徑 | 行為 |
 |---|---|
 | `reconTriggeredOperationBatches[]` | `add` 追加 |
-| `operation.executed` | `run` 在 `tryInsert` 成功時設為 `true` |
-| `batch.operations` | `run` 在放棄或逾時時移除該 operation |
+| `operation.executed` | `process` 在 `tryInsert` 成功時設為 `true` |
+| `batch.operations` | `process` 在放棄或逾時時移除該 operation |
 | `batch.executed` | `settleBatch` 在最後一個 operation 離開時設為 `true` |
 
 `findMostRecentSnapshot` 透過 `GameApi.ScenEdit_CurrentTime()` 讀時間；其餘函式不碰遊戲狀態。
@@ -138,7 +141,7 @@ flowchart TD
 ## 相關模組
 
 - [operationScheduler](operationScheduler.md) — 用 `add` 排入作戰、用查詢決定開首波還是推進
-- [atoBuilder](atoBuilder.md) — 以 `tryInsert` 回答「能不能插 ATO Wave」
-- [fsemBuilder](fsemBuilder.md) — 以 `tryInsert` 回答「能不能插 FSEM」
-- [dynamicPlan](dynamicPlan.md) — 建構器在 `tryInsert` 內用它命名、寫入、登記計畫
+- [dynamicPlan](dynamicPlan.md) — 呼叫 `process`，以 `tryInsert` 評估目標、填入 template、命名、寫入、登記計畫
+- [atoBuilder](atoBuilder.md) — 經 dynamicPlan 填入 ATO Wave
+- [fsemBuilder](fsemBuilder.md) — 經 dynamicPlan 填入 FSEM
 - [系統架構](README.md)

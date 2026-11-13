@@ -195,16 +195,6 @@ describe("FsemBuilder", function()
     -- Early Exit
     -- ============================================================================
 
-    it("should return false when dynamic operations are disabled", function()
-      local plannerState = {
-        dynamicOperations = {
-          enabled = false
-        }
-      }
-
-      assert.is_false(FsemBuilder.build(makeConfig(), plannerState, {}))
-    end)
-
     it("should return false when no ground operations are available", function()
       local airOperation = { type = "air", executed = false, template = { name = "AIR/1" } }
       local plannerState = makePlannerState({
@@ -214,7 +204,7 @@ describe("FsemBuilder", function()
       stub(GameApi, "ScenEdit_CurrentTime").returns(1000)
       stub(Utils, "parseDatetimeToTimestamp").returns(1000)
 
-      assert.is_false(FsemBuilder.build(makeConfig(), plannerState, {}))
+      FsemBuilder.build(makeConfig(), plannerState, {})
       -- The air operation is not ours to touch, and a quiet tick logs nothing
       assert.is_false(airOperation.executed)
       assert.stub(logStub).was_not.called()
@@ -235,7 +225,7 @@ describe("FsemBuilder", function()
       stub(Utils, "parseDatetimeToTimestamp").returns(50)
       reconEntry.operations = { operation }
 
-      assert.is_false(FsemBuilder.build(makeConfig(), plannerState, {}))
+      FsemBuilder.build(makeConfig(), plannerState, {})
       assert.is_false(operation.executed)
     end)
 
@@ -263,9 +253,7 @@ describe("FsemBuilder", function()
         reconEntry.operations = { operation }
         stub(GameApi, "ScenEdit_GetUnit").returns(makeGameUnit("Battery-1"))
 
-        local result = FsemBuilder.build(makeConfig(), plannerState, {})
-
-        assert.is_true(result)
+        FsemBuilder.build(makeConfig(), plannerState, {})
         assert.is_true(plannerState.dynamicOperations.generatedOperations.ground["TEST-OP/1/DYN-SAT-01"])
         assert.is_true(operation.executed)
         assert.are.equal("TEST-OP/1/DYN-SAT-01", operation.planName)
@@ -315,7 +303,7 @@ describe("FsemBuilder", function()
 
         reconEntry.operations = { operation }
 
-        assert.is_false(FsemBuilder.build(makeConfig(), plannerState, {}))
+        FsemBuilder.build(makeConfig(), plannerState, {})
         -- Observation window: insufficient targets keeps operation in schedule for retry
         assert.is_false(operation.executed)
       end)
@@ -331,6 +319,7 @@ describe("FsemBuilder", function()
           fireSupportPlan = {
             ["EXISTING-FSEM"] = {
               isFinished = false,
+              createdAt = 1000,
               isActivated = true,
               fireSupportTasks = {
                 { isFinished = false, launcherNames = { "Battery-1" } }
@@ -342,7 +331,7 @@ describe("FsemBuilder", function()
 
         reconEntry.operations = { operation }
 
-        assert.is_false(FsemBuilder.build(makeConfig(), plannerState, {}))
+        FsemBuilder.build(makeConfig(), plannerState, {})
         assert.is_nil(next(plannerState.dynamicOperations.generatedOperations.ground))
       end)
 
@@ -354,7 +343,7 @@ describe("FsemBuilder", function()
         reconEntry.operations = { operation }
         stub(GameApi, "ScenEdit_GetUnit").returns(nil)
 
-        assert.is_false(FsemBuilder.build(makeConfig(), plannerState, {}))
+        FsemBuilder.build(makeConfig(), plannerState, {})
         assert.is_nil(next(plannerState.dynamicOperations.generatedOperations.ground))
       end)
 
@@ -369,7 +358,7 @@ describe("FsemBuilder", function()
         reconEntry.operations = { operation }
         stub(GameApi, "ScenEdit_GetUnit").returns(makeGameUnit("Battery-1"))
 
-        assert.is_false(FsemBuilder.build(makeConfig(), plannerState, {}))
+        FsemBuilder.build(makeConfig(), plannerState, {})
         assert.is_nil(next(plannerState.dynamicOperations.generatedOperations.ground))
       end)
 
@@ -386,7 +375,7 @@ describe("FsemBuilder", function()
         reconEntry.operations = { operation }
         stub(GameApi, "ScenEdit_GetUnit").returns(makeGameUnit("Battery-1"))
 
-        assert.is_false(FsemBuilder.build(makeConfig(), plannerState, {}))
+        FsemBuilder.build(makeConfig(), plannerState, {})
         assert.is_nil(next(plannerState.dynamicOperations.generatedOperations.ground))
       end)
 
@@ -398,7 +387,7 @@ describe("FsemBuilder", function()
         reconEntry.operations = { operation }
         stub(GameApi, "ScenEdit_GetUnit").returns(makeGameUnit("Battery-1", 1))
 
-        assert.is_false(FsemBuilder.build(makeConfig(), plannerState, {}))
+        FsemBuilder.build(makeConfig(), plannerState, {})
         assert.is_nil(next(plannerState.dynamicOperations.generatedOperations.ground))
       end)
 
@@ -428,8 +417,7 @@ describe("FsemBuilder", function()
         reconEntry.operations = { operation }
         stub(GameApi, "ScenEdit_GetUnit").returns(makeGameUnit("Battery-1"))
 
-        local result = FsemBuilder.build(makeConfig(), plannerState, {})
-        assert.is_true(result)
+        FsemBuilder.build(makeConfig(), plannerState, {})
         assert.is_table(plannerState.ground.fireSupportPlan["TEST-OP/1/DYN-SAT-01"])
       end)
 
@@ -457,8 +445,7 @@ describe("FsemBuilder", function()
         reconEntry.operations = { operation }
         stub(GameApi, "ScenEdit_GetUnit").invokes(makeGameUnit)
 
-        local result = FsemBuilder.build(makeConfig(), plannerState, {})
-        assert.is_true(result)
+        FsemBuilder.build(makeConfig(), plannerState, {})
         local fsem = plannerState.ground.fireSupportPlan["TEST-OP/1/DYN-SAT-01"]
         assert.is_table(fsem)
         assert.are.same({ "Battery-1", "Battery-3" }, fsem.fireSupportTasks[1].launcherNames)
@@ -487,8 +474,7 @@ describe("FsemBuilder", function()
         reconEntry.operations = { operation }
         stub(GameApi, "ScenEdit_GetUnit").returns(makeGameUnit("Battery-1"))
 
-        local result = FsemBuilder.build(makeConfig(), plannerState, {})
-        assert.is_true(result)
+        FsemBuilder.build(makeConfig(), plannerState, {})
         local fsem = plannerState.ground.fireSupportPlan["TEST-OP/1/DYN-SAT-01"]
         assert.is_table(fsem)
         assert.are.equal(1, #fsem.fireSupportTasks)
@@ -529,7 +515,7 @@ describe("FsemBuilder", function()
         reconEntry.operations = { operation }
         local getUnitStub = stub(GameApi, "ScenEdit_GetUnit").invokes(makeGameUnit)
 
-        assert.is_true(FsemBuilder.build(makeConfig(), plannerState, {}))
+        FsemBuilder.build(makeConfig(), plannerState, {})
         assert.are.equal(1, countLookups(getUnitStub, "Battery-1"))
         assert.are.equal(1, countLookups(getUnitStub, "Battery-2"))
       end)
@@ -556,7 +542,7 @@ describe("FsemBuilder", function()
         reconEntry.operations = { firstOperation, secondOperation }
         local getUnitStub = stub(GameApi, "ScenEdit_GetUnit").invokes(makeGameUnit)
 
-        assert.is_true(FsemBuilder.build(makeConfig(), plannerState, {}))
+        FsemBuilder.build(makeConfig(), plannerState, {})
         -- Only the first operation gets Battery-1; the second sees it as already assigned.
         assert.is_true(firstOperation.executed)
         assert.is_false(secondOperation.executed)
@@ -626,8 +612,7 @@ describe("FsemBuilder", function()
           reconEntry2.operations = { operation2 }
         stub(GameApi, "ScenEdit_GetUnit").invokes(makeGameUnit)
 
-        local result = FsemBuilder.build(makeConfig(), plannerState, {})
-        assert.is_true(result)
+        FsemBuilder.build(makeConfig(), plannerState, {})
         assert.is_table(plannerState.ground.fireSupportPlan["GOOD-OP/1/DYN-SAT-01"])
         -- operation1 (success) marks executed; operation2 (insufficient targets) stays pending
         assert.is_true(operation1.executed)
@@ -675,7 +660,7 @@ describe("FsemBuilder", function()
         stub(Utils, "parseDatetimeToTimestamp").returns(1000)
         reconEntry.operations = { operation }
 
-        assert.is_false(FsemBuilder.build(makeConfig(), plannerState, {}))
+        FsemBuilder.build(makeConfig(), plannerState, {})
         assert.is_false(operation.executed)
         assert.stub(logStub).was_not.called()
       end)
@@ -694,7 +679,7 @@ describe("FsemBuilder", function()
         stub(Utils, "parseDatetimeToTimestamp").returns(triggerTime)
         reconEntry.operations = { operation }
 
-        assert.is_false(FsemBuilder.build(config, plannerState, {}))
+        FsemBuilder.build(config, plannerState, {})
         assert.is_false(operation.executed)
         assert.are.equal(0, #reconEntry.operations)
         -- Emptying the batch closes it, so it stops being scanned altogether
@@ -715,7 +700,7 @@ describe("FsemBuilder", function()
         stub(TargetingProcess, "processTargets").returns({})
         reconEntry.operations = { operation }
 
-        assert.is_false(FsemBuilder.build(makeConfig(), plannerState, {}))
+        FsemBuilder.build(makeConfig(), plannerState, {})
         assert.is_false(operation.executed)
       end)
 
@@ -735,7 +720,7 @@ describe("FsemBuilder", function()
         reconEntry.operations = { operation }
         stub(GameApi, "ScenEdit_GetUnit").returns(makeGameUnit("Battery-1"))
 
-        assert.is_false(FsemBuilder.build(makeConfig(), plannerState, {}))
+        FsemBuilder.build(makeConfig(), plannerState, {})
         assert.is_false(operation.executed)
       end)
 
@@ -773,14 +758,14 @@ describe("FsemBuilder", function()
         stub(GameApi, "ScenEdit_GetUnit").returns(makeGameUnit("Battery-1"))
 
         -- Tick 1: insufficient targets, stays pending
-        assert.is_false(FsemBuilder.build(makeConfig(), plannerState, {}))
+        FsemBuilder.build(makeConfig(), plannerState, {})
         assert.is_false(operation.executed)
 
         -- Tick 2: targets accumulated, FSEM inserted
         processTargetsStub:revert()
         stub(TargetingProcess, "processTargets").returns({ "TGT-1", "TGT-2" })
 
-        assert.is_true(FsemBuilder.build(makeConfig(), plannerState, {}))
+        FsemBuilder.build(makeConfig(), plannerState, {})
         assert.is_true(operation.executed)
         assert.is_table(plannerState.ground.fireSupportPlan["TEST-OP/1/DYN-SAT-01"])
       end)
@@ -800,7 +785,7 @@ describe("FsemBuilder", function()
           isActivated = true,
           isFinished = false,
           allLaunchersInPosition = false,
-          createdAt = nil,
+          createdAt = 1000,
           fireSupportTasks = {
             {
               name = "FST-HELD",
@@ -845,7 +830,7 @@ describe("FsemBuilder", function()
         stub(TargetingProcess, "processTargets").returns({ "TGT-1" })
         stub(GameApi, "ScenEdit_GetUnit").returns(makeGameUnit("Battery-1"))
 
-        assert.is_false(FsemBuilder.build(config, plannerState, {}))
+        FsemBuilder.build(config, plannerState, {})
         assert.is_false(matrix.isFinished)
         -- Battery-1 still assigned: no new FSEM built, operation stays pending for retry
         assert.are.equal(1, countMatrices(plannerState.ground.fireSupportPlan))
@@ -873,7 +858,7 @@ describe("FsemBuilder", function()
         stub(GameApi, "ScenEdit_GetUnit").returns(makeGameUnit("Battery-1"))
 
         -- Tick 1: first operation builds an FSEM holding Battery-1
-        assert.is_true(FsemBuilder.build(config, plannerState, {}))
+        FsemBuilder.build(config, plannerState, {})
         local firstFsem = plannerState.ground.fireSupportPlan["TEST-OP/1/DYN-SAT-01"]
         assert.is_table(firstFsem)
         assert.are.equal(1000, firstFsem.createdAt)
@@ -881,13 +866,13 @@ describe("FsemBuilder", function()
 
         -- Tick 2 (not yet stale): competing operation stays blocked on Battery-1
         currentTimeStub.returns(1000 + staleAfterSec)
-        assert.is_false(FsemBuilder.build(config, plannerState, {}))
+        FsemBuilder.build(config, plannerState, {})
         assert.is_false(firstFsem.isFinished)
         assert.is_nil(plannerState.ground.fireSupportPlan["TEST-OP/1/DYN-SAT-02"])
 
         -- Tick 3 (stale): FSEM retired, Battery-1 released and re-assigned
         currentTimeStub.returns(1000 + staleAfterSec + 1)
-        assert.is_true(FsemBuilder.build(config, plannerState, {}))
+        FsemBuilder.build(config, plannerState, {})
         assert.is_true(firstFsem.isFinished)
         assert.is_true(operation2.executed)
         local secondFsem = plannerState.ground.fireSupportPlan["TEST-OP/1/DYN-SAT-02"]
@@ -916,7 +901,7 @@ describe("FsemBuilder", function()
 
         stub(GameApi, "ScenEdit_CurrentTime").returns(currentTime)
 
-        assert.is_false(FsemBuilder.build(config, plannerState, {}))
+        FsemBuilder.build(config, plannerState, {})
         assert.is_true(matrix.isFinished)
         -- Retired, not deleted: the matrix stays in the FSP for name uniqueness checks
         assert.are.equal(1, countMatrices(plannerState.ground.fireSupportPlan))
@@ -925,29 +910,6 @@ describe("FsemBuilder", function()
         assert.is_true(hasLogCall("%[WARN%]"))
         assert.is_true(hasLogCall("matrix=STALE%-FSEM"))
         assert.is_true(hasLogCall("reason=fsem_stale_timeout"))
-      end)
-
-      it("should never retire matrices without createdAt", function()
-        local config = makeConfig()
-        local farFuture = 1000 + config.red.recon.fsemStaleAfterSec * 10
-
-        local operation = makeOperation()
-        local reconEntry = makeReconEntry()
-        reconEntry.operations = { operation }
-        local matrix = makeActiveMatrix({ createdAt = nil })
-        local plannerState = makePlannerState({
-          fireSupportPlan = { [matrix.name] = matrix },
-          reconTriggeredOperationBatches = { reconEntry }
-        })
-
-        stub(GameApi, "ScenEdit_CurrentTime").returns(farFuture)
-        stub(Utils, "parseDatetimeToTimestamp").returns(farFuture)
-        stub(TargetingProcess, "processTargets").returns({ "TGT-1" })
-        stub(GameApi, "ScenEdit_GetUnit").returns(makeGameUnit("Battery-1"))
-
-        assert.is_false(FsemBuilder.build(config, plannerState, {}))
-        assert.is_false(matrix.isFinished)
-        assert.are.equal(1, countMatrices(plannerState.ground.fireSupportPlan))
       end)
 
       it("should stamp stowStartTime on deployed units when retiring, skipping SAM and existing countdowns", function()
@@ -1038,7 +1000,8 @@ describe("FsemBuilder", function()
           }
         }
 
-        assert.is_false(FsemBuilder.build(makeConfig(), plannerStateWithEmptyFSP, {}))
+        FsemBuilder.build(makeConfig(), plannerStateWithEmptyFSP, {})
+        assert.is_nil(next(plannerStateWithEmptyFSP.ground.fireSupportPlan))
 
         local operation2 = makeOperation()
         local reconEntry2 = makeReconEntry()
@@ -1051,7 +1014,8 @@ describe("FsemBuilder", function()
           }
         }
 
-        assert.is_false(FsemBuilder.build(makeConfig(), plannerStateWithAnotherEmptyFSP, {}))
+        FsemBuilder.build(makeConfig(), plannerStateWithAnotherEmptyFSP, {})
+        assert.is_nil(next(plannerStateWithAnotherEmptyFSP.ground.fireSupportPlan))
       end)
     end)
   end)
