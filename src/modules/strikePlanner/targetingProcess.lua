@@ -44,6 +44,12 @@ local BDA_STATUS = {
   HEAVY_DAMAGE = "Heavy damage",
 }
 
+---SBJ__AirfieldPatternConfig fields that mark a contact as an airfield facility
+local AIRFIELD_PATTERN_KEYS = {
+  "runwayPattern", "taxiwayPattern", "shelterPattern", "hangarPattern",
+  "tarmacPattern", "helipadPattern", "ammoBunkerPattern", "ammoRevetmentPattern",
+}
+
 ---Standalone target matching rules: { patternKey, subKey, category }
 local STANDALONE_TARGET_RULES = {
   { patternKey = "radar", subKey = "radarPattern",    category = TARGET_CATEGORY.ISR },
@@ -104,16 +110,26 @@ local function removeAll(list)
   end
 end
 
+---Check if description matches any of the patterns named by keys
+---@param description string
+---@param patterns table<string, string>
+---@param keys string[]
+---@return boolean
+local function matchesAnyPattern(description, patterns, keys)
+  for _, key in ipairs(keys) do
+    if string.find(description, patterns[key]) then
+      return true
+    end
+  end
+  return false
+end
+
 ---Initialize location map for bases or ports from contacts
 ---@param contacts CMO__Contact[]
 ---@param locationNames string[]
 ---@return table<string, CMO__Location> # Map of location names to coordinates
 local function buildLocationMap(contacts, locationNames)
   local locationMap = {}
-
-  for _, name in ipairs(locationNames) do
-    locationMap[name] = nil
-  end
 
   for _, contact in ipairs(contacts) do
     for _, name in ipairs(locationNames) do
@@ -134,17 +150,7 @@ end
 ---@param patterns SBJ__AirfieldPatternConfig
 ---@return SBJ__TargetEntry|nil # Target entry or nil if no match
 local function findAirfieldTarget(contact, baseLocationMap, threshold, patterns)
-  local isAirfieldFacility =
-      string.find(contact.type_description, patterns.runwayPattern) or
-      string.find(contact.type_description, patterns.taxiwayPattern) or
-      string.find(contact.type_description, patterns.shelterPattern) or
-      string.find(contact.type_description, patterns.hangarPattern) or
-      string.find(contact.type_description, patterns.tarmacPattern) or
-      string.find(contact.type_description, patterns.helipadPattern) or
-      string.find(contact.type_description, patterns.ammoBunkerPattern) or
-      string.find(contact.type_description, patterns.ammoRevetmentPattern)
-
-  if not isAirfieldFacility then
+  if not matchesAnyPattern(contact.type_description, patterns, AIRFIELD_PATTERN_KEYS) then
     return nil
   end
 
@@ -228,29 +234,14 @@ function TargetingProcess.findTargets(sideName, scanConfig, targetlist)
   local portLocationMap = buildLocationMap(contacts, scanConfig.bluePorts)
   removeAll(targetlist)
 
+  local categories = scanConfig.targetCategories
   for _, contact in ipairs(contacts) do
-    local target = nil
-
-    target = findAirfieldTarget(contact, baseLocationMap, threshold,
-      scanConfig.targetCategories.airfield)
-    if target then
-      table.insert(targetlist, target)
-      goto continue
-    end
-
-    target = findPortTarget(contact, portLocationMap, threshold,
-      scanConfig.targetCategories.port)
-    if target then
-      table.insert(targetlist, target)
-      goto continue
-    end
-
-    target = findStandaloneTarget(contact.type_description, contact.guid, scanConfig.targetCategories)
+    local target = findAirfieldTarget(contact, baseLocationMap, threshold, categories.airfield) or
+        findPortTarget(contact, portLocationMap, threshold, categories.port) or
+        findStandaloneTarget(contact.type_description, contact.guid, categories)
     if target then
       table.insert(targetlist, target)
     end
-
-    ::continue::
   end
 
   Logger.log(constants.TAGS.TARGETING_PROCESS, LogFormat.line("OK", {
@@ -265,16 +256,24 @@ end
 -- Contact Filtering
 -- ============================================================================
 
----Filter contacts matching predicate within target areas
----@param contacts CMO__Contact[]
----@param areas string[][]
----@param predicate fun(contact: CMO__Contact): boolean Matching predicate (may have side effects)
+---Check if a contact was detected recently enough to strike
+---@param contact CMO__Contact
+---@param maxAge number Maximum acceptable contact age in seconds
+---@return boolean
+local function isFresh(contact, maxAge)
+  local detections = contact.lastDetections
+  return detections ~= nil and detections[1].age <= maxAge
+end
+
+---Filter fresh contacts matching predicate within the target areas
+---@param params SBJ__FilterParams
+---@param predicate fun(contact: CMO__Contact): boolean
 ---@return string[] # GUIDs of matching contacts
-local function filterContactsInAreas(contacts, areas, predicate)
+local function filterContactsInAreas(params, predicate)
   local results = {}
-  for _, area in ipairs(areas) do
-    for _, contact in ipairs(contacts) do
-      if predicate(contact) and contact:inArea(area) then
+  for _, area in ipairs(params.areas) do
+    for _, contact in ipairs(params.contacts) do
+      if predicate(contact) and isFresh(contact, params.contactAge) and contact:inArea(area) then
         table.insert(results, contact.guid)
       end
     end
@@ -282,64 +281,57 @@ local function filterContactsInAreas(contacts, areas, predicate)
   return results
 end
 
+---@param contact CMO__Contact
+---@return boolean
+local function isMobileFacility(contact)
+  return contact.typed == constants.CONTACT_TYPES.FACILITY_MOBILE
+end
+
 ---Find ground targets (infantry or mobile vehicles) within specified areas
----Marks matched contacts with hostile posture; filters out contacts older than contactAge
+---Marks every mobile facility contact hostile, in or out of the areas
 ---@param params SBJ__FilterParams
 ---@return string[] # Array of ground unit GUIDs found in target areas
 local function findGroundTargets(params)
-  local contactAge = params.task.target.contactAge
-  return filterContactsInAreas(params.contacts, params.task.target.areas, function(contact)
-    if contact.typed ~= constants.CONTACT_TYPES.FACILITY_MOBILE then
-      return false
+  for _, contact in ipairs(params.contacts) do
+    if isMobileFacility(contact) then
+      contact.posture = "H"
     end
-    contact.posture = "H"
-    return contact.lastDetections ~= nil
-        and contact.lastDetections[1].age <= contactAge
-  end)
+  end
+  return filterContactsInAreas(params, isMobileFacility)
 end
 
 ---Find airborne early warning aircraft (P-3C, E-2K) within specified areas
 ---@param params SBJ__FilterParams
 ---@return string[] # Array of airborne early warning aircraft GUIDs
 local function findAirborne(params)
-  local contactAge = params.task.target.contactAge
-  return filterContactsInAreas(params.contacts, params.task.target.areas, function(contact)
+  return filterContactsInAreas(params, function(contact)
     if not contact.emissions or not contact.emissions[1] then
       return false
     end
     return AEW_SENSOR_DBIDS[contact.emissions[1].sensor_dbid] ~= nil
         and contact.typed == constants.CONTACT_TYPES.AIR
-        and contact.lastDetections ~= nil
-        and contact.lastDetections[1].age <= contactAge
   end)
 end
 
 ---Analyze radar emissions to identify SAM systems
----Detects Taiwanese SAM radar emissions (TK-3, TK-2, PAC-3, TC-2) within contact age limit
+---Detects Taiwanese SAM radar emissions (TK-3, TK-2, PAC-3, TC-2)
 ---@param params SBJ__FilterParams
 ---@return string[] # Array of SAM system GUIDs with active radar emissions
 local function evaluateEmissions(params)
-  local contactAge = params.task.target.contactAge
-  return filterContactsInAreas(params.contacts, params.task.target.areas, function(contact)
+  return filterContactsInAreas(params, function(contact)
     if not contact.emissions or not contact.emissions[1] then
       return false
     end
     return SAM_SENSOR_DBIDS[contact.emissions[1].sensor_dbid] ~= nil
-        and contact.lastDetections ~= nil
-        and contact.lastDetections[1].age <= contactAge
   end)
 end
 
 ---Find Command and Control (C2) facilities
----Identifies ROCC and TAAOC command centers within target areas, filtered by contactAge
+---Identifies ROCC and TAAOC command centers within target areas
 ---@param params SBJ__FilterParams
 ---@return string[] # Array of C2 facility GUIDs (ROCC/TAAOC)
 local function findC2(params)
-  local contactAge = params.task.target.contactAge
-  return filterContactsInAreas(params.contacts, params.task.target.areas, function(contact)
-    if not contact.lastDetections or contact.lastDetections[1].age > contactAge then
-      return false
-    end
+  return filterContactsInAreas(params, function(contact)
     for _, pattern in ipairs(C2_PATTERNS) do
       if string.find(contact.type_description, pattern) then
         return true
@@ -350,18 +342,11 @@ local function findC2(params)
 end
 
 ---Find naval targets (ships) within specified areas
----Identifies naval contacts within contact age limit
 ---@param params SBJ__FilterParams
 ---@return string[] # Array of naval target GUIDs
 local function findNavalTargets(params)
-  local contacts = params.contacts
-  local task = params.task
-  local contactAge = task.target.contactAge
-
-  return filterContactsInAreas(contacts, task.target.areas, function(contact)
+  return filterContactsInAreas(params, function(contact)
     return contact.typed == constants.CONTACT_TYPES.SURFACE
-        and contact.lastDetections ~= nil
-        and contact.lastDetections[1].age <= contactAge
   end)
 end
 
@@ -405,22 +390,9 @@ end
 ---@param params SBJ__FilterParams
 ---@return string[] # Array of target GUIDs near radio sources
 local function findRadioDirection(params)
-  local contacts = params.contacts
-  local transmissionMap = params.transmissions
-  local task = params.task
-  local config = params.config
-  local targets = {}
-  local mobileTargets = findGroundTargets({ contacts = contacts, task = task })
-  local c2Targets = findC2({ contacts = contacts, task = task })
-
-  if not config or not transmissionMap then
-    return {}
-  end
-
-  Utils.addAll(targets, mobileTargets)
-  Utils.addAll(targets, c2Targets)
-  local radioSource = filterTargetsWithinRangeOfRadioSource(config, transmissionMap, targets)
-  return radioSource
+  local candidates = findGroundTargets(params)
+  Utils.addAll(candidates, findC2(params))
+  return filterTargetsWithinRangeOfRadioSource(params.config, params.transmissions, candidates)
 end
 
 -- ============================================================================
@@ -448,35 +420,27 @@ local function evaluateTarget(target, contactAge, isFirstWave)
     return #actualUnit.embarkedUnits.Aircraft > 0
   end
 
-  local BDA = target.BDA
-  if not BDA or BDA.STRUCTURAL == BDA_STATUS.HEAVY_DAMAGE then
+  local bda = target.BDA
+  if not bda or bda.STRUCTURAL == BDA_STATUS.HEAVY_DAMAGE then
     return false
   end
 
-  local detections = target.lastDetections
-  if not detections or detections[1].age > contactAge then
-    return false
-  end
-
-  return true
+  return isFresh(target, contactAge)
 end
 
 ---Assess target damage status (Battle Damage Assessment)
 ---Filters target list based on BDA, excluding heavily damaged targets (unless first wave)
----@param task SBJ__Task
+---@param guids string[] Candidate target contact GUIDs
+---@param contactAge number Maximum acceptable contact age in seconds
 ---@param isFirstWave boolean If true, includes all targets; if false, filters by damage status
 ---@return string[] # Array of target GUIDs that passed BDA evaluation
-local function evaluateTargetsDamage(task, isFirstWave)
+local function evaluateTargetsDamage(guids, contactAge, isFirstWave)
   local evaluatedTargetlist = {}
 
-  if type(task.target.list) ~= "table" or #task.target.list == 0 then
-    return evaluatedTargetlist
-  end
-
-  for _, guid in ipairs(task.target.list) do
+  for _, guid in ipairs(guids) do
     local actualTarget = GameApi.ScenEdit_GetContact(constants.SIDES.RED, guid)
 
-    if actualTarget and evaluateTarget(actualTarget, task.target.contactAge, isFirstWave) then
+    if actualTarget and evaluateTarget(actualTarget, contactAge, isFirstWave) then
       table.insert(evaluatedTargetlist, actualTarget.guid)
     end
   end
@@ -526,11 +490,11 @@ local FILTERS = {
   findInfantry = findGroundTargets,
   findAirborne = findAirborne,
   evaluateEmissions = evaluateEmissions,
-  findMobileTargets = findGroundTargets,
   findNavalTargets = findNavalTargets,
   findC2 = findC2,
   findRadioDirection = findRadioDirection,
 }
+
 
 ---Build the recon tracking request a filter's results call for
 ---Only resolves the target; whether a UAV is actually sent is up to Recon.trackTargets.
@@ -559,22 +523,13 @@ end
 ---@param targetConfig SBJ__TargetTemplate
 ---@return SBJ__FilterParams # Filter parameters for filter functions
 local function buildFilterParams(config, plannerState, contacts, targetConfig)
-  ---@type SBJ__FilterParams
-  local params = {
+  return {
     contacts = contacts,
-    task = {
-      target = {
-        list = {},
-        areas = targetConfig.areas,
-        contactAge = targetConfig.contactAge,
-        minTargetCount = targetConfig.minTargetCount or 1
-      }
-    },
+    areas = targetConfig.areas,
+    contactAge = targetConfig.contactAge,
     config = config,
     transmissions = plannerState.transmissions,
   }
-
-  return params
 end
 
 ---Process dynamic targets using filter functions
@@ -596,13 +551,18 @@ local function processDynamicTargets(config, plannerState, contacts, targetConfi
 
   for _, filterName in ipairs(filterNames) do
     local targetingFunction = FILTERS[filterName]
+
     if targetingFunction then
       local targets = targetingFunction(filterParams)
+
       if targets and #targets > 0 then
+
         local request = buildTrackingRequest(filterParams, filterName, targets)
+
         if request then
           table.insert(trackingRequests, request)
         end
+
         Utils.addAll(strikeTargets, targets)
       end
     else
@@ -623,23 +583,8 @@ local function processFixedTargets(plannerState, targetConfig, isFirstWave)
     return {}
   end
 
-  local filteredTargets = TargetingProcess.filterTargetsByTypeAndBase(
-    plannerState.targetlist,
-    targetConfig.objs
-  )
-  if not filteredTargets or #filteredTargets == 0 then
-    return {}
-  end
-
-  ---@type SBJ__Task
-  local task = {
-    target = {
-      list = filteredTargets,
-      contactAge = targetConfig.contactAge,
-      minTargetCount = targetConfig.minTargetCount
-    }
-  }
-  return evaluateTargetsDamage(task, isFirstWave) or {}
+  local candidates = TargetingProcess.filterTargetsByTypeAndBase(plannerState.targetlist, targetConfig.objs)
+  return evaluateTargetsDamage(candidates, targetConfig.contactAge, isFirstWave)
 end
 
 -- ============================================================================
@@ -656,10 +601,6 @@ end
 ---@return SBJ__TrackingRequestEntry[] trackingRequests Recon tracking the targets call for; always empty for fixed targets
 function TargetingProcess.processTargets(config, plannerState, params, opts)
   local targetConfig = params.targetConfig
-  if not targetConfig then
-    return {}, {}
-  end
-
   if type(targetConfig.filterNames) == "table" and #targetConfig.filterNames > 0 then
     return processDynamicTargets(config, plannerState, params.contacts, targetConfig)
   end

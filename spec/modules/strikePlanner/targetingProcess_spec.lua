@@ -495,6 +495,21 @@ describe("TargetingProcess", function()
       assert.are.equal("H", contact.posture)
     end)
 
+    it("should set posture to H for mobile contacts outside the areas", function()
+      local contact = makeContact({
+        guid = "infantry-outside",
+        typed = 8,
+        lastDetections = { { age = 100 } },
+        inArea = function() return false end,
+      })
+      local task = makeTask({ areas = { { "area-1" } } })
+
+      local result = runFilter("findInfantry", { contacts = { contact }, task = task })
+
+      assert.are.equal(0, #result)
+      assert.are.equal("H", contact.posture)
+    end)
+
     it("should not return contacts with non-infantry typed value", function()
       local contact = makeContact({
         guid = "ship-001",
@@ -826,81 +841,6 @@ describe("TargetingProcess", function()
   end)
 
   -- ============================================================================
-  -- findMobileTargets
-  -- ============================================================================
-
-  describe("findMobileTargets", function()
-    it("should return guids of ground mobile contacts in area", function()
-      local contact = makeContact({
-        guid = "mobile-001",
-        typed = 8,
-        lastDetections = { { age = 100 } },
-        inArea = function() return true end,
-      })
-      local task = makeTask({ areas = { { "area-1" } } })
-
-      local result = runFilter("findMobileTargets", { contacts = { contact }, task = task })
-
-      assert.are.equal(1, #result)
-      assert.are.equal("mobile-001", result[1])
-    end)
-
-    it("should set posture to H for found mobile targets", function()
-      local contact = makeContact({
-        guid = "mobile-002",
-        typed = 8,
-        lastDetections = { { age = 100 } },
-        inArea = function() return true end,
-      })
-      local task = makeTask({ areas = { { "area-1" } } })
-
-      runFilter("findMobileTargets", { contacts = { contact }, task = task })
-
-      assert.are.equal("H", contact.posture)
-    end)
-
-    it("should not return non-ground contacts", function()
-      local contact = makeContact({
-        guid = "air-001",
-        typed = 0,
-        inArea = function() return true end,
-      })
-      local task = makeTask({ areas = { { "area-1" } } })
-
-      local result = runFilter("findMobileTargets", { contacts = { contact }, task = task })
-
-      assert.are.equal(0, #result)
-    end)
-
-    it("should not return mobile targets outside area", function()
-      local contact = makeContact({
-        guid = "mobile-003",
-        typed = 8,
-        inArea = function() return false end,
-      })
-      local task = makeTask({ areas = { { "area-1" } } })
-
-      local result = runFilter("findMobileTargets", { contacts = { contact }, task = task })
-
-      assert.are.equal(0, #result)
-    end)
-
-    it("should not return mobile contacts older than contactAge", function()
-      local contact = makeContact({
-        guid = "mobile-004",
-        typed = 8,
-        lastDetections = { { age = 500 } },
-        inArea = function() return true end,
-      })
-      local task = makeTask({ contactAge = 300, areas = { { "area-1" } } })
-
-      local result = runFilter("findMobileTargets", { contacts = { contact }, task = task })
-
-      assert.are.equal(0, #result)
-    end)
-  end)
-
-  -- ============================================================================
   -- findC2
   -- ============================================================================
 
@@ -1116,36 +1056,6 @@ describe("TargetingProcess", function()
 
       assert.is_not_nil(result)
       assert.are.equal(1, #result)
-    end)
-
-    it("should return empty table when config is nil", function()
-      local contact = makeContact({ guid = "c-001", typed = 8, inArea = function() return true end })
-      local task = makeTask({ areas = { { "area-1" } } })
-
-      local result = runFilter("findRadioDirection", {
-        contacts = { contact },
-        task = task,
-        config = nil,
-        plannerState = makePlannerState(),
-      })
-
-      assert.are.equal(0, #result)
-    end)
-
-    it("should return empty table when transmissions is nil", function()
-      local contact = makeContact({ guid = "c-002", typed = 8, inArea = function() return true end })
-      local task = makeTask({ areas = { { "area-1" } } })
-      local plannerState = makePlannerState()
-      plannerState.transmissions = nil
-
-      local result = runFilter("findRadioDirection", {
-        contacts = { contact },
-        task = task,
-        config = makeConfig(),
-        plannerState = plannerState,
-      })
-
-      assert.are.equal(0, #result)
     end)
 
     it("should not return targets beyond max SIGINT range", function()
@@ -1710,7 +1620,7 @@ describe("TargetingProcess", function()
       assert.are.equal(1, #result)
     end)
 
-    it("should return empty when targetConfig is nil", function()
+    it("should return empty when targetConfig has neither filterNames nor objs", function()
       local targetTemplate = {}
       local result = TargetingProcess.processTargets(makeConfig(), makePlannerState(), { contacts = {}, targetConfig = targetTemplate })
 

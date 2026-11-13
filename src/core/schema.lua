@@ -1424,7 +1424,7 @@ function ScenEdit_DeleteMine(params) end
 ---Required input for TargetingProcess.processTargets
 ---@class SBJ__ProcessTargetsParams: table
 ---@field contacts CMO__Contact[] Available sensor contacts
----@field targetConfig? SBJ__TargetTemplate Target configuration (from taskTemplate.target or packageData.target)
+---@field targetConfig SBJ__TargetTemplate Target configuration (from taskTemplate.target or packageData.target)
 
 ---Optional settings for TargetingProcess.processTargets
 ---Passing nil applies every default
@@ -1661,10 +1661,11 @@ function ScenEdit_DeleteMine(params) end
 ---Filter parameters for target selection and filtering
 ---Built once per pass by buildFilterParams and shared by every filter function
 ---@class SBJ__FilterParams: table
----@field config? SBJ__Config Configuration data
----@field transmissions? table<string, SBJ__RadioTransmissionState> SIGINT transmissions read by findRadioDirection
----@field task SBJ__Task Task information
 ---@field contacts CMO__Contact[] Contact array
+---@field areas string[][] Target areas a contact must be inside
+---@field contactAge number Maximum acceptable contact age in seconds
+---@field config SBJ__Config Configuration data
+---@field transmissions table<string, SBJ__RadioTransmissionState> SIGINT transmissions read by findRadioDirection
 
 ---Recon tracking a target filter asks for; produced by TargetingProcess, served by Recon.trackTargets
 ---@class SBJ__TrackingRequestEntry: table
