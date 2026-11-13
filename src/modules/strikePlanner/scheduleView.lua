@@ -25,7 +25,7 @@ end
 ---@return SBJ__ScheduleOperationBatch
 local function buildOperationBatch(operationBatch, windowSec)
   local operations = {}
-  for _, operation in ipairs(operationBatch.operations or {}) do
+  for _, operation in ipairs(operationBatch.operations) do
     table.insert(operations, {
       type = operation.type,
       name = (operation.template and operation.template.name) or "unknown",
@@ -84,7 +84,7 @@ end
 ---@return SBJ__ScheduleWave
 local function buildWave(name, wave, isGenerated)
   local packages = {}
-  for index, packageData in ipairs(wave.packages or {}) do
+  for index, packageData in ipairs(wave.packages) do
     table.insert(packages, buildPackage(packageData, index))
   end
 
@@ -103,7 +103,7 @@ end
 ---@return SBJ__ScheduleMatrix
 local function buildMatrix(name, matrix, isGenerated)
   local tasks = {}
-  for _, task in ipairs(matrix.fireSupportTasks or {}) do
+  for _, task in ipairs(matrix.fireSupportTasks) do
     if task.startTime then
       table.insert(tasks, {
         name = task.name,
