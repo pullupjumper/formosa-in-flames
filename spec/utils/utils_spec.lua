@@ -34,6 +34,34 @@ describe("Utils", function()
   -- parseDatetimeToTimestamp
   -- ============================================================================
 
+  describe("bracketByTime", function()
+    local function timestampOf(item) return item.at end
+
+    it("should return the latest item at or before now and the earliest after it", function()
+      local early, atNow, soon, later = { at = 10 }, { at = 50 }, { at = 60 }, { at = 90 }
+
+      local past, future = Utils.bracketByTime({ later, early, soon, atNow }, 50, timestampOf)
+
+      assert.are.equal(atNow, past)
+      assert.are.equal(soon, future)
+    end)
+
+    it("should skip items whose timestamp is nil", function()
+      local skipped, kept = { at = nil }, { at = 70 }
+
+      local past, future = Utils.bracketByTime({ skipped, kept }, 50, timestampOf)
+
+      assert.is_nil(past)
+      assert.are.equal(kept, future)
+    end)
+
+    it("should keep the first item when two share a timestamp", function()
+      local first, second = { at = 40 }, { at = 40 }
+
+      assert.are.equal(first, (Utils.bracketByTime({ first, second }, 50, timestampOf)))
+    end)
+  end)
+
   describe("parseDatetimeToTimestamp", function()
     -- Every expectation below is a hardcoded UTC epoch, never a re-derivation of
     -- the implementation. That is what makes these fail on a non-UTC+8 machine

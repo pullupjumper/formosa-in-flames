@@ -8,7 +8,7 @@
 
 ## 概述
 
-`FireSupportGate.evaluate` 由 [coordinator](coordinator.md) 在 `process` 末尾執行，防止 SRBM 在艦隊抵達之前耗盡彈藥。旗標存於 `amphibOps.fireSupportOnHold`，由 [strikePlanner/recon](../strikePlanner/recon.md) 在排程偵察驅動打擊時讀取，用來跳過 `STRIKE/INFRA/*`。
+`FireSupportGate.evaluate` 由 [coordinator](coordinator.md) 在 `process` 末尾執行，防止 SRBM 在艦隊抵達之前耗盡彈藥。旗標存於 `amphibOps.fireSupportOnHold`，由 [strikePlanner/operationScheduler](../strikePlanner/operationScheduler.md) 在排程偵察驅動打擊時讀取，用來暫停帶 `consumesSRBM` 的 mapping。
 
 ```mermaid
 flowchart TD

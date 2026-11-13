@@ -1109,7 +1109,7 @@ function ScenEdit_DeleteMine(params) end
 ---@field bargeRoroPairingRangeNm number A barge and a RORO pair when they are closer than this (nm)
 
 ---@class SBJ__AmphibFireSupportConfig: table
----@field srbmHoldAmmoPct number SRBM total-ammo % below which recon-driven SRBM strikes (STRIKE/INFRA/*) are held until all zones reach staging waters
+---@field srbmHoldAmmoPct number SRBM total-ammo % below which recon-driven SRBM strikes (consumesSRBM mappings) are held until all zones reach staging waters
 ---@field airlandingShotQty number Total shots a SAG fires at the airlanding zone contacts, split among them
 
 ---Lane layout and routing settings (distances measured from the lane center on the shore)
@@ -1819,14 +1819,6 @@ function ScenEdit_DeleteMine(params) end
 ---@field queue SBJ__ReconQueueEntry[] Reconnaissance mission queue
 ---@field frontlineRedirected boolean Sticky flag set true once frontline strike redirect activates; never cleared
 
----Shared runtime inputs for processing reconnaissance queue entries
----@class SBJ__ReconQueueProcessingContext: table
----@field config SBJ__Config Configuration data
----@field reconState SBJ__ReconState Reconnaissance runtime state
----@field reconTriggeredOperationBatches SBJ__ReconTriggeredOperationBatch[] Operation batches triggered by reconnaissance
----@field lacmState SBJ__LACMState LACM state data
----@field fireSupportOnHold boolean Whether SRBM-driven mappings should be skipped to conserve ammo
-
 ---Inputs ScheduleView.build flattens into SBJ__ScheduleDebugData
 ---@class SBJ__ScheduleViewParams: table
 ---@field reconQueue SBJ__ReconQueueEntry[] China recon queue
@@ -1843,6 +1835,7 @@ function ScenEdit_DeleteMine(params) end
 ---@field name string Strike mission name
 ---@field type SBJ__OperationType Strike mission type
 ---@field requiresLACM? boolean Only schedule while the LACM element is committed; gates the first wave and every follow-on wave alike
+---@field consumesSRBM? boolean Held while landing ops put SRBM fire support on hold to conserve ammo
 
 -- ============================================================================
 -- Dynamic Operations (ATO/FSEM)

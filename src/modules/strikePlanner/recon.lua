@@ -2,8 +2,6 @@ local GameUtils = require("src.utils.gameUtils")
 local GameApi = require("src.utils.gameApi")
 local Logger = require("src.utils.logger")
 local LogFormat = require("src.utils.logFormat")
-local FrontlineRedirect = require("src.modules.strikePlanner.frontlineRedirect")
-local OperationScheduler = require("src.modules.strikePlanner.operationScheduler")
 local Utils = require("src.utils.utils")
 local constants = require("src.core.constants")
 
@@ -221,12 +219,12 @@ local function updateTrackingCourse(entry, reconUnit)
   }
 end
 
----Settle reconnaissance mission and conditionally schedule next operations
----Scheduling fires at most once per entry, gated by hasScheduledOperations.
----@param processingCtx SBJ__ReconQueueProcessingContext
+---Settle reconnaissance mission and collect it for scheduling on its first success
+---An entry is collected at most once, gated by hasScheduledOperations.
+---@param completed SBJ__ReconQueueEntry[] Entries settled successfully for the first time this tick
 ---@param entry SBJ__ReconQueueEntry
 ---@param success boolean
-local function settleReconMission(processingCtx, entry, success)
+local function settleReconMission(completed, entry, success)
   if entry.isFinished then
     return
   end
@@ -237,7 +235,7 @@ local function settleReconMission(processingCtx, entry, success)
   -- re-queue its wave and walk the /N strike counter forward.
   if success and not entry.hasScheduledOperations then
     entry.hasScheduledOperations = true
-    OperationScheduler.schedule(processingCtx, entry)
+    table.insert(completed, entry)
   end
 end
 
@@ -287,10 +285,10 @@ local function resolvePostCourseUAVAction(entry, reconUnit)
 end
 
 ---Process a single UAV reconnaissance queue entry through its full lifecycle
----@param processingCtx SBJ__ReconQueueProcessingContext
+---@param completed SBJ__ReconQueueEntry[] Entries settled successfully for the first time this tick
 ---@param entry SBJ__ReconUAVEntry
 ---@return SBJ__LogResult|nil # Outcome row, or nil if no logging needed
-local function processUAVEntry(processingCtx, entry)
+local function processUAVEntry(completed, entry)
   if not entry.hasLaunched then
     return startLaunchPhase(entry)
   end
@@ -304,7 +302,7 @@ local function processUAVEntry(processingCtx, entry)
 
   if not reconUnit then
     local success, result = resolveDestroyedUAVOutcome(entry, isEndTimeReached)
-    settleReconMission(processingCtx, entry, success)
+    settleReconMission(completed, entry, success)
     return result
   end
 
@@ -325,17 +323,17 @@ local function processUAVEntry(processingCtx, entry)
   local shouldSettle, result = resolvePostCourseUAVAction(entry, reconUnit)
 
   if shouldSettle then
-    settleReconMission(processingCtx, entry, true)
+    settleReconMission(completed, entry, true)
   end
 
   return result
 end
 
 ---Process a single satellite or SIGINT queue entry, which settles purely on the clock
----@param processingCtx SBJ__ReconQueueProcessingContext
+---@param completed SBJ__ReconQueueEntry[] Entries settled successfully for the first time this tick
 ---@param entry SBJ__ReconPassiveEntry
 ---@return SBJ__LogResult|nil # Outcome row, or nil if no logging needed
-local function processPassiveEntry(processingCtx, entry)
+local function processPassiveEntry(completed, entry)
   if entry.isFinished then
     return nil
   end
@@ -346,7 +344,7 @@ local function processPassiveEntry(processingCtx, entry)
     return { tag = "SKIP", fields = { state = "waiting_end_time", endTime = entry.endTime } }
   end
 
-  settleReconMission(processingCtx, entry, true)
+  settleReconMission(completed, entry, true)
   return { tag = "OK", fields = { action = "complete_mission", endTime = entry.endTime } }
 end
 
@@ -442,28 +440,19 @@ end
 
 ---Process reconnaissance queue managing UAV launch, flight monitoring, and mission completion
 ---Success requires UAV to complete course and reach endTime; failure if destroyed before endTime
----@param processingCtx SBJ__ReconQueueProcessingContext
-function Recon.processQueue(processingCtx)
-  local config = processingCtx.config
-  local reconState = processingCtx.reconState
-
-  -- Evaluated every tick so a quiet queue still activates the rewrite in time; the
-  -- activation row is emitted here so processQueue owns all log output.
-  local _, activationFields = FrontlineRedirect.evaluate(config, reconState)
-  if activationFields then
-    Logger.log(constants.TAGS.RECON,
-      LogFormat.line("RESUME", LogFormat.merge({ scope = "frontlineRedirect" }, activationFields)))
-  end
-
+---@param reconState SBJ__ReconState
+---@return SBJ__ReconQueueEntry[] completed Entries settled successfully for the first time this tick
+function Recon.processQueue(reconState)
+  local completed = {}
   local report = LogFormat.report(constants.TAGS.RECON, "reconQueue", "Process queue")
 
   for _, entry in ipairs(reconState.queue) do
     local result
 
     if entry.type == ENTRY_TYPE.UAV then
-      result = processUAVEntry(processingCtx, entry)
+      result = processUAVEntry(completed, entry)
     elseif entry.type == ENTRY_TYPE.SATELLITE or entry.type == ENTRY_TYPE.SIGINT then
-      result = processPassiveEntry(processingCtx, entry)
+      result = processPassiveEntry(completed, entry)
     end
 
     if result then
@@ -473,6 +462,7 @@ function Recon.processQueue(processingCtx)
   end
 
   report.emit()
+  return completed
 end
 
 ---Assign UAV to track a specific target contact
@@ -569,30 +559,14 @@ end
 ---@return SBJ__ReconQueueEntry|nil mostRecentEntry Entry with the latest endTime at or before current time
 ---@return SBJ__ReconQueueEntry|nil nextEntry Entry with the earliest endTime after current time
 local function findSatellitePassWindow(reconState)
-  local currentTimestamp = GameApi.ScenEdit_CurrentTime()
-  local mostRecentEntry = nil
-  local mostRecentTimestamp = -1
-  local nextEntry = nil
-  local nextTimestamp = math.huge
-
-  for _, entry in ipairs(reconState.queue) do
+  return Utils.bracketByTime(reconState.queue, GameApi.ScenEdit_CurrentTime(), function(entry)
     -- Only satellite passes anchor the gap window. Dynamically inserted UAVs (and SIGINT
     -- entries) must be excluded, or a prior UAV would skew the boundary and let duplicates in.
     if entry.type == ENTRY_TYPE.SATELLITE then
-      ---@type integer
-      local entryTimestamp = Utils.parseDatetimeToTimestamp(entry.endTime)
-
-      if entryTimestamp <= currentTimestamp and entryTimestamp > mostRecentTimestamp then
-        mostRecentEntry = entry
-        mostRecentTimestamp = entryTimestamp
-      elseif entryTimestamp > currentTimestamp and entryTimestamp < nextTimestamp then
-        nextEntry = entry
-        nextTimestamp = entryTimestamp
-      end
+      return Utils.parseDatetimeToTimestamp(entry.endTime)
     end
-  end
-
-  return mostRecentEntry, nextEntry
+    return nil
+  end)
 end
 
 ---Find an unfinished UAV entry from the same template already covering the time window

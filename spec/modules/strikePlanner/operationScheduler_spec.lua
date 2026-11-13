@@ -98,20 +98,17 @@ describe("OperationScheduler", function()
     return { enabled = enabled or false, startTime = "2026-02-14 06:00:00" }
   end
 
-  ---Create a reconnaissance queue processing context.
-  ---@param config SBJ__Config Configuration data
-  ---@param reconState SBJ__ReconState Reconnaissance runtime state
-  ---@param reconTriggeredOperationBatches SBJ__ReconTriggeredOperationBatch[] Operation batches triggered by reconnaissance
-  ---@param lacmState SBJ__LACMState LACM state data
-  ---@param fireSupportOnHold? boolean Whether SRBM-driven mappings should be skipped
-  ---@return SBJ__ReconQueueProcessingContext
-  local function makeProcessingContext(config, reconState, reconTriggeredOperationBatches, lacmState,
-                                       fireSupportOnHold)
+  ---Create the planner state slices the scheduler reads
+  ---@param reconState SBJ__ReconState
+  ---@param reconTriggeredOperationBatches SBJ__ReconTriggeredOperationBatch[]
+  ---@param lacmState SBJ__LACMState
+  ---@param fireSupportOnHold? boolean
+  ---@return SBJ__StrikePlannerState
+  local function makePlannerState(reconState, reconTriggeredOperationBatches, lacmState, fireSupportOnHold)
     return {
-      config = config,
-      reconState = reconState,
-      reconTriggeredOperationBatches = reconTriggeredOperationBatches,
-      lacmState = lacmState,
+      recon = reconState,
+      dynamicOperations = { enabled = true, reconTriggeredOperationBatches = reconTriggeredOperationBatches },
+      lacm = lacmState,
       fireSupportOnHold = fireSupportOnHold == true
     }
   end
@@ -181,7 +178,7 @@ describe("OperationScheduler", function()
       local operationBatches = {}
 
       OperationScheduler.schedule(
-        makeProcessingContext(config, makeReconState(), operationBatches, makeLacmState(false), false),
+        config, makePlannerState(makeReconState(), operationBatches, makeLacmState(false), false),
         makeReconEntry({ reconObjectiveId = "FIXED_SITE_TARGETING" })
       )
 
@@ -196,7 +193,7 @@ describe("OperationScheduler", function()
       local operationBatches = {}
 
       OperationScheduler.schedule(
-        makeProcessingContext(config, makeReconState(), operationBatches, makeLacmState(false), false),
+        config, makePlannerState(makeReconState(), operationBatches, makeLacmState(false), false),
         makeReconEntry({ reconObjectiveId = "UNKNOWN_OBJECTIVE" })
       )
 
@@ -212,7 +209,7 @@ describe("OperationScheduler", function()
       local operationBatches = {}
 
       OperationScheduler.schedule(
-        makeProcessingContext(config, makeReconState(), operationBatches, makeLacmState(false), false),
+        config, makePlannerState(makeReconState(), operationBatches, makeLacmState(false), false),
         makeReconEntry({
           type = "SIGINT",
           reconObjectiveId = "C2_EMITTER_TARGETING",
@@ -244,7 +241,7 @@ describe("OperationScheduler", function()
       } }
 
       OperationScheduler.schedule(
-        makeProcessingContext(config, makeReconState(), operationBatches, makeLacmState(false), false),
+        config, makePlannerState(makeReconState(), operationBatches, makeLacmState(false), false),
         makeReconEntry({ type = "UAV", reconObjectiveId = "C2_NORTH_TARGETING" })
       )
 
@@ -262,10 +259,10 @@ describe("OperationScheduler", function()
       assert.is_true(hasLogCall(constants.TAGS.DYNAMIC_OPERATIONS, "reason=lacm_not_committed"))
     end)
 
-    it("should skip GND/STRIKE/INFRA/ALL/* mappings when fireSupportOnHold is true", function()
+    it("should hold consumesSRBM mappings when fireSupportOnHold is true", function()
       local config = makeConfig()
       config.red.recon.strikeMappings.FIXED_SITE_TARGETING = {
-        { name = "GND/STRIKE/INFRA/ALL/1", type = "ground" },
+        { name = "GND/STRIKE/INFRA/ALL/1", type = "ground", consumesSRBM = true },
         { name = "AIR/STRIKE/AB/W/1",      type = "air" },
       }
       config.red.packageTemplates.AIR_STRIKE_AB_W_1 = {
@@ -274,7 +271,7 @@ describe("OperationScheduler", function()
       local operationBatches = {}
 
       OperationScheduler.schedule(
-        makeProcessingContext(config, makeReconState(), operationBatches, makeLacmState(true), true),
+        config, makePlannerState(makeReconState(), operationBatches, makeLacmState(true), true),
         makeReconEntry({ reconObjectiveId = "FIXED_SITE_TARGETING" })
       )
 
@@ -300,7 +297,7 @@ describe("OperationScheduler", function()
       local operationBatches = {}
 
       OperationScheduler.schedule(
-        makeProcessingContext(config, makeReconState(), operationBatches, makeLacmState(false), false),
+        config, makePlannerState(makeReconState(), operationBatches, makeLacmState(false), false),
         makeReconEntry({ reconObjectiveId = "FIXED_SITE_TARGETING" })
       )
 
@@ -323,7 +320,7 @@ describe("OperationScheduler", function()
       addExecutedSeries(operationBatches, "AIR/STRIKE/AB/E/1", "air")
 
       OperationScheduler.schedule(
-        makeProcessingContext(config, makeReconState(), operationBatches, makeLacmState(false), false),
+        config, makePlannerState(makeReconState(), operationBatches, makeLacmState(false), false),
         makeReconEntry({ reconObjectiveId = "FIXED_SITE_TARGETING" })
       )
 
@@ -343,7 +340,7 @@ describe("OperationScheduler", function()
       local operationBatches = {}
 
       OperationScheduler.schedule(
-        makeProcessingContext(config, makeReconState(), operationBatches, makeLacmState(true), false),
+        config, makePlannerState(makeReconState(), operationBatches, makeLacmState(true), false),
         makeReconEntry({ reconObjectiveId = "FIXED_SITE_TARGETING" })
       )
 
@@ -361,7 +358,7 @@ describe("OperationScheduler", function()
       local operationBatches = {}
 
       OperationScheduler.schedule(
-        makeProcessingContext(config, makeReconState(), operationBatches, makeLacmState(true), false),
+        config, makePlannerState(makeReconState(), operationBatches, makeLacmState(true), false),
         makeReconEntry({ reconObjectiveId = "FIXED_SITE_TARGETING" })
       )
 
@@ -377,7 +374,7 @@ describe("OperationScheduler", function()
       local operationBatches = {}
 
       OperationScheduler.schedule(
-        makeProcessingContext(config, makeReconState(), operationBatches, makeLacmState(true), false),
+        config, makePlannerState(makeReconState(), operationBatches, makeLacmState(true), false),
         makeReconEntry({ reconObjectiveId = "FIXED_SITE_TARGETING" })
       )
 
@@ -397,7 +394,7 @@ describe("OperationScheduler", function()
       local operationBatches = {}
 
       OperationScheduler.schedule(
-        makeProcessingContext(config, makeReconState(), operationBatches, makeLacmState(true), false),
+        config, makePlannerState(makeReconState(), operationBatches, makeLacmState(true), false),
         makeReconEntry({ reconObjectiveId = "FIXED_SITE_TARGETING" })
       )
 
@@ -420,7 +417,7 @@ describe("OperationScheduler", function()
       local operationBatches = {}
 
       OperationScheduler.schedule(
-        makeProcessingContext(config, makeReconState(), operationBatches, makeLacmState(true), false),
+        config, makePlannerState(makeReconState(), operationBatches, makeLacmState(true), false),
         makeReconEntry({ reconObjectiveId = "FIXED_SITE_TARGETING" })
       )
 
@@ -436,10 +433,10 @@ describe("OperationScheduler", function()
       assert.is_not_nil(string.find(message, "dynamicOperationScheduling: Schedule dynamic operations", 1, true))
     end)
 
-    it("should insert GND/STRIKE/INFRA/ALL/* mappings when fireSupportOnHold is false", function()
+    it("should insert consumesSRBM mappings when fireSupportOnHold is false", function()
       local config = makeConfig()
       config.red.recon.strikeMappings.FIXED_SITE_TARGETING =
-      { { name = "GND/STRIKE/INFRA/ALL/1", type = "ground" } }
+      { { name = "GND/STRIKE/INFRA/ALL/1", type = "ground", consumesSRBM = true } }
       config.red.fireSupportTaskTemplates.GND_STRIKE_INFRA_ALL_1 = { {
         name = "FST-INFRA-1",
         launcherNames = {},
@@ -449,7 +446,7 @@ describe("OperationScheduler", function()
       local operationBatches = {}
 
       OperationScheduler.schedule(
-        makeProcessingContext(config, makeReconState(), operationBatches, makeLacmState(false), false),
+        config, makePlannerState(makeReconState(), operationBatches, makeLacmState(false), false),
         makeReconEntry({ reconObjectiveId = "FIXED_SITE_TARGETING" })
       )
 
@@ -457,7 +454,7 @@ describe("OperationScheduler", function()
       assert.are.equal("GND/STRIKE/INFRA/ALL/1", operationBatches[1].operations[1].template.name)
     end)
 
-    it("should not gate non-INFRASTRUCTURE mappings even when fireSupportOnHold is true", function()
+    it("should not hold mappings without consumesSRBM even when fireSupportOnHold is true", function()
       local config = makeConfig()
       config.red.recon.strikeMappings.C2_NORTH_TARGETING = {
         { name = "GND/STRIKE/C2/N/1", type = "ground" },
@@ -465,7 +462,7 @@ describe("OperationScheduler", function()
       local operationBatches = {}
 
       OperationScheduler.schedule(
-        makeProcessingContext(config, makeReconState(), operationBatches, makeLacmState(false), true),
+        config, makePlannerState(makeReconState(), operationBatches, makeLacmState(false), true),
         makeReconEntry({ type = "UAV", reconObjectiveId = "C2_NORTH_TARGETING" })
       )
 
@@ -490,7 +487,7 @@ describe("OperationScheduler", function()
       addExecutedSeries(operationBatches, "GND/STRIKE/C2/N/1", "ground")
 
       OperationScheduler.schedule(
-        makeProcessingContext(config, makeReconState(), operationBatches, makeLacmState(false), false),
+        config, makePlannerState(makeReconState(), operationBatches, makeLacmState(false), false),
         makeReconEntry({ type = "UAV", reconObjectiveId = "C2_NORTH_TARGETING" })
       )
 
@@ -518,7 +515,7 @@ describe("OperationScheduler", function()
       config.red.fireSupportTaskTemplates.GND_STRIKE_C2_N_2 = nil
 
       OperationScheduler.schedule(
-        makeProcessingContext(config, makeReconState(), operationBatches, makeLacmState(false), false),
+        config, makePlannerState(makeReconState(), operationBatches, makeLacmState(false), false),
         makeReconEntry({ type = "UAV", reconObjectiveId = "C2_NORTH_TARGETING" })
       )
 
@@ -546,7 +543,7 @@ describe("OperationScheduler", function()
       config.red.fireSupportTaskTemplates.GND_STRIKE_C2_N_2 = nil
 
       OperationScheduler.schedule(
-        makeProcessingContext(config, makeReconState(), operationBatches, makeLacmState(false), false),
+        config, makePlannerState(makeReconState(), operationBatches, makeLacmState(false), false),
         makeReconEntry({ type = "UAV", reconObjectiveId = "C2_NORTH_TARGETING" })
       )
 
@@ -601,7 +598,7 @@ describe("OperationScheduler", function()
 
       for _, endTime in ipairs({ "2027-06-09 02:00:00", "2027-06-09 03:00:00", "2027-06-09 04:00:00" }) do
         OperationScheduler.schedule(
-          makeProcessingContext(config, makeReconState(), operationBatches, makeLacmState(false), false),
+          config, makePlannerState(makeReconState(), operationBatches, makeLacmState(false), false),
           makeReconEntry({ type = "satellite", reconObjectiveId = "C2_NORTH_TARGETING", endTime = endTime })
         )
       end
@@ -624,13 +621,8 @@ describe("OperationScheduler", function()
       local operationBatches = {}
 
       OperationScheduler.schedule(
-        makeProcessingContext(
-          config,
-          makeReconState({ frontlineRedirected = true }),
-          operationBatches,
-          makeLacmState(true),
-          false
-        ),
+        config,
+        makePlannerState(makeReconState({ frontlineRedirected = true }), operationBatches, makeLacmState(true), false),
         makeReconEntry({ reconObjectiveId = "FIXED_SITE_TARGETING" })
       )
 
@@ -654,7 +646,7 @@ describe("OperationScheduler", function()
       addExecutedSeries(operationBatches, "GND/STRIKE/C2/N/1.5", "ground")
 
       OperationScheduler.schedule(
-        makeProcessingContext(config, makeReconState(), operationBatches, makeLacmState(false), false),
+        config, makePlannerState(makeReconState(), operationBatches, makeLacmState(false), false),
         makeReconEntry({ type = "UAV", reconObjectiveId = "C2_NORTH_TARGETING" })
       )
 
@@ -665,7 +657,7 @@ describe("OperationScheduler", function()
       assert.is_false(hasErrorCall("."))
     end)
 
-    it("should warn instead of scheduling when the executed series has an unknown type", function()
+    it("should report an unknown type even when its series is already scheduled", function()
       local config = makeConfig()
       config.red.recon.strikeMappings.FIXED_SITE_TARGETING = {
         { name = "SEA/STRIKE/PORT/1", type = "naval" },
@@ -675,13 +667,12 @@ describe("OperationScheduler", function()
       addExecutedSeries(operationBatches, "SEA/STRIKE/PORT/1", "naval")
 
       OperationScheduler.schedule(
-        makeProcessingContext(config, makeReconState(), operationBatches, makeLacmState(false), false),
+        config, makePlannerState(makeReconState(), operationBatches, makeLacmState(false), false),
         makeReconEntry({ reconObjectiveId = "FIXED_SITE_TARGETING" })
       )
 
       assert.are.equal(1, #operationBatches)
-      assert.is_true(hasLogCall(constants.TAGS.DYNAMIC_OPERATIONS, "%[WARN%].*reason=unknown_type"))
-      assert.is_false(hasErrorCall("."))
+      assert.is_true(hasErrorCall("%[ERROR%].*reason=unknown_operation_type"))
     end)
 
     it("should emit the next operation status as a snake_case token", function()
@@ -690,7 +681,7 @@ describe("OperationScheduler", function()
       addExecutedSeries(operationBatches, "GND/STRIKE/C2/N/1", "ground")
 
       OperationScheduler.schedule(
-        makeProcessingContext(config, makeReconState(), operationBatches, makeLacmState(false), false),
+        config, makePlannerState(makeReconState(), operationBatches, makeLacmState(false), false),
         makeReconEntry({ type = "UAV", reconObjectiveId = "C2_NORTH_TARGETING" })
       )
 
@@ -731,7 +722,7 @@ describe("OperationScheduler", function()
       ---@param operationBatches table[]
       local function schedule(config, operationBatches)
         OperationScheduler.schedule(
-          makeProcessingContext(config, makeReconState(), operationBatches, makeLacmState(false), false),
+          config, makePlannerState(makeReconState(), operationBatches, makeLacmState(false), false),
           makeReconEntry({ reconObjectiveId = "C2_NORTH_TARGETING" })
         )
       end
@@ -825,7 +816,7 @@ describe("OperationScheduler", function()
         local batchCountBefore = #operationBatches
 
         OperationScheduler.schedule(
-          makeProcessingContext(config, makeReconState(), operationBatches, makeLacmState(true), false),
+          config, makePlannerState(makeReconState(), operationBatches, makeLacmState(true), false),
           makeReconEntry({ reconObjectiveId = "FIXED_SITE_TARGETING" })
         )
 

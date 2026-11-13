@@ -10,7 +10,7 @@
 
 `frontlineRedirect` 將前線空軍基地的戰損情況轉成動態作戰排程的 mapping rewrite。當 `AirbaseAttrition.calculate` 回報的整體 `attritionPct` 達到 `config.red.recon.frontlineRedirect.attritionThresholdPct`，模組會把 `reconState.frontlineRedirected` 設為 `true`。
 
-這個旗標是 sticky 狀態，觸發後不會由本模組清回 `false`。後續 tick 若再次呼叫 `evaluate`，會直接回傳 `true, nil`，避免每次都列舉整個 side 的 aircraft。
+這個旗標是 sticky 狀態，觸發後不會由本模組清回 `false`。後續 tick 若再次呼叫 `evaluate`，會直接回傳 `nil`，避免每次都列舉整個 side 的 aircraft。
 
 實際 mapping 改寫由 `updateMappings` 與其私有 helper `buildRewrittenMappings` 處理。改寫前會先深拷貝輸入 mapping 陣列，避免污染 `config.red.recon.strikeMappings` 這份全域設定。
 
@@ -34,7 +34,7 @@
 | `config.red.recon.frontlineRedirect.frontlineBaseNames` | 要納入統計的前線基地名稱 |
 | `config.red.recon.frontlineRedirect.attritionThresholdPct` | 啟用 redirect 的整體戰損門檻 |
 
-達標時會回傳 `true` 以及一份 activation log 欄位表（`action`／`reason`／`attritionPct`／`thresholdPct`／`expected`／`current`），實際 log 由 [recon](recon.md) 的 `processQueue` 併上 `scope=frontlineRedirect` 後以 `LogFormat.line` 輸出到 `constants.TAGS.RECON`。
+只有剛啟用的那個 tick 會回傳一份 activation log 欄位表（`action`／`reason`／`attritionPct`／`thresholdPct`／`expected`／`current`），其他情況回傳 `nil`。是否已啟用看 `reconState.frontlineRedirected`。實際 log 由 `StrikePlanner` 的 `processRecon`（`init.lua`）併上 `scope=frontlineRedirect` 後以 `LogFormat.line` 輸出到 `constants.TAGS.RECON`。
 
 ### Mapping rewrite
 
@@ -119,7 +119,7 @@ saveData.red.recon
 
 | 函數 | 參數 | 回傳 | 說明 |
 |---|---|---|---|
-| `evaluate(config, reconState)` | `SBJ__Config`, `SBJ__ReconState` | `boolean, table|nil` | 評估前線基地戰損是否達門檻；首次啟用時寫入 sticky 旗標並回傳 activation 欄位表 |
+| `evaluate(config, reconState)` | `SBJ__Config`, `SBJ__ReconState` | `table|nil` | 評估前線基地戰損是否達門檻；首次啟用時寫入 sticky 旗標並回傳 activation 欄位表 |
 | `updateMappings(config, reconState, strikeMappings)` | `SBJ__Config`, `SBJ__ReconState`, `SBJ__ReconStrikeMapping[]` | `SBJ__ReconStrikeMapping[]` | 當 sticky redirect 已啟用且有規則時，回傳改寫後 mapping 副本 |
 
 ---
@@ -128,5 +128,5 @@ saveData.red.recon
 
 - [airbaseAttrition](airbaseAttrition.md) — 計算前線基地整體戰損率
 - [operationScheduler](operationScheduler.md) — 在建立 operation 前套用 mapping 改寫
-- [recon](recon.md) — 每 tick 呼叫 `evaluate`，並負責輸出 activation log
+- `init.lua` 的 `processRecon` — 每 tick 呼叫 `evaluate`，並負責輸出 activation log
 - [系統架構](README.md)

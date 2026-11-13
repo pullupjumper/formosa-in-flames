@@ -340,22 +340,9 @@ function OperationBatch.findMostRecentSnapshot(batches)
     return snapshot
   end
 
-  local mostRecentBatch = nil
-  local mostRecentTimestamp = -1
-  local nextBatch = nil
-  local nextTimestamp = math.huge
-
-  for _, operationBatch in ipairs(batches) do
-    local batchTimestamp = Utils.parseDatetimeToTimestamp(operationBatch.time)
-
-    if batchTimestamp <= currentTimestamp and batchTimestamp > mostRecentTimestamp then
-      mostRecentBatch = operationBatch
-      mostRecentTimestamp = batchTimestamp
-    elseif batchTimestamp > currentTimestamp and batchTimestamp < nextTimestamp then
-      nextBatch = operationBatch
-      nextTimestamp = batchTimestamp
-    end
-  end
+  local mostRecentBatch, nextBatch = Utils.bracketByTime(batches, currentTimestamp, function(operationBatch)
+    return Utils.parseDatetimeToTimestamp(operationBatch.time)
+  end)
 
   if mostRecentBatch then
     snapshot.mostRecentTime = mostRecentBatch.time

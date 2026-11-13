@@ -997,13 +997,13 @@ config.red.recon.strikeMappings = {
     { name = "AIR/ASUW/SHIP/N/1",      type = "air" },
     { name = "AIR/STRIKE/AB/E/1",      type = "air",   requiresLACM = true },
     { name = "AIR/STRIKE/AB/W/1",      type = "air" },
-    { name = "GND/STRIKE/INFRA/ALL/1", type = "ground" },
+    { name = "GND/STRIKE/INFRA/ALL/1", type = "ground", consumesSRBM = true },
   },
   FIXED_SITE_TARGETING = {
     { name = "AIR/STRIKE/AB/W/1",        type = "air" },
     { name = "AIR/STRIKE/AB/E/1",        type = "air",   requiresLACM = true },
     { name = "GND/STRIKE/HELIPAD/ALL/1", type = "ground" },
-    { name = "GND/STRIKE/INFRA/ALL/1",   type = "ground" },
+    { name = "GND/STRIKE/INFRA/ALL/1",   type = "ground", consumesSRBM = true },
   },
   C2_EMITTER_TARGETING = {
     { name = "GND/STRIKE/C2/N/1", type = "ground" },

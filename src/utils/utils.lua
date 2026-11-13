@@ -46,6 +46,32 @@ function Utils.addAll(items, newItems)
   return items
 end
 
+---Find the items whose timestamps sit on either side of now
+---Ties keep the first item in list order.
+---@generic T
+---@param items T[]
+---@param now number
+---@param getTimestamp fun(item: T): number|nil Nil skips the item
+---@return T|nil latestPast Item with the latest timestamp at or before now
+---@return T|nil earliestFuture Item with the earliest timestamp after now
+function Utils.bracketByTime(items, now, getTimestamp)
+  local latestPast, latestPastTimestamp = nil, -1
+  local earliestFuture, earliestFutureTimestamp = nil, math.huge
+
+  for _, item in ipairs(items) do
+    local timestamp = getTimestamp(item)
+    if timestamp then
+      if timestamp <= now and timestamp > latestPastTimestamp then
+        latestPast, latestPastTimestamp = item, timestamp
+      elseif timestamp > now and timestamp < earliestFutureTimestamp then
+        earliestFuture, earliestFutureTimestamp = item, timestamp
+      end
+    end
+  end
+
+  return latestPast, earliestFuture
+end
+
 ---Parse a datetime string in the format "YYYY-MM-DD HH:MM:SS" to a UTC timestamp
 ---@param datetimeStr string The datetime string in the format "YYYY-MM-DD HH:MM:SS"
 ---@return number # The UTC timestamp corresponding to the datetime string

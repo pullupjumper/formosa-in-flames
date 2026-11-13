@@ -2,13 +2,13 @@
 
 > 原始碼：`src/modules/strikePlanner/recon.lua`
 
-**職責**：UAV 發射、飛行監控、任務完成判定、目標追蹤、衛星間隙 UAV 動態插入，並協調偵察完成後的動態作戰排程
+**職責**：UAV 發射、飛行監控、任務完成判定、目標追蹤、衛星間隙 UAV 動態插入，並回報這一 tick 第一次成功結算的 entry
 
 ---
 
 ## 概述
 
-recon 模組管理偵察佇列中所有 UAV、衛星與 SIGINT 任務的完整生命週期。偵察成功完成後，會委派 [operationScheduler](operationScheduler.md) 依照 `reconObjectiveId` 建立後續 `air` / `ground` operations。
+recon 模組管理偵察佇列中所有 UAV、衛星與 SIGINT 任務的完整生命週期。`processQueue` 回傳這一 tick 第一次成功結算的 entry。recon 不碰打擊排程：`StrikePlanner` 的 `processRecon`（`init.lua`）把這些 entry 交給 [operationScheduler](operationScheduler.md)，由它依 `reconObjectiveId` 建立後續 `air` / `ground` operations。
 
 除了偵察生命週期外，recon 只負責協調兩個拆分模組：
 
@@ -96,7 +96,7 @@ flowchart TD
 | 旗標 | 語義 | 是否會被清除 |
 |---|---|---|
 | `isFinished` | 這筆偵察目前是否已結算 | **會**，`assignTrackingMission` 重新指派追蹤時清為 `false` |
-| `hasScheduledOperations` | 是否已觸發過後續作戰排程 | 否，設起後恆為 `true` |
+| `hasScheduledOperations` | 是否已回報給排程（放進 `processQueue` 的回傳值） | 否，設起後恆為 `true` |
 
 `isFinished` 單獨無法把關：私有函式 `trackTarget` 會把已結算的 entry 拉回追蹤模式，之後若接觸遺失就再次結算。只看 `isFinished` 的話，**每次接觸遺失都會再排一波打擊、把 `/N` 波次計數往前推**，且可隨目標輪替無限重複。
 
@@ -142,14 +142,11 @@ flowchart TD
 
 ## 拆分模組協調
 
-`Recon.processQueue` 是偵察 tick 的協調入口，由 `StrikePlanner.process`（`init.lua`）從 `saveData.red.*` 組出 `SBJ__ReconQueueProcessingContext` 後呼叫。
+`Recon.processQueue(reconState)` 是偵察 tick 的入口，由 `StrikePlanner` 的 `processRecon`（`init.lua`）呼叫。`processRecon` 先跑 `FrontlineRedirect.evaluate`，再跑 `processQueue`，最後把回傳的每筆 entry 交給 `OperationScheduler.schedule`。
 
 ```mermaid
 flowchart TD
     TICK(["Recon.processQueue"])
-    EVAL["FrontlineRedirect.evaluate"]
-    ACT{"回傳 activation 欄位?"}
-    ACTLOG["輸出 RESUME 列"]
     REPORT["建立 LogFormat.report"]
     LOOP["逐筆 reconState.queue"]
     TYPE{"entry.type"}
@@ -158,28 +155,26 @@ flowchart TD
     HASROW{"有結果列?"}
     ADD["補 entryType 後 report.add"]
     NEXT["下一筆"]
-    EMIT(["report.emit"])
+    EMIT["report.emit"]
+    RETURN(["回傳 completed"])
 
-    TICK --> EVAL --> ACT
-    ACT -->|是| ACTLOG --> REPORT
-    ACT -->|否| REPORT
-    REPORT --> LOOP --> TYPE
+    TICK --> REPORT --> LOOP --> TYPE
     TYPE -->|UAV| UAV --> HASROW
     TYPE -->|satellite / SIGINT| PASSIVE --> HASROW
     HASROW -->|是| ADD --> NEXT
     HASROW -->|否| NEXT
     NEXT --> LOOP
-    LOOP --> EMIT
+    LOOP --> EMIT --> RETURN
 ```
 
-`FrontlineRedirect.evaluate` 每 tick 都跑，讓安靜的佇列也能及時啟用改寫；activation 列在此處輸出，`processQueue` 因而擁有本模組全部的 log 出口。`entry.type` 不屬於三種已知型別時兩個分支都不走，`result` 為 nil，該筆不產生任何列。
+`entry.type` 不屬於三種已知型別時兩個分支都不走，`result` 為 nil，該筆不產生任何列。
 
-`OperationScheduler.schedule` **不由 `processQueue` 直接呼叫** —— 它在 `settleReconMission` 內，而後者由 `processUAVEntry` 與 `processPassiveEntry` 在各自的結算點呼叫（見上方生命週期圖的 `SETTLE` 節點）。
+`settleReconMission` 在 entry 第一次成功結算時把它加進 `completed`，而後者由 `processUAVEntry` 與 `processPassiveEntry` 在各自的結算點呼叫（見上方生命週期圖的 `SETTLE` 節點）。排程的 log 因此印在 recon report 之後。
 
-| 協調點 | recon 的責任 | 詳細文件 |
+| 協調點 | 誰負責 | 詳細文件 |
 |---|---|---|
-| 前線重導向 | 每 tick 呼叫 `FrontlineRedirect.evaluate`；若回傳 activation 欄位表，併上 `scope=frontlineRedirect` 後統一用 RECON log 輸出 | [frontlineRedirect](frontlineRedirect.md) |
-| 偵察完成排程 | 首次成功結算時呼叫 `OperationScheduler.schedule`；失敗或重複結算時不排程 | [operationScheduler](operationScheduler.md) |
+| 前線重導向 | `processRecon` 每 tick 呼叫 `FrontlineRedirect.evaluate`；若回傳 activation 欄位表，併上 `scope=frontlineRedirect` 後用 RECON log 輸出 | [frontlineRedirect](frontlineRedirect.md) |
+| 偵察完成排程 | recon 只回傳首次成功結算的 entry；`processRecon` 逐筆呼叫 `OperationScheduler.schedule` | [operationScheduler](operationScheduler.md) |
 | 機場戰損統計 | 不直接呼叫；由 `frontlineRedirect` 使用 | [airbaseAttrition](airbaseAttrition.md) |
 
 該 tick 所有 entry 的結果由 `LogFormat.report` 收集，每列補上 `entryType` 後統一 `emit()`；FAIL 與 ERROR 自動分流到 error sink。
@@ -230,21 +225,11 @@ flowchart TD
 
 | 函數 | 說明 |
 |---|---|
-| `processQueue(processingCtx)` | 處理偵察佇列；同時更新前線重導向 sticky 旗標，並把該 tick 的所有 RECON log 統一從此處輸出 |
+| `processQueue(reconState)` | 處理偵察佇列並輸出 recon report；回傳這一 tick 第一次成功結算的 entry |
 | `launchWZ8(reconState, h6n)` | 從執行中 entry 的 H-6N 發射 WZ-8 並把 entry 交接給它；沒有對應 entry 或發射失敗回傳 `nil`（建立後的任一步驟失敗會刪除該架無人機）；套件外經門面 `StrikePlanner.launchWZ8` 呼叫 |
 | `trackTargets(reconState, requests)` | 消化 targetingProcess 提出的追蹤請求；已追蹤的目標（私有 `isTargetAlreadyTracked`）跳過，側別飛機最多列舉一次，再交給私有 `trackTarget` 指派 |
 | `addEntry(reconState, entryTemplate, startTime?)` | 在衛星過境空窗中動態插入 UAV entry，成功時回傳該筆 entry，否則回傳 `nil`；套件外經門面 `StrikePlanner.addReconEntry` 呼叫 |
 | `initQueue(reconConfig, reconState)` | 把 `config.red.recon.queue` 的 plan 深拷貝並補上 run-state 旗標（不重置 `frontlineRedirected`） |
-
-`processingCtx`（`SBJ__ReconQueueProcessingContext`）欄位：
-
-| 欄位 | 型別 | 用途 |
-|---|---|---|
-| `config` | `SBJ__Config` | 偵察設定、strike mappings 與後續任務模板 |
-| `reconState` | `SBJ__ReconState` | 偵察 runtime 狀態與 `queue` |
-| `reconTriggeredOperationBatches` | `SBJ__ReconTriggeredOperationBatch[]` | 已觸發的動態作戰批次，供 scheduler 去重與追加 |
-| `lacmState` | `SBJ__LACMState` | 建立後續 LACM 任務時使用的狀態 |
-| `fireSupportOnHold` | `boolean` | 為保存彈藥而暫停 SRBM-driven mappings 時設為 `true` |
 
 ---
 
@@ -255,8 +240,6 @@ flowchart TD
 | `config.red.recon.queue` | 偵察佇列 plan（被 `initQueue` 深拷貝為執行期 entry） |
 | `config.red.recon.templates` | UAV 模板字典（如 `BZK005_RECON_1`）；每筆的 `templateId` 是 `addEntry` 去重的唯一依據 |
 | `config.red.recon.templates.*.trackingSpeed` | 追蹤機種與發射機種不同時的指定速度（如 `WZ8_RECON_ISLAND`） |
-| `config.red.recon.strikeMappings` | 偵察目標到打擊任務的映射表；由 `operationScheduler` 消費 |
-| `config.red.recon.frontlineRedirect` | 前線重導向設定；由 `FrontlineRedirect.evaluate` 消費 |
 | `constants.PLATFORMS.WZ8` / `constants.LOADOUTS.WZ8_RECON` / `constants.SENSORS.WZ8_RADAR` / `constants.SENSOR_ARCS` | 發射 WZ-8 的平台、掛載、感測器與弧段 |
 | `constants.BASES.LONGTIAN_AAB` | WZ-8 預設歸屬基地 |
 | `constants.SIDES.RED` | China side 名稱；建立 WZ-8 與查詢接觸時使用 |

@@ -2,12 +2,15 @@ local AirTaskingOrder = require("src.modules.strikePlanner.airTaskingOrder")
 local AtoBuilder = require("src.modules.strikePlanner.atoBuilder")
 local FsemBuilder = require("src.modules.strikePlanner.fsemBuilder")
 local FireSupportPlan = require("src.modules.strikePlanner.fireSupportPlan")
+local FrontlineRedirect = require("src.modules.strikePlanner.frontlineRedirect")
+local OperationScheduler = require("src.modules.strikePlanner.operationScheduler")
 local Recon = require("src.modules.strikePlanner.recon")
 local ScheduleView = require("src.modules.strikePlanner.scheduleView")
 local TargetingProcess = require("src.modules.strikePlanner.targetingProcess")
 local AttackManager = require("src.modules.attackManager")
 local GameApi = require("src.utils.gameApi")
 local GameUtils = require("src.utils.gameUtils")
+local LogFormat = require("src.utils.logFormat")
 local Logger = require("src.utils.logger")
 local PersistentState = require("src.core.persistentState")
 local constants = require("src.core.constants")
@@ -44,19 +47,23 @@ local function processDynamicOperations(config, plannerState, contacts)
   AtoBuilder.build(config, plannerState, contacts)
 end
 
----Advance the recon queue and occasionally schedule an extra WZ-8 island sortie
+---Advance the recon queue, schedule strikes for newly settled entries, and occasionally
+---add an extra WZ-8 island sortie
 ---@param config SBJ__Config
 ---@param plannerState SBJ__StrikePlannerState
 local function processRecon(config, plannerState)
   if not plannerState.recon.enabled then return end
 
-  Recon.processQueue({
-    config = config,
-    reconState = plannerState.recon,
-    reconTriggeredOperationBatches = plannerState.dynamicOperations.reconTriggeredOperationBatches,
-    lacmState = plannerState.lacm,
-    fireSupportOnHold = plannerState.fireSupportOnHold
-  })
+  -- Evaluated every tick so a quiet queue still activates the rewrite in time
+  local activationFields = FrontlineRedirect.evaluate(config, plannerState.recon)
+  if activationFields then
+    Logger.log(constants.TAGS.RECON,
+      LogFormat.line("RESUME", LogFormat.merge({ scope = "frontlineRedirect" }, activationFields)))
+  end
+
+  for _, entry in ipairs(Recon.processQueue(plannerState.recon)) do
+    OperationScheduler.schedule(config, plannerState, entry)
+  end
 
   if math.random() > WZ8_RECON_CHANCE then
     Recon.addEntry(plannerState.recon, config.red.recon.templates.WZ8_RECON_ISLAND)

@@ -73,10 +73,12 @@ describe("FrontlineRedirect", function()
         attritionPct = 100,
       })
 
-      local isRedirected, message = FrontlineRedirect.evaluate(cfg, makeReconState())
+      local reconState = makeReconState()
 
-      assert.is_false(isRedirected)
-      assert.is_nil(message)
+      local activationFields = FrontlineRedirect.evaluate(cfg, reconState)
+
+      assert.is_false(reconState.frontlineRedirected)
+      assert.is_nil(activationFields)
       assert.stub(calculateStub).was_not.called()
     end)
 
@@ -90,10 +92,9 @@ describe("FrontlineRedirect", function()
         attritionPct = 0,
       })
 
-      local isRedirected, message = FrontlineRedirect.evaluate(cfg, reconState)
+      local activationFields = FrontlineRedirect.evaluate(cfg, reconState)
 
-      assert.is_false(isRedirected)
-      assert.is_nil(message)
+      assert.is_nil(activationFields)
       assert.is_false(reconState.frontlineRedirected)
     end)
 
@@ -107,8 +108,8 @@ describe("FrontlineRedirect", function()
         attritionPct = 100,
       })
 
-      local isRedirected, activationFields = FrontlineRedirect.evaluate(cfg, reconState)
-      assert.is_true(isRedirected)
+      local activationFields = FrontlineRedirect.evaluate(cfg, reconState)
+
       assert.is_true(reconState.frontlineRedirected)
       assert.are.equal("attrition_threshold_reached", activationFields.reason)
       assert.are.equal("100.0", activationFields.attritionPct)
@@ -124,10 +125,10 @@ describe("FrontlineRedirect", function()
         attritionPct = 0,
       })
 
-      local isRedirected, message = FrontlineRedirect.evaluate(cfg, reconState)
+      local activationFields = FrontlineRedirect.evaluate(cfg, reconState)
 
-      assert.is_true(isRedirected)
-      assert.is_nil(message)
+      assert.is_true(reconState.frontlineRedirected)
+      assert.is_nil(activationFields)
       assert.stub(calculateStub).was_not.called()
     end)
   end)

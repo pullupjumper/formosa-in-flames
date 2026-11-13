@@ -2,25 +2,14 @@ local FrontlineRedirect = require("src.modules.strikePlanner.frontlineRedirect")
 local OperationBatch = require("src.modules.strikePlanner.operationBatch")
 local OperationType = require("src.modules.strikePlanner.operationType")
 local LogFormat = require("src.utils.logFormat")
-local Utils = require("src.utils.utils")
 local constants = require("src.core.constants")
 
 local OperationScheduler = {}
 
 local LOG_SCOPE = "dynamicOperationScheduling"
 
--- Public contract of buildNextOperation, distinct from log tags: the emit
--- path lowercases these into the status field.
-local NEXT_OPERATION_STATUS = {
-  FOUND_NEXT = "FOUND_NEXT",
-  REUSED_CURRENT = "REUSED_CURRENT",
-  PARSE_ERROR = "PARSE_ERROR",
-  UNKNOWN_TYPE = "UNKNOWN_TYPE",
-}
-
-
 -- ============================================================================
--- Template Helpers
+-- Helpers
 -- ============================================================================
 
 ---Convert an operation template name into its config table key
@@ -30,56 +19,38 @@ local function buildTemplateKey(templateName)
   return (templateName:gsub("/", "_"))
 end
 
--- ============================================================================
--- Next Operation Generation
--- ============================================================================
+---Build a scheduling row identified by the strike mapping
+---@param tag string
+---@param strikeMapping SBJ__ReconStrikeMapping
+---@param fields table<string, any> Row fields; may override operation
+---@return SBJ__LogResult
+local function mappingResult(tag, strikeMapping, fields)
+  return {
+    tag = tag,
+    fields = LogFormat.merge({ operation = strikeMapping.name, type = strikeMapping.type }, fields)
+  }
+end
 
----Generate the next operation from the given one by incrementing its wave number
----Falls back to reusing the current template when no next template is configured.
----@param operation SBJ__Operation
----@param config SBJ__Config
----@return SBJ__Operation nextOperation Operation for the next wave
----@return string status "FOUND_NEXT"|"REUSED_CURRENT"|"PARSE_ERROR"|"UNKNOWN_TYPE"
-local function buildNextOperation(operation, config)
-  local templateName = operation.template.name
-  local baseName, currentWaveNumber = templateName:match("^(.+/)(%d+)$")
-
-  if not baseName or not currentWaveNumber then
-    return Utils.deepCopy(operation), NEXT_OPERATION_STATUS.PARSE_ERROR
-  end
-
-  local typeProfile = OperationType.resolve(operation.type)
-  if not typeProfile then
-    return Utils.deepCopy(operation), NEXT_OPERATION_STATUS.UNKNOWN_TYPE
-  end
-
-  local nextName = baseName .. (tonumber(currentWaveNumber) + 1)
-
-  ---@type SBJ__PackageTemplate[]|SBJ__FireSupportTaskTemplate[]|nil
-  local resolvedTemplate = config.red[typeProfile.templateSource][buildTemplateKey(nextName)]
-  local resolvedName = nextName
-  local status = NEXT_OPERATION_STATUS.FOUND_NEXT
-
-  if not resolvedTemplate then
-    ---@type SBJ__PackageTemplate[]|SBJ__FireSupportTaskTemplate[]
-    resolvedTemplate = operation.template[typeProfile.templateField]
-    resolvedName = templateName
-    status = NEXT_OPERATION_STATUS.REUSED_CURRENT
-  end
-
-  local nextOperation = {
-    type = operation.type,
+---@param operationType SBJ__OperationType
+---@param typeProfile SBJ__OperationTypeProfile
+---@param name string Template name
+---@param templateEntries SBJ__PackageTemplate[]|SBJ__FireSupportTaskTemplate[]
+---@param isFirstWave boolean
+---@param strikeInterval number
+---@return SBJ__Operation
+local function newOperation(operationType, typeProfile, name, templateEntries, isFirstWave, strikeInterval)
+  local operation = {
+    type = operationType,
     executed = false,
     template = {
-      name = resolvedName,
-      isFirstWave = false,
-      strikeInterval = operation.template.strikeInterval or typeProfile.resolveDefaultInterval(config),
-      [typeProfile.templateField] = resolvedTemplate
+      name = name,
+      isFirstWave = isFirstWave,
+      strikeInterval = strikeInterval,
+      [typeProfile.templateField] = templateEntries
     }
   }
-  ---@cast nextOperation SBJ__Operation
-
-  return nextOperation, status
+  ---@cast operation SBJ__Operation
+  return operation
 end
 
 -- ============================================================================
@@ -89,223 +60,155 @@ end
 ---Build a single first-wave operation from a strike mapping configuration
 ---Rejects an unresolved template: downstream builders iterate the array unconditionally.
 ---@param strikeMapping SBJ__ReconStrikeMapping
----@param processingCtx SBJ__ReconQueueProcessingContext
+---@param typeProfile SBJ__OperationTypeProfile
+---@param config SBJ__Config
 ---@return SBJ__Operation|nil operation Built operation, or nil when it cannot be resolved
 ---@return SBJ__LogResult result Deferred log result describing the outcome
-local function buildFirstWaveOperation(strikeMapping, processingCtx)
-  local typeProfile = OperationType.resolve(strikeMapping.type)
-  if not typeProfile then
-    return nil, {
-      tag = "ERROR",
-      fields = {
-        operation = strikeMapping.name,
-        type = strikeMapping.type,
-        reason = "unknown_operation_type"
-      }
-    }
-  end
-
-  local config = processingCtx.config
+local function buildFirstWaveOperation(strikeMapping, typeProfile, config)
   local template = config.red[typeProfile.templateSource][buildTemplateKey(strikeMapping.name)]
   if not template then
-    return nil, {
-      tag = "ERROR",
-      fields = {
-        operation = strikeMapping.name,
-        type = strikeMapping.type,
-        reason = "template_not_found"
-      }
-    }
+    return nil, mappingResult("ERROR", strikeMapping, { reason = "template_not_found" })
   end
 
-  local newOperation = {
-    type = strikeMapping.type,
-    executed = false,
-    template = {
-      name = strikeMapping.name,
-      isFirstWave = true,
-      strikeInterval = typeProfile.resolveDefaultInterval(config),
-      [typeProfile.templateField] = template
-    }
-  }
-  ---@cast newOperation SBJ__Operation
+  local operation = newOperation(strikeMapping.type, typeProfile, strikeMapping.name, template, true,
+    typeProfile.resolveDefaultInterval(config))
+  return operation, mappingResult("OK", strikeMapping, { action = "schedule_new" })
+end
 
-  return newOperation, {
-    tag = "OK",
-    fields = {
-      operation = strikeMapping.name,
-      type = strikeMapping.type,
-      action = "schedule_new"
-    }
-  }
+---Build the operation for the wave after an executed one
+---Reuses the executed wave's template when no next one is configured.
+---@param previousOperation SBJ__Operation Executed wave of the series
+---@param baseName string Series prefix the previous operation's name starts with, e.g. "AIR/STRIKE/AB/W/"
+---@param typeProfile SBJ__OperationTypeProfile
+---@param config SBJ__Config
+---@return SBJ__Operation|nil nextOperation Nil when the previous name has no plain wave number
+---@return string status "found_next"|"reused_current", or "parse_error" when nextOperation is nil
+local function buildNextOperation(previousOperation, baseName, typeProfile, config)
+  local previousName = previousOperation.template.name
+  -- findLatestExecuted accepts any tonumber suffix; only plain digits ("1", not "1.5") advance
+  local waveNumber = previousName:sub(#baseName + 1):match("^%d+$")
+  if not waveNumber then
+    return nil, "parse_error"
+  end
+
+  local strikeInterval = previousOperation.template.strikeInterval or typeProfile.resolveDefaultInterval(config)
+  local nextName = baseName .. (tonumber(waveNumber) + 1)
+  local nextTemplate = config.red[typeProfile.templateSource][buildTemplateKey(nextName)]
+
+  if nextTemplate then
+    return newOperation(previousOperation.type, typeProfile, nextName, nextTemplate, false, strikeInterval),
+        "found_next"
+  end
+
+  return newOperation(previousOperation.type, typeProfile, previousName,
+    previousOperation.template[typeProfile.templateField], false, strikeInterval), "reused_current"
 end
 
 ---Advance an existing strike series to its next wave
 ---Every path reports a result, so the caller never has to infer silence.
 ---@param strikeMapping SBJ__ReconStrikeMapping
----@param processingCtx SBJ__ReconQueueProcessingContext
+---@param typeProfile SBJ__OperationTypeProfile
+---@param config SBJ__Config
+---@param operationBatches SBJ__ReconTriggeredOperationBatch[]
 ---@return SBJ__Operation|nil nextOperation Generated next operation, or nil when none applies
 ---@return SBJ__LogResult result Deferred log result describing the outcome
-local function buildNextWaveOperation(strikeMapping, processingCtx)
+local function buildNextWaveOperation(strikeMapping, typeProfile, config, operationBatches)
   local baseName = strikeMapping.name:match("^(.+/)%d+$")
   if not baseName then
-    return nil, {
-      tag = "SKIP",
-      fields = {
-        operation = strikeMapping.name,
-        type = strikeMapping.type,
-        action = "schedule_next",
-        reason = "unnumbered_template"
-      }
-    }
+    return nil, mappingResult("SKIP", strikeMapping, { action = "schedule_next", reason = "unnumbered_template" })
   end
 
-  local previousOperation = OperationBatch.findLatestExecuted(
-    processingCtx.reconTriggeredOperationBatches,
-    baseName,
-    strikeMapping.type
-  )
+  local previousOperation = OperationBatch.findLatestExecuted(operationBatches, baseName, strikeMapping.type)
   -- Only executed operations qualify, so a nil here means the series is scheduled
   -- but has not fired yet; there is nothing to advance from.
   if not previousOperation then
-    return nil, {
-      tag = "SKIP",
-      fields = {
-        operation = strikeMapping.name,
-        type = strikeMapping.type,
-        action = "schedule_next",
-        reason = "no_executed_predecessor"
-      }
-    }
+    return nil, mappingResult("SKIP", strikeMapping, { action = "schedule_next", reason = "no_executed_predecessor" })
   end
 
-  local nextOperation, status = buildNextOperation(
-    previousOperation,
-    processingCtx.config
-  )
-
-  -- PARSE_ERROR and UNKNOWN_TYPE hand back a copy of the source operation, which would
-  -- re-queue an already-executed wave. Report the miss instead of scheduling the duplicate.
-  if status ~= NEXT_OPERATION_STATUS.FOUND_NEXT and status ~= NEXT_OPERATION_STATUS.REUSED_CURRENT then
-    return nil, {
-      tag = "WARN",
-      fields = {
-        operation = previousOperation.template.name,
-        type = strikeMapping.type,
-        action = "schedule_next",
-        reason = string.lower(status)
-      }
-    }
+  local nextOperation, status = buildNextOperation(previousOperation, baseName, typeProfile, config)
+  if not nextOperation then
+    return nil, mappingResult("WARN", strikeMapping, {
+      operation = previousOperation.template.name,
+      action = "schedule_next",
+      reason = status
+    })
   end
 
   -- Blocks a second pending copy of the same wave, which would double the strike
-  -- package. REUSED_CURRENT reuses the executed source's name, and OperationBatch.isPending
+  -- package. reused_current reuses the executed source's name, and OperationBatch.isPending
   -- ignores executed operations, so the wave still re-queues once the copy has fired.
-  if OperationBatch.isPending(
-        processingCtx.reconTriggeredOperationBatches,
-        nextOperation.template.name,
-        strikeMapping.type
-      ) then
-    return nil, {
-      tag = "SKIP",
-      fields = {
-        operation = nextOperation.template.name,
-        type = strikeMapping.type,
-        reason = "already_pending"
-      }
-    }
+  if OperationBatch.isPending(operationBatches, nextOperation.template.name, strikeMapping.type) then
+    return nil, mappingResult("SKIP", strikeMapping, {
+      operation = nextOperation.template.name,
+      reason = "already_pending"
+    })
   end
 
-  return nextOperation, {
-    tag = "OK",
-    fields = {
-      operation = previousOperation.template.name,
-      nextOperation = nextOperation.template.name,
-      type = strikeMapping.type,
-      action = "schedule_next",
-      status = string.lower(status)
-    }
-  }
+  return nextOperation, mappingResult("OK", strikeMapping, {
+    operation = previousOperation.template.name,
+    nextOperation = nextOperation.template.name,
+    action = "schedule_next",
+    status = status
+  })
+end
+
+---Build the operation one strike mapping contributes, if any
+---Gates sit at mapping level, not inside the builders, so the first wave and every
+---follow-on wave share them.
+---@param strikeMapping SBJ__ReconStrikeMapping
+---@param config SBJ__Config
+---@param plannerState SBJ__StrikePlannerState
+---@return SBJ__Operation|nil operation
+---@return SBJ__LogResult result
+local function buildMappingOperation(strikeMapping, config, plannerState)
+  if strikeMapping.requiresLACM and not plannerState.lacm.enabled then
+    return nil, mappingResult("SKIP", strikeMapping, { reason = "lacm_not_committed" })
+  end
+
+  if strikeMapping.consumesSRBM and plannerState.fireSupportOnHold then
+    return nil, mappingResult("HOLD", strikeMapping, { reason = "fire_support_on_hold" })
+  end
+
+  local typeProfile = OperationType.resolve(strikeMapping.type)
+  if not typeProfile then
+    return nil, mappingResult("ERROR", strikeMapping, { reason = "unknown_operation_type" })
+  end
+
+  local operationBatches = plannerState.dynamicOperations.reconTriggeredOperationBatches
+  if not OperationBatch.isScheduled(operationBatches, strikeMapping.name, strikeMapping.type) then
+    return buildFirstWaveOperation(strikeMapping, typeProfile, config)
+  end
+
+  return buildNextWaveOperation(strikeMapping, typeProfile, config, operationBatches)
 end
 
 ---Build follow-on operations unlocked by a completed reconnaissance objective
 ---Each objective maps to zero or more air/ground operations.
----@param processingCtx SBJ__ReconQueueProcessingContext
+---@param config SBJ__Config
+---@param plannerState SBJ__StrikePlannerState
 ---@param reconEntry SBJ__ReconQueueEntry
 ---@return SBJ__Operation[] operations Operations to add to the batch
 ---@return SBJ__LogResult[] results Per-mapping scheduling results for batched output
-local function buildOperationsForReconObjective(processingCtx, reconEntry)
+local function buildOperationsForReconObjective(config, plannerState, reconEntry)
+  if not reconEntry.reconObjectiveId then
+    return {}, { { tag = "SKIP", fields = { type = reconEntry.type, reason = "recon_objective_not_assigned" } } }
+  end
+
+  local strikeMappings = config.red.recon.strikeMappings[reconEntry.reconObjectiveId]
+  if not strikeMappings then
+    return {}, { {
+      tag = "SKIP",
+      fields = { type = reconEntry.type, objective = reconEntry.reconObjectiveId, reason = "strike_mapping_not_found" }
+    } }
+  end
+
   local operations = {}
   local results = {}
-
-  if not reconEntry.reconObjectiveId then
-    table.insert(results, {
-      tag = "SKIP",
-      fields = {
-        type = reconEntry.type,
-        reason = "recon_objective_not_assigned"
-      }
-    })
-    return operations, results
-  end
-
-  local strikeMappings = processingCtx.config.red.recon.strikeMappings[reconEntry.reconObjectiveId]
-  if not strikeMappings then
-    table.insert(results, {
-      tag = "SKIP",
-      fields = {
-        type = reconEntry.type,
-        objective = reconEntry.reconObjectiveId,
-        reason = "strike_mapping_not_found"
-      }
-    })
-    return operations, results
-  end
-
-  strikeMappings = FrontlineRedirect.updateMappings(
-    processingCtx.config,
-    processingCtx.reconState,
-    strikeMappings
-  )
-
-  for _, strikeMapping in ipairs(strikeMappings) do
-    -- Sits at mapping level, not inside the builder, so the first wave and every
-    -- follow-on wave share one LACM check.
-    if strikeMapping.requiresLACM and not processingCtx.lacmState.enabled then
-      table.insert(results, {
-        tag = "SKIP",
-        fields = {
-          operation = strikeMapping.name,
-          type = strikeMapping.type,
-          reason = "lacm_not_committed"
-        }
-      })
-      -- Conserves SRBM stock while fire support is on hold
-    elseif processingCtx.fireSupportOnHold and strikeMapping.name:find("^GND/STRIKE/INFRA/") then
-      table.insert(results, {
-        tag = "HOLD",
-        fields = {
-          operation = strikeMapping.name,
-          type = strikeMapping.type,
-          reason = "fire_support_on_hold"
-        }
-      })
-    elseif not OperationBatch.isScheduled(
-          processingCtx.reconTriggeredOperationBatches,
-          strikeMapping.name,
-          strikeMapping.type
-        ) then
-      local operation, result = buildFirstWaveOperation(strikeMapping, processingCtx)
-      table.insert(results, result)
-      if operation then
-        table.insert(operations, operation)
-      end
-    else
-      local operation, result = buildNextWaveOperation(strikeMapping, processingCtx)
-      table.insert(results, result)
-      if operation then
-        table.insert(operations, operation)
-      end
+  for _, strikeMapping in ipairs(FrontlineRedirect.updateMappings(config, plannerState.recon, strikeMappings)) do
+    local operation, result = buildMappingOperation(strikeMapping, config, plannerState)
+    table.insert(results, result)
+    if operation then
+      table.insert(operations, operation)
     end
   end
 
@@ -349,14 +252,15 @@ end
 
 ---Schedule dynamic operations for next wave based on completed reconnaissance
 ---Only called when reconnaissance completes successfully with complete intelligence.
----@param processingCtx SBJ__ReconQueueProcessingContext
+---@param config SBJ__Config
+---@param plannerState SBJ__StrikePlannerState
 ---@param reconEntry SBJ__ReconQueueEntry
-function OperationScheduler.schedule(processingCtx, reconEntry)
-  local operationBatches = processingCtx.reconTriggeredOperationBatches
+function OperationScheduler.schedule(config, plannerState, reconEntry)
+  local operationBatches = plannerState.dynamicOperations.reconTriggeredOperationBatches
   -- Taken before insertion so the log reports the state this scheduling run saw
   local batchSnapshot = OperationBatch.findMostRecentSnapshot(operationBatches)
 
-  local operations, results = buildOperationsForReconObjective(processingCtx, reconEntry)
+  local operations, results = buildOperationsForReconObjective(config, plannerState, reconEntry)
 
   if #operations > 0 then
     OperationBatch.add(operationBatches, reconEntry, operations)

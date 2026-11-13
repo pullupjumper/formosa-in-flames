@@ -3,12 +3,9 @@
 local Recon = require("src.modules.strikePlanner.recon")
 local GameApi = require("src.utils.gameApi")
 local GameUtils = require("src.utils.gameUtils")
-local Logger = require("src.utils.logger")
-local FrontlineRedirect = require("src.modules.strikePlanner.frontlineRedirect")
-local OperationScheduler = require("src.modules.strikePlanner.operationScheduler")
 local Utils = require("src.utils.utils")
+local Logger = require("src.utils.logger")
 local constants = require("src.core.constants")
-local BaseConfig = require("src.core.config")
 local autoRevert = require("spec.support.autoRevert")
 
 describe("Recon", function()
@@ -130,46 +127,6 @@ describe("Recon", function()
       for k, v in pairs(overrides) do ctx[k] = v end
     end
     return ctx
-  end
-
-  ---Create a minimal config for buildOperationsForReconObjective / scheduleDynamicReconOperations
-  ---@param overrides? table
-  ---@return SBJ__Config
-  local function makeConfig(overrides)
-    local cfg = Utils.deepCopy(BaseConfig) --[[@as SBJ__Config]]
-    cfg.red.recon.strikeMappings = {
-      C2_NORTH_TARGETING = {
-        { name = "GND/STRIKE/C2/N/1", type = "ground" },
-      },
-    }
-    cfg.red.recon.frontlineRedirect = {
-      enabled = false,
-      attritionThresholdPct = 50,
-      frontlineBaseNames = {},
-      mappings = {
-        { fromPrefix = "AIR/STRIKE/AB/W/", toPrefix = "AIR/STRIKE/AB/W/AAR/", type = "air" },
-      },
-    }
-    cfg.red.packageTemplates = {}
-    cfg.red.fireSupportTaskTemplates = {
-      STRIKE_C2_2 = { {
-        name = "FST-C2-2",
-        launcherNames = {},
-        missileSystemType = '',
-        target = { list = {}, contactAge = 0, minTargetCount = 1 },
-      } },
-    }
-    if overrides then
-      for k, v in pairs(overrides) do cfg[k] = v end
-    end
-    return cfg
-  end
-
-  ---Create a minimal LACM state.
-  ---@param enabled? boolean
-  ---@return SBJ__LACMState
-  local function makeLacmState(enabled)
-    return { enabled = enabled or false, startTime = "2026-02-14 06:00:00" }
   end
 
   ---Find a Logger.log call matching the given tag and message pattern
@@ -348,28 +305,6 @@ describe("Recon", function()
   -- ============================================================================
 
   describe("processQueue", function()
-    local config, reconTriggeredOperationBatches, lacmState
-
-    before_each(function()
-      config = makeConfig()
-      reconTriggeredOperationBatches = {}
-      lacmState = makeLacmState()
-    end)
-
-    ---Create a reconnaissance queue processing context
-    ---@param reconState table Reconnaissance runtime state
-    ---@param fireSupportOnHold? boolean Whether SRBM-driven mappings should be skipped
-    ---@return SBJ__ReconQueueProcessingContext
-    local function makeProcessingContext(reconState, fireSupportOnHold)
-      return {
-        config = config,
-        reconState = reconState,
-        reconTriggeredOperationBatches = reconTriggeredOperationBatches,
-        lacmState = lacmState,
-        fireSupportOnHold = fireSupportOnHold == true
-      }
-    end
-
     -- ========================================================================
     -- UAV Phase 1: Launch
     -- ========================================================================
@@ -388,7 +323,7 @@ describe("Recon", function()
       stub(GameApi, "ScenEdit_SetDoctrine")
 
       local reconState = makeReconState({ entry })
-      Recon.processQueue(makeProcessingContext(reconState))
+      Recon.processQueue(reconState)
 
       assert.is_true(entry.hasLaunched)
       assert.are.equal("UAV-001", entry.unitGUID)
@@ -400,7 +335,7 @@ describe("Recon", function()
       stub(GameUtils, "isAfterStartTime").returns(false)
 
       local reconState = makeReconState({ entry })
-      Recon.processQueue(makeProcessingContext(reconState))
+      Recon.processQueue(reconState)
 
       assert.is_false(entry.hasLaunched)
       assert.is_nil(entry.unitGUID)
@@ -414,7 +349,7 @@ describe("Recon", function()
       stub(GameApi, "ScenEdit_GetUnit").returns(base)
 
       local reconState = makeReconState({ entry })
-      Recon.processQueue(makeProcessingContext(reconState))
+      Recon.processQueue(reconState)
 
       assert.is_false(entry.hasLaunched)
       assert.is_nil(entry.unitGUID)
@@ -436,7 +371,7 @@ describe("Recon", function()
       local launchSpy = spy.on(uav, "Launch")
 
       local reconState = makeReconState({ entry })
-      Recon.processQueue(makeProcessingContext(reconState))
+      Recon.processQueue(reconState)
 
       assert.spy(launchSpy).was_not.called()
       assert.is_false(entry.hasLaunched)
@@ -465,7 +400,7 @@ describe("Recon", function()
       }
 
       local reconState = makeReconState({ entry })
-      Recon.processQueue(makeProcessingContext(reconState))
+      Recon.processQueue(reconState)
 
       assert.spy(launchSpies["UAV-001"]).was.called(1)
       assert.spy(launchSpies["UAV-002"]).was_not.called()
@@ -490,7 +425,7 @@ describe("Recon", function()
       stub(GameApi, "ScenEdit_SetDoctrine")
 
       local reconState = makeReconState({ entry })
-      Recon.processQueue(makeProcessingContext(reconState))
+      Recon.processQueue(reconState)
 
       assert.is_true(entry.hasLaunched)
       assert.are.equal("UAV-001", entry.unitGUID)
@@ -509,7 +444,7 @@ describe("Recon", function()
       local getUnitStub = stub(GameApi, "ScenEdit_GetUnit").returns(nil)
 
       local reconState = makeReconState({ entry })
-      Recon.processQueue(makeProcessingContext(reconState))
+      Recon.processQueue(reconState)
 
       assert.is_false(entry.hasLaunched)
       assert.is_true(hasErrorCall("reason=launch_failed"))
@@ -531,7 +466,7 @@ describe("Recon", function()
 
       local reconState = makeReconState({ entry })
       assert.has_no.Error(function()
-        Recon.processQueue(makeProcessingContext(reconState))
+        Recon.processQueue(reconState)
       end)
 
       assert.is_false(entry.hasLaunched)
@@ -548,7 +483,7 @@ describe("Recon", function()
 
       local reconState = makeReconState({ entry })
       assert.has_no.Error(function()
-        Recon.processQueue(makeProcessingContext(reconState))
+        Recon.processQueue(reconState)
       end)
 
       assert.is_false(entry.hasLaunched)
@@ -563,12 +498,12 @@ describe("Recon", function()
       stub(GameUtils, "isAfterStartTime").returns(false)
 
       local reconState = makeReconState({ entry })
-      Recon.processQueue(makeProcessingContext(reconState))
+      local completed = Recon.processQueue(reconState)
 
       -- Phase 2b is the only path emitting this reason, so the log identifies it
       assert.is_true(hasLogCall("recon", "reason=course_not_completed"))
       assert.is_false(entry.isFinished)
-      assert.are.equal(0, #reconTriggeredOperationBatches)
+      assert.are.same({}, completed)
     end)
 
     it("should log and wait when course complete but endTime not reached", function()
@@ -579,13 +514,13 @@ describe("Recon", function()
       stub(GameUtils, "isAfterStartTime").returns(false)
 
       local reconState = makeReconState({ entry })
-      Recon.processQueue(makeProcessingContext(reconState))
+      local completed = Recon.processQueue(reconState)
 
       -- Phase 2c is the only UAV path emitting this state, so the log identifies it
       assert.is_true(hasLogCall("recon", "state=waiting_end_time"))
       -- Waiting only: the mission must not settle before endTime
       assert.is_false(entry.isFinished)
-      assert.are.equal(0, #reconTriggeredOperationBatches)
+      assert.are.same({}, completed)
     end)
 
     -- ========================================================================
@@ -600,14 +535,14 @@ describe("Recon", function()
       stub(GameUtils, "isAfterStartTime").returns(false)
 
       local reconState = makeReconState({ entry })
-      Recon.processQueue(makeProcessingContext(reconState))
+      local completed = Recon.processQueue(reconState)
 
       -- Phase 3a is the only path emitting this reason, so the error log identifies it
       assert.is_true(hasErrorCall("reason=destroyed_before_end_time"))
       assert.is_true(entry.isFinished)
       -- No dynamic operations scheduled, and the flag stays clear so a later
       -- success on a re-tracked entry can still schedule
-      assert.are.equal(0, #reconTriggeredOperationBatches)
+      assert.are.same({}, completed)
       assert.is_falsy(entry.hasScheduledOperations)
     end)
 
@@ -616,14 +551,13 @@ describe("Recon", function()
 
       stub(GameApi, "ScenEdit_GetUnit").returns(nil)
       stub(GameUtils, "isAfterStartTime").returns(true)
-      local scheduleStub = stub(OperationScheduler, "schedule")
 
       local reconState = makeReconState({ entry })
-      Recon.processQueue(makeProcessingContext(reconState))
+      local completed = Recon.processQueue(reconState)
 
       assert.is_true(hasLogCall("recon", "reason=end_time_reached"))
       assert.is_true(entry.isFinished)
-      assert.stub(scheduleStub).was.called(1)
+      assert.are.same({ entry }, completed)
     end)
 
     -- ========================================================================
@@ -636,14 +570,13 @@ describe("Recon", function()
 
       stub(GameApi, "ScenEdit_GetUnit").returns(uav)
       stub(GameUtils, "isAfterStartTime").returns(true)
-      local scheduleStub = stub(OperationScheduler, "schedule")
 
       local reconState = makeReconState({ entry })
-      Recon.processQueue(makeProcessingContext(reconState))
+      local completed = Recon.processQueue(reconState)
 
       assert.is_true(hasLogCall("recon", "action=complete_mission"))
       assert.is_true(entry.isFinished)
-      assert.stub(scheduleStub).was.called(1)
+      assert.are.same({ entry }, completed)
     end)
 
     -- ========================================================================
@@ -666,7 +599,7 @@ describe("Recon", function()
       stub(GameApi, "ScenEdit_GetContact").returns(target)
 
       local reconState = makeReconState({ entry })
-      Recon.processQueue(makeProcessingContext(reconState))
+      Recon.processQueue(reconState)
 
       assert.are.same({
         latitude = 23.0,
@@ -696,7 +629,7 @@ describe("Recon", function()
       stub(GameApi, "ScenEdit_GetContact").returns(target)
 
       local reconState = makeReconState({ entry })
-      Recon.processQueue(makeProcessingContext(reconState))
+      Recon.processQueue(reconState)
 
       assert.are.equal(3300, uav.course[1].desiredSpeed)
       assert.is_false(entry.isFinished)
@@ -720,7 +653,7 @@ describe("Recon", function()
       stub(GameApi, "ScenEdit_GetContact").returns(target)
 
       local reconState = makeReconState({ entry })
-      Recon.processQueue(makeProcessingContext(reconState))
+      Recon.processQueue(reconState)
 
       assert.are.equal(3300, uav.course[1].desiredSpeed)
       assert.is_false(hasErrorCall("reason=speed_not_configured"))
@@ -739,17 +672,16 @@ describe("Recon", function()
       stub(GameApi, "ScenEdit_GetUnit").returns(uav)
       stub(GameUtils, "isAfterStartTime").returns(true)
       stub(GameApi, "ScenEdit_GetContact").returns(nil)
-      local scheduleStub = stub(OperationScheduler, "schedule")
 
       local reconState = makeReconState({ entry })
-      Recon.processQueue(makeProcessingContext(reconState))
+      local completed = Recon.processQueue(reconState)
 
       -- The specific tracking reason reaches the log; state keeps the coarse token greppable
       assert.is_true(hasErrorCall("state=tracking_failed"))
       assert.is_true(hasErrorCall("reason=tracking_target_lost"))
       assert.is_true(hasErrorCall("missionStatus=completed"))
       assert.is_true(entry.isFinished)
-      assert.stub(scheduleStub).was.called(1)
+      assert.are.same({ entry }, completed)
     end)
 
     it("should complete normally when isTracking set but no trackingTargetGUID", function()
@@ -764,15 +696,14 @@ describe("Recon", function()
 
       stub(GameApi, "ScenEdit_GetUnit").returns(uav)
       stub(GameUtils, "isAfterStartTime").returns(true)
-      local scheduleStub = stub(OperationScheduler, "schedule")
 
       local reconState = makeReconState({ entry })
-      Recon.processQueue(makeProcessingContext(reconState))
+      local completed = Recon.processQueue(reconState)
 
       -- No trackingTargetGUID never enters the tracking path, so this is a normal completion
       assert.is_true(hasLogCall("recon", "action=complete_mission"))
       assert.is_true(entry.isFinished)
-      assert.stub(scheduleStub).was.called(1)
+      assert.are.same({ entry }, completed)
     end)
 
     it("should finish mission via tracking failure when no speed configured", function()
@@ -788,15 +719,14 @@ describe("Recon", function()
 
       stub(GameApi, "ScenEdit_GetUnit").returns(uav)
       stub(GameUtils, "isAfterStartTime").returns(true)
-      local scheduleStub = stub(OperationScheduler, "schedule")
 
       local reconState = makeReconState({ entry })
-      Recon.processQueue(makeProcessingContext(reconState))
+      local completed = Recon.processQueue(reconState)
 
       assert.is_true(hasErrorCall("reason=speed_not_configured"))
       assert.is_true(hasErrorCall("state=tracking_failed"))
       assert.is_true(entry.isFinished)
-      assert.stub(scheduleStub).was.called(1)
+      assert.are.same({ entry }, completed)
     end)
 
     it("should not schedule operations twice when a settled entry is re-tracked", function()
@@ -809,15 +739,13 @@ describe("Recon", function()
       stub(GameApi, "VP_GetSide").returns({
         unitsBy = function() return { { name = "", guid = "UAV-001" } } end,
       })
-      local scheduleStub = stub(OperationScheduler, "schedule")
 
       local reconState = makeReconState({ entry })
 
-      -- Tick 1: course and endTime complete, so the entry settles and queues its wave
-      Recon.processQueue(makeProcessingContext(reconState))
+      -- Tick 1: course and endTime complete, so the entry settles and is handed to scheduling
+      assert.are.same({ entry }, Recon.processQueue(reconState))
       assert.is_true(entry.isFinished)
       assert.is_true(entry.hasScheduledOperations)
-      assert.stub(scheduleStub).was.called(1)
 
       -- targetingProcess hands the still-airborne UAV a contact to shadow
       Recon.trackTargets(reconState, { { platformDBID = entry.unitDBID, target = { guid = "CONTACT-001" } } })
@@ -826,10 +754,10 @@ describe("Recon", function()
 
       -- Tick 2: the contact is lost, re-settling the entry
       stub(GameApi, "ScenEdit_GetContact").returns(nil)
-      Recon.processQueue(makeProcessingContext(reconState))
+      local completed = Recon.processQueue(reconState)
 
       assert.is_true(entry.isFinished)
-      assert.stub(scheduleStub).was.called(1)
+      assert.are.same({}, completed)
     end)
 
     -- ========================================================================
@@ -840,13 +768,12 @@ describe("Recon", function()
       local entry = makeSatelliteEntry()
 
       stub(GameUtils, "isAfterStartTime").returns(true)
-      local scheduleStub = stub(OperationScheduler, "schedule")
 
       local reconState = makeReconState({ entry })
-      Recon.processQueue(makeProcessingContext(reconState))
+      local completed = Recon.processQueue(reconState)
 
       assert.is_true(entry.isFinished)
-      assert.stub(scheduleStub).was.called(1)
+      assert.are.same({ entry }, completed)
     end)
 
     it("should not finish satellite mission before endTime", function()
@@ -855,7 +782,7 @@ describe("Recon", function()
       stub(GameUtils, "isAfterStartTime").returns(false)
 
       local reconState = makeReconState({ entry })
-      Recon.processQueue(makeProcessingContext(reconState))
+      Recon.processQueue(reconState)
 
       assert.is_false(entry.isFinished)
     end)
@@ -864,13 +791,12 @@ describe("Recon", function()
       local entry = makeSIGINTEntry()
 
       stub(GameUtils, "isAfterStartTime").returns(true)
-      local scheduleStub = stub(OperationScheduler, "schedule")
 
       local reconState = makeReconState({ entry })
-      Recon.processQueue(makeProcessingContext(reconState))
+      local completed = Recon.processQueue(reconState)
 
       assert.is_true(entry.isFinished)
-      assert.stub(scheduleStub).was.called(1)
+      assert.are.same({ entry }, completed)
     end)
 
     -- ========================================================================
@@ -889,41 +815,26 @@ describe("Recon", function()
         if time == satEntry.endTime then return true end
         return false
       end)
-      local scheduleStub = stub(OperationScheduler, "schedule")
 
       local reconState = makeReconState({ uavEntry, satEntry })
-      Recon.processQueue(makeProcessingContext(reconState))
+      local completed = Recon.processQueue(reconState)
 
       assert.is_true(hasLogCall("recon", "reason=takeoff_time_not_reached"))
-      -- called(1) proves the loop reached the satellite and settled it alone
+      -- The loop reached the satellite and settled it alone
       assert.is_true(satEntry.isFinished)
-      assert.stub(scheduleStub).was.called(1)
+      assert.are.same({ satEntry }, completed)
     end)
 
     -- ========================================================================
     -- Batched logging
     -- ========================================================================
 
-    it("should emit a RESUME row when frontline redirect activates", function()
-      stub(FrontlineRedirect, "evaluate").returns(true, {
-        action = "activate",
-        reason = "attrition_threshold_reached",
-        attritionPct = "62.5",
-      })
-
-      local reconState = makeReconState({})
-      Recon.processQueue(makeProcessingContext(reconState))
-
-      assert.is_true(hasLogCall("recon", "%[RESUME%].*scope=frontlineRedirect"))
-      assert.is_true(hasLogCall("recon", "reason=attrition_threshold_reached"))
-    end)
-
     it("should not emit any recon log when all entries are already finished", function()
       local entry1 = makeUAVEntry({ hasLaunched = true, unitGUID = "UAV-001", isFinished = true })
       local entry2 = makeSatelliteEntry({ isFinished = true })
 
       local reconState = makeReconState({ entry1, entry2 })
-      Recon.processQueue(makeProcessingContext(reconState))
+      Recon.processQueue(reconState)
 
       assert.is_false(hasLogCall("recon", "."))
       assert.stub(errorStub).was_not.called()
@@ -1315,13 +1226,7 @@ describe("Recon", function()
       end)
       stub(GameApi, "ScenEdit_SetDoctrine")
 
-      Recon.processQueue({
-        config = makeConfig(),
-        reconState = reconState,
-        reconTriggeredOperationBatches = {},
-        lacmState = makeLacmState(),
-        fireSupportOnHold = false,
-      })
+      Recon.processQueue(reconState)
 
       assert.is_true(planned.hasLaunched)
       assert.are.equal("UAV-001", planned.unitGUID)

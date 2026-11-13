@@ -7,6 +7,8 @@ local AirTaskingOrder = require("src.modules.strikePlanner.airTaskingOrder")
 local AtoBuilder = require("src.modules.strikePlanner.atoBuilder")
 local FsemBuilder = require("src.modules.strikePlanner.fsemBuilder")
 local FireSupportPlan = require("src.modules.strikePlanner.fireSupportPlan")
+local FrontlineRedirect = require("src.modules.strikePlanner.frontlineRedirect")
+local OperationScheduler = require("src.modules.strikePlanner.operationScheduler")
 local Recon = require("src.modules.strikePlanner.recon")
 local TargetingProcess = require("src.modules.strikePlanner.targetingProcess")
 local AttackManager = require("src.modules.attackManager")
@@ -217,25 +219,41 @@ describe("StrikePlanner", function()
       local addEntryStub
 
       before_each(function()
-        processQueueStub = stub(Recon, "processQueue")
+        processQueueStub = stub(Recon, "processQueue").returns({})
         addEntryStub = stub(Recon, "addEntry")
       end)
 
-      it("should hand recon a processing context built from plannerState slices", function()
+      it("should schedule strikes for each entry recon settled this tick", function()
         stub(math, "random").returns(0)
         local config = makeConfig()
         local plannerState = makePlannerState({ recon = true })
-        plannerState.fireSupportOnHold = true
+        local firstEntry, secondEntry = { type = "satellite" }, { type = "UAV" }
+        processQueueStub.returns({ firstEntry, secondEntry })
+        local scheduleStub = stub(OperationScheduler, "schedule")
 
         runProcess(config, plannerState, {})
 
-        assert.stub(processQueueStub).was.called_with({
-          config = config,
-          reconState = plannerState.recon,
-          reconTriggeredOperationBatches = plannerState.dynamicOperations.reconTriggeredOperationBatches,
-          lacmState = plannerState.lacm,
-          fireSupportOnHold = true,
-        })
+        assert.stub(processQueueStub).was.called_with(plannerState.recon)
+        assert.stub(scheduleStub).was.called(2)
+        assert.stub(scheduleStub).was.called_with(config, plannerState, firstEntry)
+        assert.stub(scheduleStub).was.called_with(config, plannerState, secondEntry)
+      end)
+
+      it("should log a RESUME row when frontline redirect activates", function()
+        stub(math, "random").returns(0)
+        stub(FrontlineRedirect, "evaluate").returns({ action = "activate", reason = "attrition_threshold_reached" })
+        local logStub = stub(Logger, "log")
+
+        runProcess(makeConfig(), makePlannerState({ recon = true }), {})
+
+        local logged = false
+        for _, call in ipairs(logStub.calls) do
+          if call.vals[1] == constants.TAGS.RECON
+              and call.vals[2]:find("%[RESUME%].*scope=frontlineRedirect.*reason=attrition_threshold_reached") then
+            logged = true
+          end
+        end
+        assert.is_true(logged)
       end)
 
       it("should schedule the extra WZ-8 sortie when the roll passes", function()
@@ -268,17 +286,6 @@ describe("StrikePlanner", function()
         runProcess(makeConfig(), makePlannerState({ recon = true }), {})
 
         assert.stub(addEntryStub).was_not.called()
-      end)
-
-      it("should report fire support as not on hold when the flag is false", function()
-        stub(math, "random").returns(0)
-        local config = makeConfig()
-        local plannerState = makePlannerState({ recon = true })
-        plannerState.fireSupportOnHold = false
-
-        runProcess(config, plannerState, {})
-
-        assert.are.equal(false, processQueueStub.calls[1].vals[1].fireSupportOnHold)
       end)
     end)
 
@@ -472,14 +479,19 @@ describe("StrikePlanner", function()
     -- ============================================================================
 
     describe("phase order", function()
-      it("should run builders, recon, salvos, then active plans in order", function()
+      it("should run builders, recon and its scheduling, salvos, then active plans in order", function()
         local order = {}
         local function record(label)
           return function() table.insert(order, label) end
         end
         stub(FsemBuilder, "build").invokes(record("fsem"))
         stub(AtoBuilder, "build").invokes(record("ato"))
-        stub(Recon, "processQueue").invokes(record("recon"))
+        stub(FrontlineRedirect, "evaluate").invokes(record("redirect"))
+        stub(Recon, "processQueue").invokes(function()
+          record("recon")()
+          return { { type = "satellite" } }
+        end)
+        stub(OperationScheduler, "schedule").invokes(record("schedule"))
         stub(Recon, "addEntry").invokes(record("wz8"))
         stub(AttackManager, "attackContacts").invokes(function(args)
           table.insert(order, args.weaponDBID == 101 and "lacm" or "slcm")
@@ -495,7 +507,7 @@ describe("StrikePlanner", function()
 
         runProcess(makeConfig(), plannerState, {})
 
-        assert.are.same({ "fsem", "ato", "recon", "wz8", "lacm", "slcm", "fsp", "atoWaves" }, order)
+        assert.are.same({ "fsem", "ato", "redirect", "recon", "schedule", "wz8", "lacm", "slcm", "fsp", "atoWaves" }, order)
       end)
     end)
   end)

@@ -49,16 +49,15 @@ end
 ---Sticky: mutates reconState.frontlineRedirected on first trigger; skips recompute thereafter.
 ---@param config SBJ__Config
 ---@param reconState SBJ__ReconState
----@return boolean isRedirected Whether redirect is active after this evaluation
 ---@return table<string, any>|nil activationFields Non-nil only on the tick redirect just activated; caller should log it
 function FrontlineRedirect.evaluate(config, reconState)
   if reconState.frontlineRedirected then
-    return true, nil
+    return nil
   end
 
   local cfg = config.red.recon.frontlineRedirect
   if not cfg or not cfg.enabled then
-    return false, nil
+    return nil
   end
 
   local summary = AirbaseAttrition.calculate(config.red.air.deployedACs, cfg.frontlineBaseNames)
@@ -66,7 +65,7 @@ function FrontlineRedirect.evaluate(config, reconState)
   if summary.attritionPct >= cfg.attritionThresholdPct then
     reconState.frontlineRedirected = true
 
-    return true, {
+    return {
       action = "activate",
       reason = "attrition_threshold_reached",
       attritionPct = string.format("%.1f", summary.attritionPct),
@@ -76,7 +75,7 @@ function FrontlineRedirect.evaluate(config, reconState)
     }
   end
 
-  return false, nil
+  return nil
 end
 
 return FrontlineRedirect
