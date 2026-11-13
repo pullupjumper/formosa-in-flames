@@ -9,7 +9,7 @@ local CruiseMissileSalvo = {}
 ---@param config SBJ__Config
 ---@param lacmState SBJ__LACMState
 function CruiseMissileSalvo.launchLACM(config, lacmState)
-  if not lacmState.enabled
+  if not lacmState.isOnStation
       or lacmState.hasLaunched
       or not GameUtils.isAfterStartTime(config.red.triggers.launchLACM.startTime) then
     return
@@ -38,7 +38,9 @@ end
 ---@param config SBJ__Config
 ---@param slcmState SBJ__SLCMState
 function CruiseMissileSalvo.launchSLCM(config, slcmState)
-  if not slcmState.enabled or not GameUtils.isAfterStartTime(config.red.triggers.launchSLCM.startTime) then
+  if not slcmState.enabled
+      or slcmState.hasLaunched
+      or not GameUtils.isAfterStartTime(config.red.triggers.launchSLCM.startTime) then
     return
   end
 
@@ -67,7 +69,7 @@ function CruiseMissileSalvo.launchSLCM(config, slcmState)
     weaponDBID = slcmConfig.weaponDBID
   })
 
-  slcmState.enabled = false
+  slcmState.hasLaunched = true
 end
 
 return CruiseMissileSalvo

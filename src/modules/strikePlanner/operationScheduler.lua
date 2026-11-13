@@ -147,7 +147,7 @@ end
 ---@return SBJ__Operation|nil operation
 ---@return SBJ__LogResult result
 local function buildMappingOperation(config, plannerState, strikeMapping)
-  if strikeMapping.requiresLACM and not plannerState.lacm.enabled then
+  if strikeMapping.requiresLACM and not plannerState.lacm.isOnStation then
     return nil, mappingResult("SKIP", strikeMapping, { reason = "lacm_not_committed" })
   end
 

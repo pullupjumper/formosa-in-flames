@@ -6,5 +6,5 @@ PersistentState.update(function(saveData)
   GameApi.ScenEdit_GetMission(constants.SIDES.RED, "CAP/E").isactive = true
   GameApi.ScenEdit_GetMission(constants.SIDES.RED, "ASW/CSG").isactive = false
   GameApi.ScenEdit_GetMission(constants.SIDES.RED, "ASW/PATROL AC").isactive = false
-  PersistentState.lacm(saveData).enabled = true
+  PersistentState.lacm(saveData).isOnStation = true
 end)

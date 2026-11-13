@@ -92,10 +92,10 @@ describe("OperationScheduler", function()
   end
 
   ---Create a minimal LACM state.
-  ---@param enabled? boolean
+  ---@param isOnStation? boolean
   ---@return SBJ__LACMState
-  local function makeLacmState(enabled)
-    return { enabled = enabled or false, startTime = "2026-02-14 06:00:00" }
+  local function makeLacmState(isOnStation)
+    return { isOnStation = isOnStation or false, hasLaunched = false }
   end
 
   ---Create the planner state slices the scheduler reads

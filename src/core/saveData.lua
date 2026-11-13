@@ -102,7 +102,7 @@ saveData.red.amphibOps.barges = {}
 
 saveData.red.surface = {}
 saveData.red.surface.lacm = {}
-saveData.red.surface.lacm.enabled = false
+saveData.red.surface.lacm.isOnStation = false
 saveData.red.surface.lacm.hasLaunched = false
 
 
@@ -113,6 +113,7 @@ saveData.red.surface.lacm.hasLaunched = false
 saveData.red.subSurface = {}
 saveData.red.subSurface.slcm = {}
 saveData.red.subSurface.slcm.enabled = true
+saveData.red.subSurface.slcm.hasLaunched = false
 
 
 -- ============================================================================

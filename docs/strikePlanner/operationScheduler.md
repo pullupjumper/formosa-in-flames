@@ -130,11 +130,11 @@ flowchart TD
 
 ## 為什麼 LACM 閘門放在 mapping 迴圈層級
 
-帶 `requiresLACM = true` 的 mapping 只有在 `plannerState.lacm.enabled == true` 時才處理，否則輸出 `[SKIP] reason=lacm_not_committed`。
+帶 `requiresLACM = true` 的 mapping 只有在 `plannerState.lacm.isOnStation == true` 時才處理，否則輸出 `[SKIP] reason=lacm_not_committed`。
 
 閘門刻意放在 mapping 迴圈，**不放在建構函式內**。放在建構函式只擋得到首波：一旦首波已存在，流程走的是推進路徑，閘門完全不會被諮詢，後續波就繞過了限制。
 
-`plannerState.lacm.enabled` 是 sticky 旗標——CSG 就位時設 true 後不再清除，語義是「LACM 兵力已投入」而非「齊射待發」。齊射與否由 `hasLaunched` 記錄（見 `src/modules/strikePlanner/init.lua` 的 `launchLACMSalvo`），因此齊射後閘門仍然放行。
+`plannerState.lacm.isOnStation` 在 CSG 就位時設 true，之後不再清除。齊射與否另由 `hasLaunched` 記錄（見 `src/modules/strikePlanner/cruiseMissileSalvo.lua` 的 `launchLACM`），因此齊射後閘門仍然放行。
 
 帶 `consumesSRBM = true` 的 mapping 在 `plannerState.fireSupportOnHold == true` 時暫停（`[HOLD] reason=fire_support_on_hold`），避免 SRBM 彈藥在艦隊抵達前耗盡。這和 `requiresLACM` 是同一種模型：由 mapping 宣告它依賴的資源，不靠名稱比對。
 
@@ -170,7 +170,7 @@ producer（`buildMappingOperation` 與它分派的 `buildFirstWaveOperation`、`
 |---|---|
 | `recon` | 讀取 `frontlineRedirected` sticky 旗標並套用 mapping rewrite |
 | `dynamicOperations.reconTriggeredOperationBatches` | 交給 operationBatch 查詢既有/待執行作戰，並在有新作戰時追加批次 |
-| `lacm` | 讀取 sticky 的 `enabled`，判斷帶 `requiresLACM` 的 mapping 是否可排程 |
+| `lacm` | 讀取 `isOnStation`，判斷帶 `requiresLACM` 的 mapping 是否可排程 |
 | `fireSupportOnHold` | 暫停帶 `consumesSRBM` 的 mapping |
 
 ---

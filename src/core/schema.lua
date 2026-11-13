@@ -399,7 +399,8 @@ function ScenEdit_DeleteMine(params) end
 
 ---Submarine-launched cruise missile state: SLCM operations
 ---@class SBJ__SLCMState: table
----@field enabled boolean Whether SLCM system is activated
+---@field enabled boolean Whether the SLCM salvo is part of this scenario
+---@field hasLaunched boolean Whether the salvo has already been fired
 
 ---Surface operations state managing surface-launched weapons
 ---@class SBJ__SurfaceOperationsState: table
@@ -1194,7 +1195,7 @@ function ScenEdit_DeleteMine(params) end
 
 ---Land-Attack Cruise Missile state: LACM operations
 ---@class SBJ__LACMState: table
----@field enabled boolean Sticky flag set true once the CSG reaches its station; never cleared, so it reads as "the LACM element is committed" rather than "the salvo is pending"
+---@field isOnStation boolean Whether the CSG has reached its launch station; never cleared
 ---@field hasLaunched boolean Whether the salvo has already been fired
 
 -- ============================================================================

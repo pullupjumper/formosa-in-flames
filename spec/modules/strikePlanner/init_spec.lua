@@ -84,8 +84,8 @@ describe("StrikePlanner", function()
       transmissions = {},
       dynamicOperations = { enabled = overrides.dynamicOperations == true, reconTriggeredOperationBatches = {} },
       recon = { enabled = overrides.recon == true, queue = {} },
-      lacm = { enabled = overrides.lacm == true, hasLaunched = false },
-      slcm = { enabled = overrides.slcm == true },
+      lacm = { isOnStation = overrides.lacm == true, hasLaunched = false },
+      slcm = { enabled = overrides.slcm == true, hasLaunched = false },
       fireSupportOnHold = false,
       ground = { enabled = overrides.ground == true },
       air = { enabled = overrides.air == true },
@@ -402,14 +402,15 @@ describe("StrikePlanner", function()
         })
       end)
 
-      it("should disable SLCM after firing", function()
+      it("should fire only once", function()
         stubGetUnit({ ["SUB-1"] = makeSubmarine() })
         stubStartTimesPassed({ SLCM_START = true })
         local plannerState = makePlannerState({ slcm = true })
 
         runProcess(makeConfig(), plannerState, {})
+        runProcess(makeConfig(), plannerState, {})
 
-        assert.is_false(plannerState.slcm.enabled)
+        assert.stub(attackContactsStub).was.called(1)
       end)
 
       it("should hold the salvo before its start time", function()
