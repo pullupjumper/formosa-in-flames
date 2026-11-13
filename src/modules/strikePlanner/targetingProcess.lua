@@ -290,12 +290,17 @@ end
 ---@param params SBJ__FilterParams
 ---@return string[] # Array of ground unit GUIDs found in target areas
 local function findGroundTargets(params)
-  for _, contact in ipairs(params.contacts) do
+  return filterContactsInAreas(params, isMobileFacility)
+end
+
+---Set every mobile facility contact hostile, in or out of the target areas
+---@param contacts CMO__Contact[]
+local function setMobileFacilitiesHostile(contacts)
+  for _, contact in ipairs(contacts) do
     if isMobileFacility(contact) then
       contact.posture = "H"
     end
   end
-  return filterContactsInAreas(params, isMobileFacility)
 end
 
 ---Find airborne early warning aircraft (P-3C, E-2K) within specified areas
@@ -491,6 +496,13 @@ local FILTERS = {
   findRadioDirection = findRadioDirection,
 }
 
+---Filters whose run first sets every mobile facility contact hostile
+---@type table<string, true>
+local HOSTILE_MOBILE_FACILITY_FILTERS = {
+  findInfantry = true,
+  findRadioDirection = true,
+}
+
 
 ---Build the recon tracking request a filter's results call for
 ---Only resolves the target; whether a UAV is actually sent is up to Recon.trackTargets.
@@ -549,6 +561,9 @@ local function processDynamicTargets(config, plannerState, contacts, targetConfi
     local targetingFunction = FILTERS[filterName]
 
     if targetingFunction then
+      if HOSTILE_MOBILE_FACILITY_FILTERS[filterName] then
+        setMobileFacilitiesHostile(contacts)
+      end
       local targets = targetingFunction(filterParams)
 
       if targets and #targets > 0 then
