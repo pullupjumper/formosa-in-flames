@@ -33,15 +33,19 @@ describe("StrikePlanner", function()
         recon = {
           queue = {},
           templates = { WZ8_RECON_ISLAND = { id = "WZ8_RECON_ISLAND" } },
+          wz8ExtraSortieChance = 0.5,
         },
         triggers = {
           launchLACM = { startTime = "LACM_START" },
           launchSLCM = { startTime = "SLCM_START" },
         },
-        surface = { lacm = { weaponDBID = 101, targetlist = { "LACM-TGT" } } },
+        surface = {
+          lacm = { weaponDBID = 101, salvoQty = 5, csg = { groupName = "CSG" }, targetlist = { "LACM-TGT" } },
+        },
         subSurface = {
           slcm = {
             weaponDBID = 202,
+            salvoQty = 8,
             targetlist = { "SLCM-TGT" },
             submarines = { ["SUB-1"] = { name = "SUB-1" } },
           },

@@ -12,11 +12,8 @@ local AirbaseAttrition = {}
 ---Aircraft count as combat-capable iff both they and their home base are alive; destroyed base zeroes the wing.
 ---@param deployments SBJ__AirbaseDeploymentDescriptor[]
 ---@param baseNames string[] Airbase names to query (empty array yields a zero summary)
----@param sideName? string Side name to enumerate aircraft from (default: constants.SIDES.RED)
 ---@return SBJ__AirbaseAttritionResult # Per-base details and overall attrition summary
-function AirbaseAttrition.calculate(deployments, baseNames, sideName)
-  sideName = sideName or constants.SIDES.RED
-
+function AirbaseAttrition.calculate(deployments, baseNames)
   local descriptorByName = {}
   for _, descriptor in ipairs(deployments) do
     if descriptor.name then
@@ -67,23 +64,15 @@ function AirbaseAttrition.calculate(deployments, baseNames, sideName)
         expectedTotal = expectedTotal,
         actualByDBID = {},
         currentTotal = 0,
-        isDestroyed = false
+        -- A destroyed base means the wing is combat-incapable (no ground crew/runway/refuel),
+        -- so currentTotal stays at 0 even if some of its aircraft are still airborne.
+        isDestroyed = GameApi.ScenEdit_GetUnit(descriptor.baseGUID) == nil
       }
       table.insert(orderedGUIDs, descriptor.baseGUID)
     end
   end
 
-  -- A destroyed base means the wing is combat-incapable (no ground crew/runway/refuel),
-  -- so currentTotal stays at 0 even if some of its aircraft are still airborne.
-  for _, baseGUID in ipairs(orderedGUIDs) do
-    local base = baseAcc[baseGUID]
-    local baseUnit = GameApi.ScenEdit_GetUnit(baseGUID)
-    if not baseUnit then
-      base.isDestroyed = true
-    end
-  end
-
-  local sideObj = GameApi.VP_GetSide({ side = sideName })
+  local sideObj = GameApi.VP_GetSide({ side = constants.SIDES.RED })
   if sideObj then
     local aircraftList = sideObj:unitsBy(constants.UNIT_TYPES.AIRCRAFT) or {}
     for _, entry in ipairs(aircraftList) do

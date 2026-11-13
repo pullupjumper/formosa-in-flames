@@ -1,5 +1,6 @@
 local AirTaskingOrder = require("src.modules.strikePlanner.airTaskingOrder")
 local AtoBuilder = require("src.modules.strikePlanner.atoBuilder")
+local CruiseMissileSalvo = require("src.modules.strikePlanner.cruiseMissileSalvo")
 local FsemBuilder = require("src.modules.strikePlanner.fsemBuilder")
 local FireSupportPlan = require("src.modules.strikePlanner.fireSupportPlan")
 local FrontlineRedirect = require("src.modules.strikePlanner.frontlineRedirect")
@@ -7,20 +8,13 @@ local OperationScheduler = require("src.modules.strikePlanner.operationScheduler
 local Recon = require("src.modules.strikePlanner.recon")
 local ScheduleView = require("src.modules.strikePlanner.scheduleView")
 local TargetingProcess = require("src.modules.strikePlanner.targetingProcess")
-local AttackManager = require("src.modules.attackManager")
 local GameApi = require("src.utils.gameApi")
-local GameUtils = require("src.utils.gameUtils")
 local LogFormat = require("src.utils.logFormat")
 local Logger = require("src.utils.logger")
 local PersistentState = require("src.core.persistentState")
 local constants = require("src.core.constants")
 
 local StrikePlanner = {}
-
-local LACM_SALVO_QTY = 5
-local SLCM_SALVO_QTY = 8
-local LACM_GROUP_NAME = "CSG"
-local WZ8_RECON_CHANCE = 0.5
 
 ---Initialize the strike planner state at scenario start
 ---Builds the persistent target list first, then the recon queue when recon is enabled.
@@ -65,79 +59,9 @@ local function processRecon(config, plannerState)
     OperationScheduler.schedule(config, plannerState, entry)
   end
 
-  if math.random() > WZ8_RECON_CHANCE then
+  if math.random() > config.red.recon.wz8ExtraSortieChance then
     Recon.addEntry(plannerState.recon, config.red.recon.templates.WZ8_RECON_ISLAND)
   end
-end
-
----Fire the one-shot LACM salvo from the CSG Type 055s once its start time passes
----@param config SBJ__Config
----@param plannerState SBJ__StrikePlannerState
-local function launchLACMSalvo(config, plannerState)
-  local lacmState = plannerState.lacm
-
-  -- lacm.enabled is sticky once the CSG reaches station, so hasLaunched is what
-  -- keeps the salvo one-shot. Strike scheduling reads enabled to tell whether the
-  -- LACM element is committed at all.
-  if not lacmState.enabled
-      or lacmState.hasLaunched
-      or not GameUtils.isAfterStartTime(config.red.triggers.launchLACM.startTime) then
-    return
-  end
-
-  local ships = {}
-
-  for _, guid in ipairs(GameApi.ScenEdit_GetUnit(LACM_GROUP_NAME).group.unitlist) do
-    local unit = GameApi.ScenEdit_GetUnit(guid)
-    if unit and unit.dbid == constants.PLATFORMS.TYPE_055 then
-      table.insert(ships, { name = unit.name })
-    end
-  end
-
-  AttackManager.attackContacts({
-    contacts = config.red.surface.lacm.targetlist,
-    qty = LACM_SALVO_QTY,
-    attackingUnits = ships,
-    weaponDBID = config.red.surface.lacm.weaponDBID
-  })
-  lacmState.hasLaunched = true
-end
-
----Surface the SLCM submarines to launch depth and fire the one-shot salvo
----@param config SBJ__Config
----@param plannerState SBJ__StrikePlannerState
-local function launchSLCMSalvo(config, plannerState)
-  local slcmState = plannerState.slcm
-
-  if not slcmState.enabled or not GameUtils.isAfterStartTime(config.red.triggers.launchSLCM.startTime) then
-    return
-  end
-
-  local submarines = {}
-
-  for _, submarine in pairs(config.red.subSurface.slcm.submarines) do
-    local actualUnit = GameApi.ScenEdit_GetUnit(submarine.name)
-
-    if actualUnit then
-      table.insert(submarines, { name = submarine.name })
-
-      local course = { { latitude = actualUnit.latitude, longitude = actualUnit.longitude, presetDepth = 2 } }
-      for _, waypoint in ipairs(actualUnit.course) do
-        table.insert(course, { latitude = waypoint.latitude, longitude = waypoint.longitude, presetDepth = 2 })
-      end
-
-      actualUnit.course = course
-    end
-  end
-
-  AttackManager.attackContacts({
-    contacts = config.red.subSurface.slcm.targetlist,
-    qty = SLCM_SALVO_QTY,
-    attackingUnits = submarines,
-    weaponDBID = config.red.subSurface.slcm.weaponDBID
-  })
-
-  slcmState.enabled = false
 end
 
 ---Advance active FSPs and ATO waves, including any inserted earlier this tick
@@ -168,8 +92,8 @@ function StrikePlanner.process(config, saveData)
   local plannerState = PersistentState.strikePlanner(saveData)
   processDynamicOperations(config, plannerState, contacts)
   processRecon(config, plannerState)
-  launchLACMSalvo(config, plannerState)
-  launchSLCMSalvo(config, plannerState)
+  CruiseMissileSalvo.launchLACM(config, plannerState.lacm)
+  CruiseMissileSalvo.launchSLCM(config, plannerState.slcm)
   processActivePlans(config, plannerState)
 end
 
@@ -203,13 +127,14 @@ end
 ---@param saveData SBJ__SaveData
 ---@return SBJ__ScheduleDebugData
 function StrikePlanner.buildScheduleDebugData(config, saveData)
+  local plannerState = PersistentState.strikePlanner(saveData)
   return ScheduleView.build({
-    reconQueue = PersistentState.recon(saveData).queue,
-    operationBatches = saveData.red.dynamicOperations.reconTriggeredOperationBatches,
+    reconQueue = plannerState.recon.queue,
+    operationBatches = plannerState.dynamicOperations.reconTriggeredOperationBatches,
     windowSec = config.red.recon.observationWindowSec,
-    airTaskingOrder = saveData.red.air.airTaskingOrder,
-    fireSupportPlan = PersistentState.ground(saveData, constants.SIDES.RED).fireSupportPlan,
-    generatedOperations = saveData.red.dynamicOperations.generatedOperations,
+    airTaskingOrder = plannerState.air.airTaskingOrder,
+    fireSupportPlan = plannerState.ground.fireSupportPlan,
+    generatedOperations = plannerState.dynamicOperations.generatedOperations,
     currentTime = GameApi.ScenEdit_CurrentTime(),
   })
 end

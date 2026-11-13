@@ -188,7 +188,7 @@ function FireSupportPlan.process(config, plannerState)
             matrix = matrix.name,
             task = strikeResult.taskName,
             action = "strike",
-            fired = strikeResult.fired or 0
+            fired = strikeResult.fired
           })
         end
       elseif #pendingTasks > 0 then
@@ -196,7 +196,7 @@ function FireSupportPlan.process(config, plannerState)
           report.add("SKIP", {
             matrix = matrix.name,
             task = pendingTask.taskName,
-            units = table.concat(pendingTask.notReadyNames or {}, ","),
+            units = table.concat(pendingTask.notReadyNames, ","),
             reason = "launchers_not_in_position"
           })
         end

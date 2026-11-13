@@ -920,6 +920,8 @@ config.red.recon.observationWindowSec = 30 * 60
 -- operations wait at most 30 min) and c.ground.srbm.contactAge (older targeting
 -- data is stale anyway); production templates deploy well inside this window.
 config.red.recon.fsemStaleAfterSec = 30 * 60
+-- Chance per strike planner tick of queueing one more WZ-8 island sortie
+config.red.recon.wz8ExtraSortieChance = 0.5
 config.red.recon.templates = {
   BZK005_RECON_1 = {
     templateId = "BZK005_RECON_1",
@@ -2363,6 +2365,7 @@ config.red.amphibOps.zones = {
 config.red.surface = {}
 config.red.surface.lacm = {}
 config.red.surface.lacm.weaponDBID = constants.WEAPONS.YJ21
+config.red.surface.lacm.salvoQty = 5
 config.red.surface.lacm.csg = {
   groupName = "CSG",
   unitMap = {
@@ -2490,6 +2493,7 @@ config.red.surface.lacm.targetlist = {
 config.red.subSurface = {}
 config.red.subSurface.slcm = {}
 config.red.subSurface.slcm.weaponDBID = constants.WEAPONS.CJ10_SLCM
+config.red.subSurface.slcm.salvoQty = 8
 config.red.subSurface.slcm.submarines = {
   ["407"] = {
     name = "407",

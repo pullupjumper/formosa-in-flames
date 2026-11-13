@@ -276,6 +276,7 @@ function ScenEdit_DeleteMine(params) end
 ---@field isTesting boolean Whether system is in test mode
 ---@field observationWindowSec number Dynamic operation observation window in seconds, shared by air and ground (window starts at recon trigger time; operations re-evaluate every tick within it, and are dropped from their batch once it expires)
 ---@field fsemStaleAfterSec number Age in seconds after which an active unfinished FSEM is retired by FsemBuilder, releasing its launchers back to the assignable pool
+---@field wz8ExtraSortieChance number Chance (0-1) per strike planner tick of queueing one extra WZ-8 island sortie
 
 ---Air package timing configuration
 ---@class SBJ__AirTimingConfig: table
@@ -299,6 +300,7 @@ function ScenEdit_DeleteMine(params) end
 ---Surface operations configuration (LACM)
 ---@class SBJ__SurfaceLACMConfig: table
 ---@field weaponDBID number LACM weapon database ID
+---@field salvoQty number Missiles fired per target in the one-shot salvo
 ---@field csg SBJ__CSGDescriptor Carrier Strike Group configuration
 ---@field targetlist string[] Target GUID list
 
@@ -311,6 +313,7 @@ function ScenEdit_DeleteMine(params) end
 ---Submarine SLCM configuration
 ---@class SBJ__SubSurfaceSLCMConfig: table
 ---@field weaponDBID number SLCM weapon database ID
+---@field salvoQty number Missiles fired per target in the one-shot salvo
 ---@field submarines table<string, SBJ__SubmarineDescriptor> Submarines indexed by submarine name
 ---@field targetlist string[] Target GUID list
 ---@field randomRadiusNm number Random deployment radius (nautical miles)

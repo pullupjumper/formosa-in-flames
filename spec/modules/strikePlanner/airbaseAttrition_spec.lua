@@ -205,16 +205,14 @@ describe("AirbaseAttrition", function()
       assert.are.equal(1, result.lossTotal)
     end)
 
-    it("should query aircraft from the red side by default and the given side when passed", function()
+    it("should query aircraft from the red side", function()
       local sideStub = stub(GameApi, "VP_GetSide").returns(makeSideMock({}))
       stubGetUnit({ ["BASE-A"] = { guid = "BASE-A" } })
       local deployments = { { name = "Base A", baseGUID = "BASE-A", embarkedUnits = {} } }
 
       AirbaseAttrition.calculate(deployments, { "Base A" })
-      AirbaseAttrition.calculate(deployments, { "Base A" }, "Taiwan")
 
       assert.are.same({ side = constants.SIDES.RED }, sideStub.calls[1].vals[1])
-      assert.are.same({ side = "Taiwan" }, sideStub.calls[2].vals[1])
     end)
 
     it("should report per-dbid expected, current and loss sorted by dbid", function()
