@@ -100,6 +100,10 @@ local RELOAD_POINT_STEPS = {
     Transitions.setStatic(ctx.systemState, ctx.unit, ctx.runCtx.isAuto)
   end,
 
+  [STEP.HOLD_UNMET_TRANSLOADER] = function(ctx)
+    Transitions.holdAtReloadPoint(ctx.unit, ctx.runCtx.isAuto)
+  end,
+
   [STEP.HIDE_UNMET_TRANSLOADER] = function(ctx, observation)
     local pair = observation.pair --[[@as SBJ__ReloadPair]]
     local unit = ctx.unit

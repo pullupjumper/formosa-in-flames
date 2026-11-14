@@ -205,7 +205,11 @@ describe("MissileSystem Rules", function()
         { name = "should set a launcher static when it does not meet in manual mode", params = { isAuto = false, isLow = false }, steps = { STEP.SET_STATIC } },
         { name = "should set static and hide the transloader when its launcher has ammo", params = alone, steps = { STEP.SET_STATIC, STEP.HIDE_UNMET_TRANSLOADER } },
         { name = "should not hide when the policy is off", params = buildParams(alone, { hideTransloaderOnRLNoMeeting = false }), steps = { STEP.SET_STATIC } },
-        { name = "should not hide when the paired launcher is low", params = buildParams(alone, { isLow = true, isInSameArea = false }), steps = { STEP.SET_STATIC } },
+        { name = "should hold the transloader instead of hiding it when the paired launcher is low", params = buildParams(alone, { isLow = true, isInSameArea = false }), steps = { STEP.SET_STATIC, STEP.HOLD_UNMET_TRANSLOADER } },
+        { name = "should hold the transloader for a low launcher even when the hide policy is off", params = buildParams(alone, { isLow = true, isInSameArea = false, hideTransloaderOnRLNoMeeting = false }), steps = { STEP.SET_STATIC, STEP.HOLD_UNMET_TRANSLOADER } },
+        { name = "should hold the transloader for a low launcher in manual mode", params = buildParams(alone, { isAuto = false, isLow = true, isInSameArea = false }), steps = { STEP.SET_STATIC, STEP.HOLD_UNMET_TRANSLOADER } },
+        { name = "should not hold the launcher itself when it arrives low before its transloader", params = { isInSameArea = false }, steps = { STEP.SET_STATIC } },
+        { name = "should not hold a transloader passing another battery's RL in auto mode", params = buildParams(alone, { isLow = true, isInSameArea = false, isInOwnZone = false }), steps = {} },
         { name = "should not hide a transloader when the launcher arrives", params = buildParams(alone, { isAuto = false, isTriggeredByLauncher = true }), steps = { STEP.SET_STATIC } },
       }, function(params)
         local ctx = buildParams(runCtx, {

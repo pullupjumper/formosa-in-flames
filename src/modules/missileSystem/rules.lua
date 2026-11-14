@@ -9,6 +9,7 @@ Rules.STEP = {
   HIDE_LAUNCHER = "hideLauncher",
   START_RELOAD = "startReload",
   SET_STATIC = "setStatic",
+  HOLD_UNMET_TRANSLOADER = "holdUnmetTransloader",
   HIDE_UNMET_TRANSLOADER = "hideUnmetTransloader",
   START_TRANSLOAD = "startTransload",
   START_STOW = "startStow",
@@ -273,8 +274,13 @@ function Rules.evaluateReloadPointArrival(runCtx, observation)
   end
 
   local steps = { STEP.SET_STATIC }
-  if runCtx.hideTransloaderOnRLNoMeeting and not pair.isTriggeredByLauncher and not pair.isLauncherLowAmmo() then
-    table.insert(steps, STEP.HIDE_UNMET_TRANSLOADER)
+
+  if not pair.isTriggeredByLauncher then
+    if pair.isLauncherLowAmmo() then
+      table.insert(steps, STEP.HOLD_UNMET_TRANSLOADER)
+    elseif runCtx.hideTransloaderOnRLNoMeeting then
+      table.insert(steps, STEP.HIDE_UNMET_TRANSLOADER)
+    end
   end
 
   return steps

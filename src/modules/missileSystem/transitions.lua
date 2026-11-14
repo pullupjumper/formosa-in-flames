@@ -96,4 +96,10 @@ function Transitions.completeStow(launcherState)
   launcherState.stowStartTime = nil
 end
 
+---@param unit CMO__Unit
+---@param isAuto boolean
+function Transitions.holdAtReloadPoint(unit, isAuto)
+  Movement.setMode(unit, isAuto, constants.WCS.HOLD)
+end
+
 return Transitions
