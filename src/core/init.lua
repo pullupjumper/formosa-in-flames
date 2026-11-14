@@ -73,27 +73,18 @@ PersistentState.update(function(state)
     return
   end
 
+  Logger.log(constants.TAGS.INIT, tostring(os.date(constants.DATE_FORMAT, os.time() + 8 * 3600)))
   initEventActions()
   initSpecialActions()
   LandingOps.init(config, state)
   CommsJamming.init(config, state)
   StrikePlanner.init(config, state)
   RunwayRepairment.init(config, state)
-
   IntegratedAirDefenseSystem.initSide(config, state, constants.SIDES.BLUE)
   IntegratedAirDefenseSystem.initSide(config, state, constants.SIDES.RED)
-
   Sigint.initSide(config, state, constants.SIDES.ALLY)
   Sigint.initSide(config, state, constants.SIDES.RED)
-
   MissileSystem.initSide(config, state, constants.SIDES.RED)
   MissileSystem.initSide(config, state, constants.SIDES.BLUE)
-
   Logger.log(constants.TAGS.INIT, "Init data and save.")
 end)
-
--- the following forces have been placed under your command:
--- 4. Surface Action Group
--- 1x Type 051C Luzhou Destroyer
--- 2x Type 051 Mod 4 Luda I Destroyers
--- 2x Type 052 Luhu Destroyers
