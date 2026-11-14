@@ -200,8 +200,7 @@ local function process(groundState, missileSystemConfigMap, isAuto, sideName)
   local report = LogFormat.report(constants.TAGS.MISSILE_SYSTEM, "side=" .. sideName, "Reload cycle")
 
   GroundStateStore.forEachEnabledSystem(groundState, function(systemState, missileSystemType)
-    local runCtx = { systemConfig = missileSystemConfigMap[missileSystemType], isAuto = isAuto }
-    for _, result in ipairs(Cycle.process(systemState, runCtx, sideName)) do
+    for _, result in ipairs(Cycle.process(systemState, missileSystemConfigMap[missileSystemType], isAuto, sideName)) do
       result.fields.system = missileSystemType
       report.add(result.tag, result.fields)
     end

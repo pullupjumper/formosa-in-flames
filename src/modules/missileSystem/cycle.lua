@@ -22,7 +22,7 @@ local function departLauncher(order)
   end
 end
 
----@type table<string, fun(tickCtx: SBJ__LauncherTickContext, pair: SBJ__ReloadPair): SBJ__LogResult|nil>
+---@type table<string, fun(tickCtx: SBJ__LauncherTickContext, observation: SBJ__LauncherTickObservation): SBJ__LogResult|nil>
 local LAUNCHER_STEPS = {
   [STEP.START_STOW] = function(tickCtx)
     local launcherState = tickCtx.launcherState
@@ -45,25 +45,25 @@ local LAUNCHER_STEPS = {
 
   [STEP.START_RELOAD] = function(tickCtx)
     local launcherState = tickCtx.launcherState
-    Transitions.startReload(launcherState, tickCtx.launcher, tickCtx.isAuto)
+    Transitions.startReload(launcherState, tickCtx.launcher, tickCtx.runCtx.isAuto)
     return { tag = "OK", fields = { unit = launcherState.name, action = "reload_started", state = "RELOAD" } }
   end,
 
-  [STEP.UNHIDE_TRANSLOADER] = function(_, pair)
-    local success, errorFields = Concealment.moveFromHideArea(pair.transloaderState, pair.transloader)
+  [STEP.UNHIDE_TRANSLOADER] = function(tickCtx, observation)
+    local success, errorFields = Concealment.moveFromHideArea(observation.pair.transloaderState, observation.pair.transloader)
     if not success then
       return {
         tag = "WARN",
         fields = LogFormat.merge({
-          unit = pair.transloaderState.name,
+          unit = observation.pair.transloaderState.name,
           action = "unload_from_hide_area"
         }, errorFields)
       }
     end
   end,
 
-  [STEP.MOVE_TRANSLOADER_TO_RELOAD_POINT] = function(_, pair)
-    return Transitions.startMove(pair.transloaderState, pair.transloader, ORDER.TRANSLOADER_VIA_WHRL)
+  [STEP.MOVE_TRANSLOADER_TO_RELOAD_POINT] = function(tickCtx, observation)
+    return Transitions.startMove(observation.pair.transloaderState, observation.pair.transloader, ORDER.TRANSLOADER_VIA_WHRL)
   end,
 
   [STEP.WARN_TRANSLOADER_STATE_NOT_FOUND] = function(tickCtx)
@@ -83,8 +83,8 @@ local LAUNCHER_STEPS = {
     Transitions.ensureReloadClock(tickCtx.launcherState)
   end,
 
-  [STEP.COMPLETE_RELOAD] = function(tickCtx, pair)
-    local loaded = Ammo.reloadLauncher(pair.transloaderState, pair.buildReload())
+  [STEP.COMPLETE_RELOAD] = function(tickCtx, observation)
+    local loaded = Ammo.reloadLauncher(observation.pair.transloaderState, observation.pair.buildReload())
     Transitions.completeReload(tickCtx.launcherState)
     return {
       tag = "OK",
@@ -104,13 +104,13 @@ local LAUNCHER_STEPS = {
     }
   end,
 
-  [STEP.HIDE_TRANSLOADER_AFTER_RELOAD] = function(_, pair)
-    local success, errorFields = Concealment.hideUnit(pair.transloaderState, pair.transloader)
+  [STEP.HIDE_TRANSLOADER_AFTER_RELOAD] = function(tickCtx, observation)
+    local success, errorFields = Concealment.hideUnit(observation.pair.transloaderState, observation.pair.transloader)
     if not success then
       return {
         tag = "WARN",
         fields = LogFormat.merge({
-          unit = pair.transloaderState.name,
+          unit = observation.pair.transloaderState.name,
           action = "hide_transloader"
         }, errorFields)
       }
@@ -120,7 +120,7 @@ local LAUNCHER_STEPS = {
   [STEP.MOVE_TO_FIRING_POINT] = departLauncher(ORDER.FIRING_POINT),
 }
 
----@type table<string, fun(tickCtx: SBJ__TransloaderTickContext, canisterStockState: SBJ__CanisterStockState): SBJ__LogResult|nil>
+---@type table<string, fun(tickCtx: SBJ__TransloaderTickContext, observation: SBJ__TransloaderTickObservation): SBJ__LogResult|nil>
 local TRANSLOADER_STEPS = {
   [STEP.MOVE_TO_AMMUNITION_TRANSFER_POINT] = function(tickCtx)
     return Transitions.startMove(tickCtx.transloaderState, tickCtx.transloader, ORDER.AMMUNITION_TRANSFER_POINT)
@@ -128,7 +128,7 @@ local TRANSLOADER_STEPS = {
 
   [STEP.START_TRANSLOAD] = function(tickCtx)
     local transloaderState = tickCtx.transloaderState
-    Transitions.startReload(transloaderState, tickCtx.transloader, tickCtx.isAuto)
+    Transitions.startReload(transloaderState, tickCtx.transloader, tickCtx.runCtx.isAuto)
     return { tag = "OK", fields = { unit = transloaderState.name, action = "transload_started", state = "RELOAD" } }
   end,
 
@@ -147,11 +147,11 @@ local TRANSLOADER_STEPS = {
     }
   end,
 
-  [STEP.COMPLETE_TRANSLOAD] = function(tickCtx, canisterStockState)
+  [STEP.COMPLETE_TRANSLOAD] = function(tickCtx)
     local transloaderState = tickCtx.transloaderState
     local weaponCountBefore = transloaderState.weaponCountCurrent
-    local beforeCanisterStock = canisterStockState.weaponCountCurrent
-    Ammo.transferCanisters(transloaderState, canisterStockState, tickCtx.transloaderDescriptor.weaponCountDefault)
+    local beforeCanisterStock = tickCtx.canisterStockState.weaponCountCurrent
+    Ammo.transferCanisters(transloaderState, tickCtx.canisterStockState, tickCtx.transloaderDescriptor.weaponCountDefault)
     Transitions.completeReload(transloaderState)
     return {
       tag = "OK",
@@ -160,7 +160,7 @@ local TRANSLOADER_STEPS = {
         action = "ammo_transload_finished",
         transferred = transloaderState.weaponCountCurrent - weaponCountBefore,
         canisterStockBefore = beforeCanisterStock,
-        canisterStockAfter = canisterStockState.weaponCountCurrent
+        canisterStockAfter = tickCtx.canisterStockState.weaponCountCurrent
       }
     }
   end,
@@ -179,7 +179,7 @@ local TRANSLOADER_STEPS = {
 
   [STEP.HIDE_EMPTY_TRANSLOADER] = function(tickCtx)
     local transloaderState = tickCtx.transloaderState
-    Transitions.hide(transloaderState, tickCtx.transloader, tickCtx.isAuto)
+    Transitions.hide(transloaderState, tickCtx.transloader, tickCtx.runCtx.isAuto)
     local success, errorFields = Concealment.hideUnit(transloaderState, tickCtx.transloader)
     if not success then
       return {
@@ -193,22 +193,24 @@ local TRANSLOADER_STEPS = {
 }
 
 ---@param systemState SBJ__MissileSystemState
+---@param systemConfig SBJ__MissileSystemConfig
 ---@param runCtx SBJ__CycleRunContext
 ---@param launcherState SBJ__LauncherState Its config descriptor must exist
 ---@param launcher CMO__Unit
 ---@return SBJ__LogResult[] results Collected structured results
-local function processLauncher(systemState, runCtx, launcherState, launcher)
-  local launcherDescriptor = runCtx.systemConfig.launchers[launcherState.name]
+local function processLauncher(systemState, systemConfig, runCtx, launcherState, launcher)
+  local launcherDescriptor = systemConfig.launchers[launcherState.name]
   ---@type SBJ__LauncherTickContext
   local tickCtx = {
     launcherState = launcherState,
     launcherDescriptor = launcherDescriptor,
     launcher = launcher,
-    isAuto = runCtx.isAuto,
+    runCtx = runCtx,
+  }
+  ---@type SBJ__LauncherTickObservation
+  local observation = {
+    launcherState = launcherState,
     currentTime = GameApi.ScenEdit_CurrentTime(),
-    stowTimeSec = runCtx.systemConfig.stowTime,
-    reloadTimeSec = runCtx.systemConfig.reloadTime,
-    shouldStayDeployed = Rules.shouldStayDeployed(systemState.name),
     hasTransloaderState = systemState.transloaders[launcherDescriptor.transloader] ~= nil,
     isLowAmmo = function()
       return Ammo.isLowAmmo(launcher, launcherDescriptor.ammoThreshold, launcherDescriptor.weaponDBID)
@@ -216,28 +218,34 @@ local function processLauncher(systemState, runCtx, launcherState, launcher)
     isInOwnReloadPoint = function()
       return Meeting.findReloadArea(launcher, launcherState.operationalArea) ~= nil
     end,
+    pair = Meeting.resolveReloadPair(systemConfig, systemState, launcher),
   }
-  local pair = Meeting.resolveReloadPair(runCtx.systemConfig, systemState, launcher)
 
-  return Shared.executeSteps(Rules.evaluateLauncherTick(tickCtx, pair), LAUNCHER_STEPS, tickCtx, pair)
+  return Shared.executeSteps(Rules.evaluateLauncherTick(runCtx, observation), LAUNCHER_STEPS, tickCtx, observation)
 end
 
 ---@param systemState SBJ__MissileSystemState
+---@param systemConfig SBJ__MissileSystemConfig
 ---@param runCtx SBJ__CycleRunContext
 ---@param transloaderState SBJ__TransloaderState Its config descriptor must exist
 ---@param transloader CMO__Unit
 ---@return SBJ__LogResult[] results Collected structured results
-local function processTransloader(systemState, runCtx, transloaderState, transloader)
-  local transloaderDescriptor = runCtx.systemConfig.transloaders[transloaderState.name]
+local function processTransloader(systemState, systemConfig, runCtx, transloaderState, transloader)
+  local transloaderDescriptor = systemConfig.transloaders[transloaderState.name]
   local canisterStockState = systemState.canisterStocks[transloaderDescriptor.canisterStock]
   ---@type SBJ__TransloaderTickContext
   local tickCtx = {
     transloaderState = transloaderState,
     transloaderDescriptor = transloaderDescriptor,
     transloader = transloader,
-    isAuto = runCtx.isAuto,
+    canisterStockState = canisterStockState,
+    runCtx = runCtx,
+  }
+  ---@type SBJ__TransloaderTickObservation
+  local observation = {
+    transloaderState = transloaderState,
     currentTime = GameApi.ScenEdit_CurrentTime(),
-    reloadTimeSec = runCtx.systemConfig.reloadTime,
+    hasCanisterStockState = canisterStockState ~= nil,
     isInReloadArea = function()
       return Meeting.findReloadArea(transloader, transloaderState.operationalArea) ~= nil
     end,
@@ -249,8 +257,7 @@ local function processTransloader(systemState, runCtx, transloaderState, translo
     end,
   }
 
-  return Shared.executeSteps(Rules.evaluateTransloaderTick(tickCtx, canisterStockState), TRANSLOADER_STEPS, tickCtx,
-    canisterStockState)
+  return Shared.executeSteps(Rules.evaluateTransloaderTick(runCtx, observation), TRANSLOADER_STEPS, tickCtx, observation)
 end
 
 ---@param unitName string
@@ -261,28 +268,36 @@ end
 
 ---Process missile-system reload cycles and return structured results
 ---@param systemState SBJ__MissileSystemState
----@param runCtx SBJ__CycleRunContext
+---@param systemConfig SBJ__MissileSystemConfig
+---@param isAuto boolean
 ---@param sideName string
 ---@return SBJ__LogResult[] results Collected structured results
-function Cycle.process(systemState, runCtx, sideName)
+function Cycle.process(systemState, systemConfig, isAuto, sideName)
+  ---@type SBJ__CycleRunContext
+  local runCtx = {
+    isAuto = isAuto,
+    stowTimeSec = systemConfig.stowTime,
+    reloadTimeSec = systemConfig.reloadTime,
+    shouldStayDeployed = Rules.shouldStayDeployed(systemState.name),
+  }
   local results = {}
   for name, launcherState in pairs(systemState.launchers) do
-    local descriptor = runCtx.systemConfig.launchers[name]
+    local descriptor = systemConfig.launchers[name]
     local launcher = descriptor and GameApi.ScenEdit_GetUnit(name, sideName)
     if not descriptor then
       table.insert(results, buildDescriptorNotFound(name))
     elseif launcher then
-      Utils.addAll(results, processLauncher(systemState, runCtx, launcherState, launcher))
+      Utils.addAll(results, processLauncher(systemState, systemConfig, runCtx, launcherState, launcher))
     end
   end
 
   for name, transloaderState in pairs(systemState.transloaders) do
-    local descriptor = runCtx.systemConfig.transloaders[name]
+    local descriptor = systemConfig.transloaders[name]
     local transloader = descriptor and GameApi.ScenEdit_GetUnit(name, sideName)
     if not descriptor then
       table.insert(results, buildDescriptorNotFound(name))
     elseif transloader then
-      Utils.addAll(results, processTransloader(systemState, runCtx, transloaderState, transloader))
+      Utils.addAll(results, processTransloader(systemState, systemConfig, runCtx, transloaderState, transloader))
     end
   end
 

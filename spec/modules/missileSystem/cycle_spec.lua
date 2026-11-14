@@ -135,7 +135,7 @@ describe("MissileSystem Cycle", function()
       stub(GameApi, "ScenEdit_AddReloadsToUnit")
       stub(GameApi, "ScenEdit_SetUnit")
 
-      local results = Cycle.process(systemState, { systemConfig = makeSystemConfig(), isAuto = false }, "Taiwan")
+      local results = Cycle.process(systemState, makeSystemConfig(), false, "Taiwan")
 
       assert.are.equal(constants.MISSILE_UNIT_POSTURE.STATIC, systemState.launchers["Launcher Alpha"].state)
       assert.is_nil(systemState.launchers["Launcher Alpha"].reloadStartTime)
@@ -186,7 +186,7 @@ describe("MissileSystem Cycle", function()
         return nil
       end)
 
-      local results = Cycle.process(systemState, { systemConfig = makeSystemConfig(), isAuto = false }, "Taiwan")
+      local results = Cycle.process(systemState, makeSystemConfig(), false, "Taiwan")
 
       assert.are.equal(20, systemState.transloaders["Ammo Sec, Alpha"].weaponCountCurrent)
       assert.are.equal(80, systemState.canisterStocks["Canister Stock"].weaponCountCurrent)
@@ -209,7 +209,7 @@ describe("MissileSystem Cycle", function()
 
       stub(GameApi, "ScenEdit_GetUnit").returns(nil)
 
-      local results = Cycle.process(systemState, { systemConfig = makeSystemConfig(), isAuto = false }, "Taiwan")
+      local results = Cycle.process(systemState, makeSystemConfig(), false, "Taiwan")
 
       assert.are.equal(constants.MISSILE_UNIT_POSTURE.RELOAD, systemState.launchers["Launcher Alpha"].state)
       assert.are.equal(0, #results)
@@ -221,7 +221,7 @@ describe("MissileSystem Cycle", function()
         transloaders = {}
       })
 
-      local results = Cycle.process(systemState, { systemConfig = makeSystemConfig(), isAuto = false }, "Taiwan")
+      local results = Cycle.process(systemState, makeSystemConfig(), false, "Taiwan")
 
       assert.are.equal(0, #results)
     end)
@@ -269,7 +269,7 @@ describe("MissileSystem Cycle", function()
       stub(GameApi, "ScenEdit_SetUnit")
       stub(math, "random").returns(1)
 
-      Cycle.process(systemState, { systemConfig = makeSystemConfig(), isAuto = true }, "Taiwan")
+      Cycle.process(systemState, makeSystemConfig(), true, "Taiwan")
 
       local launcherState = systemState.launchers["Launcher Alpha"]
       assert.are.equal(constants.MISSILE_UNIT_POSTURE.REPOSITIONING, launcherState.state)
@@ -318,7 +318,7 @@ describe("MissileSystem Cycle", function()
       stub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 1, maxWeapons = 10 })
       stub(GameApi, "ScenEdit_SetUnit")
 
-      local results = Cycle.process(systemState, { systemConfig = makeSystemConfig(), isAuto = true }, "Taiwan")
+      local results = Cycle.process(systemState, makeSystemConfig(), true, "Taiwan")
 
       local launcherState = systemState.launchers["Launcher Alpha"]
       assert.are.equal(constants.MISSILE_UNIT_POSTURE.STATIC, launcherState.state)
@@ -366,7 +366,7 @@ describe("MissileSystem Cycle", function()
       end)
       stub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 10, maxWeapons = 10 })
 
-      local results = Cycle.process(systemState, { systemConfig = makeSystemConfig(), isAuto = true }, "Taiwan")
+      local results = Cycle.process(systemState, makeSystemConfig(), true, "Taiwan")
 
       assert.are.equal(1, #results)
       assert.are.equal("FAIL", results[1].tag)
@@ -398,7 +398,7 @@ describe("MissileSystem Cycle", function()
 
       stub(GameApi, "ScenEdit_GetUnit").returns(transloader)
 
-      local results = Cycle.process(systemState, { systemConfig = makeSystemConfig(), isAuto = true }, "Taiwan")
+      local results = Cycle.process(systemState, makeSystemConfig(), true, "Taiwan")
 
       assert.are.equal("FAIL", results[1].tag)
       assert.are.equal("move_to_ammunition_transfer_point", results[1].fields.action)
@@ -449,7 +449,7 @@ describe("MissileSystem Cycle", function()
       local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
       stub(math, "random").returns(1)
 
-      Cycle.process(systemState, { systemConfig = makeSystemConfig(), isAuto = true }, "Taiwan")
+      Cycle.process(systemState, makeSystemConfig(), true, "Taiwan")
 
       local launcherState = systemState.launchers["Launcher Alpha"]
       assert.are.equal(constants.MISSILE_UNIT_POSTURE.REPOSITIONING, launcherState.state)
@@ -498,7 +498,7 @@ describe("MissileSystem Cycle", function()
       stub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 1, maxWeapons = 10 })
       local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
 
-      Cycle.process(systemState, { systemConfig = makeSystemConfig({ stowTime = 300 }), isAuto = true }, "Taiwan")
+      Cycle.process(systemState, makeSystemConfig({ stowTime = 300 }), true, "Taiwan")
 
       local launcherState = systemState.launchers["Launcher Alpha"]
       assert.are.equal(constants.MISSILE_UNIT_POSTURE.STATIC, launcherState.state)
@@ -567,7 +567,7 @@ describe("MissileSystem Cycle", function()
       local stubCargo = stub(GameApi, "ScenEdit_UpdateUnitCargo")
       stub(math, "random").returns(1)
 
-      Cycle.process(systemState, { systemConfig = makeSystemConfig(), isAuto = true }, "Taiwan")
+      Cycle.process(systemState, makeSystemConfig(), true, "Taiwan")
 
       assert.are.equal(constants.MISSILE_UNIT_POSTURE.REPOSITIONING, systemState.launchers["Launcher Alpha"].state)
       assert.stub(stubCargo).was.called(1)
@@ -638,7 +638,7 @@ describe("MissileSystem Cycle", function()
       local stubCargo = stub(GameApi, "ScenEdit_UpdateUnitCargo")
       stub(math, "random").returns(1)
 
-      Cycle.process(systemState, { systemConfig = makeSystemConfig(), isAuto = true }, "Taiwan")
+      Cycle.process(systemState, makeSystemConfig(), true, "Taiwan")
 
       assert.are.equal(constants.MISSILE_UNIT_POSTURE.REPOSITIONING, systemState.launchers["Launcher Alpha"].state)
       assert.stub(stubCargo).was.called(1)
@@ -665,7 +665,7 @@ describe("MissileSystem Cycle", function()
       end)
       local getWeaponInfoStub = stub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 5, maxWeapons = 10 })
 
-      local results = Cycle.process(systemState, { systemConfig = systemConfig, isAuto = true }, "Taiwan")
+      local results = Cycle.process(systemState, systemConfig, true, "Taiwan")
 
       assert.are.same({}, results)
       assert.is_nil(launcherState.stowStartTime)
@@ -678,7 +678,7 @@ describe("MissileSystem Cycle", function()
       local getUnitStub = stub(GameApi, "ScenEdit_GetUnit")
       stub(GameApi, "ScenEdit_CurrentTime").returns(2000)
 
-      local results = Cycle.process(systemState, { systemConfig = systemConfig, isAuto = true }, "Taiwan")
+      local results = Cycle.process(systemState, systemConfig, true, "Taiwan")
 
       assert.are.same({
         { tag = "WARN", fields = { unit = "Launcher Alpha", action = "reload_cycle", reason = "descriptor_not_found" } },

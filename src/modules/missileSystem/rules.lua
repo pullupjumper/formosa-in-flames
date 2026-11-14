@@ -156,10 +156,10 @@ local function canResupply(pair, hasTransloaderState)
 end
 
 ---Where a launcher goes once it is done at RL: FP for a system that stays deployed (SAM), HA otherwise
----@param tickCtx SBJ__LauncherTickContext
+---@param runCtx SBJ__CycleRunContext
 ---@return string step
-local function returnToStationStep(tickCtx)
-  return tickCtx.shouldStayDeployed and STEP.MOVE_TO_FIRING_POINT or STEP.MOVE_TO_HIDE_AREA
+local function returnToStationStep(runCtx)
+  return runCtx.shouldStayDeployed and STEP.MOVE_TO_FIRING_POINT or STEP.MOVE_TO_HIDE_AREA
 end
 
 ---An auto-mode launcher stops at an FP or HA only when it was sent to that position type and stands in its own zone of it
@@ -302,17 +302,18 @@ function Rules.evaluateAmmunitionTransferPointArrival(runCtx, observation)
   return { STEP.SET_STATIC }
 end
 
----@param tickCtx SBJ__LauncherTickContext
----@param pair SBJ__ReloadPair|nil
+---@param runCtx SBJ__CycleRunContext
+---@param observation SBJ__LauncherTickObservation
 ---@param stowElapsedSec number|nil
 ---@return string[] steps
-local function evaluateWaitingLauncher(tickCtx, pair, stowElapsedSec)
+local function evaluateWaitingLauncher(runCtx, observation, stowElapsedSec)
+  local pair = observation.pair
   if pair and isReadyToReload(pair) then
     return { STEP.START_RELOAD, STEP.COMPLETE_STOW }
   end
 
-  if not canResupply(pair, tickCtx.hasTransloaderState) then
-    return { returnToStationStep(tickCtx), STEP.COMPLETE_STOW }
+  if not canResupply(pair, observation.hasTransloaderState) then
+    return { returnToStationStep(runCtx), STEP.COMPLETE_STOW }
   end
 
   -- A low launcher already at its own RL stays put; the stow countdown paces how often it sends for its transloader
@@ -334,31 +335,32 @@ local function evaluateWaitingLauncher(tickCtx, pair, stowElapsedSec)
   return steps
 end
 
----@param tickCtx SBJ__LauncherTickContext
----@param pair SBJ__ReloadPair|nil
+---@param runCtx SBJ__CycleRunContext
+---@param observation SBJ__LauncherTickObservation
 ---@return string[] steps
-local function evaluateStaticLauncher(tickCtx, pair)
-  if not tickCtx.isAuto then
+local function evaluateStaticLauncher(runCtx, observation)
+  local pair = observation.pair
+  if not runCtx.isAuto then
     return {}
   end
 
-  local stowElapsedSec = calculateElapsedSec(tickCtx.launcherState.stowStartTime, tickCtx.currentTime)
-  if stowElapsedSec and stowElapsedSec < tickCtx.stowTimeSec then
+  local stowElapsedSec = calculateElapsedSec(observation.launcherState.stowStartTime, observation.currentTime)
+  if stowElapsedSec and stowElapsedSec < runCtx.stowTimeSec then
     return {}
   end
 
-  local isLowAmmo = tickCtx.isLowAmmo()
-  if isLowAmmo and tickCtx.isInOwnReloadPoint() then
-    return evaluateWaitingLauncher(tickCtx, pair, stowElapsedSec)
+  local isLowAmmo = observation.isLowAmmo()
+  if isLowAmmo and observation.isInOwnReloadPoint() then
+    return evaluateWaitingLauncher(runCtx, observation, stowElapsedSec)
   end
 
-  local needsReload = isLowAmmo and canResupply(pair, tickCtx.hasTransloaderState)
+  local needsReload = isLowAmmo and canResupply(pair, observation.hasTransloaderState)
   if stowElapsedSec == nil then
     return needsReload and { STEP.START_STOW } or {}
   end
 
   if not needsReload then
-    return { returnToStationStep(tickCtx), STEP.COMPLETE_STOW }
+    return { returnToStationStep(runCtx), STEP.COMPLETE_STOW }
   end
 
   local steps = {}
@@ -376,72 +378,73 @@ local function evaluateStaticLauncher(tickCtx, pair)
   return steps
 end
 
----@param tickCtx SBJ__LauncherTickContext
----@param pair SBJ__ReloadPair|nil
+---@param runCtx SBJ__CycleRunContext
+---@param observation SBJ__LauncherTickObservation
 ---@return string[] steps
-local function evaluateReloadingLauncher(tickCtx, pair)
-  if tickCtx.isAuto and not canResupply(pair, tickCtx.hasTransloaderState) then
-    return { STEP.CANCEL_RELOAD, returnToStationStep(tickCtx) }
+local function evaluateReloadingLauncher(runCtx, observation)
+  local pair = observation.pair
+  if runCtx.isAuto and not canResupply(pair, observation.hasTransloaderState) then
+    return { STEP.CANCEL_RELOAD, returnToStationStep(runCtx) }
   end
 
   local steps = { STEP.ENSURE_RELOAD_CLOCK }
 
-  local reloadElapsedSec = calculateElapsedSec(tickCtx.launcherState.reloadStartTime, tickCtx.currentTime) or 0
-  if reloadElapsedSec < tickCtx.reloadTimeSec or not pair or not hasMetTransloader(pair, tickCtx.isAuto) then
+  local reloadElapsedSec = calculateElapsedSec(observation.launcherState.reloadStartTime, observation.currentTime) or 0
+  if reloadElapsedSec < runCtx.reloadTimeSec or not pair or not hasMetTransloader(pair, runCtx.isAuto) then
     return steps
   end
 
   table.insert(steps, STEP.COMPLETE_RELOAD)
-  if tickCtx.isAuto then
+  if runCtx.isAuto then
     if pair.transloaderState.weaponCountCurrent > pair.buildReload().count then
       table.insert(steps, STEP.HIDE_TRANSLOADER_AFTER_RELOAD)
     end
-    table.insert(steps, returnToStationStep(tickCtx))
+    table.insert(steps, returnToStationStep(runCtx))
   end
 
   return steps
 end
 
 ---Evaluate the steps for one launcher in a reload cycle
----@param tickCtx SBJ__LauncherTickContext
----@param pair SBJ__ReloadPair|nil Nil unless its transloader is tracked and in the game
+---@param runCtx SBJ__CycleRunContext
+---@param observation SBJ__LauncherTickObservation
 ---@return string[] steps
-function Rules.evaluateLauncherTick(tickCtx, pair)
-  local state = tickCtx.launcherState.state
+function Rules.evaluateLauncherTick(runCtx, observation)
+  local state = observation.launcherState.state
 
   if state == STATE.STATIC then
-    return evaluateStaticLauncher(tickCtx, pair)
+    return evaluateStaticLauncher(runCtx, observation)
   end
 
   if state == STATE.RELOAD then
-    return evaluateReloadingLauncher(tickCtx, pair)
+    return evaluateReloadingLauncher(runCtx, observation)
   end
 
   return {}
 end
 
 ---Evaluate the steps for one transloader in a reload cycle
----@param tickCtx SBJ__TransloaderTickContext
----@param canisterStockState SBJ__CanisterStockState|nil Nil when its canister stock is not tracked
+---@param runCtx SBJ__CycleRunContext
+---@param observation SBJ__TransloaderTickObservation
 ---@return string[] steps
-function Rules.evaluateTransloaderTick(tickCtx, canisterStockState)
-  local transloaderState = tickCtx.transloaderState
+function Rules.evaluateTransloaderTick(runCtx, observation)
+  local transloaderState = observation.transloaderState
 
   if transloaderState.state == STATE.STATIC then
-    if not tickCtx.isAuto or transloaderState.weaponCountCurrent > 0 then
+    if not runCtx.isAuto or transloaderState.weaponCountCurrent > 0 then
       return {}
     end
 
     -- Nothing left to restock from: it hides only from RL, so one stranded elsewhere drives back first
-    if not tickCtx.hasCanisterStockAmmo() then
-      return { tickCtx.isInReloadArea() and STEP.HIDE_EMPTY_TRANSLOADER or STEP.RECALL_TO_RELOAD_POINT }
+    if not observation.hasCanisterStockAmmo() then
+      return { observation.isInReloadArea() and STEP.HIDE_EMPTY_TRANSLOADER or STEP.RECALL_TO_RELOAD_POINT }
     end
 
-    if tickCtx.isInSameAmmunitionTransferPoint() then
+    if observation.isInSameAmmunitionTransferPoint() then
       return { STEP.START_TRANSLOAD }
     end
 
-    if tickCtx.isInReloadArea() then
+    if observation.isInReloadArea() then
       return { STEP.MOVE_TO_AMMUNITION_TRANSFER_POINT }
     end
 
@@ -453,23 +456,23 @@ function Rules.evaluateTransloaderTick(tickCtx, canisterStockState)
   end
 
   -- Cut short at ATP, it drives back to RL empty; the STATIC tick hides it there
-  if tickCtx.isAuto and not tickCtx.hasCanisterStockAmmo() then
+  if runCtx.isAuto and not observation.hasCanisterStockAmmo() then
     return { STEP.CANCEL_RELOAD, STEP.RECALL_TO_RELOAD_POINT }
   end
 
   local steps = { STEP.ENSURE_RELOAD_CLOCK }
-  local reloadElapsedSec = calculateElapsedSec(transloaderState.reloadStartTime, tickCtx.currentTime) or 0
-  if reloadElapsedSec < tickCtx.reloadTimeSec or not hasMetCanisterStock(transloaderState, tickCtx.isAuto, tickCtx.isInSameAmmunitionTransferPoint) then
+  local reloadElapsedSec = calculateElapsedSec(transloaderState.reloadStartTime, observation.currentTime) or 0
+  if reloadElapsedSec < runCtx.reloadTimeSec or not hasMetCanisterStock(transloaderState, runCtx.isAuto, observation.isInSameAmmunitionTransferPoint) then
     return steps
   end
 
-  if not canisterStockState then
+  if not observation.hasCanisterStockState then
     table.insert(steps, STEP.FAIL_CANISTER_STOCK_STATE_NOT_FOUND)
     return steps
   end
 
   table.insert(steps, STEP.COMPLETE_TRANSLOAD)
-  if tickCtx.isAuto then
+  if runCtx.isAuto then
     table.insert(steps, STEP.RECALL_TO_RELOAD_POINT)
   end
 

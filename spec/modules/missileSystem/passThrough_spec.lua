@@ -107,7 +107,7 @@ describe("MissileSystem auto pass-through", function()
     end
     function scenario.tick(seconds)
       now = now + (seconds or 0)
-      return Cycle.process(systemState, RUN_CTX, "China")
+      return Cycle.process(systemState, SYSTEM_CONFIG, RUN_CTX.isAuto, "China")
     end
     return scenario
   end

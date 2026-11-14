@@ -1478,9 +1478,11 @@ function ScenEdit_DeleteMine(params) end
 ---@class SBJ__MissileRunContext: table
 ---@field isAuto boolean Whether the run is automatic (computer-controlled side)
 
----Per-run settings shared by every unit in one missileSystem reload cycle
+---Per-run settings shared by every unit of one missile system in a reload cycle
 ---@class SBJ__CycleRunContext: SBJ__MissileRunContext
----@field systemConfig SBJ__MissileSystemConfig Missile system configuration (reload/stow timers)
+---@field stowTimeSec number Stow countdown length in seconds
+---@field reloadTimeSec number Reload and transload length in seconds
+---@field shouldStayDeployed boolean Whether the system returns to FP instead of HA after a reload (SAM)
 
 ---Side-specific switches shared by every system in one UnitEntersArea event
 ---@class SBJ__ArrivalRunContext: SBJ__MissileRunContext
@@ -1528,7 +1530,6 @@ function ScenEdit_DeleteMine(params) end
 ---A launcher entering its hide area
 ---@class SBJ__HideAreaObservation: table
 ---@field launcherState SBJ__LauncherState
----@field launcherDescriptor SBJ__LauncherDescriptor
 ---@field isLowAmmo fun(): boolean Reads CMO: whether it is at or below its ammo threshold
 ---@field hasTransloaderState boolean Whether the paired transloader has a runtime state
 ---@field pair SBJ__ReloadPair|nil Nil unless both units of the pair are tracked and in the game
@@ -1563,23 +1564,30 @@ function ScenEdit_DeleteMine(params) end
 ---@field launcherState SBJ__LauncherState
 ---@field launcherDescriptor SBJ__LauncherDescriptor
 ---@field launcher CMO__Unit
----@field isAuto boolean Whether the side runs in auto mode
+---@field runCtx SBJ__CycleRunContext
+
+---What Rules reads about one launcher in a reload cycle
+---@class SBJ__LauncherTickObservation: table
+---@field launcherState SBJ__LauncherState
 ---@field currentTime number Scenario time of this cycle
----@field stowTimeSec number Stow countdown length in seconds
----@field reloadTimeSec number Reload length in seconds
----@field shouldStayDeployed boolean Whether the system returns to FP instead of HA after a reload (SAM)
 ---@field hasTransloaderState boolean Whether the paired transloader has a runtime state
 ---@field isLowAmmo fun(): boolean Reads CMO: whether the launcher is at or below its ammo threshold
 ---@field isInOwnReloadPoint fun(): boolean Reads CMO: whether the launcher stands in an RL zone of its operational area
+---@field pair SBJ__ReloadPair|nil Nil unless its transloader is tracked and in the game
 
 ---What every step of one transloader in a missileSystem reload cycle may read; steps never write it
 ---@class SBJ__TransloaderTickContext: table
 ---@field transloaderState SBJ__TransloaderState
 ---@field transloaderDescriptor SBJ__TransloaderDescriptor
 ---@field transloader CMO__Unit
----@field isAuto boolean Whether the side runs in auto mode
+---@field canisterStockState SBJ__CanisterStockState|nil Nil when its canister stock is not tracked
+---@field runCtx SBJ__CycleRunContext
+
+---What Rules reads about one transloader in a reload cycle
+---@class SBJ__TransloaderTickObservation: table
+---@field transloaderState SBJ__TransloaderState
 ---@field currentTime number Scenario time of this cycle
----@field reloadTimeSec number Transload length in seconds
+---@field hasCanisterStockState boolean Whether its canister stock is tracked
 ---@field isInReloadArea fun(): boolean Reads CMO: whether the transloader stands in an RL zone of its operational area
 ---@field isInSameAmmunitionTransferPoint fun(): boolean Reads CMO: whether it and its canister stock stand in one ATP zone
 ---@field hasCanisterStockAmmo fun(): boolean Reads CMO: whether its canister stock is in the game with missiles left (true when it has no state)

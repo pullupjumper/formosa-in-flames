@@ -248,7 +248,7 @@ describe("MissileSystem Rules", function()
   end)
 
   describe("evaluateLauncherTick", function()
-    ---Launcher tick context, plus its pair unless params.pair is false
+    ---Run context plus launcher observation, with its pair unless params.pair is false
     ---@param params table state, isAuto, isLow, stowStartTime, reloadStartTime, shouldStayDeployed, hasTransloaderState, pair (overrides or false)
     local function buildTickCtx(params)
       local o = buildParams({
@@ -260,16 +260,18 @@ describe("MissileSystem Rules", function()
       }, params)
       local pair = params.pair ~= false and buildPair(buildParams({ launcherState = o.state }, params.pair)) or nil
       return Rules.evaluateLauncherTick({
-        launcherState = { state = o.state, stowStartTime = o.stowStartTime, reloadStartTime = o.reloadStartTime },
         isAuto = o.isAuto,
-        currentTime = o.currentTime,
         stowTimeSec = 600,
         reloadTimeSec = 1800,
         shouldStayDeployed = o.shouldStayDeployed,
+      }, {
+        launcherState = { state = o.state, stowStartTime = o.stowStartTime, reloadStartTime = o.reloadStartTime },
+        currentTime = o.currentTime,
         hasTransloaderState = o.hasTransloaderState,
         isLowAmmo = answer(o.isLow),
         isInOwnReloadPoint = answer(o.isAtReloadPoint or false),
-      }, pair)
+        pair = pair,
+      })
     end
 
     describe("STATIC", function()
@@ -344,19 +346,23 @@ describe("MissileSystem Rules", function()
   end)
 
   describe("evaluateTransloaderTick", function()
-    ---Transloader tick context with its canister stock state unless params.hasCanisterStockState is false
+    ---Run context plus transloader observation; its canister stock is tracked unless params.hasCanisterStockState is false
     ---@param params table state, isAuto, stock, reloadStartTime, isInReloadArea, isInSameAmmunitionTransferPoint, hasCanisterStockState, hasCanisterStockAmmo
     local function buildTickCtx(params)
       local o = buildParams({ state = STATE.STATIC, isAuto = true, stock = 0, hasCanisterStockState = true, hasCanisterStockAmmo = true }, params)
       return Rules.evaluateTransloaderTick({
-        transloaderState = { state = o.state, weaponCountCurrent = o.stock, reloadStartTime = o.reloadStartTime },
         isAuto = o.isAuto,
-        currentTime = 10000,
+        stowTimeSec = 600,
         reloadTimeSec = 1800,
+        shouldStayDeployed = false,
+      }, {
+        transloaderState = { state = o.state, weaponCountCurrent = o.stock, reloadStartTime = o.reloadStartTime },
+        currentTime = 10000,
+        hasCanisterStockState = o.hasCanisterStockState,
         isInReloadArea = answer(o.isInReloadArea),
         isInSameAmmunitionTransferPoint = answer(o.isInSameAmmunitionTransferPoint),
         hasCanisterStockAmmo = answer(o.hasCanisterStockAmmo),
-      }, o.hasCanisterStockState and { name = "AD1" } or nil)
+      })
     end
 
     describe("STATIC", function()

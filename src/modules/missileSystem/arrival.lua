@@ -59,10 +59,9 @@ local FIRING_POINT_STEPS = {
 local HIDE_AREA_STEPS = {
   [STEP.HIDE_LAUNCHER] = function(ctx, observation)
     local unit = ctx.unit
+    local weaponDBID = ctx.systemConfig.launchers[unit.name].weaponDBID
     Transitions.hide(observation.launcherState, unit, ctx.runCtx.isAuto)
-    local success, errorFields = Concealment.hideUnit(
-      observation.launcherState, unit, observation.launcherDescriptor.weaponDBID
-    )
+    local success, errorFields = Concealment.hideUnit(observation.launcherState, unit, weaponDBID)
     if success == false then
       return {
         tag = "WARN",
@@ -165,7 +164,6 @@ local function buildHideAreaObservation(ctx)
 
   return {
     launcherState = launcherState,
-    launcherDescriptor = launcherDescriptor,
     isLowAmmo = function()
       return Ammo.isLowAmmo(unit, launcherDescriptor.ammoThreshold, launcherDescriptor.weaponDBID)
     end,
