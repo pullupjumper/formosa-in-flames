@@ -18,6 +18,35 @@ function Meeting.findReloadArea(unit, operationalArea)
   return nil
 end
 
+---Whether a unit stands in a zone of one position type (FP, HA, ...) of an operational area
+---@param unit CMO__Unit
+---@param operationalArea SBJ__OperationalArea
+---@param positionType string One of constants.POSITION_TYPES, also the operational area's key
+---@return boolean
+function Meeting.isInOwnPosition(unit, operationalArea, positionType)
+  for _, pos in ipairs(operationalArea[positionType] or {}) do
+    if unit:inArea(pos.area) then
+      return true
+    end
+  end
+
+  return false
+end
+
+---Find the ATP zone of an operational area that a unit stands in
+---@param unit CMO__Unit
+---@param operationalArea SBJ__OperationalArea
+---@return string[]|nil # Zone reference points, nil when the unit is in no ATP zone
+function Meeting.findAmmunitionTransferPointArea(unit, operationalArea)
+  for _, pos in ipairs(operationalArea.ATP or {}) do
+    if unit:inArea(pos.area) then
+      return pos.area
+    end
+  end
+
+  return nil
+end
+
 ---@param unitState SBJ__LauncherState|SBJ__TransloaderState
 ---@param triggeringUnit CMO__Unit
 ---@return CMO__Unit|nil # CMO unit or nil if lookup fails
@@ -28,13 +57,26 @@ local function resolveCmoUnit(unitState, triggeringUnit)
   return GameApi.ScenEdit_GetUnit(unitState.name, triggeringUnit.side)
 end
 
+---Whether a transloader's canister stock is in the game with missiles left
+---@param transloaderDescriptor SBJ__TransloaderDescriptor
+---@param canisterStockState SBJ__CanisterStockState|nil Nil when not tracked
+---@param sideName string
+---@return boolean # True also when the canister stock has no state, so the transload reports the missing state
+function Meeting.hasCanisterStockAmmo(transloaderDescriptor, canisterStockState, sideName)
+  if canisterStockState and canisterStockState.weaponCountCurrent <= 0 then
+    return false
+  end
+
+  return GameApi.ScenEdit_GetUnit(transloaderDescriptor.canisterStock, sideName) ~= nil
+end
+
 ---Resolve the launcher and transloader paired with a unit, both states and both CMO units
 ---@param systemConfig SBJ__MissileSystemConfig
 ---@param systemState SBJ__MissileSystemState
 ---@param unit CMO__Unit Launcher or transloader; reused for its own end, the other end is looked up on its side
 ---@return SBJ__ReloadPair|nil # Nil when either state or either CMO unit is missing
 function Meeting.resolveReloadPair(systemConfig, systemState, unit)
-  local launcherState, transloaderState = GroundStateStore.resolvePair(systemConfig, systemState, unit.name)
+  local launcherState, transloaderState, canisterStockState = GroundStateStore.resolvePair(systemConfig, systemState, unit.name)
   if not launcherState or not transloaderState then
     return nil
   end
@@ -59,6 +101,9 @@ function Meeting.resolveReloadPair(systemConfig, systemState, unit)
     isInSameReloadArea = function()
       local area = Meeting.findReloadArea(launcher, launcherState.operationalArea)
       return area ~= nil and transloader:inArea(area)
+    end,
+    hasCanisterStockAmmo = function()
+      return Meeting.hasCanisterStockAmmo(systemConfig.transloaders[transloaderState.name], canisterStockState, transloader.side)
     end,
     buildReload = function()
       reload = reload or Ammo.buildReload(launcher, launcherDescriptor.weaponDBID, transloaderState.weaponCountCurrent)

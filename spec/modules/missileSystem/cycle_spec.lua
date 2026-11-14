@@ -243,7 +243,7 @@ describe("MissileSystem Cycle", function()
         transloaders = {
           ["Ammo Sec, Alpha"] = {
             name = "Ammo Sec, Alpha",
-            state = constants.MISSILE_UNIT_POSTURE.STATIC,
+            state = constants.MISSILE_UNIT_POSTURE.REPOSITIONING,
             weaponCountCurrent = 10,
           }
         }
@@ -253,13 +253,16 @@ describe("MissileSystem Cycle", function()
         guid = "F1",
         name = "Launcher Alpha",
         side = "Taiwan",
-        group = { unitlist = { "F1" } }
+        group = { unitlist = { "F1" } },
+        inArea = function() return false end,
       }
+      local transloader = { guid = "T1", name = "Ammo Sec, Alpha", side = "Taiwan", inArea = function() return false end }
 
       stub(GameApi, "ScenEdit_CurrentTime").returns(1100)
       stub(GameApi, "ScenEdit_GetUnit").invokes(function(guidOrName)
         if guidOrName == "Launcher Alpha" then return launcher end
         if guidOrName == "F1" then return launcher end
+        if guidOrName == "Ammo Sec, Alpha" then return transloader end
         return nil
       end)
       stub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 1, maxWeapons = 10 })
@@ -300,13 +303,16 @@ describe("MissileSystem Cycle", function()
         guid = "F1",
         name = "Launcher Alpha",
         side = "Taiwan",
-        group = { unitlist = { "F1" } }
+        group = { unitlist = { "F1" } },
+        inArea = function() return false end,
       }
+      local transloader = { guid = "T1", name = "Ammo Sec, Alpha", side = "Taiwan", inArea = function() return false end }
 
       stub(GameApi, "ScenEdit_CurrentTime").returns(2000)
       stub(GameApi, "ScenEdit_GetUnit").invokes(function(guidOrName)
         if guidOrName == "Launcher Alpha" then return launcher end
         if guidOrName == "F1" then return launcher end
+        if guidOrName == "Ammo Sec, Alpha" then return transloader end
         return nil
       end)
       stub(GameUtils, "getWeaponInfo").returns({ availableWeapons = 1, maxWeapons = 10 })
@@ -348,7 +354,8 @@ describe("MissileSystem Cycle", function()
         guid = "F1",
         name = "Launcher Alpha",
         side = "Taiwan",
-        group = { unitlist = { "F1" } }
+        group = { unitlist = { "F1" } },
+        inArea = function() return false end,
       }
 
       stub(GameApi, "ScenEdit_CurrentTime").returns(1100)
@@ -428,7 +435,8 @@ describe("MissileSystem Cycle", function()
         guid = "F1",
         name = "Launcher Alpha",
         side = "Taiwan",
-        group = { unitlist = { "F1" } }
+        group = { unitlist = { "F1" } },
+        inArea = function() return false end,
       }
 
       stub(GameApi, "ScenEdit_CurrentTime").returns(1100)
@@ -477,7 +485,8 @@ describe("MissileSystem Cycle", function()
         guid = "F1",
         name = "Launcher Alpha",
         side = "Taiwan",
-        group = { unitlist = { "F1" } }
+        group = { unitlist = { "F1" } },
+        inArea = function() return false end,
       }
 
       stub(GameApi, "ScenEdit_CurrentTime").returns(1100)
@@ -647,7 +656,7 @@ describe("MissileSystem Cycle", function()
       launcherState.ammoThreshold = 60
       launcherState.weaponDBID = 9999
       systemState.transloaders["Ammo Sec, Alpha"].state = constants.MISSILE_UNIT_POSTURE.STATIC
-      local launcher = { guid = "F1", name = "Launcher Alpha", side = "Taiwan", group = { unitlist = { "F1" } } }
+      local launcher = { guid = "F1", name = "Launcher Alpha", side = "Taiwan", group = { unitlist = { "F1" } }, inArea = function() return false end }
 
       stub(GameApi, "ScenEdit_CurrentTime").returns(2000)
       stub(GameApi, "ScenEdit_GetUnit").invokes(function(guidOrName)

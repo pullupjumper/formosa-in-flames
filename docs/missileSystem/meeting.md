@@ -22,6 +22,7 @@
 - `resolveCmoUnit`（module-local）：名稱和觸發單位相同就直接重用，另一端用觸發單位的陣營查。
 - `resolveReloadPair`：`GroundStateStore.resolvePair` → 兩端 CMO 單位 → `SBJ__ReloadPair`。配對裡的 `buildReload` 只算一次，Rules 用它決定裝填後要不要藏補給車，`COMPLETE_RELOAD` 用同一份計畫裝彈。
 - `isInSameAmmunitionTransferPoint`：補給車和它的彈箱庫存在同一個 ATP 區；彈箱庫存不在遊戲裡回 false。
+- `hasCanisterStockAmmo`：彈箱庫存在遊戲裡且 state 還有彈；沒有 state 時只看單位，讓轉運照原本的方式回報缺 state。配對也帶同名函式，給 Rules 判斷補給是否還可能。
 
 ---
 
@@ -32,6 +33,7 @@
 | `findReloadArea` | `unit, operationalArea` | `string[]|nil` | 單位所在的 RL 區 |
 | `resolveReloadPair` | `systemConfig, systemState, unit` | `SBJ__ReloadPair|nil` | 任一端單位解析出完整配對；缺 state 或缺單位回 nil |
 | `isInSameAmmunitionTransferPoint` | `transloaderDescriptor, transloaderState, transloader` | `boolean` | 補給車與彈箱庫存在同一 ATP 區 |
+| `hasCanisterStockAmmo` | `transloaderDescriptor, canisterStockState, sideName` | `boolean` | 彈箱庫存在遊戲裡且有彈（沒有 state 時只看單位） |
 
 ---
 

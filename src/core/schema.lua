@@ -1328,6 +1328,7 @@ function ScenEdit_DeleteMine(params) end
 ---@field operationalArea SBJ__OperationalArea Where the battery is deployed now
 ---@field weaponCountCurrent number Missiles carried
 ---@field reloadStartTime number|nil Reload operation start timestamp, nil if not currently reloading
+---@field destination string|nil Position type (constants.POSITION_TYPES) of its last move order; nil until it is first sent somewhere
 
 ---What changes at runtime for one launcher; everything else is read from its descriptor by name
 ---@class SBJ__LauncherState: table
@@ -1336,6 +1337,7 @@ function ScenEdit_DeleteMine(params) end
 ---@field operationalArea SBJ__OperationalArea Where the battery is deployed now
 ---@field reloadStartTime number|nil Reload operation start timestamp, nil if not currently reloading
 ---@field stowStartTime number|nil Stowing start timestamp, nil if not currently stowing
+---@field destination string|nil Position type (constants.POSITION_TYPES) of its last move order; nil until it is first sent somewhere
 
 ---Missile system runtime state data structure
 ---Contains the missile system name, runtime status, and all system components
@@ -1513,6 +1515,7 @@ function ScenEdit_DeleteMine(params) end
 ---@field isTriggeredByLauncher boolean Whether the pair was resolved from the launcher rather than the transloader
 ---@field isLauncherLowAmmo fun(): boolean Reads CMO: whether the launcher is at or below its ammo threshold
 ---@field isInSameReloadArea fun(): boolean Reads CMO: whether both stand in one RL zone of the launcher's operational area
+---@field hasCanisterStockAmmo fun(): boolean Reads CMO: whether the transloader's canister stock is in the game with missiles left (true when it has no state)
 ---@field buildReload fun(): SBJ__ReloadPlan Reads CMO once: the reload the launcher's group would take from the transloader's stock
 
 ---What every step of a missileSystem UnitEntersArea event may read; steps never write it
@@ -1527,10 +1530,26 @@ function ScenEdit_DeleteMine(params) end
 ---@field launcherState SBJ__LauncherState
 ---@field launcherDescriptor SBJ__LauncherDescriptor
 ---@field isLowAmmo fun(): boolean Reads CMO: whether it is at or below its ammo threshold
+---@field hasTransloaderState boolean Whether the paired transloader has a runtime state
+---@field pair SBJ__ReloadPair|nil Nil unless both units of the pair are tracked and in the game
+---@field isInOwnPosition fun(): boolean Reads CMO: whether the launcher stands in an HA zone of its own operational area
 
----A transloader entering its ammunition transfer point
+---A launcher entering a firing point
+---@class SBJ__FiringPointObservation: table
+---@field launcherState SBJ__LauncherState
+---@field isInOwnPosition fun(): boolean Reads CMO: whether the launcher stands in an FP zone of its own operational area
+
+---A launcher or transloader entering a reload point
+---@class SBJ__ReloadPointObservation: table
+---@field isLauncher boolean Whether the unit is a launcher rather than a transloader
+---@field isLowAmmo fun(): boolean Reads CMO: whether the launcher is at or below its ammo threshold; call only for a launcher
+---@field isInOwnReloadPoint fun(): boolean Reads CMO: whether the unit stands in an RL zone of its own operational area
+---@field pair SBJ__ReloadPair|nil Nil unless both units of the pair are tracked and in the game
+
+---A transloader entering an ammunition transfer point
 ---@class SBJ__AmmunitionTransferPointObservation: table
 ---@field transloaderState SBJ__TransloaderState
+---@field isInOwnAmmunitionTransferPoint fun(): boolean Reads CMO: whether it stands in an ATP zone of its own operational area
 ---@field isInSameAmmunitionTransferPoint fun(): boolean Reads CMO: whether it and its canister stock stand in one ATP zone
 
 ---How arrival observes, decides and carries out one position type
@@ -1551,6 +1570,7 @@ function ScenEdit_DeleteMine(params) end
 ---@field shouldStayDeployed boolean Whether the system returns to FP instead of HA after a reload (SAM)
 ---@field hasTransloaderState boolean Whether the paired transloader has a runtime state
 ---@field isLowAmmo fun(): boolean Reads CMO: whether the launcher is at or below its ammo threshold
+---@field isInOwnReloadPoint fun(): boolean Reads CMO: whether the launcher stands in an RL zone of its operational area
 
 ---What every step of one transloader in a missileSystem reload cycle may read; steps never write it
 ---@class SBJ__TransloaderTickContext: table
@@ -1562,6 +1582,7 @@ function ScenEdit_DeleteMine(params) end
 ---@field reloadTimeSec number Transload length in seconds
 ---@field isInReloadArea fun(): boolean Reads CMO: whether the transloader stands in an RL zone of its operational area
 ---@field isInSameAmmunitionTransferPoint fun(): boolean Reads CMO: whether it and its canister stock stand in one ATP zone
+---@field hasCanisterStockAmmo fun(): boolean Reads CMO: whether its canister stock is in the game with missiles left (true when it has no state)
 
 ---Parameters for adding a unit-enters-area trigger to an event
 ---@class SBJ__AddTriggerParams: table

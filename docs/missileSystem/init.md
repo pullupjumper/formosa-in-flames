@@ -63,7 +63,7 @@ readiness 是「這個發射單位現在能不能接火力支援任務、不能�
 [missileSystem] side=China: Reload cycle mode=auto | total=3 ok=2 warn=1
   [OK]   system=SRBM unit=SRBM-FU-1 action=missile_reload_finished loaded=6
   [OK]   system=SRBM unit=SRBM-RU-1 action=move_transloader_to_reload_point
-  [WARN] system=MRBM unit=MRBM-RU-2 action=move_transloader_to_reload_point reason=unit_not_found
+  [WARN] system=MRBM unit=MRBM-FU-2 action=missile_reload_cancelled reason=no_resupply
 ```
 ```
 （error sink）side=China: Reload cycle mode=auto | total=1 fail=1

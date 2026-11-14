@@ -498,12 +498,13 @@ describe("MissileSystem", function()
   describe("processSide", function()
     before_each(installWorld)
 
-    ---Put the launcher of every battery of a side into the world, holding `current` of 10 missiles
+    ---Put the launcher of every battery of a side into the world, holding `current` of 10 missiles, with its transloader
     ---@param names string[]
     ---@param current integer
     local function stockLaunchers(names, current)
       for _, name in ipairs(names) do
         addLauncher(name, current)
+        addUnit(name .. "-RS")
       end
     end
 
@@ -586,6 +587,7 @@ describe("MissileSystem", function()
       transloaderState.weaponCountCurrent = 0
       transloaderState.operationalArea.ATP = {}
       addUnit("FU-R-RS", { at = transloaderState.operationalArea.RL[1].area })
+      addUnit("FU-R-CS")
 
       MissileSystem.processSide(config, saveData, constants.SIDES.RED)
 
@@ -736,6 +738,7 @@ describe("MissileSystem", function()
       local config, saveData = makeSides()
       MissileSystem.initSide(config, saveData, constants.SIDES.RED)
       local unit = addLauncher("FU-R", 10)
+      unit.at = saveData.red.ground.missileSystemTypes.srbm.launchers["FU-R"].operationalArea.HA[1].area
       addUnit("Building", { guid = "guid-bldg" })
       buildings = { { guid = "guid-bldg" } }
       local contact = { actualunitid = unit.guid, DropContact = function() end }
@@ -764,7 +767,7 @@ describe("MissileSystem", function()
       MissileSystem.processArrival(config, saveData, unit, event)
 
       assert.are.equal(POSTURE.STATIC, transloaderState.state)
-      assert.is_false(lastOrderOf(unit).holdposition)
+      assert.are.equal(constants.WCS.HOLD, wcsOf(unit))
     end)
 
     it("should not hide a Taiwan launcher on HA because Taiwan's policy does not ask for it", function()

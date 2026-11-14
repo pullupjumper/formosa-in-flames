@@ -47,10 +47,10 @@ local function dropUnitContact(unit, contacts)
   end
 end
 
----@type table<string, fun(ctx: SBJ__ArrivalContext, launcherState: SBJ__LauncherState): SBJ__LogResult|nil>
+---@type table<string, fun(ctx: SBJ__ArrivalContext, observation: SBJ__FiringPointObservation): SBJ__LogResult|nil>
 local FIRING_POINT_STEPS = {
-  [STEP.ARRIVE_AT_FIRING_POINT] = function(ctx, launcherState)
-    Transitions.arriveAtFiringPoint(launcherState, ctx.unit, ctx.runCtx.isAuto)
+  [STEP.ARRIVE_AT_FIRING_POINT] = function(ctx, observation)
+    Transitions.arriveAtFiringPoint(observation.launcherState, ctx.unit, ctx.runCtx.isAuto)
     return { tag = "OK", fields = { unit = ctx.unit.name, action = "firing_ready", state = "STATIC", wcs = "FREE" } }
   end,
 }
@@ -72,11 +72,16 @@ local HIDE_AREA_STEPS = {
 
     return { tag = "OK", fields = { unit = unit.name, action = "concealed", state = "HIDE" } }
   end,
+
+  [STEP.SET_STATIC] = function(ctx)
+    Transitions.setStatic(ctx.systemState, ctx.unit, ctx.runCtx.isAuto)
+  end,
 }
 
----@type table<string, fun(ctx: SBJ__ArrivalContext, pair: SBJ__ReloadPair): SBJ__LogResult|nil>
+---@type table<string, fun(ctx: SBJ__ArrivalContext, observation: SBJ__ReloadPointObservation): SBJ__LogResult|nil>
 local RELOAD_POINT_STEPS = {
-  [STEP.START_RELOAD] = function(ctx, pair)
+  [STEP.START_RELOAD] = function(ctx, observation)
+    local pair = observation.pair --[[@as SBJ__ReloadPair]] -- Rules emits these steps only with a pair
     local launcherState = pair.launcherState
     Transitions.startReload(launcherState, pair.launcher, ctx.runCtx.isAuto)
     return {
@@ -91,11 +96,12 @@ local RELOAD_POINT_STEPS = {
     }
   end,
 
-  [STEP.STOP_IN_MANUAL_MODE] = function(ctx)
-    Transitions.completeArrival(ctx.systemState, ctx.unit, false)
+  [STEP.SET_STATIC] = function(ctx)
+    Transitions.setStatic(ctx.systemState, ctx.unit, ctx.runCtx.isAuto)
   end,
 
-  [STEP.HIDE_UNMET_TRANSLOADER] = function(ctx, pair)
+  [STEP.HIDE_UNMET_TRANSLOADER] = function(ctx, observation)
+    local pair = observation.pair --[[@as SBJ__ReloadPair]]
     local unit = ctx.unit
     local pairedLauncherName = pair.launcherState.name
     local success, errorFields = Concealment.hideUnit(pair.transloaderState, unit)
@@ -138,8 +144,8 @@ local AMMUNITION_TRANSFER_POINT_STEPS = {
     }
   end,
 
-  [STEP.STOP] = function(ctx)
-    Transitions.completeArrival(ctx.systemState, ctx.unit, ctx.runCtx.isAuto)
+  [STEP.SET_STATIC] = function(ctx)
+    Transitions.setStatic(ctx.systemState, ctx.unit, ctx.runCtx.isAuto)
   end,
 }
 
@@ -159,6 +165,48 @@ local function buildHideAreaObservation(ctx)
     isLowAmmo = function()
       return Ammo.isLowAmmo(unit, launcherDescriptor.ammoThreshold, launcherDescriptor.weaponDBID)
     end,
+    hasTransloaderState = ctx.systemState.transloaders[launcherDescriptor.transloader] ~= nil,
+    pair = Meeting.resolveReloadPair(ctx.systemConfig, ctx.systemState, unit),
+    isInOwnPosition = function()
+      return Meeting.isInOwnPosition(unit, launcherState.operationalArea, constants.POSITION_TYPES.HIDE_AREA)
+    end,
+  }
+end
+
+---@param ctx SBJ__ArrivalContext
+---@return SBJ__FiringPointObservation|nil # Nil when the unit is not a tracked launcher
+local function buildFiringPointObservation(ctx)
+  local unit = ctx.unit
+  local launcherState = ctx.systemState.launchers[unit.name]
+  if not launcherState then
+    return nil
+  end
+
+  return {
+    launcherState = launcherState,
+    isInOwnPosition = function()
+      return Meeting.isInOwnPosition(unit, launcherState.operationalArea, constants.POSITION_TYPES.FIRING_POINT)
+    end,
+  }
+end
+
+---@param ctx SBJ__ArrivalContext
+---@return SBJ__ReloadPointObservation
+local function buildReloadPointObservation(ctx)
+  local unit = ctx.unit
+  local launcherState = ctx.systemState.launchers[unit.name]
+  local unitState = launcherState or ctx.systemState.transloaders[unit.name]
+  local launcherDescriptor = ctx.systemConfig.launchers[unit.name]
+
+  return {
+    isLauncher = launcherState ~= nil,
+    isLowAmmo = function()
+      return Ammo.isLowAmmo(unit, launcherDescriptor.ammoThreshold, launcherDescriptor.weaponDBID)
+    end,
+    isInOwnReloadPoint = function()
+      return Meeting.findReloadArea(unit, unitState.operationalArea) ~= nil
+    end,
+    pair = Meeting.resolveReloadPair(ctx.systemConfig, ctx.systemState, unit),
   }
 end
 
@@ -174,6 +222,9 @@ local function buildAmmunitionTransferPointObservation(ctx)
 
   return {
     transloaderState = transloaderState,
+    isInOwnAmmunitionTransferPoint = function()
+      return Meeting.findAmmunitionTransferPointArea(unit, transloaderState.operationalArea) ~= nil
+    end,
     isInSameAmmunitionTransferPoint = function()
       return Meeting.isInSameAmmunitionTransferPoint(transloaderDescriptor, transloaderState, unit)
     end,
@@ -183,7 +234,7 @@ end
 ---@type table<string, SBJ__ArrivalPosition>
 local POSITIONS = {
   [constants.POSITION_TYPES.FIRING_POINT] = {
-    observe = function(ctx) return ctx.systemState.launchers[ctx.unit.name] end,
+    observe = buildFiringPointObservation,
     evaluate = Rules.evaluateFiringPointArrival,
     steps = FIRING_POINT_STEPS,
   },
@@ -193,7 +244,7 @@ local POSITIONS = {
     steps = HIDE_AREA_STEPS,
   },
   [constants.POSITION_TYPES.RELOAD_POINT] = {
-    observe = function(ctx) return Meeting.resolveReloadPair(ctx.systemConfig, ctx.systemState, ctx.unit) end,
+    observe = buildReloadPointObservation,
     evaluate = Rules.evaluateReloadPointArrival,
     steps = RELOAD_POINT_STEPS,
   },

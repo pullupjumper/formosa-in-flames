@@ -8,26 +8,26 @@ Rules.STEP = {
   ARRIVE_AT_FIRING_POINT = "arriveAtFiringPoint",
   HIDE_LAUNCHER = "hideLauncher",
   START_RELOAD = "startReload",
-  STOP_IN_MANUAL_MODE = "stopInManualMode",
+  SET_STATIC = "setStatic",
   HIDE_UNMET_TRANSLOADER = "hideUnmetTransloader",
   START_TRANSLOAD = "startTransload",
-  STOP = "stop",
   START_STOW = "startStow",
   COMPLETE_STOW = "completeStow",
   MOVE_TO_HIDE_AREA = "moveToHideArea",
   UNHIDE_TRANSLOADER = "unhideTransloader",
   MOVE_TRANSLOADER_TO_RELOAD_POINT = "moveTransloaderToReloadPoint",
-  WARN_TRANSLOADER_NOT_FOUND = "warnTransloaderNotFound",
   WARN_TRANSLOADER_STATE_NOT_FOUND = "warnTransloaderStateNotFound",
   MOVE_TO_RELOAD_POINT = "moveToReloadPoint",
   ENSURE_RELOAD_CLOCK = "ensureReloadClock",
   COMPLETE_RELOAD = "completeReload",
+  CANCEL_RELOAD = "cancelReload",
   HIDE_TRANSLOADER_AFTER_RELOAD = "hideTransloaderAfterReload",
   MOVE_TO_FIRING_POINT = "moveToFiringPoint",
   MOVE_TO_AMMUNITION_TRANSFER_POINT = "moveToAmmunitionTransferPoint",
   COMPLETE_TRANSLOAD = "completeTransload",
   FAIL_CANISTER_STOCK_STATE_NOT_FOUND = "failCanisterStockStateNotFound",
   RECALL_TO_RELOAD_POINT = "recallToReloadPoint",
+  HIDE_EMPTY_TRANSLOADER = "hideEmptyTransloader",
 }
 
 local STEP = Rules.STEP
@@ -119,15 +119,80 @@ local function canMeet(state, isAuto)
 end
 
 ---@param pair SBJ__ReloadPair
+---@return boolean # True if a low launcher and a loaded transloader stand in one RL zone
+local function isReadyToReload(pair)
+  return pair.isLauncherLowAmmo()
+      and pair.transloaderState.weaponCountCurrent > 0
+      and pair.isInSameReloadArea()
+end
+
+---@param pair SBJ__ReloadPair
 ---@param isAuto boolean
 ---@return boolean # True if the reload may start or finish
 local function hasMetTransloader(pair, isAuto)
   local triggeringState = pair.isTriggeredByLauncher and pair.launcherState or pair.transloaderState
 
-  return canMeet(triggeringState.state, isAuto)
-      and pair.isLauncherLowAmmo()
-      and pair.transloaderState.weaponCountCurrent > 0
-      and pair.isInSameReloadArea()
+  return canMeet(triggeringState.state, isAuto) and isReadyToReload(pair)
+end
+
+---@param transloaderState SBJ__TransloaderState
+---@return boolean # True if the transloader is neither on its way nor busy, so sending it again cannot cut a trip short
+local function isTransloaderIdle(transloaderState)
+  return transloaderState.state == STATE.HIDE
+      or (transloaderState.state == STATE.STATIC and transloaderState.weaponCountCurrent > 0)
+end
+
+---Whether a launcher can still get missiles: its transloader is in the game and carries some, or can fetch some
+---@param pair SBJ__ReloadPair|nil
+---@param hasTransloaderState boolean
+---@return boolean # True also when the transloader has no state, so the missing state keeps being warned about
+local function canResupply(pair, hasTransloaderState)
+  if not pair then
+    return not hasTransloaderState
+  end
+
+  return pair.transloaderState.weaponCountCurrent > 0 or pair.hasCanisterStockAmmo()
+end
+
+---Where a launcher goes once it is done at RL: FP for a system that stays deployed (SAM), HA otherwise
+---@param tickCtx SBJ__LauncherTickContext
+---@return string step
+local function returnToStationStep(tickCtx)
+  return tickCtx.shouldStayDeployed and STEP.MOVE_TO_FIRING_POINT or STEP.MOVE_TO_HIDE_AREA
+end
+
+---An auto-mode launcher stops at an FP or HA only when it was sent to that position type and stands in its own zone of it
+---A launcher with no recorded destination (moved by a build that did not record one) stops at any of its own zones
+---@param observation SBJ__FiringPointObservation|SBJ__HideAreaObservation
+---@param positionType string One of constants.POSITION_TYPES
+---@return boolean
+local function isPassingPosition(observation, positionType)
+  local destination = observation.launcherState.destination
+  if destination ~= nil and destination ~= positionType then
+    return true
+  end
+
+  return not observation.isInOwnPosition()
+end
+
+---An auto-mode unit stops only at the RL its ammunition sends it to: a low launcher or any transloader, at its own RL
+---@param observation SBJ__ReloadPointObservation
+---@return boolean
+local function isPassingReloadPoint(observation)
+  if not observation.isInOwnReloadPoint() then
+    return true
+  end
+
+  return observation.isLauncher and not observation.isLowAmmo()
+end
+
+---An auto-mode unit stops only at the ATP its ammunition sends it to: an empty transloader, at its own ATP
+---@param observation SBJ__AmmunitionTransferPointObservation|nil Nil when the unit is a launcher
+---@return boolean
+local function isPassingAmmunitionTransferPoint(observation)
+  return not observation
+      or observation.transloaderState.weaponCountCurrent > 0
+      or not observation.isInOwnAmmunitionTransferPoint()
 end
 
 ---@param transloaderState SBJ__TransloaderState
@@ -142,10 +207,18 @@ end
 
 ---Evaluate the steps for a unit entering its firing point
 ---@param runCtx SBJ__ArrivalRunContext
----@param launcherState SBJ__LauncherState|nil Nil when the unit is a transloader
+---@param observation SBJ__FiringPointObservation|nil Nil when the unit is not a tracked launcher
 ---@return string[] steps
-function Rules.evaluateFiringPointArrival(runCtx, launcherState)
-  if Rules.countsAsFiringPointArrival(launcherState, runCtx.isAuto) then
+function Rules.evaluateFiringPointArrival(runCtx, observation)
+  if not observation then
+    return {}
+  end
+
+  if runCtx.isAuto and isPassingPosition(observation, constants.POSITION_TYPES.FIRING_POINT) then
+    return {}
+  end
+
+  if Rules.countsAsFiringPointArrival(observation.launcherState, runCtx.isAuto) then
     return { STEP.ARRIVE_AT_FIRING_POINT }
   end
 
@@ -157,27 +230,49 @@ end
 ---@param observation SBJ__HideAreaObservation|nil Nil when the unit is a transloader
 ---@return string[] steps
 function Rules.evaluateHideAreaArrival(runCtx, observation)
-  if observation and runCtx.hideOnEnterHA and not observation.isLowAmmo() then
+  if not observation or not runCtx.hideOnEnterHA then
+    return {}
+  end
+
+  if runCtx.isAuto and isPassingPosition(observation, constants.POSITION_TYPES.HIDE_AREA) then
+    return {}
+  end
+
+  if not observation.isLowAmmo() then
     return { STEP.HIDE_LAUNCHER }
   end
 
-  return {}
+  if not runCtx.isAuto then
+    return {}
+  end
+
+  -- A low launcher that can still resupply stops here, so its stow countdown sends it to RL
+  if canResupply(observation.pair, observation.hasTransloaderState) then
+    return { STEP.SET_STATIC }
+  end
+
+  return { STEP.HIDE_LAUNCHER }
 end
 
----Evaluate the steps for a unit entering its reload point
+---Evaluate the steps for a unit entering a reload point
 ---@param runCtx SBJ__ArrivalRunContext
----@param pair SBJ__ReloadPair|nil Nil unless both units of the pair are tracked and in the game
+---@param observation SBJ__ReloadPointObservation
 ---@return string[] steps
-function Rules.evaluateReloadPointArrival(runCtx, pair)
+function Rules.evaluateReloadPointArrival(runCtx, observation)
+  if runCtx.isAuto and isPassingReloadPoint(observation) then
+    return {}
+  end
+
+  local pair = observation.pair
   if not pair then
-    return { STEP.STOP_IN_MANUAL_MODE }
+    return { STEP.SET_STATIC }
   end
 
   if hasMetTransloader(pair, runCtx.isAuto) then
     return { STEP.START_RELOAD }
   end
 
-  local steps = { STEP.STOP_IN_MANUAL_MODE }
+  local steps = { STEP.SET_STATIC }
   if runCtx.hideTransloaderOnRLNoMeeting and not pair.isTriggeredByLauncher and not pair.isLauncherLowAmmo() then
     table.insert(steps, STEP.HIDE_UNMET_TRANSLOADER)
   end
@@ -185,7 +280,7 @@ function Rules.evaluateReloadPointArrival(runCtx, pair)
   return steps
 end
 
----Evaluate the steps for a unit entering its ammunition transfer point
+---Evaluate the steps for a unit entering an ammunition transfer point
 ---@param runCtx SBJ__ArrivalRunContext
 ---@param observation SBJ__AmmunitionTransferPointObservation|nil Nil when the unit is a launcher
 ---@return string[] steps
@@ -194,7 +289,43 @@ function Rules.evaluateAmmunitionTransferPointArrival(runCtx, observation)
     return { STEP.START_TRANSLOAD }
   end
 
-  return { STEP.STOP }
+  if runCtx.isAuto and isPassingAmmunitionTransferPoint(observation) then
+    return {}
+  end
+
+  return { STEP.SET_STATIC }
+end
+
+---@param tickCtx SBJ__LauncherTickContext
+---@param pair SBJ__ReloadPair|nil
+---@param stowElapsedSec number|nil
+---@return string[] steps
+local function evaluateWaitingLauncher(tickCtx, pair, stowElapsedSec)
+  if pair and isReadyToReload(pair) then
+    return { STEP.START_RELOAD, STEP.COMPLETE_STOW }
+  end
+
+  if not canResupply(pair, tickCtx.hasTransloaderState) then
+    return { returnToStationStep(tickCtx), STEP.COMPLETE_STOW }
+  end
+
+  -- A low launcher already at its own RL stays put; the stow countdown paces how often it sends for its transloader
+  if stowElapsedSec == nil then
+    return { STEP.START_STOW }
+  end
+
+  local steps = {}
+  if pair then
+    if isTransloaderIdle(pair.transloaderState) then
+      table.insert(steps, STEP.UNHIDE_TRANSLOADER)
+      table.insert(steps, STEP.MOVE_TRANSLOADER_TO_RELOAD_POINT)
+    end
+  else
+    table.insert(steps, STEP.WARN_TRANSLOADER_STATE_NOT_FOUND)
+  end
+
+  table.insert(steps, STEP.COMPLETE_STOW)
+  return steps
 end
 
 ---@param tickCtx SBJ__LauncherTickContext
@@ -206,24 +337,30 @@ local function evaluateStaticLauncher(tickCtx, pair)
   end
 
   local stowElapsedSec = calculateElapsedSec(tickCtx.launcherState.stowStartTime, tickCtx.currentTime)
-  if stowElapsedSec == nil then
-    return tickCtx.isLowAmmo() and { STEP.START_STOW } or {}
-  end
-
-  if stowElapsedSec < tickCtx.stowTimeSec then
+  if stowElapsedSec and stowElapsedSec < tickCtx.stowTimeSec then
     return {}
   end
 
-  if not tickCtx.isLowAmmo() then
-    return { STEP.MOVE_TO_HIDE_AREA, STEP.COMPLETE_STOW }
+  local isLowAmmo = tickCtx.isLowAmmo()
+  if isLowAmmo and tickCtx.isInOwnReloadPoint() then
+    return evaluateWaitingLauncher(tickCtx, pair, stowElapsedSec)
+  end
+
+  local needsReload = isLowAmmo and canResupply(pair, tickCtx.hasTransloaderState)
+  if stowElapsedSec == nil then
+    return needsReload and { STEP.START_STOW } or {}
+  end
+
+  if not needsReload then
+    return { returnToStationStep(tickCtx), STEP.COMPLETE_STOW }
   end
 
   local steps = {}
   if pair then
-    table.insert(steps, STEP.UNHIDE_TRANSLOADER)
-    table.insert(steps, STEP.MOVE_TRANSLOADER_TO_RELOAD_POINT)
-  elseif tickCtx.hasTransloaderState then
-    table.insert(steps, STEP.WARN_TRANSLOADER_NOT_FOUND)
+    if isTransloaderIdle(pair.transloaderState) then
+      table.insert(steps, STEP.UNHIDE_TRANSLOADER)
+      table.insert(steps, STEP.MOVE_TRANSLOADER_TO_RELOAD_POINT)
+    end
   else
     table.insert(steps, STEP.WARN_TRANSLOADER_STATE_NOT_FOUND)
   end
@@ -237,6 +374,10 @@ end
 ---@param pair SBJ__ReloadPair|nil
 ---@return string[] steps
 local function evaluateReloadingLauncher(tickCtx, pair)
+  if tickCtx.isAuto and not canResupply(pair, tickCtx.hasTransloaderState) then
+    return { STEP.CANCEL_RELOAD, returnToStationStep(tickCtx) }
+  end
+
   local steps = { STEP.ENSURE_RELOAD_CLOCK }
 
   local reloadElapsedSec = calculateElapsedSec(tickCtx.launcherState.reloadStartTime, tickCtx.currentTime) or 0
@@ -249,7 +390,7 @@ local function evaluateReloadingLauncher(tickCtx, pair)
     if pair.transloaderState.weaponCountCurrent > pair.buildReload().count then
       table.insert(steps, STEP.HIDE_TRANSLOADER_AFTER_RELOAD)
     end
-    table.insert(steps, tickCtx.shouldStayDeployed and STEP.MOVE_TO_FIRING_POINT or STEP.MOVE_TO_HIDE_AREA)
+    table.insert(steps, returnToStationStep(tickCtx))
   end
 
   return steps
@@ -281,7 +422,20 @@ function Rules.evaluateTransloaderTick(tickCtx, canisterStockState)
   local transloaderState = tickCtx.transloaderState
 
   if transloaderState.state == STATE.STATIC then
-    if tickCtx.isAuto and transloaderState.weaponCountCurrent == 0 and tickCtx.isInReloadArea() then
+    if not tickCtx.isAuto or transloaderState.weaponCountCurrent > 0 then
+      return {}
+    end
+
+    -- Nothing left to restock from: it hides only from RL, so one stranded elsewhere drives back first
+    if not tickCtx.hasCanisterStockAmmo() then
+      return { tickCtx.isInReloadArea() and STEP.HIDE_EMPTY_TRANSLOADER or STEP.RECALL_TO_RELOAD_POINT }
+    end
+
+    if tickCtx.isInSameAmmunitionTransferPoint() then
+      return { STEP.START_TRANSLOAD }
+    end
+
+    if tickCtx.isInReloadArea() then
       return { STEP.MOVE_TO_AMMUNITION_TRANSFER_POINT }
     end
 
@@ -290,6 +444,11 @@ function Rules.evaluateTransloaderTick(tickCtx, canisterStockState)
 
   if transloaderState.state ~= STATE.RELOAD then
     return {}
+  end
+
+  -- Cut short at ATP, it drives back to RL empty; the STATIC tick hides it there
+  if tickCtx.isAuto and not tickCtx.hasCanisterStockAmmo() then
+    return { STEP.CANCEL_RELOAD, STEP.RECALL_TO_RELOAD_POINT }
   end
 
   local steps = { STEP.ENSURE_RELOAD_CLOCK }

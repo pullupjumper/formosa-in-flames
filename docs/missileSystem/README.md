@@ -27,6 +27,7 @@
 - 彈藥補給車從 MASK 建築拉出後與機動發射車在 RL 交會，進入再裝填計時
 - 彈藥補給車彈量耗盡時，再前往 ATP（Ammunition Transfer Point，彈藥轉運點）與彈箱庫存交會
 - 轉運完成後彈藥補給車回 RL 待命
+- 補給不可能時（補給車被摧毀，或補給車沒彈且彈箱庫存被摧毀或沒彈），發射車放棄裝填或等待，TEL 回 HA、SAM 回 FP；空的補給車不再去 ATP，先開回 RL 再進建築掩蔽。每次檢查都由當下事實判斷，不另存 state
 
 **再裝填後的機動與存活流程**
 
@@ -39,7 +40,7 @@
 
 **HA 與 RL 的掩蔽判定差異**
 
-- 主要掩蔽觸發點是 `HA`：若 `hideOnEnterHA=true` **且機動發射車彈藥充足**，抵達 HA 才會執行 `Concealment.hideUnit(...)`；若已低於 `ammoThreshold` 則不自動掩蔽，以便接續前往 RL 補給
+- 主要掩蔽觸發點是 `HA`：若 `hideOnEnterHA=true` **且機動發射車彈藥充足**，抵達 HA 才會執行 `Concealment.hideUnit(...)`；若已低於 `ammoThreshold` 則不自動掩蔽，改成 `STATIC`，收車倒數後前往 RL 補給；補給已不可能時照樣掩蔽
 - `RL` 不會直接讓機動發射車進建築掩蔽
 - 只有在 RL 未交會且 `hideTransloaderOnRLNoMeeting=true` 時，才可能讓彈藥補給車回到掩蔽狀態
 
@@ -50,7 +51,7 @@
 | 面向 | 電腦控制陣營（`isAuto=true`） | 玩家控制陣營（`isAuto=false`） |
 |---|---|---|
 | 低彈量後自動啟動運補 | 會 | 不會（依玩家/外部流程） |
-| 抵達 HA 後自動掩蔽 | 彈藥充足才會（載入 MASK 建築）；低彈量則跳過以便繼續前往 RL 補給 | 預設不自動 |
+| 抵達 HA 後自動掩蔽 | 彈藥充足才會（載入 MASK 建築）；低彈量則改成 STATIC 以便繼續前往 RL 補給，補給已不可能時照樣掩蔽 | 預設不自動 |
 | RL 未交會時彈藥補給車處理 | 依機制決定是否掩蔽 | 預設不掩蔽 |
 | 再裝填流程完成後動作 | 自動回 FP/HA | 主要由手動決策延續 |
 
@@ -107,7 +108,7 @@ flowchart TB
 - stow 結束時若彈量已充足（典型 FSP 收車情境），直接回 HA；若仍低彈量，則自動觸發「機動發射車 + 彈藥補給車」同步前往 RL
 - 彈藥補給車彈量歸零時，會自動觸發彈藥補給車前往 ATP 補給
 - 機動發射車裝填完畢後，防空飛彈車自動回 FP；TEL 類自動回 HA
-- 電腦控制陣營 `moveToPosition` 呼叫 `processArrival`，依 `config.red.ground.policy` 開啟 `hideOnEnterHA=true`，抵達 HA 陣地且彈藥充足時自動執行建築掩蔽（低彈量單位不掩蔽，避免阻斷後續前往 RL 的補給流程）
+- 電腦控制陣營 `moveToPosition` 呼叫 `processArrival`，依 `config.red.ground.policy` 開啟 `hideOnEnterHA=true`，抵達 HA 陣地且彈藥充足時自動執行建築掩蔽（低彈量單位不掩蔽，避免阻斷後續前往 RL 的補給流程；補給已不可能時照樣掩蔽）
 - 電腦控制陣營亦可在 RL 未交會時，依 `hideTransloaderOnRLNoMeeting=true` 讓彈藥補給車回到掩蔽狀態（不是機動發射車）
 
 ---

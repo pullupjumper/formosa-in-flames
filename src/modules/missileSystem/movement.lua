@@ -21,6 +21,18 @@ local AIR_WCS_DBIDS = {
 }
 
 ---@param unit CMO__Unit
+---@param wcs integer
+local function setUnitWcs(unit, wcs)
+  local doctrine = { weapon_control_status_land = wcs }
+
+  if AIR_WCS_DBIDS[unit.dbid] then
+    doctrine = { weapon_control_status_air = wcs }
+  end
+
+  GameApi.ScenEdit_SetDoctrine({ side = unit.side, guid = unit.guid }, doctrine)
+end
+
+---@param unit CMO__Unit
 ---@param params SBJ__SetUnitPropertiesOpts
 local function setUnitProperties(unit, params)
   local unitSetParams = {
@@ -37,13 +49,7 @@ local function setUnitProperties(unit, params)
   GameApi.ScenEdit_SetUnit(unitSetParams)
 
   if params.wcs then
-    local doctrine = { weapon_control_status_land = params.wcs }
-
-    if AIR_WCS_DBIDS[unit.dbid] then
-      doctrine = { weapon_control_status_air = params.wcs }
-    end
-
-    GameApi.ScenEdit_SetDoctrine({ side = unit.side, guid = unit.guid }, doctrine)
+    setUnitWcs(unit, params.wcs)
   end
 
   if params.formation then
@@ -166,6 +172,18 @@ function Movement.moveTo(unitState, unit, order)
     return { tag = "FAIL", fields = LogFormat.merge(fields, errorFields) }
   end
   return { tag = "OK", fields = fields }
+end
+
+---Set only the weapon control status of a unit group, leaving its movement alone
+---@param unit CMO__Unit
+---@param wcs integer
+function Movement.setWcs(unit, wcs)
+  for _, guid in ipairs(Shared.getGroupUnits(unit)) do
+    local groupUnit = GameApi.ScenEdit_GetUnit(guid)
+    if groupUnit then
+      setUnitWcs(groupUnit, wcs)
+    end
+  end
 end
 
 ---Hold or release a unit group in place under the auto/manual mode, with the given weapon control status

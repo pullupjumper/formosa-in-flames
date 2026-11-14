@@ -24,7 +24,8 @@
 
 1. 由 `resolvePositionType(event)` 從 trigger description（`Arrive in (FP|HA|RL|ATP) ` 前綴）解析位置代碼；不認得的代碼直接結束，不丟接觸、不輸出 log。
 2. 非 FP 事件會先 `dropUnitContact`，降低非必要接觸資訊。
-3. RL 沒會合時 `STOP_IN_MANUAL_MODE` 一律以手動模式（`isAuto=false`）呼叫 `Transitions.completeArrival`，避免短暫經過 RL 的機動發射車（例如重定位中途）被卡停。
+3. HA：彈量足就掩蔽。自動模式下低彈但補給還可能的發射車改成 `SET_STATIC`，讓定時循環在收車倒數後送它去 RL，不會停在 `REPOSITIONING`；補給已不可能就照樣掩蔽。HA 觀察因此帶 `pair` 與 `hasTransloaderState`。
+4. RL 或 ATP 沒會合時，`SET_STATIC` 把狀態改成 `STATIC`、清掉裝填計時，不動移動設定；手動模式另把 WCS 設成 `HOLD`。自動模式下，不是目的地的 RL 或 ATP 算路過，完全不處理（規則見 `rules.md`），所以往 FP 途中經過也不會改到狀態。FP 與 HA 同理：自動模式下，目的地不是該類型、或不是自己作戰區的 FP / HA 都算路過，不停車也不掩蔽。
 
 ```mermaid
 flowchart TD

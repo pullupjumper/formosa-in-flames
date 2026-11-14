@@ -14,7 +14,7 @@
 
 每個單位走同一個模式：
 
-1. **觀察**：`process` 依 state 名字找 config descriptor，找不到就記一列 `WARN reason=descriptor_not_found` 並略過該單位。`processLauncher` 建 `SBJ__LauncherTickContext`（state、descriptor、計時、`isLowAmmo` 函式），配對用 `Meeting.resolveReloadPair`；`processTransloader` 建 `SBJ__TransloaderTickContext`（`isInReloadArea`、`isInSameAmmunitionTransferPoint` 函式），觀察是彈箱庫存 state。讀 CMO 的部分都是函式，HIDE / REPOSITIONING 的單位不會讀。
+1. **觀察**：`process` 依 state 名字找 config descriptor，找不到就記一列 `WARN reason=descriptor_not_found` 並略過該單位。`processLauncher` 建 `SBJ__LauncherTickContext`（state、descriptor、計時、`isLowAmmo` 函式），配對用 `Meeting.resolveReloadPair`；`processTransloader` 建 `SBJ__TransloaderTickContext`（`isInReloadArea`、`isInSameAmmunitionTransferPoint`、`hasCanisterStockAmmo` 函式），觀察是彈箱庫存 state。補給是否還可能（[rules](rules.md) 的 `canResupply`）由配對的 `hasCanisterStockAmmo` 與 `hasTransloaderState` 當下算出，不另存 state。讀 CMO 的部分都是函式，HIDE / REPOSITIONING 的單位不會讀。
 2. **判斷**：交給 [rules](rules.md) 的 `evaluateLauncherTick(tick, pair)` / `evaluateTransloaderTick(tick, canisterStockState)`，拿回有順序的步驟清單。所有條件（stow 等待、reload 完成、裝填後藏補給車、SAM 回 FP、補給車去 ATP）都寫在 rules。
 3. **執行**：`Shared.executeSteps` 依步驟呼叫 `LAUNCHER_STEPS` / `TRANSLOADER_STEPS` 的 handler。handler 對 CMO 下指令（`Movement`、`Concealment`、`Ammo`）、經 [transitions](transitions.md) 記錄狀態，回傳一列 log 或 nil。
 
@@ -66,6 +66,9 @@ flowchart TD
 | `move_transloader_to_reload_point` / `move_launcher_to_reload_point` | 補給車與射擊單元前往 RL |
 | `unload_from_hide_area` / `hide_transloader` | 補給車進出遮蔽建築 |
 | `missile_reload_finished` / `ammo_transload_finished` | 補給完成，帶 `loaded=` / `transferred=` 數量 |
+| `missile_reload_cancelled`（`WARN reason=no_resupply`） | 補給車被摧毀，發射車放棄裝填，接著回 HA / FP |
+| `ammo_transload_cancelled`（`WARN reason=no_canister_stock`） | 彈箱庫存被摧毀或沒彈，補給車放棄轉運，開回 RL 後掩蔽 |
+| `transloader_concealed`（`ammoStatus=no_resupply`） | 空的補給車沒有彈箱庫存可補，進建築掩蔽 |
 
 移動指令失敗一律 `reason=command_failed`，`Movement` / `Concealment` 回傳的英文訊息放在 `detail=`。
 

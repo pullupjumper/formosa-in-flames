@@ -155,7 +155,7 @@ describe("MissileSystem Transitions", function()
     end)
   end)
 
-  describe("completeArrival", function()
+  describe("setStatic", function()
     local systemState
 
     before_each(function()
@@ -165,19 +165,29 @@ describe("MissileSystem Transitions", function()
       }
     end)
 
-    it("should settle a launcher", function()
+    it("should set a launcher static and hold its weapons without moving it in manual mode", function()
       local unit = addUnit("FU1")
 
-      Transitions.completeArrival(systemState, unit, false)
+      Transitions.setStatic(systemState, unit, false)
 
       assert.are.equal(STATE.STATIC, systemState.launchers["FU1"].state)
       assert.is_nil(systemState.launchers["FU1"].reloadStartTime)
       assert.are.equal(constants.WCS.HOLD, wcsOf(unit))
-      assert.is_false(orderOf(unit).holdposition)
+      assert.stub(setUnitStub).was_not.called()
     end)
 
-    it("should settle a transloader", function()
-      Transitions.completeArrival(systemState, { name = "RU1" }, true)
+    it("should only set the state in auto mode", function()
+      local unit = addUnit("FU1")
+
+      Transitions.setStatic(systemState, unit, true)
+
+      assert.are.equal(STATE.STATIC, systemState.launchers["FU1"].state)
+      assert.stub(setUnitStub).was_not.called()
+      assert.stub(doctrineStub).was_not.called()
+    end)
+
+    it("should set a transloader static", function()
+      Transitions.setStatic(systemState, { name = "RU1" }, true)
 
       assert.are.equal(STATE.STATIC, systemState.transloaders["RU1"].state)
       assert.is_nil(systemState.transloaders["RU1"].reloadStartTime)
@@ -186,14 +196,14 @@ describe("MissileSystem Transitions", function()
     it("should prefer the launcher when the name is in both maps", function()
       systemState.transloaders["FU1"] = { name = "FU1", state = STATE.REPOSITIONING }
 
-      Transitions.completeArrival(systemState, { name = "FU1" }, true)
+      Transitions.setStatic(systemState, { name = "FU1" }, true)
 
       assert.are.equal(STATE.STATIC, systemState.launchers["FU1"].state)
       assert.are.equal(STATE.REPOSITIONING, systemState.transloaders["FU1"].state)
     end)
 
     it("should do nothing for an unknown unit", function()
-      Transitions.completeArrival(systemState, addUnit("Unknown"), true)
+      Transitions.setStatic(systemState, addUnit("Unknown"), false)
 
       assert.stub(setUnitStub).was_not.called()
       assert.stub(doctrineStub).was_not.called()

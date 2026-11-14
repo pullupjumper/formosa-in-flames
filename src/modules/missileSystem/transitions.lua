@@ -4,7 +4,7 @@ local Movement = require("src.modules.missileSystem.movement")
 
 local Transitions = {}
 
----Send a unit on a move order; it is repositioning only when the order went out
+---Send a unit on a move order; it is repositioning, toward the order's position type, only when the order went out
 ---@param unitState SBJ__LauncherState|SBJ__TransloaderState
 ---@param unit CMO__Unit
 ---@param order SBJ__MoveOrder One of Movement.ORDER
@@ -13,6 +13,7 @@ function Transitions.startMove(unitState, unit, order)
   local result = Movement.moveTo(unitState, unit, order)
   if result.tag == "OK" then
     unitState.state = constants.MISSILE_UNIT_POSTURE.REPOSITIONING
+    unitState.destination = order.positionType
   end
 
   return result
@@ -27,13 +28,13 @@ function Transitions.arriveAtFiringPoint(launcherState, launcher, isAuto)
   Movement.setMode(launcher, isAuto, constants.WCS.FREE)
 end
 
----Launcher reached its hide area and goes into hiding
----@param launcherState SBJ__LauncherState
----@param launcher CMO__Unit
+---Unit goes into hiding: a launcher at its hide area, or an empty transloader with nothing left to fetch
+---@param unitState SBJ__LauncherState|SBJ__TransloaderState
+---@param unit CMO__Unit
 ---@param isAuto boolean
-function Transitions.hide(launcherState, launcher, isAuto)
-  launcherState.state = constants.MISSILE_UNIT_POSTURE.HIDE
-  Movement.setMode(launcher, isAuto, constants.WCS.HOLD)
+function Transitions.hide(unitState, unit, isAuto)
+  unitState.state = constants.MISSILE_UNIT_POSTURE.HIDE
+  Movement.setMode(unit, isAuto, constants.WCS.HOLD)
 end
 
 ---Unit met its partner (transloader at RL, canister stock at ATP): start the reload clock
@@ -61,16 +62,19 @@ function Transitions.completeReload(unitState)
   unitState.reloadStartTime = nil
 end
 
----Unit arrived without a reload: it stands still and its reload clock stops
+---Unit entered RL or ATP without a reload or transload: it turns STATIC and its reload clock stops
+---Movement is left alone; in manual mode its weapons are also set to hold.
 ---@param systemState SBJ__MissileSystemState
 ---@param unit CMO__Unit
 ---@param isAuto boolean
-function Transitions.completeArrival(systemState, unit, isAuto)
+function Transitions.setStatic(systemState, unit, isAuto)
   local unitState = systemState.launchers[unit.name] or systemState.transloaders[unit.name]
 
   if unitState then
     Transitions.completeReload(unitState)
-    Movement.setMode(unit, isAuto, constants.WCS.HOLD)
+    if not isAuto then
+      Movement.setWcs(unit, constants.WCS.HOLD)
+    end
   end
 end
 

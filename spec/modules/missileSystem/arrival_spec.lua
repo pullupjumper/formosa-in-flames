@@ -37,6 +37,8 @@ describe("MissileSystem Arrival", function()
   local RL_AREA = { "RL-1", "RL-2", "RL-3", "RL-4" }
   local OTHER_AREA = { "FAR-1", "FAR-2", "FAR-3", "FAR-4" }
   local ATP_AREA = { "ATP-1", "ATP-2", "ATP-3", "ATP-4" }
+  local FP_AREA = { "FP-1", "FP-2", "FP-3", "FP-4" }
+  local HA_AREA = { "HA-1", "HA-2", "HA-3", "HA-4" }
 
   before_each(function()
     world = {}
@@ -74,6 +76,8 @@ describe("MissileSystem Arrival", function()
         mask = { area = { "MASK-1", "MASK-2", "MASK-3", "MASK-4" } },
         RL = { { area = RL_AREA } },
         ATP = { { area = ATP_AREA } },
+        FP = { { area = FP_AREA } },
+        HA = { { area = HA_AREA } },
       }
     end
 
@@ -135,7 +139,12 @@ describe("MissileSystem Arrival", function()
 
     ---Fire UnitEntersArea against the given slice, with move switches built from params.policy
     ---@param params {groundState: table, unit: table, event: table, contacts?: table, policy?: table}
+    ---An FP or HA event puts the unit in its own zone of that type; RL and ATP tests place units themselves
     local function enterArea(params)
+      local ownZone = ({ FP = FP_AREA, HA = HA_AREA })[params.event.positionType]
+      if ownZone then
+        params.unit.at = ownZone
+      end
       Arrival.process({
         missileSystemConfigMap = { [SYSTEM_KEY] = SYSTEM_CONFIG },
         groundState = params.groundState,
@@ -148,7 +157,7 @@ describe("MissileSystem Arrival", function()
 
     local function enterEvent(positionType, areaName)
       local description = Triggers.formatTriggerName("China", positionType, 1, areaName or "AreaA")
-      return { triggers = { { UnitEntersArea = { Description = description } } } }
+      return { triggers = { { UnitEntersArea = { Description = description } } }, positionType = positionType }
     end
 
     local function enterEventRaw(description)
@@ -206,10 +215,10 @@ describe("MissileSystem Arrival", function()
     end
 
     it("should leave other systems alone when a unit enters FP", function()
-      local unit = addUnit("FU1")
+      local unit = addUnit("FU1", { at = FP_AREA })
       addUnit("OTHER")
-      local ownState = makeSystemState({ launchers = { FU1 = { name = "FU1", state = POSTURE.REPOSITIONING } } })
-      local otherState = makeSystemState({ launchers = { OTHER = { name = "OTHER", state = POSTURE.REPOSITIONING } } })
+      local ownState = makeSystemState({ launchers = { FU1 = { name = "FU1", state = POSTURE.REPOSITIONING, operationalArea = makeArea() } } })
+      local otherState = makeSystemState({ launchers = { OTHER = { name = "OTHER", state = POSTURE.REPOSITIONING, operationalArea = makeArea() } } })
 
       Arrival.process({
         missileSystemConfigMap = { [SYSTEM_KEY] = SYSTEM_CONFIG, other = SYSTEM_CONFIG },
@@ -226,7 +235,7 @@ describe("MissileSystem Arrival", function()
 
     it("should stand still and fire freely, reported once, when entering FP while repositioning", function()
       local unit = addUnit("FU1")
-      local launcherState = { name = "FU1", state = POSTURE.REPOSITIONING }
+      local launcherState = { name = "FU1", state = POSTURE.REPOSITIONING, operationalArea = makeArea() }
       local systemState = makeSystemState({ launchers = { FU1 = launcherState } })
 
       enterArea({ groundState = groundStateWith(systemState), unit = unit, event = enterEvent("FP") })
@@ -243,7 +252,7 @@ describe("MissileSystem Arrival", function()
     it("should not drop contacts when entering FP", function()
       local unit = addUnit("FU1")
       local contact = { actualunitid = unit.guid, DropContact = function() end }
-      local systemState = makeSystemState({ launchers = { FU1 = { name = "FU1" } } })
+      local systemState = makeSystemState({ launchers = { FU1 = { name = "FU1", operationalArea = makeArea() } } })
       local dropContactStub = stub(contact, "DropContact")
 
       enterArea({
@@ -311,7 +320,7 @@ describe("MissileSystem Arrival", function()
       assert.is_false(wasLoadedIntoBuilding())
     end)
 
-    it("should not hide a launcher on HA when its ammunition is low", function()
+    it("should stop a low launcher on HA without hiding it while it can still resupply", function()
       local unit = addLauncher("FU1", 2)
       addUnit("Building", { guid = "guid-bldg" })
       local launcherState = { name = "FU1", operationalArea = makeArea() }
@@ -324,7 +333,7 @@ describe("MissileSystem Arrival", function()
         policy = { hideOnEnterHA = true },
       })
 
-      assert.is_nil(launcherState.state)
+      assert.are.equal(POSTURE.STATIC, launcherState.state)
       assert.is_false(wasLoadedIntoBuilding())
     end)
 
@@ -369,7 +378,7 @@ describe("MissileSystem Arrival", function()
     end)
 
     ---A launcher and its transloader, both tracked by one system and both in game
-    ---@param opts? {launcherAmmo?: integer, transloaderAt?: table, launcherState?: integer}
+    ---@param opts? {launcherAmmo?: integer, launcherAt?: table, transloaderAt?: table, launcherState?: integer}
     ---@return table launcher
     ---@return table transloader
     ---@return table launcherState
@@ -378,7 +387,7 @@ describe("MissileSystem Arrival", function()
     local function buildPair(opts)
       opts = opts or {}
       local area = makeArea()
-      local launcher = addLauncher("FU1", opts.launcherAmmo or 2, { at = RL_AREA })
+      local launcher = addLauncher("FU1", opts.launcherAmmo or 2, { at = opts.launcherAt or RL_AREA })
       local transloader = addUnit("RS1", { at = opts.transloaderAt or RL_AREA })
       local launcherState = {
         name = "FU1",
@@ -421,7 +430,7 @@ describe("MissileSystem Arrival", function()
       assert.are.equal(NOW, launcherState.reloadStartTime)
     end)
 
-    it("should stop in manual mode on RL when the unit has no complete pair", function()
+    it("should only set a unit static on RL when it has no complete pair", function()
       local transloader = addUnit("RS1", { at = RL_AREA })
       addUnit("Building", { guid = "guid-bldg" })
       local transloaderState = {
@@ -441,22 +450,25 @@ describe("MissileSystem Arrival", function()
 
       assert.are.equal(POSTURE.STATIC, transloaderState.state)
       assert.is_nil(transloaderState.reloadStartTime)
-      assert.is_false(holdPositionOf(transloader))
+      assert.stub(setUnitStub).was_not.called()
+      assert.stub(doctrineStub).was_not.called()
       assert.is_false(wasLoadedIntoBuilding())
       assert.is_nil(arrivalLog())
     end)
 
-    -- The policy mode is intentionally NOT forwarded: settle always runs in manual mode
-    -- so a launcher that drifts through RL during repositioning does not halt mid-move.
-    it("should stop the launcher in manual mode on RL when the transloader is not there", function()
-      local launcher, _, launcherState, _, systemState = buildPair({ transloaderAt = OTHER_AREA })
+    it("should let a launcher pass through RL on its way to FP and still fire freely there", function()
+      local launcher, _, launcherState, _, systemState = buildPair({ launcherAmmo = 10, transloaderAt = OTHER_AREA })
+      local groundState = groundStateWith(systemState)
 
-      enterArea({ groundState = groundStateWith(systemState), unit = launcher, event = enterEvent("RL") })
+      enterArea({ groundState = groundState, unit = launcher, event = enterEvent("RL") })
+
+      assert.are.equal(POSTURE.REPOSITIONING, launcherState.state)
+      assert.is_nil(wcsOf(launcher))
+
+      enterArea({ groundState = groundState, unit = launcher, event = enterEvent("FP") })
 
       assert.are.equal(POSTURE.STATIC, launcherState.state)
-      assert.is_nil(launcherState.reloadStartTime)
-      assert.is_false(holdPositionOf(launcher))
-      assert.is_nil(arrivalLog())
+      assert.are.equal(constants.WCS.FREE, wcsOf(launcher))
     end)
 
     it("should not begin a reload on RL in auto mode when the arriving unit is not repositioning", function()
@@ -466,6 +478,23 @@ describe("MissileSystem Arrival", function()
 
       assert.are_not.equal(POSTURE.RELOAD, launcherState.state)
       assert.is_nil(launcherState.reloadStartTime)
+    end)
+
+    it("should set a launcher static with weapons on hold on RL in manual mode when there is no reload", function()
+      local launcher, _, launcherState, _, systemState = buildPair({ transloaderAt = OTHER_AREA })
+      launcherState.reloadStartTime = NOW
+
+      enterArea({
+        groundState = groundStateWith(systemState),
+        unit = launcher,
+        event = enterEvent("RL"),
+        policy = { isAuto = false },
+      })
+
+      assert.are.equal(POSTURE.STATIC, launcherState.state)
+      assert.is_nil(launcherState.reloadStartTime)
+      assert.are.equal(constants.WCS.HOLD, wcsOf(launcher))
+      assert.stub(setUnitStub).was_not.called()
     end)
 
     it("should begin a reload on RL in manual mode even when the arriving unit is not repositioning", function()
@@ -515,7 +544,7 @@ describe("MissileSystem Arrival", function()
     end)
 
     it("should not hide transloader on RL no-meeting when launcher ammo is low", function()
-      local _, transloader, _, transloaderState, systemState = buildPair({ launcherAmmo = 2, transloaderAt = OTHER_AREA })
+      local _, transloader, _, transloaderState, systemState = buildPair({ launcherAmmo = 2, launcherAt = OTHER_AREA })
       addUnit("Building", { guid = "guid-bldg" })
 
       enterArea({
@@ -576,15 +605,31 @@ describe("MissileSystem Arrival", function()
       assert.are.equal(os.date(constants.DATE_FORMAT, NOW), row.fields.startedAt)
     end)
 
-    it("should stand still on ATP when the canister stock is not at the same transfer point", function()
+    it("should only set the transloader static on ATP in auto mode when the canister stock is elsewhere", function()
       local transloader, transloaderState, systemState = buildTransload({ stockAt = OTHER_AREA })
 
       enterArea({ groundState = groundStateWith(systemState), unit = transloader, event = enterEvent("ATP") })
 
       assert.are.equal(POSTURE.STATIC, transloaderState.state)
       assert.is_nil(transloaderState.reloadStartTime)
-      assert.is_true(holdPositionOf(transloader))
+      assert.stub(setUnitStub).was_not.called()
+      assert.stub(doctrineStub).was_not.called()
       assert.is_nil(arrivalLog())
+    end)
+
+    it("should set the transloader static with weapons on hold on ATP in manual mode when there is no transload", function()
+      local transloader, transloaderState, systemState = buildTransload({ stockAt = OTHER_AREA })
+
+      enterArea({
+        groundState = groundStateWith(systemState),
+        unit = transloader,
+        event = enterEvent("ATP"),
+        policy = { isAuto = false },
+      })
+
+      assert.are.equal(POSTURE.STATIC, transloaderState.state)
+      assert.are.equal(constants.WCS.HOLD, wcsOf(transloader))
+      assert.stub(setUnitStub).was_not.called()
     end)
 
     it("should stand still on ATP when the canister stock is not in the game", function()

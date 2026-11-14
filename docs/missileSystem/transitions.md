@@ -18,19 +18,20 @@
 
 ## 主要機制
 
-- **出發**：`startMove` 照 `Movement.ORDER` 的一條路線下移動指令，指令成功才記成 `REPOSITIONING`；失敗時保持原狀態，避免單位沒動卻卡在 `REPOSITIONING`。兩種情況都回傳 log row 給呼叫端。
+- **出發**：`startMove` 照 `Movement.ORDER` 的一條路線下移動指令，指令成功才記成 `REPOSITIONING`，並把指令的陣地類型記在 `destination`（FP / HA 抵達判斷路過用）；失敗時保持原狀態，避免單位沒動卻卡在 `REPOSITIONING`。兩種情況都回傳 log row 給呼叫端。
 - **收車倒數**：`startStow` 已有倒數就保留並回傳 false；`completeStow` 在單位被送走後清掉（移動失敗也清，不重試）。
 - **查詢**：`shouldStayDeployed`（SAM）與 `countsAsFiringPointArrival` 已搬到 [rules](rules.md)。`movement.lua` 的 `AIR_WCS_DBIDS`（選防空或對地 WCS）不屬於狀態機。
 
 ```mermaid
 stateDiagram-v2
     HIDE --> REPOSITIONING: startMove（FSP 派往 FP）
-    REPOSITIONING --> STATIC: arriveAtFiringPoint / completeArrival
+    REPOSITIONING --> STATIC: arriveAtFiringPoint / setStatic
     STATIC --> REPOSITIONING: startMove（收車、補給車去 ATP）
     REPOSITIONING --> RELOAD: startReload（RL / ATP 會合）
     RELOAD --> STATIC: completeReload
     STATIC --> REPOSITIONING: startMove（裝填後回 HA / FP / RL）
     REPOSITIONING --> HIDE: hide
+    STATIC --> HIDE: hide（空補給車沒有彈箱庫存可補）
 ```
 
 ---
@@ -39,23 +40,18 @@ stateDiagram-v2
 
 | 函式 | 參數 | 回傳 | 說明 |
 |---|---|---|---|
-| `startMove` | `unitState, unit, order` | `SBJ__LogResult` | 下移動指令，成功才設 `REPOSITIONING`，回傳 log row |
+| `startMove` | `unitState, unit, order` | `SBJ__LogResult` | 下移動指令，成功才設 `REPOSITIONING` 與 `destination`，回傳 log row |
 | `arriveAtFiringPoint` | `launcherState, launcher, isAuto` | `nil` | `STATIC` + `WCS.FREE` |
-| `hide` | `launcherState, launcher, isAuto` | `nil` | `HIDE` + `WCS.HOLD` |
+| `hide` | `unitState, unit, isAuto` | `nil` | `HIDE` + `WCS.HOLD`；發射車在 HA，或沒有彈箱庫存可補的空補給車 |
 | `startReload` | `unitState, unit, isAuto` | `nil` | `RELOAD`、起始時間 + `WCS.HOLD` |
 | `ensureReloadClock` | `unitState` | `nil` | `RELOAD` 卻沒有起始時間時補上 |
 | `completeReload` | `unitState` | `nil` | `STATIC` 並清空裝填計時 |
-| `completeArrival` | `systemState, unit, isAuto` | `nil` | 依名稱找發射車（優先）或補給車，`STATIC`、清計時 + `WCS.HOLD` |
+| `setStatic` | `systemState, unit, isAuto` | `nil` | 依名稱找發射車（優先）或補給車，`STATIC` 並清計時；不動移動設定，手動模式另設 `WCS.HOLD` |
 | `startStow` | `launcherState` | `boolean` | 開始收車倒數；已有倒數回傳 false |
 | `completeStow` | `launcherState` | `nil` | 清空收車倒數 |
 
 ---
 
-## 已知風險
-
-自動模式下，發射車往 FP 途中若穿過 RL，RL 無會合的 `completeArrival` 會把它轉成 `STATIC`；抵達 FP 時 `Rules.countsAsFiringPointArrival` 回傳 false，WCS 不會開成 FREE。只有 RL 剛好在路上才會發生。
-
----
 
 ## 相關模組
 

@@ -43,6 +43,12 @@ local LAUNCHER_STEPS = {
 
   [STEP.MOVE_TO_HIDE_AREA] = departLauncher(ORDER.HIDE_AREA),
 
+  [STEP.START_RELOAD] = function(tickCtx)
+    local launcherState = tickCtx.launcherState
+    Transitions.startReload(launcherState, tickCtx.launcher, tickCtx.isAuto)
+    return { tag = "OK", fields = { unit = launcherState.name, action = "reload_started", state = "RELOAD" } }
+  end,
+
   [STEP.UNHIDE_TRANSLOADER] = function(_, pair)
     local success, errorFields = Concealment.moveFromHideArea(pair.transloaderState, pair.transloader)
     if not success then
@@ -58,17 +64,6 @@ local LAUNCHER_STEPS = {
 
   [STEP.MOVE_TRANSLOADER_TO_RELOAD_POINT] = function(_, pair)
     return Transitions.startMove(pair.transloaderState, pair.transloader, ORDER.TRANSLOADER_VIA_WHRL)
-  end,
-
-  [STEP.WARN_TRANSLOADER_NOT_FOUND] = function(tickCtx)
-    return {
-      tag = "WARN",
-      fields = {
-        unit = tickCtx.launcherDescriptor.transloader,
-        action = ORDER.TRANSLOADER_VIA_WHRL.action,
-        reason = "unit_not_found"
-      }
-    }
   end,
 
   [STEP.WARN_TRANSLOADER_STATE_NOT_FOUND] = function(tickCtx)
@@ -101,6 +96,14 @@ local LAUNCHER_STEPS = {
     }
   end,
 
+  [STEP.CANCEL_RELOAD] = function(tickCtx)
+    Transitions.completeReload(tickCtx.launcherState)
+    return {
+      tag = "WARN",
+      fields = { unit = tickCtx.launcherState.name, action = "missile_reload_cancelled", reason = "no_resupply" }
+    }
+  end,
+
   [STEP.HIDE_TRANSLOADER_AFTER_RELOAD] = function(_, pair)
     local success, errorFields = Concealment.hideUnit(pair.transloaderState, pair.transloader)
     if not success then
@@ -121,6 +124,12 @@ local LAUNCHER_STEPS = {
 local TRANSLOADER_STEPS = {
   [STEP.MOVE_TO_AMMUNITION_TRANSFER_POINT] = function(tickCtx)
     return Transitions.startMove(tickCtx.transloaderState, tickCtx.transloader, ORDER.AMMUNITION_TRANSFER_POINT)
+  end,
+
+  [STEP.START_TRANSLOAD] = function(tickCtx)
+    local transloaderState = tickCtx.transloaderState
+    Transitions.startReload(transloaderState, tickCtx.transloader, tickCtx.isAuto)
+    return { tag = "OK", fields = { unit = transloaderState.name, action = "transload_started", state = "RELOAD" } }
   end,
 
   [STEP.ENSURE_RELOAD_CLOCK] = function(tickCtx)
@@ -159,6 +168,28 @@ local TRANSLOADER_STEPS = {
   [STEP.RECALL_TO_RELOAD_POINT] = function(tickCtx)
     return Transitions.startMove(tickCtx.transloaderState, tickCtx.transloader, ORDER.TRANSLOADER_RECALL)
   end,
+
+  [STEP.CANCEL_RELOAD] = function(tickCtx)
+    Transitions.completeReload(tickCtx.transloaderState)
+    return {
+      tag = "WARN",
+      fields = { unit = tickCtx.transloaderState.name, action = "ammo_transload_cancelled", reason = "no_canister_stock" }
+    }
+  end,
+
+  [STEP.HIDE_EMPTY_TRANSLOADER] = function(tickCtx)
+    local transloaderState = tickCtx.transloaderState
+    Transitions.hide(transloaderState, tickCtx.transloader, tickCtx.isAuto)
+    local success, errorFields = Concealment.hideUnit(transloaderState, tickCtx.transloader)
+    if not success then
+      return {
+        tag = "WARN",
+        fields = LogFormat.merge({ unit = transloaderState.name, action = "hide_transloader" }, errorFields)
+      }
+    end
+
+    return { tag = "OK", fields = { unit = transloaderState.name, action = "transloader_concealed", ammoStatus = "no_resupply" } }
+  end,
 }
 
 ---@param systemState SBJ__MissileSystemState
@@ -182,6 +213,9 @@ local function processLauncher(systemState, runCtx, launcherState, launcher)
     isLowAmmo = function()
       return Ammo.isLowAmmo(launcher, launcherDescriptor.ammoThreshold, launcherDescriptor.weaponDBID)
     end,
+    isInOwnReloadPoint = function()
+      return Meeting.findReloadArea(launcher, launcherState.operationalArea) ~= nil
+    end,
   }
   local pair = Meeting.resolveReloadPair(runCtx.systemConfig, systemState, launcher)
 
@@ -195,6 +229,7 @@ end
 ---@return SBJ__LogResult[] results Collected structured results
 local function processTransloader(systemState, runCtx, transloaderState, transloader)
   local transloaderDescriptor = runCtx.systemConfig.transloaders[transloaderState.name]
+  local canisterStockState = systemState.canisterStocks[transloaderDescriptor.canisterStock]
   ---@type SBJ__TransloaderTickContext
   local tickCtx = {
     transloaderState = transloaderState,
@@ -209,8 +244,10 @@ local function processTransloader(systemState, runCtx, transloaderState, translo
     isInSameAmmunitionTransferPoint = function()
       return Meeting.isInSameAmmunitionTransferPoint(transloaderDescriptor, transloaderState, transloader)
     end,
+    hasCanisterStockAmmo = function()
+      return Meeting.hasCanisterStockAmmo(transloaderDescriptor, canisterStockState, transloader.side)
+    end,
   }
-  local canisterStockState = systemState.canisterStocks[transloaderDescriptor.canisterStock]
 
   return Shared.executeSteps(Rules.evaluateTransloaderTick(tickCtx, canisterStockState), TRANSLOADER_STEPS, tickCtx,
     canisterStockState)
