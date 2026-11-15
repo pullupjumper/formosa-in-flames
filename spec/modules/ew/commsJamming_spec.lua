@@ -7,14 +7,17 @@ local config = require("src.core.config")
 local Logger = require("src.utils.logger")
 local constants = require("src.core.constants")
 local autoRevert = require("spec.support.autoRevert")
+local LogRows = require("spec.support.logRows")
 
 describe("CommsJamming", function()
   autoRevert(before_each, after_each)
 
   ---@type luassert.spy
+  local logStub
+  ---@type luassert.spy
   local errorStub
   before_each(function()
-    stub(Logger, "log")
+    logStub = stub(Logger, "log")
     stub(Logger, "warn")
     errorStub = stub(Logger, "error")
   end)
@@ -617,6 +620,8 @@ describe("CommsJamming", function()
           end
         end
         assert.are.equal(2, processedCount)
+        local summary = LogRows.parse(logStub.calls[1].vals[2])
+        assert.are.equal("2", summary.header.attempts)
       end)
 
       -- Negative: skips units when Tool_Range returns nil
@@ -1011,6 +1016,30 @@ describe("CommsJamming", function()
         runCommsJamming(commsJammingConfig, jammingState)
 
         assert.are.equal(379, aircraftState.commsLevel)
+      end)
+
+      -- Positive: every airborne AEW adds its own support
+      it("should sum support from each airborne AEW", function()
+        local aircraftState = makeAircraftState({ guid = "AC-001", commsBase = 0, commsThreshold = -9999 })
+        local jammingState = makeJammingState({
+          aircraft = { ["AC-001"] = aircraftState },
+          aew = {
+            ["AEW-001"] = makeAircraftState({ guid = "AEW-001" }),
+            ["AEW-002"] = makeAircraftState({ guid = "AEW-002" }),
+          },
+        })
+
+        stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+          return makeUnit({ guid = guid, condition = "Airborne" })
+        end)
+        stub(GameApi, "Tool_Range").returns(50)
+        stub(GameApi, "ScenEdit_SetUnit")
+        stub(math, "random").invokes(makeRandomFn())
+
+        -- initialComms(-20) + 2 * (aewSupport.close(400) + variance(-1)) = 778
+        runCommsJamming(commsJammingConfig, jammingState)
+
+        assert.are.equal(778, aircraftState.commsLevel)
       end)
 
       -- Positive: includes ROCC support in comms level calculation
