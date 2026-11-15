@@ -45,18 +45,6 @@ local COMMS_RESULT_TAGS = {
   [COMMS_JAMMING_RESULT.SKIPPED]  = "SKIP",
 }
 
-local omnidirectionalJammingWithDistance
-local directionalJammingWithDistance
-
-local JAMMING_STRATEGIES = {
-  [COMMS_JAMMING_MODE.OMNIDIRECTIONAL] = function(config, entry, jammer)
-    return omnidirectionalJammingWithDistance(config, entry, jammer)
-  end,
-  [COMMS_JAMMING_MODE.DIRECTIONAL] = function(config, entry, jammer)
-    return directionalJammingWithDistance(config, entry, jammer)
-  end,
-}
-
 
 -- ============================================================================
 -- Signal Level Calculation
@@ -83,107 +71,89 @@ local function getDistanceCategory(commsJammingConfig, distance)
 end
 
 
----Calculate jammer impact on communication modifier
+---Support one live AEW or ROCC gives a unit at this distance
 ---@param commsJammingConfig SBJ__CommsJammingConfig
----@param jammerMap table<string, SBJ__AircraftState>
----@param affectedUnitGUID string
----@return number # Jammer impact on communication modifier
-local function calculateJammerImpact(commsJammingConfig, jammerMap, affectedUnitGUID)
-  local impact = 0
-
-  for _, jammerState in pairs(jammerMap) do
-    local actualJammer = GameApi.ScenEdit_GetUnit(jammerState.guid)
-
-    if actualJammer and actualJammer.condition == constants.UNIT_CONDITIONS.AIRBORNE and actualJammer.jammer then
-      impact = commsJammingConfig.baseJammingPower +
-          GameApi.Tool_Range(affectedUnitGUID, actualJammer.guid) ^ commsJammingConfig.distanceExponent + impact
-    end
+---@param distance number Distance in nautical miles
+---@return number # 0 when out of range
+local function supportAt(commsJammingConfig, distance)
+  local category = getDistanceCategory(commsJammingConfig, distance)
+  if not category then
+    return 0
   end
 
-  return impact
+  local variance = commsJammingConfig.randomVariance[category]
+  return commsJammingConfig.aewSupport[category] + math.random(variance.min, variance.max)
 end
 
 
----Calculate AEW support contribution to communication modifier
----@param commsJammingConfig SBJ__CommsJammingConfig
----@param aewStateMap table<string, SBJ__AircraftState>
----@param affectedUnitGUID string
----@return number # AEW support contribution
-local function calculateAEWSupport(commsJammingConfig, aewStateMap, affectedUnitGUID)
-  local support = 0
+---Live units that shape aircraft comms this tick, resolved once per tick
+---@class SBJ__CommsInfluencers
+---@field jammers CMO__Unit[] Airborne China jammers
+---@field aew CMO__Unit[] Airborne Taiwan AEW
+---@field rocc CMO__Unit|nil First ROCC still in play; only one ROCC ever counts
 
-  for _, AEWState in pairs(aewStateMap) do
-    local actualAEW = GameApi.ScenEdit_GetUnit(AEWState.guid)
 
-    if actualAEW and actualAEW.condition == constants.UNIT_CONDITIONS.AIRBORNE then
-      local distance = GameApi.Tool_Range(affectedUnitGUID, actualAEW.guid)
-      local category = getDistanceCategory(commsJammingConfig, distance)
+---@param stateMap table<string, SBJ__AircraftState>
+---@return CMO__Unit[]
+local function findAirborne(stateMap)
+  local units = {}
 
-      if category then
-        support = support + commsJammingConfig.aewSupport[category] + math.random(
-          commsJammingConfig.randomVariance[category].min, commsJammingConfig.randomVariance[category].max
-        )
-      end
+  for _, state in pairs(stateMap) do
+    local unit = GameApi.ScenEdit_GetUnit(state.guid)
+
+    if unit and unit.condition == constants.UNIT_CONDITIONS.AIRBORNE then
+      table.insert(units, unit)
     end
   end
 
-  return support
+  return units
 end
 
 
----Calculate ROCC support contribution to communication modifier
----Only the first valid ROCC is used for calculation
----@param commsJammingConfig SBJ__CommsJammingConfig
 ---@param roccStateMap table<string, SBJ__C2State>
----@param affectedUnitGUID string
----@return number # ROCC support contribution
-local function calculateROCCSupport(commsJammingConfig, roccStateMap, affectedUnitGUID)
-  for _, C2State in pairs(roccStateMap) do
-    local actualROCC = GameApi.ScenEdit_GetUnit(C2State.guid)
+---@return CMO__Unit|nil
+local function findFirstROCC(roccStateMap)
+  for _, c2State in pairs(roccStateMap) do
+    local rocc = GameApi.ScenEdit_GetUnit(c2State.guid)
 
-    if actualROCC then
-      local distance = GameApi.Tool_Range(affectedUnitGUID, actualROCC.guid)
-      local category = getDistanceCategory(commsJammingConfig, distance)
-
-      if category then
-        return commsJammingConfig.aewSupport[category] + math.random(
-          commsJammingConfig.randomVariance[category].min, commsJammingConfig.randomVariance[category].max
-        )
-      end
-      break
+    if rocc then
+      return rocc
     end
   end
 
-  return 0
+  return nil
 end
 
 
 ---Calculate communication modifier for affected unit based on jammers and support systems
 ---@param commsJammingConfig SBJ__CommsJammingConfig
----@param jammingState SBJ__CommsJammingState
+---@param influencers SBJ__CommsInfluencers
 ---@param affectedUnitGUID string
 ---@return integer # The calculated communication modifier
-local function getCommsLevel(commsJammingConfig, jammingState, affectedUnitGUID)
-  local commModifier = commsJammingConfig.initialComms
-      + calculateJammerImpact(commsJammingConfig, jammingState.jammers, affectedUnitGUID)
-      + calculateAEWSupport(commsJammingConfig, jammingState.aew, affectedUnitGUID)
-      + calculateROCCSupport(commsJammingConfig, jammingState.iads.rocc, affectedUnitGUID)
+local function getCommsLevel(commsJammingConfig, influencers, affectedUnitGUID)
+  local impact = 0
+  for _, jammer in ipairs(influencers.jammers) do
+    impact = commsJammingConfig.baseJammingPower +
+        GameApi.Tool_Range(affectedUnitGUID, jammer.guid) ^ commsJammingConfig.distanceExponent + impact
+  end
 
-  return math.floor(commModifier)
+  local aewSupport = 0
+  for _, aew in ipairs(influencers.aew) do
+    aewSupport = aewSupport + supportAt(commsJammingConfig, GameApi.Tool_Range(affectedUnitGUID, aew.guid))
+  end
+
+  local roccSupport = 0
+  if influencers.rocc then
+    roccSupport = supportAt(commsJammingConfig, GameApi.Tool_Range(affectedUnitGUID, influencers.rocc.guid))
+  end
+
+  return math.floor(commsJammingConfig.initialComms + impact + aewSupport + roccSupport)
 end
 
 
 -- ============================================================================
 -- Jamming State Machine
 -- ============================================================================
-
----Check if a number is a valid (non-NaN) number
----@param value number
----@return boolean # True if the number is valid
-local function isValidNumber(value)
-  return value == value
-end
-
 
 ---Calculate omnidirectional jamming effectiveness based on distance
 ---@param commsJammingConfig SBJ__CommsJammingConfig
@@ -197,12 +167,7 @@ local function calculateOmnidirectionalEffectiveness(commsJammingConfig, distanc
     return nil
   end
 
-  local effectiveness = math.sqrt(1 - ratio)
-  if not isValidNumber(effectiveness) then
-    return nil
-  end
-
-  return effectiveness
+  return math.sqrt(1 - ratio)
 end
 
 
@@ -261,29 +226,17 @@ local function updateJammingState(commsJammingConfig, affectedUnitState, shouldJ
 end
 
 
----Apply omnidirectional communication jamming effects to a unit with pre-calculated distance
----@param commsJammingConfig SBJ__CommsJammingConfig
----@param entry { unitState: SBJ__RadarState, distance: number } Target unit state with pre-calculated distance
----@param jammer CMO__Unit
----@return string # JAMMING_RESULT enum value
-omnidirectionalJammingWithDistance = function(commsJammingConfig, entry, jammer)
-  local effectiveness = calculateOmnidirectionalEffectiveness(commsJammingConfig, entry.distance)
-  local shouldJam = effectiveness ~= nil and effectiveness > (math.random() / 2)
-
-  return updateJammingState(commsJammingConfig, entry.unitState, shouldJam)
-end
-
-
----Apply directional communication jamming effects to a unit with pre-calculated distance
----@param commsJammingConfig SBJ__CommsJammingConfig
----@param entry { unitState: SBJ__RadarState, distance: number } Target unit state with pre-calculated distance
----@param jammer CMO__Unit
----@return string # JAMMING_RESULT enum value
-directionalJammingWithDistance = function(commsJammingConfig, entry, jammer)
-  local shouldJam = calculateDirectionalEffectiveness(jammer, entry.unitState.guid, entry.distance)
-
-  return updateJammingState(commsJammingConfig, entry.unitState, shouldJam)
-end
+---Whether one jammer hits one unit this tick, by jamming mode
+---@type table<string, fun(commsJammingConfig: SBJ__CommsJammingConfig, jammer: CMO__Unit, unitState: SBJ__RadarState, distance: number): boolean>
+local HIT_RULES = {
+  [COMMS_JAMMING_MODE.OMNIDIRECTIONAL] = function(commsJammingConfig, _, _, distance)
+    local effectiveness = calculateOmnidirectionalEffectiveness(commsJammingConfig, distance)
+    return effectiveness ~= nil and effectiveness > (math.random() / 2)
+  end,
+  [COMMS_JAMMING_MODE.DIRECTIONAL] = function(_, jammer, unitState, distance)
+    return calculateDirectionalEffectiveness(jammer, unitState.guid, distance)
+  end,
+}
 
 
 -- ============================================================================
@@ -318,21 +271,18 @@ end
 -- Target Collection
 -- ============================================================================
 
----Find all airborne communication jammerMap from the jammer state table
----@param jammerMap table<string, SBJ__AircraftState> Map of jammer GUIDs to aircraft states from saveData
----@return CMO__Unit[] # List of active airborne jammer units with active jamming capabilities
+---@param jammerMap table<string, SBJ__AircraftState>
+---@return CMO__Unit[] # Airborne jammers with their jammer switched on
 local function findJammers(jammerMap)
-  local airborneJammers = {}
+  local jammers = {}
 
-  for _, jammer in pairs(jammerMap) do
-    local actualJammer = GameApi.ScenEdit_GetUnit(jammer.guid)
-
-    if actualJammer and actualJammer.condition == constants.UNIT_CONDITIONS.AIRBORNE and actualJammer.jammer then
-      table.insert(airborneJammers, actualJammer)
+  for _, unit in ipairs(findAirborne(jammerMap)) do
+    if unit.jammer then
+      table.insert(jammers, unit)
     end
   end
 
-  return airborneJammers
+  return jammers
 end
 
 
@@ -384,14 +334,10 @@ end
 ---@param commsJammingConfig SBJ__CommsJammingConfig
 ---@param jammers CMO__Unit[]
 ---@param unitStateMap table<string, SBJ__RadarState> Map of unit GUIDs to radar/SAM states
----@return integer totalAttempts Total jamming attempts made
----@return integer totalJammed Total units processed
----@return SBJ__LogResult[] results Per-jammer result rows for batch logging
+---@return SBJ__LogResult[] results One row per jamming attempt
 local function processJammingCycle(commsJammingConfig, jammers, unitStateMap)
-  local totalJammedUnits = 0
-  local totalAttempts = 0
   local reportLines = {}
-  local jammingFn = JAMMING_STRATEGIES[commsJammingConfig.mode]
+  local hitRule = HIT_RULES[commsJammingConfig.mode]
 
   for _, jammer in ipairs(jammers) do
     local unitsWithDistance = {}
@@ -413,7 +359,8 @@ local function processJammingCycle(commsJammingConfig, jammers, unitStateMap)
         break
       end
 
-      local result = jammingFn(commsJammingConfig, entry, jammer)
+      local hit = hitRule(commsJammingConfig, jammer, entry.unitState, entry.distance)
+      local result = updateJammingState(commsJammingConfig, entry.unitState, hit)
       table.insert(reportLines, {
         tag = COMMS_RESULT_TAGS[result],
         fields = {
@@ -425,32 +372,30 @@ local function processJammingCycle(commsJammingConfig, jammers, unitStateMap)
       })
       count = count + 1
     end
-
-    totalJammedUnits = totalJammedUnits + count
-    totalAttempts = totalAttempts + count
   end
 
-  return totalAttempts, totalJammedUnits, reportLines
+  return reportLines
 end
 
 
 ---Process aircraft communications quality and trigger RTB for degraded aircraft
 ---@param commsJammingConfig SBJ__CommsJammingConfig
----@param jammingState SBJ__CommsJammingState
+---@param aircraftMap table<string, SBJ__AircraftState>
+---@param influencers SBJ__CommsInfluencers
 ---@return integer processed Total aircraft processed
 ---@return integer rtbCount Total aircraft ordered RTB
 ---@return SBJ__LogResult[] results RTB detail rows for batch logging
-local function processAircraftComms(commsJammingConfig, jammingState)
+local function processAircraftComms(commsJammingConfig, aircraftMap, influencers)
   local aircraftProcessed = 0
   local aircraftRTB = 0
   local reportLines = {}
 
-  for _, aircraftState in pairs(jammingState.aircraft) do
+  for _, aircraftState in pairs(aircraftMap) do
     local actualAircraft = GameApi.ScenEdit_GetUnit(aircraftState.guid)
 
     if actualAircraft and actualAircraft.condition == constants.UNIT_CONDITIONS.AIRBORNE then
       aircraftProcessed = aircraftProcessed + 1
-      aircraftState.commsLevel = aircraftState.commsBase + getCommsLevel(commsJammingConfig, jammingState, actualAircraft.guid)
+      aircraftState.commsLevel = aircraftState.commsBase + getCommsLevel(commsJammingConfig, influencers, actualAircraft.guid)
 
       if aircraftState.commsLevel < aircraftState.commsThreshold then
         GameApi.ScenEdit_SetUnit({ guid = aircraftState.guid, outofcomms = true, RTB = true })
@@ -493,8 +438,13 @@ function CommsJamming.process(config, saveData)
   local unitStateMap, targetCount = findSAMAndRadar(jammingState.iads)
 
   recoverAllComms(commsJammingConfig, unitStateMap)
-  local totalAttempts, totalJammed, jammingResults = processJammingCycle(commsJammingConfig, jammers, unitStateMap)
-  local aircraftProcessed, aircraftRTB, rtbResults = processAircraftComms(commsJammingConfig, jammingState)
+  local jammingResults = processJammingCycle(commsJammingConfig, jammers, unitStateMap)
+  local influencers = {
+    jammers = jammers,
+    aew = findAirborne(jammingState.aew),
+    rocc = findFirstROCC(jammingState.iads.rocc),
+  }
+  local aircraftProcessed, aircraftRTB, rtbResults = processAircraftComms(commsJammingConfig, jammingState.aircraft, influencers)
 
   local report = LogFormat.report(constants.TAGS.COMMS_JAMMING, "commsJamming", "Handle comms jamming")
 
@@ -504,8 +454,7 @@ function CommsJamming.process(config, saveData)
     jammers = #jammers,
     targets = targetCount,
     aircraft = aircraftProcessed,
-    attempts = totalAttempts,
-    processed = totalJammed,
+    attempts = #jammingResults,
     rtb = aircraftRTB
   })
 end
@@ -564,7 +513,7 @@ function CommsJamming.updateTargetAircraft(config, saveData)
   for _, u in ipairs(filteredUnits) do
     local actualUnit = GameApi.ScenEdit_GetUnit(u.guid)
 
-    if actualUnit and actualUnit.type == constants.UNIT_TYPES.AIRCRAFT then
+    if actualUnit then
       local isAEW = actualUnit.dbid == constants.PLATFORMS.E2K
       local group = isAEW and aircraftState.aew or aircraftState.ac
       group[actualUnit.guid] = {
