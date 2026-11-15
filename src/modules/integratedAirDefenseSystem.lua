@@ -63,7 +63,6 @@ local function disableUnitsUnderC2Node(c2State, type)
       end
 
       GameApi.ScenEdit_SetUnit({ guid = ctx.guid, outofcomms = true })
-      ctx.isOutOfComms = true
       ::continue::
     end
   end
@@ -402,8 +401,6 @@ local function initC2FacilitiesContext(iadsConfig, iadsState)
               guid = actualUnit.guid,
               OODA = actualUnit.OODA,
               currOODA = actualUnit.OODA,
-              isOutOfComms = false,
-              outofcomms = 0,
               EMCONSetting = "Radar=Passive"
             }
           end
@@ -415,8 +412,6 @@ local function initC2FacilitiesContext(iadsConfig, iadsState)
               guid = actualUnit.guid,
               OODA = actualUnit.OODA,
               currOODA = actualUnit.OODA,
-              isOutOfComms = false,
-              outofcomms = 0,
               EMCONSetting = "Radar=Passive"
             }
           end
@@ -475,8 +470,6 @@ local function initIADSContexts(iadsConfig, iadsState)
               guid = actualUnit.guid,
               OODA = actualUnit.OODA,
               currOODA = actualUnit.OODA,
-              isOutOfComms = false,
-              outofcomms = 0,
               EMCONSetting = "Radar=Passive"
             }
           end
@@ -491,8 +484,6 @@ local function initIADSContexts(iadsConfig, iadsState)
               guid = actualUnit.guid,
               OODA = actualUnit.OODA,
               currOODA = actualUnit.OODA,
-              isOutOfComms = false,
-              outofcomms = 0,
               EMCONSetting = "Radar=Passive"
             }
           end
@@ -515,8 +506,6 @@ local function initIADSContexts(iadsConfig, iadsState)
               guid = actualUnit.guid,
               OODA = actualUnit.OODA,
               currOODA = actualUnit.OODA,
-              isOutOfComms = false,
-              outofcomms = 0,
               EMCONSetting = "Radar=Passive"
             }
           end

@@ -210,8 +210,6 @@ function ScenEdit_DeleteMine(params) end
 ---@field distanceThresholds { close: number, medium: number, far: number, distant: number } Distance thresholds
 ---@field aewSupport { close: number, medium: number, far: number, distant: number } AEW support values
 ---@field recoveryTime { min: number, max: number } Recovery time range
----@field jammingTime { min: number, max: number } Jamming time range
----@field cooldownTime { min: number, max: number } Cooldown time range
 ---@field randomVariance table<string, { min: number, max: number }> Random variance by distance
 ---@field mode string Jamming mode ('omnidirectional' or 'directional')
 ---@field aircraftDefaults SBJ__AircraftCommsConfig Aircraft communications default values
@@ -2111,8 +2109,7 @@ function ScenEdit_DeleteMine(params) end
 ---@field guid string Radar unit GUID
 ---@field OODA CMO__OODA Radar OODA data
 ---@field currOODA CMO__OODA Current OODA state
----@field isOutOfComms boolean Whether the radar is out of communications
----@field outofcomms number Radar out of communications threshold
+---@field jammedTicks? integer Ticks of the current comms jamming spell; nil while comms are up
 ---@field EMCONSetting? string EMCON setting for radar
 
 ---@class SBJ__C2UnitKey: table

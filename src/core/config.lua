@@ -237,8 +237,6 @@ config.red.commsJamming.aewSupport = {
 }
 -- config.red.commsJamming.recoveryTime = { min = 15, max = 25 }
 config.red.commsJamming.recoveryTime = { min = 5, max = 10 }
-config.red.commsJamming.jammingTime = { min = 5, max = 10 }
-config.red.commsJamming.cooldownTime = { min = -5, max = -1 }
 config.red.commsJamming.randomVariance = {
   close = { min = -1, max = 1 },
   medium = { min = -3, max = 3 },

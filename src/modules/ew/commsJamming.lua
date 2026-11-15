@@ -21,8 +21,6 @@ local DISTANCE_CATEGORY = {
 local COMMS_JAMMING_RESULT = {
   JAMMED   = "jammed",
   RESISTED = "resisted",
-  COOLDOWN = "cooldown",
-  RECOVERY = "recovery",
   SKIPPED  = "skipped",
 }
 
@@ -40,8 +38,6 @@ local EW_PLATFORM_DBIDS = {
 local COMMS_RESULT_TAGS = {
   [COMMS_JAMMING_RESULT.JAMMED]   = "OK",
   [COMMS_JAMMING_RESULT.RESISTED] = "SKIP",
-  [COMMS_JAMMING_RESULT.COOLDOWN] = "SKIP",
-  [COMMS_JAMMING_RESULT.RECOVERY] = "OK",
   [COMMS_JAMMING_RESULT.SKIPPED]  = "SKIP",
 }
 
@@ -185,44 +181,21 @@ local function calculateDirectionalEffectiveness(jammer, targetGUID, distance)
 end
 
 
----Apply jamming state transition to an affected unit
----Handles: successful jamming, resistance, cooldown transition, and cooldown recovery
----@param commsJammingConfig SBJ__CommsJammingConfig
----@param affectedUnitState SBJ__RadarState
----@param shouldJam boolean
----@return string # JAMMING_RESULT enum value
-local function updateJammingState(commsJammingConfig, affectedUnitState, shouldJam)
-  if affectedUnitState.isOutOfComms ~= false then
+---Let one jammer try a unit; a unit already jammed is left alone
+---@param unitState SBJ__RadarState
+---@param hit boolean
+---@return string # COMMS_JAMMING_RESULT value
+local function tryJam(unitState, hit)
+  if unitState.jammedTicks then
     return COMMS_JAMMING_RESULT.SKIPPED
   end
 
-  if affectedUnitState.outofcomms < 0 then
-    GameApi.ScenEdit_SetUnit({ guid = affectedUnitState.guid, outofcomms = false })
-    affectedUnitState.isOutOfComms = false
-    affectedUnitState.outofcomms = affectedUnitState.outofcomms + 1
-    return COMMS_JAMMING_RESULT.RECOVERY
+  if not hit then
+    return COMMS_JAMMING_RESULT.RESISTED
   end
 
-  local jammingThreshold = math.random(commsJammingConfig.jammingTime.min, commsJammingConfig.jammingTime.max)
-
-  if affectedUnitState.outofcomms < jammingThreshold and affectedUnitState.outofcomms >= 0 then
-    if shouldJam then
-      GameApi.ScenEdit_SetUnit({ guid = affectedUnitState.guid, outofcomms = true })
-      affectedUnitState.outofcomms = affectedUnitState.outofcomms + 1
-      affectedUnitState.isOutOfComms = true
-      return COMMS_JAMMING_RESULT.JAMMED
-    else
-      GameApi.ScenEdit_SetUnit({ guid = affectedUnitState.guid, outofcomms = false })
-      affectedUnitState.outofcomms = 0
-      affectedUnitState.isOutOfComms = false
-      return COMMS_JAMMING_RESULT.RESISTED
-    end
-  end
-
-  GameApi.ScenEdit_SetUnit({ guid = affectedUnitState.guid, outofcomms = false })
-  affectedUnitState.isOutOfComms = false
-  affectedUnitState.outofcomms = math.random(commsJammingConfig.cooldownTime.min, commsJammingConfig.cooldownTime.max)
-  return COMMS_JAMMING_RESULT.COOLDOWN
+  unitState.jammedTicks = 1
+  return COMMS_JAMMING_RESULT.JAMMED
 end
 
 
@@ -243,26 +216,19 @@ local HIT_RULES = {
 -- Communication Recovery
 -- ============================================================================
 
----Recover communications for a jammed unit based on recovery time configuration
+---A jammed unit stays down until its spell outlasts a fresh recoveryTime roll
 ---@param commsJammingConfig SBJ__CommsJammingConfig
----@param affectedUnitState SBJ__RadarState
-local function recoverComms(commsJammingConfig, affectedUnitState)
-  if affectedUnitState.isOutOfComms then
-    if affectedUnitState.outofcomms <= math.random(commsJammingConfig.recoveryTime.min, commsJammingConfig.recoveryTime.max) then
-      GameApi.ScenEdit_SetUnit({ guid = affectedUnitState.guid, outofcomms = true })
-      affectedUnitState.outofcomms = affectedUnitState.outofcomms + 1
-    else
-      GameApi.ScenEdit_SetUnit({ guid = affectedUnitState.guid, outofcomms = false })
-      affectedUnitState.outofcomms = 0
-      affectedUnitState.isOutOfComms = false
-    end
-  elseif affectedUnitState.isOutOfComms == false then
-    local actualAffectedUnit = GameApi.ScenEdit_GetUnit(affectedUnitState.guid)
+---@param unitState SBJ__RadarState
+local function rollRecovery(commsJammingConfig, unitState)
+  if not unitState.jammedTicks then
+    return
+  end
 
-    if actualAffectedUnit and actualAffectedUnit.outOfComms then
-      GameApi.ScenEdit_SetUnit({ guid = affectedUnitState.guid, outofcomms = false })
-      affectedUnitState.outofcomms = 0
-    end
+  local recovery = commsJammingConfig.recoveryTime
+  if unitState.jammedTicks <= math.random(recovery.min, recovery.max) then
+    unitState.jammedTicks = unitState.jammedTicks + 1
+  else
+    unitState.jammedTicks = nil
   end
 end
 
@@ -320,16 +286,6 @@ end
 -- Jamming Orchestration
 -- ============================================================================
 
----Recover communications for all tracked units
----@param commsJammingConfig SBJ__CommsJammingConfig
----@param unitStateMap table<string, SBJ__RadarState> Map of unit GUIDs to radar/SAM states
-local function recoverAllComms(commsJammingConfig, unitStateMap)
-  for _, ctx in pairs(unitStateMap) do
-    recoverComms(commsJammingConfig, ctx)
-  end
-end
-
-
 ---Process jamming cycle for all jammers against all targets
 ---@param commsJammingConfig SBJ__CommsJammingConfig
 ---@param jammers CMO__Unit[]
@@ -360,7 +316,7 @@ local function processJammingCycle(commsJammingConfig, jammers, unitStateMap)
       end
 
       local hit = hitRule(commsJammingConfig, jammer, entry.unitState, entry.distance)
-      local result = updateJammingState(commsJammingConfig, entry.unitState, hit)
+      local result = tryJam(entry.unitState, hit)
       table.insert(reportLines, {
         tag = COMMS_RESULT_TAGS[result],
         fields = {
@@ -437,8 +393,13 @@ function CommsJamming.process(config, saveData)
   local jammers = findJammers(jammingState.jammers)
   local unitStateMap, targetCount = findSAMAndRadar(jammingState.iads)
 
-  recoverAllComms(commsJammingConfig, unitStateMap)
+  for _, unitState in pairs(unitStateMap) do
+    rollRecovery(commsJammingConfig, unitState)
+  end
   local jammingResults = processJammingCycle(commsJammingConfig, jammers, unitStateMap)
+  for _, unitState in pairs(unitStateMap) do
+    GameApi.ScenEdit_SetUnit({ guid = unitState.guid, outofcomms = unitState.jammedTicks ~= nil })
+  end
   local influencers = {
     jammers = jammers,
     aew = findAirborne(jammingState.aew),

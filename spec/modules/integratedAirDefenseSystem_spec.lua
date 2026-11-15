@@ -115,7 +115,7 @@ describe("IntegratedAirDefenseSystem", function()
     local function makeIads()
       return {
         rocc = {
-          A = { guid = "A", name = "A", sam = { S1 = { guid = "S1", name = "SAM", isOutOfComms = true } }, radar = {} },
+          A = { guid = "A", name = "A", sam = { S1 = { guid = "S1", name = "SAM", jammedTicks = 2 } }, radar = {} },
           B = { guid = "B", name = "B", sam = {}, radar = {} },
         },
       }
@@ -156,7 +156,7 @@ describe("IntegratedAirDefenseSystem", function()
     local function makeIads()
       return {
         rocc = {
-          A = { guid = "A", name = "A", sam = { OLD = { guid = "OLD", name = "SAM-1", isOutOfComms = true } }, radar = {} },
+          A = { guid = "A", name = "A", sam = { OLD = { guid = "OLD", name = "SAM-1", jammedTicks = 2 } }, radar = {} },
         },
         taaoc = {},
       }
@@ -215,8 +215,8 @@ describe("IntegratedAirDefenseSystem", function()
           iads = {
             c2 = {
               ["C2-1"] = {
-                radar = { ["RAD-1"] = { guid = "RAD-1", isOutOfComms = false } },
-                sam = { ["SAM-1"] = { guid = "SAM-1", isOutOfComms = false } },
+                radar = { ["RAD-1"] = { guid = "RAD-1" } },
+                sam = { ["SAM-1"] = { guid = "SAM-1" } },
               },
             },
           },

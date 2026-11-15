@@ -67,7 +67,7 @@ local function createC2NodeDataString(saveData, sideName, types)
               name = SAMState.name,
               OODADetection = tostring(SAMState.currOODA.detection) .. "/" .. tostring(SAMState.OODA.detection),
               OODATargeting = tostring(SAMState.currOODA.targeting) .. "/" .. tostring(SAMState.OODA.targeting),
-              isOutOfComms = SAMState.isOutOfComms,
+              isOutOfComms = SAMState.jammedTicks ~= nil,
               EMCONSetting = SAMState.EMCONSetting,
               isDestroyed = false,
               weaponFree = doctrine.weapon_control_status_air ~= constants.WCS.HOLD,
@@ -94,7 +94,7 @@ local function createC2NodeDataString(saveData, sideName, types)
               name = radarState.name,
               OODADetection = tostring(radarState.currOODA.detection) .. "/" .. tostring(radarState.OODA.detection),
               OODATargeting = tostring(radarState.currOODA.targeting) .. "/" .. tostring(radarState.OODA.targeting),
-              isOutOfComms = radarState.isOutOfComms,
+              isOutOfComms = radarState.jammedTicks ~= nil,
               EMCONSetting = radarState.EMCONSetting,
               isDestroyed = false,
               pos = { latitude = unit.latitude, longitude = unit.longitude }

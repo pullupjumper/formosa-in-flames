@@ -103,7 +103,7 @@
 
 - ✅ Y-9、J-15D、J-16D 干擾台軍IADS轄下的防空系統與雷達，每架依距離排序，最多處理N個目標
 - ✅ 兩種干擾模式，全向（依距離冪次衰減）與指向（同時看距離與夾角）
-- ✅ 四種狀態為jammed／resisted／cooldown／recovery
+- ✅ 每次嘗試結果為 jammed／resisted／skipped；斷訊持續 `recoveryTime` 個 tick 後恢復，沒有冷卻期
 - ✅ 台軍戰機通訊等級模型為基礎值 + jammer影響 + AEW 加成 + ROCC 加成
 - ✅ 通訊品質惡化強制返回基地，低於門檻就設為失去通聯狀態`outOfComms`
 

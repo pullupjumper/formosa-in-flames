@@ -309,7 +309,6 @@ describe("UnitStatusUI", function()
                   name = "SAM-1",
                   currOODA = { detection = 1, targeting = 2 },
                   OODA = { detection = 3, targeting = 4 },
-                  isOutOfComms = false,
                   EMCONSetting = "Green",
                 },
                 ["SAM-GONE"] = {
@@ -325,7 +324,7 @@ describe("UnitStatusUI", function()
                   name = "RAD-1",
                   currOODA = { detection = 5, targeting = 6 },
                   OODA = { detection = 7, targeting = 8 },
-                  isOutOfComms = true,
+                  jammedTicks = 3,
                   EMCONSetting = "Red",
                 },
               },

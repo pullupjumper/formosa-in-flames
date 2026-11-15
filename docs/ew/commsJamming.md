@@ -10,7 +10,7 @@
 
 commsJamming 模擬電子戰中的通訊干擾作戰。系統每 1 分鐘觸發一次，由中國空中電戰機（Y-9、J-15D、J-16D）對台灣 IADS 下轄的 SAM/雷達實施通訊干擾，同時評估台灣飛機的通訊品質，通訊品質低於門檻時強制 RTB。
 
-核心設計採用**策略模式**選擇干擾方式（全向/指向），以及**狀態機**管理干擾→冷卻→恢復的生命週期。
+干擾模式（全向/指向）由 `HIT_RULES` 表決定是否打中；每個 SAM/雷達只用一個欄位 `jammedTicks` 記錄是否斷訊。
 
 ---
 
@@ -29,6 +29,8 @@ commsLevel = initialComms + jammerImpact + AEWSupport + ROCCSupport
 | `AEWSupport` | 依距離分類查表 + 隨機偏差 | 所有空中 AEW 的通訊支援加成 |
 | `ROCCSupport` | 依距離分類查表 + 隨機偏差 | 僅取第一個有效 ROCC 的支援 |
 
+干擾機、空中 AEW 與第一個有效 ROCC 每個 tick 只查一次，所有台灣飛機共用。AEW 與 ROCC 都用 `supportAt` 與同一張 `aewSupport` 表。
+
 距離分類（`distanceThresholds`）：
 
 | 分類 | 距離門檻 (nm) | AEW 加成 |
@@ -40,14 +42,14 @@ commsLevel = initialComms + jammerImpact + AEWSupport + ROCCSupport
 
 ---
 
-## 干擾策略（Strategy Pattern）
+## 干擾模式
 
-透過 `config.red.commsJamming.mode` 選擇干擾模式：
+`config.red.commsJamming.mode` 選擇 `HIT_RULES` 裡的一條規則。規則只回答「這台干擾機有沒有打中這個單位」：
 
-| 模式 | 函數 | 判定邏輯 |
-|---|---|---|
-| `omnidirectional` | `omnidirectionalJammingWithDistance` | `sqrt(1 - (distance^base / range^range))` > `random()/2` |
-| `directional` | `directionalJammingWithDistance` | 距離 < `random(75,100)` 且航向偏差 < `random(12,18)` |
+| 模式 | 判定邏輯 |
+|---|---|
+| `omnidirectional` | `sqrt(1 - (distance^base / range^range))` > `random()/2` |
+| `directional` | 距離 < `random(75,100)` 且航向偏差 < `random(12,18)` |
 
 全向模式計算效果值（0-1），與隨機值比較決定是否干擾成功。指向模式同時檢查距離與干擾機航向對準目標的角度偏差。
 
@@ -55,26 +57,24 @@ commsLevel = initialComms + jammerImpact + AEWSupport + ROCCSupport
 
 ## 干擾狀態機
 
-每個被追蹤的 `RadarContext` 維護兩個狀態欄位：`isOutOfComms`（布林）與 `outofcomms`（整數計數器）。
+每個被追蹤的 SAM/雷達（`SBJ__RadarState`）只有一個欄位 `jammedTicks`：`nil` 表示通訊正常，數字 n 表示這次斷訊已持續 n 個 tick。
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Normal: outofcomms=0, isOutOfComms=false
-    Normal --> Jamming: 干擾成功<br>outofcomms++, isOutOfComms=true
-    Normal --> Normal: 抵抗成功<br>outofcomms=0
-    Jamming --> Jamming: 持續干擾<br>outofcomms++
-    Jamming --> Cooldown: outofcomms >= jammingThreshold<br>outofcomms=負值, isOutOfComms=false
-    Cooldown --> Recovery: outofcomms++<br>isOutOfComms=false
-    Recovery --> Recovery: outofcomms 仍 < 0<br>outofcomms++
-    Recovery --> Normal: outofcomms >= 0
+    [*] --> Ready: jammedTicks = nil
+    Ready --> Jammed: 干擾機打中<br>jammedTicks = 1
+    Ready --> Ready: 沒打中（resisted）
+    Jammed --> Jammed: jammedTicks <= random(recoveryTime)<br>jammedTicks++
+    Jammed --> Ready: jammedTicks > random(recoveryTime)
 ```
 
-### 通訊恢復
+每個 tick 依序：
 
-獨立的 `recoverComms` 函數處理恢復邏輯：
+1. `rollRecovery`：斷訊中的單位擲一次 `recoveryTime`，決定繼續斷訊或恢復。
+2. `processJammingCycle`：每台干擾機依距離試最近的 `limit` 個單位。已斷訊的單位記為 skipped。剛恢復的單位在同一個 tick 可以再被打中。
+3. 每個單位寫一次引擎：`ScenEdit_SetUnit({ outofcomms = jammedTicks ~= nil })`。引擎狀態若被別處改掉，這一步會改回來。
 
-- 已干擾（`isOutOfComms = true`）：遞增計數直到超過 `recoveryTime` 門檻，然後重置
-- 未干擾但遊戲引擎顯示通訊中斷：強制恢復（修正不一致狀態）
+沒有冷卻期。控制面板的「OUT OF COMMS」由 `jammedTicks ~= nil` 算出。
 
 ---
 
@@ -85,12 +85,13 @@ flowchart TD
     START["processCommsJamming()"]
     FIND_J["findJammers()<br>取得空中電戰機"]
     FIND_T["findSAMAndRadar()<br>從 IADS 蒐集目標"]
-    RECOVER["recoverAllComms()<br>批量恢復通訊"]
+    RECOVER["rollRecovery()<br>斷訊單位擲恢復"]
     CYCLE["processJammingCycle()"]
     SORT["依距離排序目標"]
     LIMIT["限制處理數 ≤ config.limit"]
-    STRATEGY["JAMMING_STRATEGIES[mode]<br>策略模式選擇干擾函數"]
-    STATE["updateJammingState()<br>狀態機轉換"]
+    STRATEGY["HIT_RULES[mode]<br>判定是否打中"]
+    STATE["tryJam()<br>打中就開始斷訊"]
+    SYNC["每個單位寫一次 outofcomms"]
     AIRCRAFT["processAircraftComms()"]
     LEVEL["getCommsLevel()<br>計算飛機通訊等級"]
     RTB{"commsLevel <<br>commsThreshold?"}
@@ -106,7 +107,8 @@ flowchart TD
     SORT --> LIMIT
     LIMIT --> STRATEGY
     STRATEGY --> STATE
-    STATE --> AIRCRAFT
+    STATE --> SYNC
+    SYNC --> AIRCRAFT
     AIRCRAFT --> LEVEL
     LEVEL --> RTB
     RTB -->|是| FORCE_RTB

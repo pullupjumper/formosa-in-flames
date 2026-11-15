@@ -51,8 +51,6 @@ describe("CommsJamming", function()
         distant = 150,
       },
       recoveryTime = { min = 5, max = 10 },
-      jammingTime = { min = 5, max = 10 },
-      cooldownTime = { min = -5, max = -1 },
       randomVariance = {
         close = { min = -1, max = 1 },
         medium = { min = -3, max = 3 },
@@ -92,8 +90,6 @@ describe("CommsJamming", function()
       name = "SAM Unit Alpha",
       guid = "SAM-001",
       OODA = {},
-      outofcomms = 0,
-      isOutOfComms = false,
     }
     if overrides then
       for k, v in pairs(overrides) do ctx[k] = v end
@@ -265,7 +261,7 @@ describe("CommsJamming", function()
         runCommsJamming(commsJammingConfig, jammingState)
 
         -- SAM-001 should have been processed by the jammer
-        assert.is_true(jammingState.iads.rocc["C2-001"].sam["SAM-001"].isOutOfComms)
+        assert.is_not_nil(jammingState.iads.rocc["C2-001"].sam["SAM-001"].jammedTicks)
       end)
 
       -- Negative: non-airborne jammers are skipped
@@ -292,8 +288,7 @@ describe("CommsJamming", function()
 
         runCommsJamming(commsJammingConfig, jammingState)
 
-        assert.is_false(samState.isOutOfComms)
-        assert.are.equal(0, samState.outofcomms)
+        assert.is_nil(samState.jammedTicks)
       end)
 
       -- Negative: jammers without jammer capability are skipped
@@ -320,7 +315,7 @@ describe("CommsJamming", function()
 
         runCommsJamming(commsJammingConfig, jammingState)
 
-        assert.is_false(samState.isOutOfComms)
+        assert.is_nil(samState.jammedTicks)
       end)
 
       -- Negative: unresolvable jammers are skipped
@@ -375,8 +370,8 @@ describe("CommsJamming", function()
         runCommsJamming(commsJammingConfig, jammingState)
 
         -- Both should be processed (jammed) since jammer is active
-        assert.is_true(samState.isOutOfComms)
-        assert.is_true(radarState.isOutOfComms)
+        assert.is_not_nil(samState.jammedTicks)
+        assert.is_not_nil(radarState.jammedTicks)
       end)
 
       -- Positive: collects SAM from TAAOC
@@ -405,7 +400,7 @@ describe("CommsJamming", function()
 
         runCommsJamming(commsJammingConfig, jammingState)
 
-        assert.is_true(samState.isOutOfComms)
+        assert.is_not_nil(samState.jammedTicks)
       end)
     end)
 
@@ -415,8 +410,8 @@ describe("CommsJamming", function()
 
     describe("communication recovery", function()
       -- Positive: increments counter during recovery period
-      it("should increment outofcomms counter during recovery period", function()
-        local samState = makeRadarState({ guid = "SAM-001", isOutOfComms = true, outofcomms = 2 })
+      it("should keep a unit jammed while its spell is within the recovery roll", function()
+        local samState = makeRadarState({ guid = "SAM-001", jammedTicks = 2 })
         local jammingState = makeJammingState({
           iads = {
             rocc = { ["C2-001"] = makeC2State({ sam = { ["SAM-001"] = samState } }) },
@@ -426,19 +421,18 @@ describe("CommsJamming", function()
 
         stub(GameApi, "ScenEdit_GetUnit").returns(nil)
         local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
-        -- math.random(5, 10) -> 5; outofcomms(2) <= 5 -> increment
+        -- recoveryTime roll 5; 2 ticks <= 5 -> still jammed
         stub(math, "random").invokes(makeRandomFn())
 
         runCommsJamming(commsJammingConfig, jammingState)
 
-        assert.stub(stubSetUnit).was.called()
-        assert.are.equal(3, samState.outofcomms)
-        assert.is_true(samState.isOutOfComms)
+        assert.stub(stubSetUnit).was.called_with({ guid = "SAM-001", outofcomms = true })
+        assert.are.equal(3, samState.jammedTicks)
       end)
 
       -- Positive: recovers comms when recovery time is exceeded
-      it("should recover comms when outofcomms exceeds recovery time", function()
-        local samState = makeRadarState({ guid = "SAM-001", isOutOfComms = true, outofcomms = 12 })
+      it("should restore comms once the spell outlasts the recovery roll", function()
+        local samState = makeRadarState({ guid = "SAM-001", jammedTicks = 12 })
         local jammingState = makeJammingState({
           iads = {
             rocc = { ["C2-001"] = makeC2State({ sam = { ["SAM-001"] = samState } }) },
@@ -448,19 +442,18 @@ describe("CommsJamming", function()
 
         stub(GameApi, "ScenEdit_GetUnit").returns(nil)
         local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
-        -- math.random(5, 10) -> 5; outofcomms(12) > 5 -> recovery
+        -- recoveryTime roll 5; 12 ticks > 5 -> comms restored
         stub(math, "random").invokes(makeRandomFn())
 
         runCommsJamming(commsJammingConfig, jammingState)
 
-        assert.stub(stubSetUnit).was.called()
-        assert.are.equal(0, samState.outofcomms)
-        assert.is_false(samState.isOutOfComms)
+        assert.stub(stubSetUnit).was.called_with({ guid = "SAM-001", outofcomms = false })
+        assert.is_nil(samState.jammedTicks)
       end)
 
       -- Positive: clears external outOfComms flag for non-jammed unit
       it("should clear external outOfComms state for non-jammed unit", function()
-        local samState = makeRadarState({ guid = "SAM-001", isOutOfComms = false, outofcomms = 0 })
+        local samState = makeRadarState({ guid = "SAM-001" })
         local jammingState = makeJammingState({
           iads = {
             rocc = { ["C2-001"] = makeC2State({ sam = { ["SAM-001"] = samState } }) },
@@ -479,13 +472,12 @@ describe("CommsJamming", function()
 
         runCommsJamming(commsJammingConfig, jammingState)
 
-        assert.stub(stubSetUnit).was.called()
-        assert.are.equal(0, samState.outofcomms)
+        assert.stub(stubSetUnit).was.called_with({ guid = "SAM-001", outofcomms = false })
       end)
 
       -- Negative: does nothing when actual unit has no outOfComms
       it("should not modify context when actual unit has no outOfComms flag", function()
-        local samState = makeRadarState({ guid = "SAM-001", isOutOfComms = false, outofcomms = 0 })
+        local samState = makeRadarState({ guid = "SAM-001" })
         local jammingState = makeJammingState({
           iads = {
             rocc = { ["C2-001"] = makeC2State({ sam = { ["SAM-001"] = samState } }) },
@@ -504,8 +496,7 @@ describe("CommsJamming", function()
 
         runCommsJamming(commsJammingConfig, jammingState)
 
-        assert.are.equal(0, samState.outofcomms)
-        assert.is_false(samState.isOutOfComms)
+        assert.is_nil(samState.jammedTicks)
       end)
     end)
 
@@ -516,7 +507,7 @@ describe("CommsJamming", function()
     describe("omnidirectional jamming", function()
       -- Positive: applies jamming when effectiveness exceeds threshold
       it("should successfully jam a unit when effectiveness is sufficient", function()
-        local samState = makeRadarState({ guid = "SAM-001", isOutOfComms = false, outofcomms = 0 })
+        local samState = makeRadarState({ guid = "SAM-001" })
         local jammingState = makeJammingState({
           jammers = { ["J-001"] = makeJammerState({ guid = "J-001" }) },
           iads = {
@@ -539,13 +530,39 @@ describe("CommsJamming", function()
 
         runCommsJamming(commsJammingConfig, jammingState)
 
-        assert.is_true(samState.isOutOfComms)
-        assert.are.equal(1, samState.outofcomms)
+        assert.is_not_nil(samState.jammedTicks)
+        assert.are.equal(1, samState.jammedTicks)
+      end)
+
+      -- Positive: a unit that recovers this tick can be jammed again in the same tick
+      it("should jam a unit again in the tick it recovers", function()
+        local samState = makeRadarState({ guid = "SAM-001", jammedTicks = 12 })
+        local jammingState = makeJammingState({
+          jammers = { ["J-001"] = makeJammerState({ guid = "J-001" }) },
+          iads = {
+            rocc = { ["C2-001"] = makeC2State({ sam = { ["SAM-001"] = samState } }) },
+            taaoc = {},
+          },
+        })
+
+        stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+          return makeUnit({ guid = guid, condition = "Airborne", jammer = guid == "J-001" })
+        end)
+        stub(GameApi, "Tool_Range").returns(20)
+        local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
+        -- recoveryTime roll 5 < 12 ends the spell; effectiveness at 20nm beats math.random() / 2
+        stub(math, "random").invokes(makeRandomFn())
+
+        runCommsJamming(commsJammingConfig, jammingState)
+
+        assert.are.equal(1, samState.jammedTicks)
+        assert.stub(stubSetUnit).was.called_with({ guid = "SAM-001", outofcomms = true })
+        assert.stub(stubSetUnit).was_not.called_with({ guid = "SAM-001", outofcomms = false })
       end)
 
       -- Negative: jamming attempt fails when effectiveness is nil (distance exceeds range)
       it("should fail jamming when distance causes nil effectiveness", function()
-        local samState = makeRadarState({ guid = "SAM-001", isOutOfComms = false, outofcomms = 0 })
+        local samState = makeRadarState({ guid = "SAM-001" })
         local jammingState = makeJammingState({
           jammers = { ["J-001"] = makeJammerState({ guid = "J-001" }) },
           iads = {
@@ -569,8 +586,7 @@ describe("CommsJamming", function()
         runCommsJamming(commsJammingConfig, jammingState)
 
         -- Jamming fails: unit resets to not jammed
-        assert.is_false(samState.isOutOfComms)
-        assert.are.equal(0, samState.outofcomms)
+        assert.is_nil(samState.jammedTicks)
       end)
 
       -- Boundary: respects limit of units a jammer can affect
@@ -615,7 +631,7 @@ describe("CommsJamming", function()
         -- Only 2 closest units should be processed (limit = 2)
         local processedCount = 0
         for _, ctx in pairs({ samState1, samState2, samState3 }) do
-          if ctx.outofcomms ~= 0 or ctx.isOutOfComms ~= false then
+          if ctx.jammedTicks then
             processedCount = processedCount + 1
           end
         end
@@ -648,72 +664,11 @@ describe("CommsJamming", function()
 
         runCommsJamming(commsJammingConfig, jammingState)
 
-        assert.is_false(samState.isOutOfComms)
-        assert.are.equal(0, samState.outofcomms)
+        assert.is_nil(samState.jammedTicks)
       end)
-
-      -- Positive: transitions to cooldown when jamming time is exceeded
-      it("should transition unit to cooldown when jamming time is exceeded", function()
-        -- outofcomms=15 >= jammingTime(min=5) -> cooldown branch
-        local samState = makeRadarState({ guid = "SAM-001", isOutOfComms = false, outofcomms = 15 })
-        local jammingState = makeJammingState({
-          jammers = { ["J-001"] = makeJammerState({ guid = "J-001" }) },
-          iads = {
-            rocc = { ["C2-001"] = makeC2State({ sam = { ["SAM-001"] = samState } }) },
-            taaoc = {},
-          },
-        })
-
-        stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
-          if guid == "J-001" then
-            return makeUnit({ guid = "J-001", condition = "Airborne", jammer = true })
-          end
-          if guid == "SAM-001" then return makeUnit({ guid = "SAM-001" }) end
-          return nil
-        end)
-        stub(GameApi, "Tool_Range").returns(20)
-        stub(GameApi, "ScenEdit_SetUnit")
-        -- math.random(min, max) returns min; cooldownTime min = -5
-        stub(math, "random").invokes(makeRandomFn())
-
-        runCommsJamming(commsJammingConfig, jammingState)
-
-        assert.is_false(samState.isOutOfComms)
-        assert.are.equal(-5, samState.outofcomms)
-      end)
-
-      -- Positive: increments counter during cooldown period (negative outofcomms)
-      it("should increment counter during cooldown period", function()
-        -- outofcomms=-3 < 0 -> cooldown recovery branch
-        local samState = makeRadarState({ guid = "SAM-001", isOutOfComms = false, outofcomms = -3 })
-        local jammingState = makeJammingState({
-          jammers = { ["J-001"] = makeJammerState({ guid = "J-001" }) },
-          iads = {
-            rocc = { ["C2-001"] = makeC2State({ sam = { ["SAM-001"] = samState } }) },
-            taaoc = {},
-          },
-        })
-
-        stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
-          if guid == "J-001" then
-            return makeUnit({ guid = "J-001", condition = "Airborne", jammer = true })
-          end
-          if guid == "SAM-001" then return makeUnit({ guid = "SAM-001" }) end
-          return nil
-        end)
-        stub(GameApi, "Tool_Range").returns(20)
-        stub(GameApi, "ScenEdit_SetUnit")
-        stub(math, "random").invokes(makeRandomFn())
-
-        runCommsJamming(commsJammingConfig, jammingState)
-
-        assert.is_false(samState.isOutOfComms)
-        assert.are.equal(-2, samState.outofcomms)
-      end)
-
       -- Negative: does not apply jamming to already jammed units
       it("should not apply jamming to units already out of comms", function()
-        local samState = makeRadarState({ guid = "SAM-001", isOutOfComms = true, outofcomms = 3 })
+        local samState = makeRadarState({ guid = "SAM-001", jammedTicks = 3 })
         local jammingState = makeJammingState({
           jammers = { ["J-001"] = makeJammerState({ guid = "J-001" }) },
           iads = {
@@ -730,15 +685,12 @@ describe("CommsJamming", function()
         end)
         stub(GameApi, "Tool_Range").returns(20)
         stub(GameApi, "ScenEdit_SetUnit")
-        -- Recovery: math.random(5,10)->5, outofcomms(3) <= 5 -> increment (recovery period)
+        -- recoveryTime roll 5; 3 ticks <= 5 -> stays jammed
         stub(math, "random").invokes(makeRandomFn())
 
         runCommsJamming(commsJammingConfig, jammingState)
 
-        -- recoverComms should have incremented but jamming should be skipped
-        -- because isOutOfComms is true (set by recoverComms staying in recovery)
-        assert.is_true(samState.isOutOfComms)
-        assert.are.equal(4, samState.outofcomms)
+        assert.are.equal(4, samState.jammedTicks)
       end)
     end)
 
@@ -750,7 +702,7 @@ describe("CommsJamming", function()
       -- Positive: applies directional jamming when bearing is aligned and distance is close
       it("should successfully jam when bearing is aligned and distance is close", function()
         local config = makeCommsJammingConfig({ mode = "directional" })
-        local samState = makeRadarState({ guid = "SAM-001", isOutOfComms = false, outofcomms = 0 })
+        local samState = makeRadarState({ guid = "SAM-001" })
         local jammingState = makeJammingState({
           jammers = { ["J-001"] = makeJammerState({ guid = "J-001" }) },
           iads = {
@@ -776,14 +728,14 @@ describe("CommsJamming", function()
 
         runCommsJamming(config, jammingState)
 
-        assert.is_true(samState.isOutOfComms)
-        assert.are.equal(1, samState.outofcomms)
+        assert.is_not_nil(samState.jammedTicks)
+        assert.are.equal(1, samState.jammedTicks)
       end)
 
       -- Negative: directional jamming fails when bearing is misaligned
       it("should fail jamming when bearing is misaligned", function()
         local config = makeCommsJammingConfig({ mode = "directional" })
-        local samState = makeRadarState({ guid = "SAM-001", isOutOfComms = false, outofcomms = 0 })
+        local samState = makeRadarState({ guid = "SAM-001" })
         local jammingState = makeJammingState({
           jammers = { ["J-001"] = makeJammerState({ guid = "J-001" }) },
           iads = {
@@ -808,14 +760,13 @@ describe("CommsJamming", function()
 
         runCommsJamming(config, jammingState)
 
-        assert.is_false(samState.isOutOfComms)
-        assert.are.equal(0, samState.outofcomms)
+        assert.is_nil(samState.jammedTicks)
       end)
 
       -- Negative: directional jamming fails when distance is too far
       it("should fail jamming when distance exceeds directional range", function()
         local config = makeCommsJammingConfig({ mode = "directional" })
-        local samState = makeRadarState({ guid = "SAM-001", isOutOfComms = false, outofcomms = 0 })
+        local samState = makeRadarState({ guid = "SAM-001" })
         local jammingState = makeJammingState({
           jammers = { ["J-001"] = makeJammerState({ guid = "J-001" }) },
           iads = {
@@ -839,8 +790,7 @@ describe("CommsJamming", function()
 
         runCommsJamming(config, jammingState)
 
-        assert.is_false(samState.isOutOfComms)
-        assert.are.equal(0, samState.outofcomms)
+        assert.is_nil(samState.jammedTicks)
       end)
 
       -- Boundary: mode switch uses correct strategy
@@ -848,7 +798,7 @@ describe("CommsJamming", function()
         -- Same setup: distance=20, bearing=90 (misaligned for directional)
         -- Omnidirectional mode: effectiveness ≈ 0.89 > threshold -> JAMMED
         -- Directional mode: orientation=90 > 12 -> RESISTED
-        local samStateOmni = makeRadarState({ guid = "SAM-001", isOutOfComms = false, outofcomms = 0 })
+        local samStateOmni = makeRadarState({ guid = "SAM-001" })
         local jammingStateOmni = makeJammingState({
           jammers = { ["J-001"] = makeJammerState({ guid = "J-001" }) },
           iads = {
@@ -871,10 +821,10 @@ describe("CommsJamming", function()
 
         -- Omnidirectional: should jam (effectiveness > threshold)
         runCommsJamming(makeCommsJammingConfig({ mode = "omnidirectional" }), jammingStateOmni)
-        assert.is_true(samStateOmni.isOutOfComms)
+        assert.is_not_nil(samStateOmni.jammedTicks)
 
         -- Directional with same setup: bearing misaligned -> should NOT jam
-        local samStateDir = makeRadarState({ guid = "SAM-001", isOutOfComms = false, outofcomms = 0 })
+        local samStateDir = makeRadarState({ guid = "SAM-001" })
         local jammingStateDir = makeJammingState({
           jammers = { ["J-001"] = makeJammerState({ guid = "J-001" }) },
           iads = {
@@ -884,7 +834,7 @@ describe("CommsJamming", function()
         })
 
         runCommsJamming(makeCommsJammingConfig({ mode = "directional" }), jammingStateDir)
-        assert.is_false(samStateDir.isOutOfComms)
+        assert.is_nil(samStateDir.jammedTicks)
       end)
     end)
 
