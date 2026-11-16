@@ -127,20 +127,14 @@ describe("Sigint", function()
     return cfg
   end
 
-  ---Create a sigint config with sensible defaults
+  ---Create a sigint config from the real one, with no random skip and a low autodetect threshold
   ---@param overrides? table
   ---@return table
   local function makeSigintConfig(overrides)
-    local cfg = {
-      detectionThreshold = 60,
-      maxDetectionRangeNm = { 300, 340 },
-      detectionSkipProbability = -1,
-      maxCount = 3,
-      formulaConstants = {
-        decayRate = -1 / 450,
-        power = 0.8,
-      },
-    }
+    local cfg = {}
+    for k, v in pairs(config.red.sigint) do cfg[k] = v end
+    cfg.detectionSkipProbability = -1
+    cfg.maxCount = 3
     if overrides then
       for k, v in pairs(overrides) do cfg[k] = v end
     end
@@ -515,13 +509,6 @@ describe("Sigint", function()
         })
 
         assert.is_true(sigintState.transmissions["C2-NEAR"].confidence > sigintState.transmissions["C2-FAR"].confidence)
-      end)
-
-      -- Positive: missing thresholds fall back to the built-in defaults
-      it("should use default threshold when SIGINT config omits it", function()
-        cfg.red.sigint = { maxCount = 3, detectionSkipProbability = -1 }
-
-        assert.are.equal(1.0, detectC2At(30))
       end)
 
       -- Negative: no detection beyond max range

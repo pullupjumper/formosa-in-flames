@@ -130,6 +130,7 @@ config.red.sigint.formulaConstants = {
   decayRate = -1 / 450,
   power = 0.8,
   baseCoefficient = 0.00007937,
+  baseDistancePower = 3.8518,
   powerDivisor = 10 ^ 6.1,
   randomFactor = 120,
   randomDivisor = 1500000,

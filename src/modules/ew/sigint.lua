@@ -63,47 +63,34 @@ local SIGINT_RESULT_TAGS = {
 ---Calculate signal deviation distance for SIGINT detection position randomization
 ---Uses complex formula to simulate signal triangulation error based on distance
 ---@param baseDistance number Base distance between detector and target (nautical miles)
----@param config SBJ__SIGINTConfig|nil
+---@param config SBJ__SIGINTConfig
 ---@return number # Distance from actual position (nautical miles)
 local function calculateSignalDeviation(baseDistance, config)
-  config = config or {}
-  local consts = config.formulaConstants or {}
-  local randomFactor = consts.randomFactor or 120
+  local consts = config.formulaConstants
+  local randomFactor = consts.randomFactor
 
-  local baseCoeff = consts.baseCoefficient or 0.00007937
-  local powerDivisor = consts.powerDivisor or (10 ^ 6.1)
-  local randomDivisor = consts.randomDivisor or 1500000
-  local randomPowerDivisor = consts.randomPowerDivisor or (10 ^ 5)
-  local distancePower = consts.distancePower or 2.25
-  local distanceDivisor = consts.distanceDivisor or (10 ^ 2.4)
-
-  local baseDeviation = (baseCoeff * (baseDistance ^ 3.8518)) / powerDivisor
-  local randomDeviation = ((math.random(-randomFactor * baseDistance, randomFactor * baseDistance) ^ 2) / randomDivisor) /
-      randomPowerDivisor * ((baseDistance ^ distancePower) / distanceDivisor)
+  local baseDeviation = (consts.baseCoefficient * (baseDistance ^ consts.baseDistancePower)) / consts.powerDivisor
+  local randomDeviation = ((math.random(-randomFactor * baseDistance, randomFactor * baseDistance) ^ 2) / consts.randomDivisor) /
+      consts.randomPowerDivisor * ((baseDistance ^ consts.distancePower) / consts.distanceDivisor)
 
   return baseDeviation + randomDeviation
 end
 
 ---Calculate SIGINT detection probability based on distance
 ---Uses exponential decay model: P(x) = e^(-k*x^p) where k=1/450, p=0.8
----@internal Exposed for testing
 ---@param distance number Distance in nautical miles
----@param config SBJ__SIGINTConfig|nil
+---@param config SBJ__SIGINTConfig
 ---@return number # Value between 0 and 1
 local function calculateDetectionProbability(distance, config)
-  config = config or {}
-  local threshold = config.detectionThreshold or 60
-  local maxRange = config.maxDetectionRangeNm or { 300, 340 }
-  local formulaConstants = config.formulaConstants or {}
-  local decayRate = formulaConstants.decayRate or (-1 / 450)
-  local power = formulaConstants.power or 0.8
+  local maxRange = config.maxDetectionRangeNm
+  local consts = config.formulaConstants
 
-  if distance <= threshold then
+  if distance <= config.detectionThreshold then
     return 1.0
   elseif distance >= math.random(maxRange[1], maxRange[2]) then
     return 0.0
   else
-    return math.exp(decayRate * (distance ^ power))
+    return math.exp(consts.decayRate * (distance ^ consts.power))
   end
 end
 
@@ -199,7 +186,7 @@ end
 ---@param sigintState SBJ__SIGINTState
 ---@param enemyGUID string
 ---@param isEmitting boolean
----@param config SBJ__SIGINTConfig|nil
+---@param config SBJ__SIGINTConfig
 ---@return SBJ__SIGINTResult # Detection result with position, confidence, and metadata
 local function rollDetection(sigintState, enemyGUID, isEmitting, config)
   local enemy = GameApi.ScenEdit_GetUnit(enemyGUID)
@@ -252,29 +239,20 @@ end
 ---Show detection notification on the map
 ---@param pos { latitude: number, longitude: number }
 ---@param notification string
----@param config SBJ__SIGINTConfig|nil
+---@param config SBJ__SIGINTConfig
 local function createDetectionNotification(pos, notification, config)
-  config = config or {}
-  local defaultDisplay = config.defaultDisplay or {}
-  local displayConfig = {
-    R = defaultDisplay.r or 255,
-    G = defaultDisplay.g or 255,
-    B = defaultDisplay.b or 255,
-    lifeTime = defaultDisplay.lifeTime or 4,
-    fontSize = defaultDisplay.fontSize or 16,
-  }
-
+  local display = config.defaultDisplay
   GameApi.ScenEdit_CreateBarkNotification_Geo(
     pos.longitude,
     pos.latitude,
     notification,
-    displayConfig.R,
-    displayConfig.G,
-    displayConfig.B,
+    display.r,
+    display.g,
+    display.b,
     true,
     true,
-    displayConfig.lifeTime,
-    displayConfig.fontSize
+    display.lifeTime,
+    display.fontSize
   )
 end
 
@@ -417,7 +395,6 @@ local function collectSigint(config, saveData, sideName, isShown)
   local enemySide = sideConfig.enemySide
 
   local maxCount = sigintConfig.maxCount
-  local detectionSkipProbability = sigintConfig.detectionSkipProbability or 0.3
 
   local resultMap = {}
   local report = LogFormat.report(constants.TAGS.SIGINT, "side=" .. sideName, "Collect SIGINT")
@@ -436,7 +413,7 @@ local function collectSigint(config, saveData, sideName, isShown)
     end
 
     -- Skip some units randomly for performance
-    if math.random() <= detectionSkipProbability then
+    if math.random() <= sigintConfig.detectionSkipProbability then
       report.add(SIGINT_RESULT_TAGS[DETECTION_STATUS.SKIPPED], { unit = ctxName, reason = "random_skip" })
       goto continue
     end

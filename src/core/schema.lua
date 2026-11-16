@@ -166,6 +166,7 @@ function ScenEdit_DeleteMine(params) end
 ---@field decayRate number Decay rate coefficient for probability calculation
 ---@field power number Power factor for distance calculation
 ---@field baseCoefficient number Base coefficient for signal deviation
+---@field baseDistancePower number Distance exponent of the base signal deviation
 ---@field powerDivisor number Power divisor for signal deviation
 ---@field randomFactor number Random factor multiplier
 ---@field randomDivisor number Random divisor for deviation calculation
