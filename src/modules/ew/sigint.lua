@@ -149,8 +149,7 @@ local function isUnitEmitting(config, unit, emitter, enemySide)
   end
 
   local lastCoursePoint = unit.course[courseCount]
-  local isLeavingRL = not GameUtils.isInArea(enemySide, lastCoursePoint, emitter.operationalArea.RL[1].area) and
-      unit.speed > 0
+  local isLeavingRL = not GameUtils.isInArea(enemySide, lastCoursePoint, emitter.operationalArea.RL[1].area)
   return isLeavingRL, isLeavingRL and "Leaving real point" or "Within reload point"
 end
 
@@ -170,28 +169,15 @@ local function resolveUnit(emitter, enemySide)
   return GameApi.ScenEdit_GetUnit(emitter.name, enemySide)
 end
 
----Build undetected result object
----@return SBJ__SIGINTResult # Detection result with zeroed position
-local function buildUndetectedResult()
-  return {
-    longitude = 0,
-    latitude = 0,
-    isDetected = false,
-    confidence = 0,
-    timestamp = GameApi.ScenEdit_CurrentTime()
-  }
-end
-
 ---Attempt SIGINT detection against an enemy unit using all airborne recon aircraft
 ---@param sigintState SBJ__SIGINTState
----@param enemyGUID string
+---@param enemy CMO__Unit
 ---@param isEmitting boolean
 ---@param config SBJ__SIGINTConfig
----@return SBJ__SIGINTResult # Detection result with position, confidence, and metadata
-local function rollDetection(sigintState, enemyGUID, isEmitting, config)
-  local enemy = GameApi.ScenEdit_GetUnit(enemyGUID)
-  if not enemy then
-    return buildUndetectedResult()
+---@return SBJ__SIGINTResult|nil # Triangulated fix, or nil when no aircraft picked the unit up
+local function rollDetection(sigintState, enemy, isEmitting, config)
+  if not isEmitting then
+    return nil
   end
 
   for _, ctx in pairs(sigintState.reconAircraft) do
@@ -207,7 +193,7 @@ local function rollDetection(sigintState, enemyGUID, isEmitting, config)
 
     local detectionProbability = calculateDetectionProbability(distance, config)
 
-    if math.random() < detectionProbability and isEmitting then
+    if math.random() < detectionProbability then
       local deviation = calculateSignalDeviation(distance, config)
       local pos = GameApi.World_GetPointFromBearing({
         latitude = enemy.latitude,
@@ -223,9 +209,7 @@ local function rollDetection(sigintState, enemyGUID, isEmitting, config)
       return {
         longitude = pos.longitude,
         latitude = pos.latitude,
-        isDetected = true,
         confidence = detectionProbability,
-        detectorId = ctx.guid,
         timestamp = GameApi.ScenEdit_CurrentTime()
       }
     end
@@ -233,7 +217,7 @@ local function rollDetection(sigintState, enemyGUID, isEmitting, config)
     ::continue::
   end
 
-  return buildUndetectedResult()
+  return nil
 end
 
 ---Show detection notification on the map
@@ -380,77 +364,8 @@ end
 -- Public API
 -- ============================================================================
 
----Enhanced SIGINT detection handler
----Monitors the enemy emitters, consolidating results and log output
----@param config SBJ__Config
----@param saveData SBJ__SaveData
----@param sideName string
----@param isShown boolean
----@return table<string, SBJ__SIGINTResult> # Detection results by unit GUID
-local function collectSigint(config, saveData, sideName, isShown)
-  local sideConfig = GameUtils.getCachedSideConfig(sideName)
-  local sigintState = PersistentState.sigint(saveData, sideName)
-  local sigintConfig = config[sideConfig.field].sigint
-  local emitters = collectEmitters(config, saveData, sideName)
-  local enemySide = sideConfig.enemySide
-
-  local maxCount = sigintConfig.maxCount
-
-  local resultMap = {}
-  local report = LogFormat.report(constants.TAGS.SIGINT, "side=" .. sideName, "Collect SIGINT")
-  local totalProcessed = 0
-  local totalDetected = 0
-  local totalUnits = #emitters
-
-  for _, emitter in ipairs(emitters) do
-    local ctxName = emitter.name or emitter.guid or "?"
-
-    -- Resolve actual unit
-    local actualUnit = resolveUnit(emitter, enemySide)
-    if not actualUnit then
-      report.add(SIGINT_RESULT_TAGS[DETECTION_STATUS.NOT_FOUND], { unit = ctxName, reason = "unit_not_found" })
-      goto continue
-    end
-
-    -- Skip some units randomly for performance
-    if math.random() <= sigintConfig.detectionSkipProbability then
-      report.add(SIGINT_RESULT_TAGS[DETECTION_STATUS.SKIPPED], { unit = ctxName, reason = "random_skip" })
-      goto continue
-    end
-
-    totalProcessed = totalProcessed + 1
-
-    local isEmitting, emissionReason = isUnitEmitting(config, actualUnit, emitter, enemySide)
-
-    -- Perform SIGINT detection
-    local result = rollDetection(sigintState, actualUnit.guid, isEmitting, sigintConfig)
-    resultMap[actualUnit.guid] = result
-
-    if result.isDetected then
-      totalDetected = totalDetected + 1
-      local status = updateTransmissionData(sigintState, emitter, { unit = actualUnit, result = result }, maxCount)
-      report.add(SIGINT_RESULT_TAGS[status], { unit = ctxName, result = status })
-
-      if isShown then
-        createDetectionNotification(result, emitter.msg, sigintConfig)
-      end
-    else
-      local status = processUndetected(sigintState, actualUnit, maxCount)
-      report.add(SIGINT_RESULT_TAGS[status], {
-        unit = ctxName,
-        result = status,
-        reason = emissionReason or "unknown"
-      })
-    end
-
-    ::continue::
-  end
-
-  report.emit({ processed = totalProcessed, units = totalUnits, detections = totalDetected })
-  return resultMap
-end
-
 ---Collect SIGINT for a collecting side when its SIGINT is enabled
+---Rolls each enemy emitter against the side's recon aircraft and logs one report
 ---@param config SBJ__Config
 ---@param saveData SBJ__SaveData
 ---@param sideName string
@@ -460,7 +375,48 @@ function Sigint.processSide(config, saveData, sideName)
     return
   end
 
-  collectSigint(config, saveData, sideName, true)
+  local sideConfig = GameUtils.getCachedSideConfig(sideName)
+  local sigintConfig = config[sideConfig.field].sigint
+  local emitters = collectEmitters(config, saveData, sideName)
+  local enemySide = sideConfig.enemySide
+  local maxCount = sigintConfig.maxCount
+
+  local report = LogFormat.report(constants.TAGS.SIGINT, "side=" .. sideName, "Collect SIGINT")
+  local totalProcessed = 0
+  local totalDetected = 0
+
+  for _, emitter in ipairs(emitters) do
+    local actualUnit = resolveUnit(emitter, enemySide)
+    if not actualUnit then
+      report.add(SIGINT_RESULT_TAGS[DETECTION_STATUS.NOT_FOUND], { unit = emitter.name, reason = "unit_not_found" })
+      goto continue
+    end
+
+    -- Skip some units randomly for performance
+    if math.random() <= sigintConfig.detectionSkipProbability then
+      report.add(SIGINT_RESULT_TAGS[DETECTION_STATUS.SKIPPED], { unit = emitter.name, reason = "random_skip" })
+      goto continue
+    end
+
+    totalProcessed = totalProcessed + 1
+
+    local isEmitting, emissionReason = isUnitEmitting(config, actualUnit, emitter, enemySide)
+    local result = rollDetection(sigintState, actualUnit, isEmitting, sigintConfig)
+
+    if result then
+      totalDetected = totalDetected + 1
+      local status = updateTransmissionData(sigintState, emitter, { unit = actualUnit, result = result }, maxCount)
+      report.add(SIGINT_RESULT_TAGS[status], { unit = emitter.name, result = status })
+      createDetectionNotification(result, emitter.msg, sigintConfig)
+    else
+      local status = processUndetected(sigintState, actualUnit, maxCount)
+      report.add(SIGINT_RESULT_TAGS[status], { unit = emitter.name, result = status, reason = emissionReason })
+    end
+
+    ::continue::
+  end
+
+  report.emit({ processed = totalProcessed, units = #emitters, detections = totalDetected })
 end
 
 ---Initialize reconnaissance aircraft states for SIGINT operations

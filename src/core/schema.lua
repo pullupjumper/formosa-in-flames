@@ -2035,13 +2035,11 @@ function ScenEdit_DeleteMine(params) end
 ---GNSS jammer state extending descriptor with runtime state
 ---@class SBJ__GNSSJammerState: SBJ__GNSSJammerDescriptor
 
----Enhanced SIGINT detection result with confidence and metadata
+---A SIGINT fix on a detected emitter
 ---@class SBJ__SIGINTResult: table
 ---@field longitude number Detected longitude coordinate
 ---@field latitude number Detected latitude coordinate
----@field isDetected boolean Whether signal is detected
 ---@field confidence number Detection confidence level (0-1)
----@field detectorId? string ID of detecting unit
 ---@field timestamp number Detection timestamp
 
 ---Radio transmission state data structure
