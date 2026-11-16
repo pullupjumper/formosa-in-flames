@@ -592,6 +592,19 @@ describe("Sigint", function()
         assert.stub(setUnitStub).was.called_with({ guid = "C2-AUTO-001", autodetectable = true })
       end)
 
+      -- Positive: a unit already above maxCount stays autodetectable without toggling it off and on
+      it("should keep an autodetectable unit autodetectable without calling SetUnit", function()
+        local setUnitStub = stubC2Hit(makeUnit({ guid = "C2-KEEP-001", dbid = constants.PLATFORMS.C2 }))
+        sigintState.transmissions["C2-KEEP-001"] = makeTransmission({
+          guid = "C2-KEEP-001", currentDetectionLevel = 5, detectionCount = 5, autodetectable = true,
+        })
+
+        runRed({ ["C2-KEEP-001"] = makeC2State({ guid = "C2-KEEP-001" }) })
+
+        assert.is_true(sigintState.transmissions["C2-KEEP-001"].autodetectable)
+        assert.stub(setUnitStub).was_not.called()
+      end)
+
       -- Positive: should update group members' autodetectable when unit has group
       it("should update group members autodetectable state when unit has group", function()
         local setUnitStub = stubC2Hit(makeUnit({

@@ -272,12 +272,11 @@ local function updateTransmissionData(sigintState, emitter, hit, maxCount)
   local transmission = sigintState.transmissions[unit.guid]
 
   if not transmission then
-    local unitType = resolveUnitType(emitter.name)
     transmission = {
       name = emitter.name,
       guid = unit.guid,
       msg = emitter.msg,
-      type = unitType,
+      type = resolveUnitType(emitter.name),
       latitude = result.latitude,
       longitude = result.longitude,
       contacts = {},
@@ -286,7 +285,7 @@ local function updateTransmissionData(sigintState, emitter, hit, maxCount)
       firstDetected = result.timestamp,
       lastDetected = result.timestamp,
       detectionCount = 0,
-      confidence = result.confidence
+      confidence = 0,
     }
     sigintState.transmissions[unit.guid] = transmission
   end
@@ -298,18 +297,15 @@ local function updateTransmissionData(sigintState, emitter, hit, maxCount)
   transmission.confidence = math.max(transmission.confidence, result.confidence)
   transmission.currentDetectionLevel = transmission.currentDetectionLevel + 1
 
-  if transmission.autodetectable then
-    updateAutodetectableState(unit, false)
-    transmission.autodetectable = false
+  local isAutodetectable = transmission.currentDetectionLevel > maxCount
+  if isAutodetectable ~= transmission.autodetectable then
+    updateAutodetectableState(unit, isAutodetectable)
+    transmission.autodetectable = isAutodetectable
   end
 
-  -- Check if should become autodetectable
-  if transmission.currentDetectionLevel > maxCount and not transmission.autodetectable then
-    updateAutodetectableState(unit, true)
-    transmission.autodetectable = true
+  if isAutodetectable then
     return DETECTION_STATUS.AUTO_ENABLED
   end
-
   return DETECTION_STATUS.DETECTED
 end
 
