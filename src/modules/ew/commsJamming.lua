@@ -322,6 +322,7 @@ local function processJammingCycle(commsJammingConfig, jammers, unitStateMap)
         fields = {
           jammer = jammer.name,
           target = entry.unitState.name,
+          guid = entry.unitState.guid,
           distanceNm = math.floor(entry.distance),
           result = result
         }
@@ -416,7 +417,8 @@ function CommsJamming.process(config, saveData)
     targets = targetCount,
     aircraft = aircraftProcessed,
     attempts = #jammingResults,
-    rtb = aircraftRTB
+    rtb = aircraftRTB,
+    time = GameApi.ScenEdit_CurrentTime(),
   })
 end
 

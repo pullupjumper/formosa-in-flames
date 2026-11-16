@@ -624,6 +624,7 @@ describe("CommsJamming", function()
           return 100
         end)
         stub(GameApi, "ScenEdit_SetUnit")
+        stub(GameApi, "ScenEdit_CurrentTime").returns(1700000000)
         stub(math, "random").invokes(makeRandomFn())
 
         runCommsJamming(config, jammingState)
@@ -638,6 +639,8 @@ describe("CommsJamming", function()
         assert.are.equal(2, processedCount)
         local summary = LogRows.parse(logStub.calls[1].vals[2])
         assert.are.equal("2", summary.header.attempts)
+        assert.are.equal("1700000000", summary.header.time)
+        assert.are.same({ "SAM-001", "SAM-002" }, { summary.rows[1].fields.guid, summary.rows[2].fields.guid })
       end)
 
       -- Negative: skips units when Tool_Range returns nil
