@@ -417,19 +417,16 @@ end
 
 ---Initialize reconnaissance aircraft states for SIGINT operations
 ---Scans all aircraft units for the specified side and registers RC-135V and Y-9DZ reconnaissance aircraft
----@param config SBJ__Config
 ---@param saveData SBJ__SaveData
 ---@param sideName string
 ---@return number # Number of reconnaissance aircraft initialized
-function Sigint.initSide(config, saveData, sideName)
+function Sigint.initSide(saveData, sideName)
   local sigintState = PersistentState.sigint(saveData, sideName)
-  local aircraftDefaults = config.red.commsJamming.aircraftDefaults
-  local filteredUnits = GameApi.VP_GetSide({ side = sideName }):unitsBy(constants.UNIT_TYPES.AIRCRAFT)
-
   if not sigintState.enabled then
     return 0
   end
 
+  local filteredUnits = GameApi.VP_GetSide({ side = sideName }):unitsBy(constants.UNIT_TYPES.AIRCRAFT)
   if not filteredUnits then
     Logger.warn(LogFormat.line("WARN", { side = sideName, reason = "no_aircraft_units" }))
     return 0
@@ -438,17 +435,8 @@ function Sigint.initSide(config, saveData, sideName)
   local initializedCount = 0
   for _, u in ipairs(filteredUnits) do
     local unit = GameApi.ScenEdit_GetUnit(u.guid)
-
-    if unit and unit.type == "Aircraft" and
-        (unit.dbid == constants.PLATFORMS.RC135V or unit.dbid == constants.PLATFORMS.Y9DZ) then
-      sigintState.reconAircraft[unit.guid] = {
-        guid = unit.guid,
-        OODA = unit.OODA,
-        commsLevel = aircraftDefaults.commsLevel,
-        commsBase = aircraftDefaults.commsBase,
-        commsThreshold = aircraftDefaults.commsThreshold,
-        outofcomms = aircraftDefaults.outOfComms,
-      }
+    if unit and (unit.dbid == constants.PLATFORMS.RC135V or unit.dbid == constants.PLATFORMS.Y9DZ) then
+      sigintState.reconAircraft[unit.guid] = { guid = unit.guid }
       initializedCount = initializedCount + 1
     end
   end

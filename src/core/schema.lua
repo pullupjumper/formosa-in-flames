@@ -2062,7 +2062,7 @@ function ScenEdit_DeleteMine(params) end
 ---SIGINT state managing all transmission tracking
 ---@class SBJ__SIGINTState: table
 ---@field transmissions table<string, SBJ__RadioTransmissionState> Radio transmission states indexed by GUID
----@field reconAircraft table<string, SBJ__AircraftState> Recon aircraft state data structure indexed by GUID
+---@field reconAircraft table<string, { guid: string }> Recon aircraft indexed by GUID
 ---@field enabled boolean Whether SIGINT is activated
 
 ---Communications jamming state managing electronic warfare jamming operations

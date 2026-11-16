@@ -93,14 +93,7 @@ describe("Sigint", function()
     local ctx = {
       transmissions = {},
       reconAircraft = {
-        ["RECON-001"] = {
-          guid = "RECON-001",
-          OODA = { evasion = 10, targeting = 10, detection = 10 },
-          commsLevel = 40,
-          commsBase = 40,
-          commsThreshold = 30,
-          outofcomms = 0,
-        },
+        ["RECON-001"] = { guid = "RECON-001" },
       },
       enabled = true,
     }
@@ -715,11 +708,9 @@ describe("Sigint", function()
         return nil
       end)
 
-      local count = Sigint.initSide(config, makeSaveData("US", sigintState), "US")
+      local count = Sigint.initSide(makeSaveData("US", sigintState), "US")
       assert.are.equal(1, count)
-      assert.is_not_nil(sigintState.reconAircraft["RC135-001"])
-      assert.are.equal("RC135-001", sigintState.reconAircraft["RC135-001"].guid)
-      assert.are.equal(40, sigintState.reconAircraft["RC135-001"].commsLevel)
+      assert.are.same({ guid = "RC135-001" }, sigintState.reconAircraft["RC135-001"])
     end)
 
     -- Positive: should register Y-9DZ aircraft as recon aircraft
@@ -744,7 +735,7 @@ describe("Sigint", function()
         return nil
       end)
 
-      local count = Sigint.initSide(config, makeSaveData("China", sigintState), "China")
+      local count = Sigint.initSide(makeSaveData("China", sigintState), "China")
       assert.are.equal(1, count)
       assert.is_not_nil(sigintState.reconAircraft["Y9DZ-001"])
     end)
@@ -778,7 +769,7 @@ describe("Sigint", function()
         return nil
       end)
 
-      local count = Sigint.initSide(config, makeSaveData("China", sigintState), "China")
+      local count = Sigint.initSide(makeSaveData("China", sigintState), "China")
       assert.are.equal(2, count)
       assert.is_not_nil(sigintState.reconAircraft["RC135-002"])
       assert.is_not_nil(sigintState.reconAircraft["Y9DZ-002"])
@@ -806,35 +797,19 @@ describe("Sigint", function()
         return nil
       end)
 
-      local count = Sigint.initSide(config, makeSaveData("China", sigintState), "China")
+      local count = Sigint.initSide(makeSaveData("China", sigintState), "China")
       assert.are.equal(0, count)
       assert.is_nil(sigintState.reconAircraft["J20-001"])
     end)
 
-    -- Negative: should not register non-Aircraft type units
-    it("should not register units that are not Aircraft type", function()
-      local sigintState = makeSigintState({ reconAircraft = {} })
-      local facility = makeUnit({
-        guid = "FAC-001",
-        name = "RC-135V Facility",
-        dbid = constants.PLATFORMS.RC135V,
-        type = "Facility",
-      })
+    -- Negative: a disabled side does not scan its aircraft
+    it("should return 0 without scanning aircraft when SIGINT is disabled", function()
+      local sigintState = makeSigintState({ reconAircraft = {}, enabled = false })
+      local getSideStub = stub(GameApi, "VP_GetSide")
 
-      local mockSide = {
-        unitsBy = function(_, unitType)
-          return { { guid = "FAC-001" } }
-        end,
-      }
-
-      stub(GameApi, "VP_GetSide").returns(mockSide)
-      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
-        if guid == "FAC-001" then return facility end
-        return nil
-      end)
-
-      local count = Sigint.initSide(config, makeSaveData("US", sigintState), "US")
+      local count = Sigint.initSide(makeSaveData("US", sigintState), "US")
       assert.are.equal(0, count)
+      assert.stub(getSideStub).was_not.called()
     end)
 
     -- Negative: should return 0 when no aircraft found for side
@@ -849,7 +824,7 @@ describe("Sigint", function()
 
       stub(GameApi, "VP_GetSide").returns(mockSide)
 
-      local count = Sigint.initSide(config, makeSaveData("US", sigintState), "US")
+      local count = Sigint.initSide(makeSaveData("US", sigintState), "US")
       assert.are.equal(0, count)
       assert.stub(warnStub).was.called(1)
     end)
@@ -867,36 +842,8 @@ describe("Sigint", function()
       stub(GameApi, "VP_GetSide").returns(mockSide)
       stub(GameApi, "ScenEdit_GetUnit").returns(nil)
 
-      local count = Sigint.initSide(config, makeSaveData("US", sigintState), "US")
+      local count = Sigint.initSide(makeSaveData("US", sigintState), "US")
       assert.are.equal(0, count)
-    end)
-
-    -- Positive: should initialize OODA from unit
-    it("should store OODA data from unit in recon aircraft context", function()
-      local sigintState = makeSigintState({ reconAircraft = {} })
-      local oodaData = { evasion = 5, targeting = 15, detection = 20 }
-      local rc135v = makeUnit({
-        guid = "RC135-OODA",
-        name = "RC-135V",
-        dbid = constants.PLATFORMS.RC135V,
-        type = "Aircraft",
-        OODA = oodaData,
-      })
-
-      local mockSide = {
-        unitsBy = function(_, unitType)
-          return { { guid = "RC135-OODA" } }
-        end,
-      }
-
-      stub(GameApi, "VP_GetSide").returns(mockSide)
-      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
-        if guid == "RC135-OODA" then return rc135v end
-        return nil
-      end)
-
-      Sigint.initSide(config, makeSaveData("US", sigintState), "US")
-      assert.are.same(oodaData, sigintState.reconAircraft["RC135-OODA"].OODA)
     end)
   end)
 end)
