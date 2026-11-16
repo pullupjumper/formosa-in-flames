@@ -157,13 +157,13 @@ local function rollDetection(sigintState, enemy, isEmitting, config)
     return nil
   end
 
-  for _, ctx in pairs(sigintState.reconAircraft) do
-    local actualReconAC = GameApi.ScenEdit_GetUnit(ctx.guid)
+  for reconGuid in pairs(sigintState.reconAircraft) do
+    local actualReconAC = GameApi.ScenEdit_GetUnit(reconGuid)
     if not actualReconAC or actualReconAC.condition ~= constants.UNIT_CONDITIONS.AIRBORNE then
       goto continue
     end
 
-    local distance = GameApi.Tool_Range(enemy.guid, ctx.guid)
+    local distance = GameApi.Tool_Range(enemy.guid, reconGuid)
     if not distance then
       goto continue
     end
