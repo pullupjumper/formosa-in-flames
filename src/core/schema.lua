@@ -2117,6 +2117,7 @@ function ScenEdit_DeleteMine(params) end
 
 ---A unit SIGINT listens to: a battery's launcher or a C2 node
 ---@class SBJ__SigintEmitter: table
+---@field kind "C2"|"mobile" C2 nodes always emit; also the transmission type
 ---@field name string Unit name; a launcher is looked up by it
 ---@field msg string Message shown when the unit is detected
 ---@field guid? string C2 nodes only; a C2 node is looked up by it

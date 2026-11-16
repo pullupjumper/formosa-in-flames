@@ -959,8 +959,8 @@ describe("MissileSystem", function()
       local emitters = MissileSystem.buildSigintEmitters(config, saveData, constants.SIDES.BLUE, { "glcm", "srbm" })
 
       assert.are.same({
-        { name = "FU2", msg = "GLCM radio", operationalArea = glcmArea },
-        { name = "FU1", msg = "SRBM radio", operationalArea = srbmArea },
+        { kind = "mobile", name = "FU2", msg = "GLCM radio", operationalArea = glcmArea },
+        { kind = "mobile", name = "FU1", msg = "SRBM radio", operationalArea = srbmArea },
       }, emitters)
     end)
 

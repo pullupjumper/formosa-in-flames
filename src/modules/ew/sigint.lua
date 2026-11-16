@@ -98,38 +98,15 @@ end
 -- Emission Status Check
 -- ============================================================================
 
----Classify unit type based on context name
----@param unitStateName string
----@return string # UNIT_TYPE enum value
-local function resolveUnitType(unitStateName)
-  if string.find(unitStateName, "ROCC") or string.find(unitStateName, "TAAOC") then
-    return UNIT_TYPE.C2
-  end
-  return UNIT_TYPE.MOBILE
-end
-
 ---Check if unit is emitting signal with enhanced logic
----@param config SBJ__Config
 ---@param unit CMO__Unit
----@param emitter SBJ__SigintEmitter Battery units check movement, C2 units always emit
+---@param emitter SBJ__SigintEmitter C2 nodes always emit; launchers emit while leaving their RL zone
 ---@param enemySide string
 ---@return boolean isEmitting Whether unit is emitting signal
 ---@return string reason Reason for emission status
-local function isUnitEmitting(config, unit, emitter, enemySide)
-  -- Check for specific platform types that always emit
-  if unit.dbid == constants.PLATFORMS.C2 then
+local function isUnitEmitting(unit, emitter, enemySide)
+  if emitter.kind == UNIT_TYPE.C2 then
     return true, "C2 (always emitting)"
-  end
-
-  if unit.dbid == constants.PLATFORMS.BUNKER_SECTOR_CONTROL_STATION then
-    return true, "Control station (always emitting)"
-  end
-
-  -- Check for C2 facilities (always emit, no movement check needed as they are fixed buildings)
-  for _, dbid in ipairs(config.red.iads.c2FacilityDBIDs) do
-    if unit.dbid == dbid then
-      return true, "C2 facility (always emitting)"
-    end
   end
 
   -- For mobile Battery units: check movement status
@@ -276,7 +253,7 @@ local function updateTransmissionData(sigintState, emitter, hit, maxCount)
       name = emitter.name,
       guid = unit.guid,
       msg = emitter.msg,
-      type = resolveUnitType(emitter.name),
+      type = emitter.kind,
       latitude = result.latitude,
       longitude = result.longitude,
       contacts = {},
@@ -345,10 +322,9 @@ local function collectEmitters(config, saveData, collectorSide)
   local targets = SIGINT_TARGETS[collectorSide]
   local emitters = MissileSystem.buildSigintEmitters(config, saveData, targets.side, targets.systems)
   local iadsState = PersistentState.iads(saveData, targets.side)
-
   for _, node in ipairs(targets.iadsNodes) do
     for _, c2State in pairs(iadsState[node]) do
-      table.insert(emitters, c2State)
+      table.insert(emitters, { kind = UNIT_TYPE.C2, name = c2State.name, guid = c2State.guid, msg = c2State.msg })
     end
   end
 
@@ -396,7 +372,7 @@ function Sigint.processSide(config, saveData, sideName)
 
     totalProcessed = totalProcessed + 1
 
-    local isEmitting, emissionReason = isUnitEmitting(config, actualUnit, emitter, enemySide)
+    local isEmitting, emissionReason = isUnitEmitting(actualUnit, emitter, enemySide)
     local result = rollDetection(sigintState, actualUnit, isEmitting, sigintConfig)
 
     if result then

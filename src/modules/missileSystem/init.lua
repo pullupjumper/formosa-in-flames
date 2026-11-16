@@ -330,7 +330,9 @@ function MissileSystem.buildSigintEmitters(config, saveData, sideName, missileSy
     for name, launcherState in pairs(groundState.missileSystemTypes[missileSystemType].launchers) do
       local descriptor = descriptorMap[name]
       if descriptor then
-        table.insert(emitters, { name = name, msg = descriptor.msg, operationalArea = launcherState.operationalArea })
+        table.insert(emitters, {
+          kind = "mobile", name = name, msg = descriptor.msg, operationalArea = launcherState.operationalArea,
+        })
       end
     end
   end

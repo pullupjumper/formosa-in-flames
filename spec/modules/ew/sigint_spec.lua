@@ -54,6 +54,7 @@ describe("Sigint", function()
   ---@return table
   local function makeLauncherEmitter(overrides)
     local ctx = {
+      kind = "mobile",
       name = "TEL Battery Alpha",
       msg = "TEL Alpha detected",
       operationalArea = {
@@ -107,13 +108,7 @@ describe("Sigint", function()
   ---@param overrides? table
   ---@return table
   local function makeConfig(overrides)
-    local cfg = {
-      red = {
-        iads = {
-          c2FacilityDBIDs = { 3730, 177 },
-        },
-      },
-    }
+    local cfg = { red = {} }
     if overrides then
       for k, v in pairs(overrides) do cfg[k] = v end
     end
@@ -317,28 +312,16 @@ describe("Sigint", function()
         assert.are.equal(121.01, transmission.longitude)
       end)
 
-      -- Positive: should detect bunker sector control station (always emitting)
-      it("should record a bunker sector control station that is always emitting", function()
-        stubUnits({ makeUnit({ guid = "BUNKER-001", dbid = constants.PLATFORMS.BUNKER_SECTOR_CONTROL_STATION }) })
-        stubRange(40)
-        stubFix()
-        stubLowRandom()
-
-        runRed({ ["BUNKER-001"] = makeC2State({ guid = "BUNKER-001", name = "TAAOC Bravo" }) })
-
-        assert.is_not_nil(sigintState.transmissions["BUNKER-001"])
-      end)
-
-      -- Positive: should detect C2 facility unit defined in c2FacilityDBIDs
-      it("should record a C2 facility unit defined in iads c2FacilityDBIDs", function()
-        stubUnits({ makeUnit({ guid = "C2F-001", dbid = 3730 }) })
+      -- Positive: a C2 node emits whatever platform it sits on
+      it("should record a C2 node on a platform outside the C2 facility list", function()
+        stubUnits({ makeUnit({ guid = "C2-ODD-001", dbid = 1000 }) })
         stubRange(30)
         stubFix()
         stubLowRandom()
 
-        runRed({ ["C2F-001"] = makeC2State({ guid = "C2F-001", name = "ROCC Bravo" }) })
+        runRed({ ["C2-ODD-001"] = makeC2State({ guid = "C2-ODD-001" }) })
 
-        assert.is_not_nil(sigintState.transmissions["C2F-001"])
+        assert.is_not_nil(sigintState.transmissions["C2-ODD-001"])
       end)
 
       -- Positive: should detect mobile unit that is leaving restricted area
@@ -623,6 +606,20 @@ describe("Sigint", function()
         runRed({ ["TAAOC-001"] = makeC2State({ guid = "TAAOC-001", name = "TAAOC Echo" }) })
 
         assert.are.equal("C2", sigintState.transmissions["TAAOC-001"].type)
+      end)
+
+      -- Positive: China's C2 facilities heard by the US are C2 nodes, whatever their name
+      it("should classify a China C2 facility as C2 type for the US collector", function()
+        local usSigint = makeSigintState()
+        cfg.ally = { sigint = makeSigintConfig() }
+        saveData.ally = { sigint = usSigint }
+        saveData.red.iads = { c2 = { F = makeC2State({ guid = "C2F-US-001", name = "Suspected C2 Facility#1/West" }) } }
+        stubC2Hit(makeUnit({ guid = "C2F-US-001", dbid = 319 }))
+        stub(MissileSystem, "buildSigintEmitters").returns({})
+
+        Sigint.processSide(cfg, saveData, "US")
+
+        assert.are.equal("C2", usSigint.transmissions["C2F-US-001"].type)
       end)
 
       -- Positive: everything else is a mobile emitter
