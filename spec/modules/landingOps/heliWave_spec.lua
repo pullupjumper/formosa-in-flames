@@ -255,6 +255,18 @@ describe("HeliWave", function()
       assert.is_true(launchAt < 5588)
     end)
 
+    it("should log the schedule with whole seconds", function()
+      addFleet(8, 4)
+      stubBoatArrival.invokes(function() return 5588.6 end)
+
+      HeliWave.schedule(buildCtx(1000), buildZone(), buildZoneState())
+
+      local text = stubLog.calls[#stubLog.calls].vals[2]
+      assert.truthy(text:find("boatArrivalIn=4589", 1, true))
+      assert.truthy(text:find("flightSec=%d+ "))
+      assert.truthy(text:find("launchIn=%d+ "))
+    end)
+
     it("should create one CAS mission over the zone's CAS area", function()
       addFleet(8, 4)
 

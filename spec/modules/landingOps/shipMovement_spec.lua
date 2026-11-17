@@ -213,6 +213,24 @@ describe("ShipMovement", function()
       assert.stub(logStub).was.called(1)
     end)
 
+    it("should count ships without a row in the header instead of logging a row each", function()
+      local shipRowMap = buildShipRowMap()
+      local units = {
+        ["SHIP-001"] = buildUnit({ guid = "SHIP-001", dbid = constants.PLATFORMS.TYPE_075, inArea = function() return true end }),
+        ["SHIP-002"] = buildUnit({ guid = "SHIP-002", dbid = 999999, inArea = function() return true end }),
+        ["SHIP-003"] = buildUnit({ guid = "SHIP-003", dbid = 999999, inArea = function() return true end }),
+      }
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid) return units[guid] end)
+
+      local config = buildAmphibOpsConfig()
+      ShipMovement.moveToHoldingAreas(config.zones[1], buildCalculationResult(shipRowMap),
+        { { guid = "SHIP-001", name = "SHIP-001" }, { guid = "SHIP-002", name = "SHIP-002" }, { guid = "SHIP-003", name = "SHIP-003" } }, config)
+
+      local text = logStub.calls[1].vals[2]
+      assert.truthy(string.find(text, "unmatched=2", 1, true))
+      assert.is_nil(string.find(text, "reason=unmatched", 1, true))
+    end)
+
     it("should move a Type 071 ship to LPD area location when index is within range", function()
       local shipRowMap = buildShipRowMap()
       local targetLocation = shipRowMap.type071.locations[1]

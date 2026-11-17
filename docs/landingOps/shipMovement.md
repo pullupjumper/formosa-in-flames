@@ -37,7 +37,7 @@ SAG（水面行動群）護航編隊另外處理，以驅逐艦為中心、護�
 
 ### 為什麼要比對兩次（DBID、再名稱）？
 
-Ferry、RORO、Barge 三者在 `SHIP_ROWS` 裡有的共用同一個 DBID（Ferry 與 RORO 都是 `PLATFORMS.FERRY`），只能靠單位名稱分辨。`findShipRowKey` 先找沒有 `name` 欄位的列（DBID 比對），沒中再找有 `name` 的列，所以名稱列不會搶走一般艦的 DBID。都沒中就 SKIP（`reason=unmatched`），例如拖船。
+Ferry、RORO、Barge 三者在 `SHIP_ROWS` 裡有的共用同一個 DBID（Ferry 與 RORO 都是 `PLATFORMS.FERRY`），只能靠單位名稱分辨。`findShipRowKey` 先找沒有 `name` 欄位的列（DBID 比對），沒中再找有 `name` 的列，所以名稱列不會搶走一般艦的 DBID。都沒中就不動它，例如拖船；不記一列，只把數量累計到報告標題的 `unmatched=N`。
 
 ---
 
@@ -58,9 +58,8 @@ Ferry、RORO、Barge 三者在 `SHIP_ROWS` 裡有的共用同一個 DBID（Ferry
 `moveToHoldingAreas` 用單一 `LogFormat.report` 收集艦船與 SAG 兩段結果，回傳值由 `LogFormat.hasFailure(results)` 從結果推導，不另外維護旗標。回傳 `true` 表示命令全部發出，不代表艦已到位；到位判斷在 [amphibiousLogistics](amphibiousLogistics.md) 的 `getUnitsInHoldingAreas`。
 
 ```
-[shipMovement] operation=Taoyuan: Move to holding areas | total=4 ok=3 skip=1
+[shipMovement] operation=Taoyuan: Move to holding areas unmatched=1 | total=2 ok=2
   [OK]   ship="Type 075 #1" dbid=3556 dest=type075 index=1
-  [SKIP] ship=Tugboat dbid=1044 reason=unmatched
   [OK]   sag="SAG Alpha" action=course_set positioned=3 skipped=0
 ```
 

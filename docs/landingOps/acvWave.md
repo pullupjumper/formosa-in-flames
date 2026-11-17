@@ -60,6 +60,8 @@ flowchart TD
 
 ACV 的航線要走已掃出的通道：`buildACVRouter` 對每輛新生成的車呼叫 `RoutePlanner.reserveCourse`，同時用 `addACV` 登記，所以同一 tick 內後處理的船自然拿到較少額度。沒有可用通道時退回 `zone.landing.acv.destination` 並記 WARN。
 
+`Launch ACV` 報告的標題帶 `zone=` 與 `ship=`，每個 OK 列帶新車的 `guid`，以及排到通道時的 `beachLane` 與 `slot`（退回 destination 的車沒有這兩欄）。不再記經緯度。
+
 ---
 
 ## 氣墊船放行

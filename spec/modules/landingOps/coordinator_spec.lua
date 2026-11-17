@@ -22,9 +22,11 @@ describe("LandingOps Coordinator", function()
 
   ---@type luassert.spy
   local errorStub
+  ---@type luassert.spy
+  local logStub
 
   before_each(function()
-    stub(Logger, "log")
+    logStub = stub(Logger, "log")
     stub(Logger, "warn")
     errorStub = stub(Logger, "error")
   end)
@@ -388,6 +390,51 @@ describe("LandingOps Coordinator", function()
       assert.stub(stubStartObstacleClearing).was.called(1)
       assert.stub(stubLaunchHovercraft).was.called(1)
       assert.stub(stubScheduleHeliWave).was.called(1)
+    end)
+
+    ---@return string[]
+    local function phaseLines()
+      local lines = {}
+      for _, call in ipairs(logStub.calls) do
+        local text = call.vals[2]
+        if type(text) == "string" and text:find("scope=phase", 1, true) then
+          table.insert(lines, text)
+        end
+      end
+      return lines
+    end
+
+    it("should log one phase line per hop when a tick crosses several phases", function()
+      local config = buildConfig()
+      local landingState = buildLandingState()
+      local zoneState = landingState.amphibOps.zoneStates.Taoyuan
+      zoneState.phase = constants.AMPHIBIOUS_PHASES.MINE_CLEARING
+      fillFirstAcvWave(zoneState)
+      stubUpdateMineClearing.returns(true)
+      stubUpdateBoats.returns(true)
+      stubUpdateObstacleClearing.returns(true)
+
+      Coordinator.process(config, landingState,
+        { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
+
+      local lines = phaseLines()
+      assert.are.equal(3, #lines)
+      for _, field in ipairs({ "zone=Taoyuan", "from=MINE_CLEARING", "to=BOAT_ASSAULT", 'time="1970-01-01 00:16:40"' }) do
+        assert.truthy(lines[1]:find(field, 1, true))
+      end
+      assert.truthy(lines[2]:find("from=BOAT_ASSAULT", 1, true) and lines[2]:find("to=OBSTACLE_CLEARING", 1, true))
+      assert.truthy(lines[3]:find("from=OBSTACLE_CLEARING", 1, true) and lines[3]:find("to=ASSAULT_LANDING", 1, true))
+    end)
+
+    it("should log no phase line when the phase stays", function()
+      local landingState = buildLandingState()
+      landingState.amphibOps.zoneStates.Taoyuan.phase = constants.AMPHIBIOUS_PHASES.MOVING
+      stubCurrentTime.returns(AFTER_START)
+
+      Coordinator.process(buildConfig(), landingState,
+        { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
+
+      assert.are.equal(0, #phaseLines())
     end)
 
     it("should update the helicopter waves of every zone each tick", function()

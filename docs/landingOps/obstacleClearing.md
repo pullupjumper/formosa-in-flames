@@ -40,7 +40,7 @@ flowchart TD
 | 函式 | 說明 |
 |---|---|
 | `startObstacleClearing(amphibOps, zone, zoneState, currentTime)` | 鋪方塊並開始計時 |
-| `updateObstacleClearing(amphibOps, zoneState, currentTime)` | 時間到回 `true` |
+| `updateObstacleClearing(amphibOps, zone, zoneState, currentTime)` | 時間到回 `true` |
 
 ---
 

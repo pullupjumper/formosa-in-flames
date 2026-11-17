@@ -204,11 +204,12 @@ describe("AcvWave", function()
 
     ---Release a batch from a ship in a zone whose cap per type equals quota.
     ---Every lane course request returns course; no course means no lane has room
-    ---@param params {ship: table|nil, quota: table<string, integer>, num: integer, course?: table, debug?: table}
+    ---@param params {ship: table|nil, quota: table<string, integer>, num: integer, course?: table, beachLaneId?: string, slot?: integer, debug?: table}
     ---@return table|nil result
     ---@return table zoneState
     local function release(params)
-      stubReserveCourse.returns(params.course and { course = params.course } or nil)
+      stubReserveCourse.returns(params.course and
+        { course = params.course, beachLaneId = params.beachLaneId, slot = params.slot } or nil)
       local zone = {
         name = "ZoneAlpha",
         heading = 90,
@@ -259,6 +260,29 @@ describe("AcvWave", function()
       assert.stub(stubAddUnit).was.called(4)
       assert.stub(stubSetDoctrine).was.called(4)
       assert.stub(logStub).was.called()
+    end)
+
+    it("should log the zone, guid, beach lane and slot of each launched ACV without coordinates", function()
+      placeAt({ { latitude = 25.1, longitude = 121.1 } })
+      stubAddUnit.returns({ guid = "NEW-UNIT" })
+      stubSetDoctrine.returns(true)
+
+      release({
+        ship = buildCargoShip(1, 0),
+        quota = { zbd05 = 99, ztd05 = 99 },
+        course = { { latitude = 25.0, longitude = 121.0 } },
+        beachLaneId = "B2",
+        slot = 3,
+        num = 1,
+      })
+
+      local text = logStub.calls[1].vals[2]
+      assert.truthy(text:find("zone=ZoneAlpha", 1, true))
+      assert.truthy(text:find("guid=NEW-UNIT", 1, true))
+      assert.truthy(text:find("beachLane=B2", 1, true))
+      assert.truthy(text:find("slot=3", 1, true))
+      assert.is_nil(text:find("lat=", 1, true))
+      assert.is_nil(text:find("lon=", 1, true))
     end)
 
     it("should launch only ZTD vehicles when ZBD cargo is zero", function()

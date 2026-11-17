@@ -126,11 +126,11 @@ end
 ---@param unit CMO__Unit
 ---@param shipRowMap table<string, SBJ__ShipCalculationState>
 ---@param amphibOps SBJ__AmphibOpsConfig
----@return SBJ__LogResult # Deferred log result describing the outcome
+---@return SBJ__LogResult|nil # Deferred log result describing the outcome, nil when the ship has no row
 local function moveMatchingShip(unit, shipRowMap, amphibOps)
   local rowKey = findShipRowKey(unit)
   if not rowKey then
-    return { tag = "SKIP", fields = { ship = unit.name, dbid = unit.dbid, reason = "unmatched" } }
+    return nil
   end
 
   return moveToNextLocation(unit, shipRowMap[rowKey], rowKey, amphibOps)
@@ -356,11 +356,17 @@ function ShipMovement.moveToHoldingAreas(zone, calculationResult, filteredUnits,
   end
 
   local results = {}
+  local unmatched = 0
 
   for _, sideUnit in ipairs(filteredUnits) do
     local unit = GameApi.ScenEdit_GetUnit(sideUnit.guid)
     if unit and unit:inArea(zone.fleet.stagingArea) then
-      table.insert(results, moveMatchingShip(unit, shipRowMap, amphibOps))
+      local result = moveMatchingShip(unit, shipRowMap, amphibOps)
+      if result then
+        table.insert(results, result)
+      else
+        unmatched = unmatched + 1
+      end
     end
   end
 
@@ -370,7 +376,7 @@ function ShipMovement.moveToHoldingAreas(zone, calculationResult, filteredUnits,
 
   local report = LogFormat.report(constants.TAGS.SHIP_MOVEMENT, "operation=" .. zone.name, "Move to holding areas")
   report.addAll(results)
-  report.emit()
+  report.emit({ unmatched = unmatched > 0 and unmatched or nil })
 
   return not LogFormat.hasFailure(results)
 end

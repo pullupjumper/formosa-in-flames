@@ -63,6 +63,8 @@ flowchart TD
 
 step 之間**不互斥**：前一個 step 推進 phase 後，表中下一個 step 在同一 tick 立刻吻合並執行。這是刻意的，除錯快轉時（見 [debugFlow](debugFlow.md)）一個區可以在單一 tick 內從 `MOVING` 衝到 `BOAT_ASSAULT`。順序依賴表的排列，新增階段時要照作戰順序插入。
 
+每次 step 之後 phase 若變了，`processZones` 記一行 `[OK] scope=phase zone=… from=… to=… time=…`（tag `AMPHIBIOUS_ASSAULT`，`time` 為 tick 的模擬時間）。跨幾個階段就記幾行，這是階段轉換唯一的 log 出口，`landing-check.sh` 靠它檢查階段順序。
+
 ### 為什麼氣墊船的放出要等第一波車？
 
 氣墊船載的是重裝備，不能搶在兩棲車之前佔住通道。`stepHovercraft` 只在 `AcvWave.isFirstWaveFull` 成立後才呼叫 `launchHovercraft`；但 `updateHovercraft` 每 tick 都跑，因為已出發的船要持續追蹤到達。

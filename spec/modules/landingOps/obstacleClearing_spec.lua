@@ -10,8 +10,10 @@ local autoRevert = require("spec.support.autoRevert")
 describe("ObstacleClearing", function()
   autoRevert(before_each, after_each)
 
+  local logStub
+
   before_each(function()
-    stub(Logger, "log")
+    logStub = stub(Logger, "log")
     stub(Logger, "error")
   end)
 
@@ -76,7 +78,7 @@ describe("ObstacleClearing", function()
     local zoneState = buildZoneState()
     ObstacleClearing.startObstacleClearing(CONFIG, zone, zoneState, 1000)
 
-    assert.is_false(ObstacleClearing.updateObstacleClearing(CONFIG, zoneState, 1500))
+    assert.is_false(ObstacleClearing.updateObstacleClearing(CONFIG, zone, zoneState, 1500))
     assert.is_false(zoneState.lanes.waterLanes[1].beachLanes[1].isCleared)
   end)
 
@@ -84,7 +86,7 @@ describe("ObstacleClearing", function()
     local zoneState = buildZoneState()
     ObstacleClearing.startObstacleClearing(CONFIG, zone, zoneState, 1000)
 
-    local done = ObstacleClearing.updateObstacleClearing(CONFIG, zoneState, 1600)
+    local done = ObstacleClearing.updateObstacleClearing(CONFIG, zone, zoneState, 1600)
     local beachLanes = zoneState.lanes.waterLanes[1].beachLanes
 
     assert.is_true(done)
@@ -94,6 +96,18 @@ describe("ObstacleClearing", function()
     assert.are.equal(6, countState(zoneState.obstacle.cells, constants.OBSTACLE_CELL_STATES.CLEARED))
     local route = { beachLanes[1].shorePoint, beachLanes[1].endPoint }
     assert.is_true(LaneGeometry.isRouteClear(route, zoneState.obstacle.cells))
+  end)
+
+  it("should name the zone in the clearing report", function()
+    local zoneState = buildZoneState()
+    ObstacleClearing.startObstacleClearing(CONFIG, zone, zoneState, 1000)
+    logStub:clear()
+
+    ObstacleClearing.updateObstacleClearing(CONFIG, zone, zoneState, 1600)
+
+    local text = logStub.calls[1].vals[2]
+    assert.truthy(text:find("zone=Penghu: Clear obstacles", 1, true))
+    assert.truthy(text:find("beachLane=W1-B1", 1, true))
   end)
 
   it("should report that clearing started and tag the cells in front of a landed boat with its beach lane", function()
@@ -127,7 +141,7 @@ describe("ObstacleClearing", function()
     ObstacleClearing.startObstacleClearing(CONFIG, zone, zoneState, 1000)
     local config = { obstacle = CONFIG.obstacle, debug = { enabled = true } }
 
-    assert.is_true(ObstacleClearing.updateObstacleClearing(config, zoneState, 1000))
+    assert.is_true(ObstacleClearing.updateObstacleClearing(config, zone, zoneState, 1000))
     assert.is_true(zoneState.lanes.waterLanes[1].beachLanes[1].isCleared)
   end)
 end)

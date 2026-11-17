@@ -136,7 +136,7 @@ end
 
 ---@type SBJ__PhaseStep
 local function stepObstacleClearing(tickCtx, zone, zoneState)
-  if ObstacleClearing.updateObstacleClearing(tickCtx.config.red.amphibOps, zoneState, tickCtx.currentTime) then
+  if ObstacleClearing.updateObstacleClearing(tickCtx.config.red.amphibOps, zone, zoneState, tickCtx.currentTime) then
     zoneState.phase = constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING
   end
 end
@@ -205,6 +205,16 @@ local function processZones(tickCtx, zones)
     for _, entry in ipairs(PHASE_STEPS) do
       if zoneState.phase == entry.phase then
         entry.step(tickCtx, zone, zoneState)
+
+        if zoneState.phase ~= entry.phase then
+          Logger.log(constants.TAGS.AMPHIBIOUS_ASSAULT, LogFormat.line("OK", {
+            scope = "phase",
+            zone = zone.name,
+            from = entry.phase,
+            to = zoneState.phase,
+            time = os.date(constants.UTC_DATE_FORMAT, tickCtx.currentTime),
+          }))
+        end
       end
     end
 

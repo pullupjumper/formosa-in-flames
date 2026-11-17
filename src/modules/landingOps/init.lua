@@ -38,17 +38,19 @@ function LandingOps.process(config, saveData)
     return
   end
 
+  local currentTime = GameApi.ScenEdit_CurrentTime()
   local startTime = os.clock()
 
   Coordinator.process(config, PersistentState.landingOps(saveData), {
     contacts = contacts,
-    currentTime = GameApi.ScenEdit_CurrentTime(),
+    currentTime = currentTime,
     filteredShips = filteredShips
   })
 
   local endTime = os.clock()
-  Logger.log(constants.TAGS.SHIP_MOVEMENT, LogFormat.line("OK", {
+  Logger.log(constants.TAGS.AMPHIBIOUS_ASSAULT, LogFormat.line("OK", {
     scope = "landingOpsProcess",
+    time = os.date(constants.UTC_DATE_FORMAT, currentTime),
     elapsedSec = string.format("%.4f", endTime - startTime)
   }))
 end

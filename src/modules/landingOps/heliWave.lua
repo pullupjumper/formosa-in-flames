@@ -551,9 +551,9 @@ function HeliWave.schedule(tickCtx, zone, zoneState)
   Logger.log(constants.TAGS.AMPHIBIOUS_ASSAULT, LogFormat.line("OK", {
     scope = "heliWave",
     zone = zone.name,
-    boatArrivalIn = boatArrivalAt - currentTime,
-    flightSec = flightSec,
-    launchIn = zoneState.heliWave.transport.launchAt - currentTime,
+    boatArrivalIn = math.floor(boatArrivalAt - currentTime + 0.5),
+    flightSec = math.floor(flightSec + 0.5),
+    launchIn = math.floor(zoneState.heliWave.transport.launchAt - currentTime + 0.5),
   }))
 
   return true

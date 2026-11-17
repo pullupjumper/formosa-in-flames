@@ -132,7 +132,7 @@ end
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
----@return fun(unit: CMO__Unit, acvKey: string): CMO__Location[]|nil
+---@return fun(unit: CMO__Unit, acvKey: string): CMO__Location[]|nil, SBJ__RoutePlanResult|nil
 local function buildACVRouter(amphibOps, zone, zoneState)
   return function(unit, acvKey)
     AcvWave.addACV(zoneState, acvKey, unit.guid)
@@ -150,10 +150,10 @@ local function buildACVRouter(amphibOps, zone, zoneState)
 
     if DebugFlow.isLandingTeleport(amphibOps) then
       DebugFlow.teleport(unit.guid, plan.course[#plan.course])
-      return nil
+      return nil, plan
     end
 
-    return plan.course
+    return plan.course, plan
   end
 end
 
@@ -194,7 +194,7 @@ end
 
 ---@param acvType SBJ__AcvType
 ---@param location CMO__Location
----@param routeACV fun(unit: CMO__Unit, acvKey: string): CMO__Location[]
+---@param routeACV fun(unit: CMO__Unit, acvKey: string): CMO__Location[]|nil, SBJ__RoutePlanResult|nil
 ---@return SBJ__LogResult # Deferred log result describing the outcome
 local function createSingleACV(acvType, location, routeACV)
   local addedUnit = GameApi.ScenEdit_AddUnit({
@@ -216,21 +216,25 @@ local function createSingleACV(acvType, location, routeACV)
     return { tag = "FAIL", fields = { unit = acvType.name, reason = "set_doctrine_failed" } }
   end
 
-  addedUnit.throttle = "Full"
-  addedUnit.course = routeACV(addedUnit, acvType.key)
+  addedUnit.throttle = constants.THROTTLES.FULL
+  local course, plan = routeACV(addedUnit, acvType.key)
+  if course then
+    addedUnit.course = course
+  end
   return {
     tag = "OK",
     fields = {
       unit = acvType.name,
-      lat = string.format("%.4f", location.latitude),
-      lon = string.format("%.4f", location.longitude)
+      guid = addedUnit.guid,
+      beachLane = plan and plan.beachLaneId,
+      slot = plan and plan.slot,
     }
   }
 end
 
 ---@param allocations SBJ__AcvAllocation[]
 ---@param locations CMO__Location[]
----@param routeACV fun(unit: CMO__Unit, acvKey: string): CMO__Location[]
+---@param routeACV fun(unit: CMO__Unit, acvKey: string): CMO__Location[]|nil, SBJ__RoutePlanResult|nil
 ---@return integer|nil count ACVs launched, nil when a spawn failed
 ---@return SBJ__LogResult[] results Deferred log results in emission order
 local function createAllocatedACVs(allocations, locations, routeACV)
@@ -284,7 +288,9 @@ local function spawnACVs(params)
   local count, results = createAllocatedACVs(allocations, acvLocations, params.routeACV)
 
   local report = LogFormat.report(
-    constants.TAGS.AMPHIBIOUS_ASSAULT, "ship=" .. (ship.name or ship.guid), "Launch ACV")
+    constants.TAGS.AMPHIBIOUS_ASSAULT,
+    "zone=" .. params.zoneName .. " ship=" .. (ship.name or ship.guid),
+    "Launch ACV")
   report.addAll(results)
   report.emit()
 
@@ -311,6 +317,7 @@ end
 ---@return SBJ__LaunchACVResult|nil # nil when the ship is missing or destroyed
 function AcvWave.release(amphibOps, zone, zoneState, ship)
   return spawnACVs({
+    zoneName = zone.name,
     ship = ship,
     num = amphibOps.acvWave.launchBatchSize,
     bearing = zone.heading,

@@ -72,10 +72,11 @@ end
 
 ---Update obstacle clearing in a zone. After clearSec, clear the cells of each lane whose boat is alive and open those lanes
 ---@param amphibOps SBJ__AmphibOpsConfig
+---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
 ---@param currentTime number
 ---@return boolean # True once clearing has finished
-function ObstacleClearing.updateObstacleClearing(amphibOps, zoneState, currentTime)
+function ObstacleClearing.updateObstacleClearing(amphibOps, zone, zoneState, currentTime)
   local elapsed = currentTime - (zoneState.obstacleStartedAt or currentTime)
   local isFastForward = DebugFlow.isFastForward(amphibOps, constants.AMPHIBIOUS_PHASES.OBSTACLE_CLEARING)
   if not isFastForward and elapsed < amphibOps.obstacle.clearSec then
@@ -83,7 +84,7 @@ function ObstacleClearing.updateObstacleClearing(amphibOps, zoneState, currentTi
   end
 
   local cells = zoneState.obstacle and zoneState.obstacle.cells or {}
-  local report = LogFormat.report(constants.TAGS.AMPHIBIOUS_ASSAULT, "obstacle", "Clear obstacles")
+  local report = LogFormat.report(constants.TAGS.AMPHIBIOUS_ASSAULT, "zone=" .. zone.name, "Clear obstacles")
 
   forEachLandedLane(zoneState, function(beachLane)
     setLaneCells(cells, beachLane, constants.OBSTACLE_CELL_STATES.CLEARED)

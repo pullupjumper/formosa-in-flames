@@ -866,12 +866,13 @@ function ScenEdit_DeleteMine(params) end
 ---ACV deployment parameters for launching amphibious combat vehicles
 ---Input table for spawning ACVs in AcvWave
 ---@class SBJ__ACVDeploymentParams: table
+---@field zoneName string Zone the ACVs land in, for the launch log
 ---@field bearing number Deployment direction (degrees)
 ---@field distance number Deployment distance (nautical miles)
 ---@field ship CMO__Unit Parent landing ship
 ---@field num integer Maximum number of ACVs to deploy
 ---@field quota table<string, integer> Remaining quota per ACV type key (zbd05, ztd05)
----@field routeACV fun(unit: CMO__Unit, acvKey: string): CMO__Waypoint[] Course for a freshly spawned ACV
+---@field routeACV fun(unit: CMO__Unit, acvKey: string): CMO__Waypoint[]|nil, SBJ__RoutePlanResult|nil Course and lane plan for a freshly spawned ACV
 
 ---@class SBJ__LaunchACVResult: table
 ---@field count integer|nil ACVs launched, nil when a spawn failed

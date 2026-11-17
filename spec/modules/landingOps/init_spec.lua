@@ -118,6 +118,23 @@ describe("LandingOps", function()
       assert.are.same(filteredShips, args[3].filteredShips)
     end)
 
+    it("should log a heartbeat under the amphibious assault tag with the sim time", function()
+      stub(Coordinator, "process")
+      local logStub = stub(Logger, "log")
+      stub(GameApi, "ScenEdit_GetContacts").returns({ buildContact() })
+      stub(GameApi, "VP_GetSide").returns({ unitsBy = function() return {} end })
+      stub(GameApi, "ScenEdit_CurrentTime").returns(4321)
+
+      LandingOps.process(buildConfig({}), buildSaveData({}))
+
+      assert.stub(logStub).was.called(1)
+      assert.are.equal(constants.TAGS.AMPHIBIOUS_ASSAULT, logStub.calls[1].vals[1])
+      local text = logStub.calls[1].vals[2]
+      assert.truthy(text:find("scope=landingOpsProcess", 1, true))
+      assert.truthy(text:find('time="1970-01-01 01:12:01"', 1, true))
+      assert.truthy(text:find("elapsedSec=", 1, true))
+    end)
+
     it("should skip the coordinator when contacts are unavailable", function()
       local stubProcess = stub(Coordinator, "process")
       stub(GameApi, "ScenEdit_GetContacts").returns(nil)
