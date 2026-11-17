@@ -252,10 +252,7 @@ local function updateFromControlPanelResult(config, saveData, sideName, result)
   local batteryRedeployments = result.batteries
 
   if jammerDescriptors and #jammerDescriptors > 0 then
-    GnssJamming.removeJammers(sideName, jammerDescriptors)
-    for _, descriptor in ipairs(jammerDescriptors) do
-      GnssJamming.addGnssJammer(sideName, descriptor)
-    end
+    GnssJamming.replaceJammers(sideName, jammerDescriptors, false)
   end
 
   if airbaseDeploymentDescriptors and #airbaseDeploymentDescriptors > 0 then

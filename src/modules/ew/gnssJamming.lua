@@ -11,41 +11,14 @@ local GnssJamming = {}
 -- Enumerations & Constants
 -- ============================================================================
 
-local GNSS_JAMMING_RESULT = {
-  JAMMED     = "jammed",
-  RESISTED   = "resisted",
-  NO_COURSE  = "no_course",
-  NOT_GUIDED = "not_guided",
-  NO_WEAPON  = "no_weapon",
+---@type table<string, SBJ__GNSSJammingResult>
+local RESULT = {
+  JAMMED     = { name = "jammed", tag = "OK" },
+  RESISTED   = { name = "resisted", tag = "SKIP" },
+  NOT_GUIDED = { name = "not_guided", tag = "SKIP" },
+  NO_COURSE  = { name = "no_course", tag = "FAIL", isError = true, reason = "no_course_data" },
+  NO_WEAPON  = { name = "no_weapon", tag = "ERROR", isError = true, reason = "no_weapon_unit_found" },
 }
-
-local GNSS_RESULT_TAGS = {
-  [GNSS_JAMMING_RESULT.JAMMED]     = "OK",
-  [GNSS_JAMMING_RESULT.RESISTED]   = "SKIP",
-  [GNSS_JAMMING_RESULT.NO_COURSE]  = "FAIL",
-  [GNSS_JAMMING_RESULT.NOT_GUIDED] = "SKIP",
-  [GNSS_JAMMING_RESULT.NO_WEAPON]  = "ERROR",
-}
-
-
-local TARGET_TYPE_WEAPON = 6
-
-
----Format GNSS jamming result as key=value fields
----@param status string
----@param message string
----@return table<string, string> # Formatted log message
-local function formatGnssResult(status, message)
-  if status == GNSS_JAMMING_RESULT.NO_WEAPON then
-    return { result = "no_weapon", reason = "no_weapon_unit_found" }
-  end
-
-  if status == GNSS_JAMMING_RESULT.NO_COURSE then
-    return { result = "no_course", weapon = message, reason = "no_course_data" }
-  end
-
-  return { result = status, weapon = message }
-end
 
 
 -- ============================================================================
@@ -53,20 +26,10 @@ end
 -- ============================================================================
 
 ---Resolve weapon unit from the current event context
----@return CMO__Unit|nil unit Resolved weapon unit or nil
----@return string|nil status JAMMING_RESULT enum value if failed
+---@return CMO__Unit|nil
 local function resolveWeapon()
   local weapon = GameApi.ScenEdit_UnitX()
-  if not weapon then
-    return nil, GNSS_JAMMING_RESULT.NO_WEAPON
-  end
-
-  local weaponUnit = GameApi.ScenEdit_GetUnit(weapon.guid)
-  if not weaponUnit then
-    return nil, GNSS_JAMMING_RESULT.NO_WEAPON
-  end
-
-  return weaponUnit, nil
+  return weapon and GameApi.ScenEdit_GetUnit(weapon.guid)
 end
 
 
@@ -108,66 +71,49 @@ local function calculateDeviation(originalLat, originalLon)
 end
 
 
----Build deviated course and target for the jammed weapon
----Replaces terminal waypoint with deviated coordinates, preserving earlier waypoints
+---Replace the weapon's terminal waypoint (or add one if it has none) and its target with the deviated point
 ---@param weaponUnit CMO__Unit
----@param pos CMO__Location
----@param waypointCount number
-local function buildDeviatedCourse(weaponUnit, pos, waypointCount)
-  local deviatedTarget = { latitude = pos.latitude, longitude = pos.longitude, guid = "BOL" }
-  local terminalPoint = { latitude = pos.latitude, longitude = pos.longitude, TypeOf = "TerminalPoint" }
+---@param lat number
+---@param lon number
+local function buildDeviatedCourse(weaponUnit, lat, lon)
+  local course = {}
+  for k, v in ipairs(weaponUnit.course) do course[k] = v end
+  course[math.max(#course, 1)] = { latitude = lat, longitude = lon, TypeOf = "TerminalPoint" }
 
-  if waypointCount <= 1 then
-    weaponUnit.target = deviatedTarget
-    weaponUnit.course = { terminalPoint }
-  else
-    local newCourse = {}
-    for k, v in ipairs(weaponUnit.course) do
-      newCourse[k] = (k == waypointCount) and terminalPoint or v
-    end
-    weaponUnit.course = newCourse
-    weaponUnit.target = deviatedTarget
-  end
+  weaponUnit.course = course
+  weaponUnit.target = { latitude = lat, longitude = lon, guid = "BOL" }
 end
 
 
 ---Attempt GNSS jamming on the event weapon
 ---Orchestrates weapon resolution, matching, resistance roll, and course deviation
 ---@param gnssGuidedWeapons SBJ__GNSSJammedWeapon[]
----@return string status JAMMING_RESULT enum value
----@return string message Human-readable description
+---@return SBJ__GNSSJammingResult result
+---@return string|nil weaponName
 local function rollJamming(gnssGuidedWeapons)
-  local weaponUnit, resolveStatus = resolveWeapon()
+  local weaponUnit = resolveWeapon()
   if not weaponUnit then
-    return resolveStatus or GNSS_JAMMING_RESULT.NO_WEAPON, "No weapon unit found"
+    return RESULT.NO_WEAPON, nil
   end
 
   local weaponConfig = findGnssGuidedWeapon(gnssGuidedWeapons, weaponUnit.dbid)
   if not weaponConfig then
-    return GNSS_JAMMING_RESULT.NOT_GUIDED, weaponUnit.name
+    return RESULT.NOT_GUIDED, weaponUnit.name
   end
 
   if not rollJammingResistance(weaponConfig.jammingResistance) then
-    return GNSS_JAMMING_RESULT.RESISTED, weaponUnit.name
+    return RESULT.RESISTED, weaponUnit.name
   end
 
   if not weaponUnit.course then
-    return GNSS_JAMMING_RESULT.NO_COURSE, weaponUnit.name
+    return RESULT.NO_COURSE, weaponUnit.name
   end
 
-  local count = #weaponUnit.course
-  local lastWaypoint
+  local aimPoint = weaponUnit.course[#weaponUnit.course] or weaponUnit.target
+  local lat, lon = calculateDeviation(aimPoint.latitude, aimPoint.longitude)
+  buildDeviatedCourse(weaponUnit, lat, lon)
 
-  if count == 0 then
-    lastWaypoint = { latitude = weaponUnit.target.latitude, longitude = weaponUnit.target.longitude }
-  else
-    lastWaypoint = weaponUnit.course[count]
-  end
-
-  local lat, lon = calculateDeviation(lastWaypoint.latitude, lastWaypoint.longitude)
-  buildDeviatedCourse(weaponUnit, { latitude = lat, longitude = lon }, count)
-
-  return GNSS_JAMMING_RESULT.JAMMED, weaponUnit.name
+  return RESULT.JAMMED, weaponUnit.name
 end
 
 
@@ -183,7 +129,6 @@ end
 ---@return boolean # Whether the jamming zone was successfully created
 local function createJammingZone(unit, descriptor, point, sideName)
   local enemySideName = GameUtils.getCachedSideConfig(sideName).enemySide
-  GameApi.ScenEdit_SetEMCON("Unit", unit.guid, "OECM=Active")
 
   local area = GameUtils.createArea(point, {
     side = sideName,
@@ -195,7 +140,9 @@ local function createJammingZone(unit, descriptor, point, sideName)
     return false
   end
 
-  GameApi.ScenEdit_AddZone(sideName, -925, {
+  GameApi.ScenEdit_SetEMCON("Unit", unit.guid, "OECM=Active")
+
+  GameApi.ScenEdit_AddZone(sideName, constants.ZONE_TYPES.STANDARD, {
     description = descriptor.zoneName,
     area = area
   })
@@ -203,60 +150,79 @@ local function createJammingZone(unit, descriptor, point, sideName)
   GameUtils.setUnitEntersAreaEvent({
     name = descriptor.zoneName,
     mode = "add",
-    filter = { TargetSide = enemySideName, TargetType = TARGET_TYPE_WEAPON },
+    filter = { TargetSide = enemySideName, TargetType = constants.TARGET_TYPES.WEAPON },
     area = area,
-    script = "GnssJamming.processJamming(config, \\\"" .. sideName .. "\\\")"
+    script = "GnssJamming.processJamming(config, \"" .. sideName .. "\")"
   }, { isRepeatable = true })
 
   return true
 end
 
 
----Clean up zone resources (reference points, zone, event trigger)
+---Find a side's jamming zone by its description, with its area loaded
 ---@param sideObj CMO__Side
+---@param zoneName string
+---@return CMO__Zone|nil
+local function findZone(sideObj, zoneName)
+  for _, zone in ipairs(sideObj.standardzones) do
+    if zone.description == zoneName then
+      return sideObj:getstandardzone(zone.guid)
+    end
+  end
+  return nil
+end
+
+
+---Delete a jamming zone's reference points, zone, and event trigger
 ---@param zone CMO__Zone
 ---@param sideName string
----@param zoneName string
----@return boolean # Whether cleanup was successful
-local function removeZoneResources(sideObj, zone, sideName, zoneName)
-  local myz = sideObj:getstandardzone(zone.guid)
-  if not myz then
-    return false
-  end
-
-  for _, rp in ipairs(myz.area) do
+local function removeZoneResources(zone, sideName)
+  for _, rp in ipairs(zone.area) do
     GameApi.ScenEdit_DeleteReferencePoint({ side = sideName, name = rp.name })
   end
 
-  GameApi.ScenEdit_RemoveZone(sideName, constants.ZONE_TYPES.STANDARD, { Description = myz.description })
-  GameUtils.setUnitEntersAreaEvent({ name = zoneName, mode = "remove" })
-
-  return true
+  GameApi.ScenEdit_RemoveZone(sideName, constants.ZONE_TYPES.STANDARD, { Description = zone.description })
+  GameUtils.setUnitEntersAreaEvent({ name = zone.description, mode = "remove" })
 end
 
 
----Delete a jammer unit by name
----@param unitName string
+---Remove each descriptor's jamming zone and jammer unit, skipping jammers with no zone
 ---@param sideName string
-local function removeJammerUnit(unitName, sideName)
-  GameApi.ScenEdit_DeleteUnit({ side = sideName, unitname = unitName })
+---@param descriptors table<any, SBJ__GNSSJammerDescriptor>
+local function removeJammers(sideName, descriptors)
+  local sideObj = GameApi.VP_GetSide({ name = sideName })
+  if not sideObj then return end
+
+  local report = LogFormat.report(constants.TAGS.GNSS_JAMMING, "side=" .. sideName, "Remove GNSS jammers")
+
+  for _, descriptor in pairs(descriptors) do
+    local zone = findZone(sideObj, descriptor.zoneName)
+    if zone then
+      removeZoneResources(zone, sideName)
+      GameApi.ScenEdit_DeleteUnit({ side = sideName, unitname = descriptor.name })
+      report.add("OK", { jammer = descriptor.name, zone = descriptor.zoneName })
+    end
+  end
+
+  report.emit()
 end
 
 
----Add all GNSS jammers for a side
----Creates multiple GNSS jammer units at randomized positions and sets up their jamming zones
----@param jammerDescriptorMap table<string, SBJ__GNSSJammerDescriptor>
+---Add a jammer unit and its jamming zone for each descriptor
 ---@param sideName string
+---@param descriptors table<any, SBJ__GNSSJammerDescriptor>
+---@param scatter boolean
 ---@return number # Number of jammers successfully created
-local function addGnssJammers(jammerDescriptorMap, sideName)
+local function addJammers(sideName, descriptors, scatter)
   local successCount = 0
   local report = LogFormat.report(constants.TAGS.GNSS_JAMMING, "side=" .. sideName, "Add GNSS jammers")
 
-  for _, descriptor in pairs(jammerDescriptorMap) do
+  for _, descriptor in pairs(descriptors) do
     local unit, point = GameUtils.tryAddUnit({
+      side = sideName,
       name = descriptor.name,
       pos = descriptor.pos,
-      randomRadiusNm = descriptor.randomRadiusNm,
+      randomRadiusNm = scatter and descriptor.randomRadiusNm or 0,
       unitDBID = constants.PLATFORMS.GPS_JAMMER
     })
 
@@ -266,10 +232,7 @@ local function addGnssJammers(jammerDescriptorMap, sideName)
         zone = descriptor.zoneName,
         reason = "unit_creation_failed"
       })
-      goto continue
-    end
-
-    if createJammingZone(unit, descriptor, point, sideName) then
+    elseif createJammingZone(unit, descriptor, point, sideName) then
       successCount = successCount + 1
       report.add("OK", { jammer = descriptor.name, zone = descriptor.zoneName })
     else
@@ -279,8 +242,6 @@ local function addGnssJammers(jammerDescriptorMap, sideName)
         reason = "zone_creation_failed"
       })
     end
-
-    ::continue::
   end
 
   report.emit({ created = successCount })
@@ -299,105 +260,36 @@ end
 ---@param sideName string
 ---@return boolean # Whether jamming was successfully applied
 function GnssJamming.processJamming(config, sideName)
-  local sideConfig = GameUtils.getCachedSideConfig(sideName)
-  local side = sideConfig.field
-  local gnssGuidedWeapons = config[side].gnssJamming.gnssGuidedWeapons
+  local side = GameUtils.getCachedSideConfig(sideName).field
+  local result, weaponName = rollJamming(config[side].gnssJamming.gnssGuidedWeapons)
+  local fields = { result = result.name, weapon = weaponName, reason = result.reason }
 
-  local status, message = rollJamming(gnssGuidedWeapons)
-  local tag = GNSS_RESULT_TAGS[status] or "OK"
-  local resultFields = formatGnssResult(status, message)
-
-  if status == GNSS_JAMMING_RESULT.NO_WEAPON or status == GNSS_JAMMING_RESULT.NO_COURSE then
-    Logger.error(LogFormat.line(tag, LogFormat.merge({ module = constants.TAGS.GNSS_JAMMING }, resultFields)))
+  if result.isError then
+    Logger.error(LogFormat.line(result.tag, LogFormat.merge({ module = constants.TAGS.GNSS_JAMMING }, fields)))
     return false
   end
 
-  Logger.log(constants.TAGS.GNSS_JAMMING, LogFormat.line(tag, LogFormat.merge({ side = sideName }, resultFields)))
-  return status == GNSS_JAMMING_RESULT.JAMMED
+  Logger.log(constants.TAGS.GNSS_JAMMING, LogFormat.line(result.tag, LogFormat.merge({ side = sideName }, fields)))
+  return result == RESULT.JAMMED
 end
 
----Add a single GNSS jammer
----Creates a GNSS jammer unit at the specified location and sets up its jamming zone
+---Replace a side's GNSS jammers: remove each descriptor's old jammer and zone, then add a new one
 ---@param sideName string
----@param descriptor SBJ__GNSSJammerDescriptor
----@return boolean success Whether jammer was successfully created
----@return CMO__Unit|nil unit The created jammer unit
-function GnssJamming.addGnssJammer(sideName, descriptor)
-  local unit = GameApi.ScenEdit_AddUnit({
-    side = sideName,
-    unitname = descriptor.name,
-    dbid = constants.PLATFORMS.GPS_JAMMER,
-    type = constants.UNIT_TYPES.FACILITY,
-    latitude = descriptor.pos.latitude,
-    longitude = descriptor.pos.longitude
-  })
-
-  if not unit then
-    Logger.log(constants.TAGS.GNSS_JAMMING, LogFormat.line("FAIL", {
-      jammer = descriptor.name,
-      side = sideName,
-      reason = "unit_creation_failed"
-    }))
-    return false, nil
-  end
-
-  local point = { latitude = descriptor.pos.latitude, longitude = descriptor.pos.longitude }
-  local success = createJammingZone(unit, descriptor, point, sideName)
-
-  Logger.log(constants.TAGS.GNSS_JAMMING, LogFormat.line(success and "OK" or "FAIL", {
-    jammer = descriptor.name,
-    side = sideName,
-    zone = descriptor.zoneName,
-    result = success and "created" or nil,
-    reason = success and nil or "zone_creation_failed"
-  }))
-
-  return success, unit
+---@param descriptors table<any, SBJ__GNSSJammerDescriptor>
+---@param scatter boolean Place each jammer at a random point within its randomRadiusNm instead of exactly at pos
+---@return number # Number of jammers successfully created
+function GnssJamming.replaceJammers(sideName, descriptors, scatter)
+  removeJammers(sideName, descriptors)
+  return addJammers(sideName, descriptors, scatter)
 end
 
----Remove all GNSS jammers for a side
----@param sideName string
----@param jammerDescriptorMap table<string, SBJ__GNSSJammerDescriptor>
----@return number # Number of jammers successfully removed
-function GnssJamming.removeJammers(sideName, jammerDescriptorMap)
-  local sideObj = GameApi.VP_GetSide({ name = sideName })
-  if not sideObj then return 0 end
-
-  local removedCount = 0
-  local report = LogFormat.report(constants.TAGS.GNSS_JAMMING, "side=" .. sideName, "Remove GNSS jammers")
-
-  for _, zone in ipairs(sideObj.standardzones) do
-    for _, descriptor in pairs(jammerDescriptorMap) do
-      if zone.description == descriptor.zoneName then
-        if removeZoneResources(sideObj, zone, sideName, descriptor.zoneName) then
-          removeJammerUnit(descriptor.name, sideName)
-          removedCount = removedCount + 1
-          report.add("OK", { jammer = descriptor.name, zone = descriptor.zoneName })
-        else
-          report.add("FAIL", {
-            jammer = descriptor.name,
-            zone = descriptor.zoneName,
-            reason = "zone_not_found"
-          })
-        end
-      end
-    end
-  end
-
-  report.emit({ removed = removedCount })
-
-  return removedCount
-end
-
----Replace a side's GNSS jammers with fresh ones at the positions in its config
+---Replace a side's GNSS jammers with fresh ones scattered around the positions in its config
 ---@param config SBJ__Config
 ---@param sideName string
 ---@return number # Number of jammers successfully created
 function GnssJamming.deploySide(config, sideName)
-  local jammerDescriptorMap = config[GameUtils.getCachedSideConfig(sideName).field].gnssJamming.jammers
-
-  GnssJamming.removeJammers(sideName, jammerDescriptorMap)
-  return addGnssJammers(jammerDescriptorMap, sideName)
+  local descriptors = config[GameUtils.getCachedSideConfig(sideName).field].gnssJamming.jammers
+  return GnssJamming.replaceJammers(sideName, descriptors, true)
 end
 
 ---Remove the jamming zone of a destroyed GNSS jammer
@@ -413,23 +305,17 @@ function GnssJamming.processJammerDestruction(config, unit)
   local descriptor = config[GameUtils.getCachedSideConfig(sideName).field].gnssJamming.jammers[unit.name]
   if not descriptor then return false end
 
-  for _, zone in ipairs(sideObj.standardzones) do
-    if zone.description == descriptor.zoneName then
-      local success = removeZoneResources(sideObj, zone, sideName, descriptor.zoneName)
+  local zone = findZone(sideObj, descriptor.zoneName)
+  if not zone then return false end
 
-      Logger.log(constants.TAGS.GNSS_JAMMING, LogFormat.line(success and "OK" or "FAIL", {
-        zone = descriptor.zoneName,
-        side = sideName,
-        jammer = descriptor.name,
-        result = success and "removed" or nil,
-        reason = success and nil or "zone_cleanup_failed"
-      }))
-
-      return success
-    end
-  end
-
-  return false
+  removeZoneResources(zone, sideName)
+  Logger.log(constants.TAGS.GNSS_JAMMING, LogFormat.line("OK", {
+    zone = descriptor.zoneName,
+    side = sideName,
+    jammer = descriptor.name,
+    result = "removed"
+  }))
+  return true
 end
 
 return GnssJamming

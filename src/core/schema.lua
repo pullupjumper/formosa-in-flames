@@ -220,6 +220,13 @@ function ScenEdit_DeleteMine(params) end
 ---@field dbid number Weapon database ID
 ---@field jammingResistance number Jamming resistance value
 
+---Outcome of one GNSS jamming attempt and how it is logged
+---@class SBJ__GNSSJammingResult
+---@field name string Value logged as result=
+---@field tag string Log row tag
+---@field isError? boolean Logged through Logger.error and counted as a failure
+---@field reason? string Value logged as reason=
+
 ---GNSS jamming configuration
 ---@class SBJ__GNSSJammingConfig: table
 ---@field randomRadiusNm number Random deployment radius (nautical miles)
@@ -1398,9 +1405,10 @@ function ScenEdit_DeleteMine(params) end
 
 ---Required input for GameUtils.tryAddUnit
 ---@class SBJ__TryAddUnitParams: table
+---@field side string Side that owns the unit
 ---@field name string Unique name for the unit to be created
 ---@field pos CMO__Location Center point for unit placement
----@field randomRadiusNm number Maximum distance in nautical miles from the center point
+---@field randomRadiusNm number Maximum distance in nautical miles from the center point; 0 places the unit exactly at pos
 ---@field unitDBID integer CMO platform DBID of the unit type to create
 
 ---Optional settings for GameUtils.tryAddUnit

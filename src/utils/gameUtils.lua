@@ -354,13 +354,15 @@ function GameUtils.tryAddUnit(params, opts)
   local maxAttempts = opts and opts.maxAttempts or 50
 
   for _ = 1, maxAttempts do
-    local point = calculateCircularRandomPosition(params.pos.latitude, params.pos.longitude, params.randomRadiusNm)
+    local point = params.randomRadiusNm > 0
+        and calculateCircularRandomPosition(params.pos.latitude, params.pos.longitude, params.randomRadiusNm)
+        or params.pos
     if point then
       local unit = GameApi.ScenEdit_AddUnit({
         type = constants.UNIT_TYPES.FACILITY,
         unitname = params.name,
         dbid = params.unitDBID,
-        side = constants.SIDES.RED,
+        side = params.side,
         latitude = point.latitude,
         longitude = point.longitude,
         autodetectable = false

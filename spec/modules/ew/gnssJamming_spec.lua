@@ -366,110 +366,10 @@ describe("GnssJamming", function()
   end)
 
   -- ============================================================================
-  -- removeJammers
+  -- replaceJammers
   -- ============================================================================
 
-  describe("removeJammers", function()
-    -- Positive: removes matching zones and units
-    it("should remove all matching jamming zones and return count", function()
-      local descriptor = makeDescriptor()
-      local jammerDescriptors = { alpha = descriptor }
-      local zone = makeZone({ description = "GNSS Zone Alpha" })
-      local standardZone = {
-        description = "GNSS Zone Alpha",
-        area = { { name = "RP-001" }, { name = "RP-002" } },
-      }
-      local sideObj = makeSideObj({ zone }, standardZone)
-
-      stub(GameApi, "VP_GetSide").returns(sideObj)
-      local deleteReferencePointStub = stub(GameApi, "ScenEdit_DeleteReferencePoint")
-      local removeZoneStub = stub(GameApi, "ScenEdit_RemoveZone")
-      local deleteUnitStub = stub(GameApi, "ScenEdit_DeleteUnit")
-      local unitEntersAreaEventStub = stub(GameUtils, "setUnitEntersAreaEvent").returns(true)
-
-      local count = GnssJamming.removeJammers("China", jammerDescriptors)
-
-      assert.are.equal(1, count)
-      assert.stub(deleteReferencePointStub).was.called(2)
-      assert.stub(removeZoneStub).was.called(1)
-      assert.stub(deleteUnitStub).was.called(1)
-      assert.stub(unitEntersAreaEventStub).was.called(1)
-    end)
-
-    -- Negative: returns 0 when VP_GetSide returns nil
-    it("should return 0 when side object is nil", function()
-      stub(GameApi, "VP_GetSide").returns(nil)
-
-      local count = GnssJamming.removeJammers("China", { alpha = makeDescriptor() })
-
-      assert.are.equal(0, count)
-    end)
-
-    -- Negative: returns 0 when no zones match descriptors
-    it("should return 0 when no zones match any descriptor", function()
-      local sideObj = makeSideObj({
-        makeZone({ description = "Unrelated Zone" }),
-      })
-
-      stub(GameApi, "VP_GetSide").returns(sideObj)
-
-      local count = GnssJamming.removeJammers("China", { alpha = makeDescriptor() })
-
-      assert.are.equal(0, count)
-    end)
-
-    -- Positive: removes multiple matching zones
-    it("should remove multiple matching zones for different descriptors", function()
-      local descAlpha = makeDescriptor({ zoneName = "GNSS Zone Alpha" })
-      local descBravo = makeDescriptor({ name = "GNSS Jammer Bravo", zoneName = "GNSS Zone Bravo" })
-      local jammerDescriptors = { alpha = descAlpha, bravo = descBravo }
-
-      local zoneAlpha = makeZone({ guid = "ZONE-A", description = "GNSS Zone Alpha" })
-      local zoneBravo = makeZone({ guid = "ZONE-B", description = "GNSS Zone Bravo" })
-
-      local sideObj = {
-        standardzones = { zoneAlpha, zoneBravo },
-        getstandardzone = function(_, guid)
-          if guid == "ZONE-A" then
-            return { description = "GNSS Zone Alpha", area = { { name = "RP-A1" } } }
-          end
-          if guid == "ZONE-B" then
-            return { description = "GNSS Zone Bravo", area = { { name = "RP-B1" } } }
-          end
-          return nil
-        end,
-      }
-
-      stub(GameApi, "VP_GetSide").returns(sideObj)
-      stub(GameApi, "ScenEdit_DeleteReferencePoint")
-      stub(GameApi, "ScenEdit_RemoveZone")
-      stub(GameApi, "ScenEdit_DeleteUnit")
-      stub(GameUtils, "setUnitEntersAreaEvent").returns(true)
-
-      local count = GnssJamming.removeJammers("China", jammerDescriptors)
-
-      assert.are.equal(2, count)
-    end)
-
-    -- Negative: returns 0 when getstandardzone returns nil
-    it("should not count removal when getstandardzone returns nil", function()
-      local descriptor = makeDescriptor()
-      local zone = makeZone({ description = "GNSS Zone Alpha" })
-      local sideObj = makeSideObj({ zone }, nil)
-
-      stub(GameApi, "VP_GetSide").returns(sideObj)
-
-      local count = GnssJamming.removeJammers("China", { alpha = descriptor })
-
-      assert.are.equal(0, count)
-    end)
-  end)
-
-  -- ============================================================================
-  -- addGnssJammer
-  -- ============================================================================
-
-  describe("addGnssJammer", function()
+  describe("replaceJammers", function()
     before_each(function()
       stub(GameUtils, "getCachedSideConfig").returns({
         field = "red",
@@ -477,73 +377,135 @@ describe("GnssJamming", function()
       })
     end)
 
-    -- Positive: creates jammer unit and jamming zone successfully
-    it("should create jammer unit and set up jamming zone", function()
-      local descriptor = makeDescriptor()
-      local createdUnit = makeUnit({ guid = "NEW-JAMMER", name = "GNSS Jammer Alpha" })
-
-      local addUnitStub = stub(GameApi, "ScenEdit_AddUnit").returns(createdUnit)
-      local setEMCONStub = stub(GameApi, "ScenEdit_SetEMCON")
-      stub(GameUtils, "createArea").returns({ "RP-001", "RP-002" })
-      local addZoneStub = stub(GameApi, "ScenEdit_AddZone")
-      stub(GameUtils, "setUnitEntersAreaEvent").returns(true)
-
-      local success, unit = GnssJamming.addGnssJammer("China", descriptor)
-
-      assert.is_true(success)
-      assert.are.equal("NEW-JAMMER", unit.guid)
-      assert.stub(addUnitStub).was.called(1)
-      -- EMCON is set once in createJammingZone (consolidated from duplicate calls)
-      assert.stub(setEMCONStub).was.called(1)
-      assert.stub(addZoneStub).was.called(1)
-    end)
-
-    -- Positive: passes correct parameters to ScenEdit_AddUnit
-    it("should pass correct parameters when creating unit", function()
-      local descriptor = makeDescriptor({
-        pos = { latitude = 26.0, longitude = 122.0 },
-      })
-
-      local addUnitStub = stub(GameApi, "ScenEdit_AddUnit").invokes(function(params)
-        assert.are.equal("China", params.side)
-        assert.are.equal("GNSS Jammer Alpha", params.unitname)
-        assert.are.equal(constants.PLATFORMS.GPS_JAMMER, params.dbid)
-        assert.are.equal("Facility", params.type)
-        assert.are.equal(26.0, params.latitude)
-        assert.are.equal(122.0, params.longitude)
-        return makeUnit({ guid = "UNIT-NEW" })
+    ---Stub the CMO calls that adding a jammer makes, returning the tryAddUnit stub
+    ---@return luassert.spy
+    local function stubSuccessfulAdd()
+      local tryAddUnitStub = stub(GameUtils, "tryAddUnit", function(params)
+        return makeUnit({ name = params.name }), params.pos
       end)
       stub(GameApi, "ScenEdit_SetEMCON")
       stub(GameUtils, "createArea").returns({ "RP-001" })
       stub(GameApi, "ScenEdit_AddZone")
       stub(GameUtils, "setUnitEntersAreaEvent").returns(true)
+      return tryAddUnitStub
+    end
 
-      GnssJamming.addGnssJammer("China", descriptor)
+    -- Positive: removes the old zone, its reference points, trigger, and unit
+    it("should remove each matching jamming zone and its unit before adding", function()
+      local standardZone = {
+        description = "GNSS Zone Alpha",
+        area = { { name = "RP-001" }, { name = "RP-002" } },
+      }
+      stub(GameApi, "VP_GetSide").returns(makeSideObj({ makeZone() }, standardZone))
+      local deleteReferencePointStub = stub(GameApi, "ScenEdit_DeleteReferencePoint")
+      local removeZoneStub = stub(GameApi, "ScenEdit_RemoveZone")
+      local deleteUnitStub = stub(GameApi, "ScenEdit_DeleteUnit")
+      stubSuccessfulAdd()
 
-      assert.stub(addUnitStub).was.called(1)
+      GnssJamming.replaceJammers("China", { makeDescriptor() }, false)
+
+      assert.stub(deleteReferencePointStub).was.called(2)
+      assert.stub(removeZoneStub).was.called(1)
+      assert.stub(deleteUnitStub).was.called_with({ side = "China", unitname = "GNSS Jammer Alpha" })
+      assert.stub(GameUtils.setUnitEntersAreaEvent).was.called_with({ name = "GNSS Zone Alpha", mode = "remove" })
     end)
 
-    -- Negative: returns false when unit creation fails
-    it("should return false and nil when ScenEdit_AddUnit returns nil", function()
-      stub(GameApi, "ScenEdit_AddUnit").returns(nil)
+    -- Positive: removes zones for several descriptors
+    it("should remove the zone of every descriptor that has one", function()
+      local sideObj = {
+        standardzones = {
+          makeZone({ guid = "ZONE-A", description = "GNSS Zone Alpha" }),
+          makeZone({ guid = "ZONE-B", description = "GNSS Zone Bravo" }),
+        },
+        getstandardzone = function(_, guid)
+          if guid == "ZONE-A" then return { description = "GNSS Zone Alpha", area = {} } end
+          if guid == "ZONE-B" then return { description = "GNSS Zone Bravo", area = {} } end
+        end,
+      }
+      stub(GameApi, "VP_GetSide").returns(sideObj)
+      local removeZoneStub = stub(GameApi, "ScenEdit_RemoveZone")
+      local deleteUnitStub = stub(GameApi, "ScenEdit_DeleteUnit")
+      stubSuccessfulAdd()
 
-      local success, unit = GnssJamming.addGnssJammer("China", makeDescriptor())
+      GnssJamming.replaceJammers("China", {
+        makeDescriptor({ zoneName = "GNSS Zone Alpha" }),
+        makeDescriptor({ name = "GNSS Jammer Bravo", zoneName = "GNSS Zone Bravo" }),
+      }, false)
 
-      assert.is_false(success)
-      assert.is_nil(unit)
+      assert.stub(removeZoneStub).was.called(2)
+      assert.stub(deleteUnitStub).was.called(2)
     end)
 
-    -- Negative: returns false when area creation fails
-    it("should return false when createArea returns non-table result", function()
-      local createdUnit = makeUnit({ guid = "NEW-JAMMER" })
-      stub(GameApi, "ScenEdit_AddUnit").returns(createdUnit)
-      stub(GameApi, "ScenEdit_SetEMCON")
+    -- Negative: no zone means nothing to remove
+    it("should not delete anything when no zone matches or the zone cannot be loaded", function()
+      stub(GameApi, "VP_GetSide").returns(makeSideObj({ makeZone({ description = "Unrelated Zone" }) }))
+      local removeZoneStub = stub(GameApi, "ScenEdit_RemoveZone")
+      local deleteUnitStub = stub(GameApi, "ScenEdit_DeleteUnit")
+      stubSuccessfulAdd()
+
+      GnssJamming.replaceJammers("China", { makeDescriptor() }, false)
+
+      stub(GameApi, "VP_GetSide").returns(makeSideObj({ makeZone() }, nil))
+      GnssJamming.replaceJammers("China", { makeDescriptor() }, false)
+
+      assert.stub(removeZoneStub).was_not.called()
+      assert.stub(deleteUnitStub).was_not.called()
+    end)
+
+    -- Negative: a missing side object still lets the add run
+    it("should still add jammers when the side object is nil", function()
+      stub(GameApi, "VP_GetSide").returns(nil)
+      stubSuccessfulAdd()
+
+      local count = GnssJamming.replaceJammers("China", { makeDescriptor() }, false)
+
+      assert.are.equal(1, count)
+    end)
+
+    -- Positive: exact placement for control panel jammers
+    it("should place each jammer exactly at pos on the given side when not scattering", function()
+      stub(GameApi, "VP_GetSide").returns(makeSideObj())
+      local tryAddUnitStub = stubSuccessfulAdd()
+      local setEMCONStub = GameApi.ScenEdit_SetEMCON
+      local descriptor = makeDescriptor({ pos = { latitude = 26.0, longitude = 122.0 } })
+
+      local count = GnssJamming.replaceJammers("Taiwan", { descriptor }, false)
+
+      assert.are.equal(1, count)
+      assert.stub(tryAddUnitStub).was.called_with({
+        side = "Taiwan",
+        name = "GNSS Jammer Alpha",
+        pos = { latitude = 26.0, longitude = 122.0 },
+        randomRadiusNm = 0,
+        unitDBID = constants.PLATFORMS.GPS_JAMMER,
+      })
+      assert.stub(setEMCONStub).was.called(1)
+      assert.stub(GameApi.ScenEdit_AddZone).was.called(1)
+    end)
+
+    -- Positive: scattered placement uses the descriptor's random radius
+    it("should pass the descriptor's randomRadiusNm when scattering", function()
+      stub(GameApi, "VP_GetSide").returns(makeSideObj())
+      local tryAddUnitStub = stubSuccessfulAdd()
+
+      GnssJamming.replaceJammers("China", { makeDescriptor({ randomRadiusNm = 7 }) }, true)
+
+      assert.are.equal(7, tryAddUnitStub.calls[1].vals[1].randomRadiusNm)
+    end)
+
+    -- Negative: area creation failure leaves the jammer without OECM or a zone
+    it("should not set EMCON or add a zone when area creation fails", function()
+      stub(GameApi, "VP_GetSide").returns(makeSideObj())
+      stub(GameUtils, "tryAddUnit").returns(makeUnit(), { latitude = 25.0, longitude = 121.0 })
+      local setEMCONStub = stub(GameApi, "ScenEdit_SetEMCON")
       stub(GameUtils, "createArea").returns(false)
+      local addZoneStub = stub(GameApi, "ScenEdit_AddZone")
 
-      local success, unit = GnssJamming.addGnssJammer("China", makeDescriptor())
+      local count = GnssJamming.replaceJammers("China", { makeDescriptor() }, false)
 
-      assert.is_false(success)
-      assert.are.equal("NEW-JAMMER", unit.guid)
+      assert.are.equal(0, count)
+      assert.stub(setEMCONStub).was_not.called()
+      assert.stub(addZoneStub).was_not.called()
     end)
   end)
 

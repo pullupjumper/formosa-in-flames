@@ -3099,6 +3099,11 @@ constants.ZONE_TYPES = {
   STANDARD = -925,
 }
 
+---Event trigger TargetType values
+constants.TARGET_TYPES = {
+  WEAPON = 6,
+}
+
 constants.POSITION_TYPES = {
   FIRING_POINT = "FP",
   HIDE_AREA = "HA",
