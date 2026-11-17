@@ -90,7 +90,7 @@ local RELOAD_POINT_STEPS = {
         action = "reload_started",
         triggerUnit = ctx.unit.name,
         state = "RELOAD",
-        startedAt = os.date(constants.DATE_FORMAT, launcherState.reloadStartTime)
+        startedAt = os.date(constants.UTC_DATE_FORMAT, launcherState.reloadStartTime)
       }
     }
   end,
@@ -142,7 +142,7 @@ local AMMUNITION_TRANSFER_POINT_STEPS = {
         unit = transloaderState.name,
         action = "transload_started",
         state = "RELOAD",
-        startedAt = os.date(constants.DATE_FORMAT, transloaderState.reloadStartTime)
+        startedAt = os.date(constants.UTC_DATE_FORMAT, transloaderState.reloadStartTime)
       }
     }
   end,

@@ -243,7 +243,7 @@ flowchart TD
 | `constants.PLATFORMS.WZ8` / `constants.LOADOUTS.WZ8_RECON` / `constants.SENSORS.WZ8_RADAR` / `constants.SENSOR_ARCS` | 發射 WZ-8 的平台、掛載、感測器與弧段 |
 | `constants.BASES.LONGTIAN_AAB` | WZ-8 預設歸屬基地 |
 | `constants.SIDES.RED` | China side 名稱；建立 WZ-8 與查詢接觸時使用 |
-| `constants.DATE_FORMAT` | `addEntry` 寫回時間欄位的 UTC 格式 |
+| `constants.UTC_DATE_FORMAT` | `addEntry` 寫回時間欄位的 UTC 格式 |
 | `constants.TAGS.RECON` | 偵察佇列處理、前線重導向 activation 與 WZ-8 發射失敗的 log tag |
 
 模組層級常數（`MAX_TRACKING_DISTANCE_NM = 1000`、`WZ8_INITIAL_ALTITUDE / HEADING / SPEED`）定義在 `recon.lua` 開頭。

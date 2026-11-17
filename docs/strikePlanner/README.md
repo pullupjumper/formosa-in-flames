@@ -310,7 +310,7 @@ flowchart BT
 | `constants.UNIT_TYPES.AIRCRAFT` | `airbaseAttrition` 列舉指定 side aircraft 時使用 |
 | `constants.TAGS.AIR` | ATO 執行層資訊 log tag |
 | `constants.TAGS.DYNAMIC_OPERATIONS` | 動態 ATO/FSP 與偵察排程 log tag |
-| `constants.TIME_FORMATS` | ATO 建立任務時附加到 CMO 時間欄位的格式字串 |
+| `constants.CMO_TIME_FORMAT` | ATO 建立任務時附加到 CMO 時間欄位的格式字串 |
 | `constants.PLATFORMS.WZ8` | WZ-8 偵察無人機 DBID |
 | `constants.PLATFORMS.BZK005` | BZK-005 偵察 UAV DBID |
 | `constants.PLATFORMS.GJ11` | GJ-11 偵察/打擊 mapping 的 UAV platform DBID |

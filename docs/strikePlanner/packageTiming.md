@@ -10,7 +10,7 @@
 
 `packageTiming` 是 [atoBuilder](atoBuilder.md) 動態 ATO 生成流程中的時序計算層。它從 `atoBuilder` 的機隊驗證流程被抽離出來，讓 `atoBuilder` 專注於目標評估、機隊資源驗證與 Wave 組裝，而把「飛行時間估算」與「任務時序排定」這段認知負荷最高的邏輯獨立成單一模組。
 
-模組只暴露一個 public API：`createPackageWithTiming()`。它不讀寫 `saveData`，也不建立 CMO mission，僅就地改寫傳入的 `packageData`。所有時間資料都以 `constants.DATE_FORMAT`（UTC）字串寫回各角色 descriptor；`timeOnStation` 是寫入 CMO 的權威到站時間，`startTime` 則是內部保守預估的起飛時間。
+模組只暴露一個 public API：`createPackageWithTiming()`。它不讀寫 `saveData`，也不建立 CMO mission，僅就地改寫傳入的 `packageData`。所有時間資料都以 `constants.UTC_DATE_FORMAT`（UTC）字串寫回各角色 descriptor；`timeOnStation` 是寫入 CMO 的權威到站時間，`startTime` 則是內部保守預估的起飛時間。
 
 計算分成三個階段：先以 striker 的 Time-on-Target（TOT）為錨點建立所有角色的相對時序；再以掛載就緒時間與前一個有效 package 的間隔約束整組向後平移；最後把計算出的時間戳格式化寫回 descriptor。空中加油機（tanker）的到站時間會反推自其受油機（receiver）抵達加油區的最早時間，因此支援跨角色的多任務加油協調。
 
@@ -150,7 +150,7 @@ scheduleShift = max(0, readinessShift, intervalShift)
 
 `setRoleTiming()` 依 `PackageRole.ALL` 逐一把計算出的時間戳格式化寫回 descriptor：
 
-- `startTime` / `endTime`：以 `os.date(constants.DATE_FORMAT, ...)` 寫入 UTC 字串。
+- `startTime` / `endTime`：以 `os.date(constants.UTC_DATE_FORMAT, ...)` 寫入 UTC 字串。
 - `timeOnStation`：TOS 模式寫入 UTC 字串；TakeOffTime 模式清為 `nil`。
 
 最後重設 `packageData.loadoutStatus`（`isLoadoutInitiated = false`，其餘欄位為 `nil`）與 `packageData.hasLaunched = false`，並回傳同一個（已轉為 `SBJ__Package`）表。
@@ -193,7 +193,7 @@ scheduleShift = max(0, readinessShift, intervalShift)
 | `config` | `config.red.air.timing.missionDuration.standard` / `.tanker` | 一般角色與 tanker（含含 tanker 之 striker）的任務持續時間。 |
 | `config` | `config.red.air.timing.assignmentSafetyMargin` | 掛載就緒後計算最早允許起飛的安全裕度。 |
 | `constants` | `constants.SIDES.RED` | 讀取角色任務區 reference point 的 China side 名稱。 |
-| `constants` | `constants.DATE_FORMAT` | 時間戳寫回 descriptor 時的 UTC 格式字串。 |
+| `constants` | `constants.UTC_DATE_FORMAT` | 時間戳寫回 descriptor 時的 UTC 格式字串。 |
 
 ---
 

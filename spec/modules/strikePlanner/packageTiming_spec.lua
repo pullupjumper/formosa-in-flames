@@ -353,7 +353,7 @@ describe("PackageTiming", function()
 
     PackageTiming.createPackageWithTiming(makeConfig(), pkg, nil, 0)
 
-    -- constants.DATE_FORMAT is "!%Y-%m-%d %H:%M:%S"; the leading "!" selects UTC.
+    -- constants.UTC_DATE_FORMAT is "!%Y-%m-%d %H:%M:%S"; the leading "!" selects UTC.
     assert.are.equal("!", pkg.striker.startTime:sub(1, 1))
     assert.are.equal("!", pkg.striker.endTime:sub(1, 1))
   end)

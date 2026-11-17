@@ -78,16 +78,16 @@ describe("Utils", function()
     end)
 
     -- Positive: parsing is the inverse of formatting with the project's own constant
-    it("should round-trip a timestamp formatted with DATE_FORMAT", function()
+    it("should round-trip a timestamp formatted with UTC_DATE_FORMAT", function()
       local timestamp = 1812502800
-      local formatted = os.date(constants.DATE_FORMAT, timestamp) --[[@as string]]
+      local formatted = os.date(constants.UTC_DATE_FORMAT, timestamp) --[[@as string]]
 
       assert.are.equal(timestamp, Utils.parseDatetimeToTimestamp(formatted))
     end)
 
     -- Positive: CMO mission strings carry a trailing format hint that must be ignored
     it("should ignore the trailing CMO time format suffix", function()
-      local withSuffix = "2026-02-14 00:00:00" .. constants.TIME_FORMATS
+      local withSuffix = "2026-02-14 00:00:00" .. constants.CMO_TIME_FORMAT
 
       assert.are.equal(1771027200, Utils.parseDatetimeToTimestamp(withSuffix))
     end)

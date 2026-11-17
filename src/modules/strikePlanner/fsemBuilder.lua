@@ -181,7 +181,7 @@ end
 ---@param slotIndex integer
 ---@return string # UTC datetime string for task start time
 local function buildTaskStartTime(matrixStartTime, strikeInterval, slotIndex)
-  return os.date(constants.DATE_FORMAT, matrixStartTime + (slotIndex * strikeInterval)) --[[@as string]]
+  return os.date(constants.UTC_DATE_FORMAT, matrixStartTime + (slotIndex * strikeInterval)) --[[@as string]]
 end
 
 ---Mark newly assigned launchers so a later task in the same pass cannot reuse them

@@ -220,7 +220,7 @@ saveData.red
 | `src.utils.logFormat` | 透過 `LogFormat.report` 收集並輸出 `[OK]` / `[SKIP]` / `[FAIL]` 行。 |
 | `src.modules.assignMission` | 從基地派遣 embarked aircraft 至任務。 |
 | `src.modules.strikePlanner.recon` | 透過 `Recon.addEntry()` 將打擊後偵察 UAV 排入偵察佇列。 |
-| `src.core.constants` | 使用 `SIDES.RED`、`TAGS.AIR`、`TIME_FORMATS`。 |
+| `src.core.constants` | 使用 `SIDES.RED`、`TAGS.AIR`、`CMO_TIME_FORMAT`。 |
 
 ---
 
@@ -234,7 +234,7 @@ saveData.red
 | `config` | `config.red.packageTemplates.*.reconUAV` | 進入 executable package 後由 `scheduleReconUAV()` 用於打擊後偵察排程。 |
 | `constants` | `constants.SIDES.RED` | 建立 China side 任務、設定 doctrine、建立 flight plan。 |
 | `constants` | `constants.TAGS.AIR` | ATO report 的模組 tag。 |
-| `constants` | `constants.TIME_FORMATS` | CMO 任務時間欄位附加格式。 |
+| `constants` | `constants.CMO_TIME_FORMAT` | CMO 任務時間欄位附加格式。 |
 
 ---
 

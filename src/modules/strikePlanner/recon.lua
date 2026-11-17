@@ -623,8 +623,8 @@ function Recon.addEntry(reconState, entryTemplate, startTime)
     local nextEntryTimestamp = Utils.parseDatetimeToTimestamp(nextEntry.endTime)
 
     if endTime <= nextEntryTimestamp then
-      entry.takeoffTime = os.date(constants.DATE_FORMAT, startTimestamp) --[[@as string]]
-      entry.endTime = os.date(constants.DATE_FORMAT, endTime) --[[@as string]]
+      entry.takeoffTime = os.date(constants.UTC_DATE_FORMAT, startTimestamp) --[[@as string]]
+      entry.endTime = os.date(constants.UTC_DATE_FORMAT, endTime) --[[@as string]]
       entry.hasLaunched = false
       entry.isFinished = false
       entry.hasScheduledOperations = false

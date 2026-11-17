@@ -73,7 +73,7 @@ PersistentState.update(function(state)
     return
   end
 
-  Logger.log(constants.TAGS.INIT, tostring(os.date(constants.DATE_FORMAT, os.time() + 8 * 3600)))
+  Logger.log(constants.TAGS.INIT, tostring(os.date(constants.UTC_DATE_FORMAT, os.time() + 8 * 3600)))
   initEventActions()
   initSpecialActions()
   LandingOps.init(config, state)

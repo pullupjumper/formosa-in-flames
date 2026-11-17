@@ -3240,8 +3240,8 @@ constants.TAGS = {
 }
 
 constants.SENSOR_ARCS = { "PB1", "PB2", "SB1", "SB2", "SMF1", "PMF2" }
-constants.TIME_FORMATS = "!yyyy-MM-dd HH:mm:ss"
-constants.DATE_FORMAT = "!%Y-%m-%d %H:%M:%S"
+constants.CMO_TIME_FORMAT = "!yyyy-MM-dd HH:mm:ss"
+constants.UTC_DATE_FORMAT = "!%Y-%m-%d %H:%M:%S"
 constants.MOUNT_DESCRIPTORS = {
   CUSTOMED_TK3 = { { dbid = 1630, mountCount = 1 }, { dbid = 45, mountCount = 6 } },
   HF2E = { { dbid = 2782, mountCount = 4 } },

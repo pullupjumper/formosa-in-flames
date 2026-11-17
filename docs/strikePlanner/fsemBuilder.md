@@ -192,7 +192,7 @@ dynamicPlan 的 `tryInsert` 回傳 `SBJ__OperationProcessResult`；觀察窗逾�
 | `config` | `config.red.recon.fsemStaleAfterSec` | FSEM 退役時限，目前配置為 `30 * 60` 秒，刻意與觀察窗對齊（競爭中的 operation 最多等 30 分鐘）並與 `config.red.ground.missileSystemTypes.srbm.contactAge` 一致（更舊的目標資料本來就過期）。 |
 | `constants` | `constants.MISSILE_UNIT_POSTURE.HIDE` | 發射單元必須處於此狀態才可被選用。 |
 | `constants` | `constants.MISSILE_UNIT_POSTURE.STATIC`／`REPOSITIONING` | 構成 `STOW_ON_RETIRE_STATE`。 |
-| `constants` | `constants.DATE_FORMAT` | FST `startTime` 的 UTC 格式。 |
+| `constants` | `constants.UTC_DATE_FORMAT` | FST `startTime` 的 UTC 格式。 |
 | `constants` | `constants.TAGS.DYNAMIC_OPERATIONS` | report 的 log tag。 |
 
 `config` 也被原樣轉交 [targetingProcess](targetingProcess.md) 消費。以下設定不由本模組讀取，但決定它產出什麼：`config.red.recon.observationWindowSec`（[dynamicPlan](dynamicPlan.md) 轉交 operationBatch 的觀察窗長度，與 [atoBuilder](atoBuilder.md) 共用；目前配置為 `30 * 60` 秒）、`config.red.fireSupportTaskTemplates`（[operationScheduler](operationScheduler.md) 據此組出攜帶 FST 清單的 `SBJ__FireSupportExecutionMatrixTemplate`）。

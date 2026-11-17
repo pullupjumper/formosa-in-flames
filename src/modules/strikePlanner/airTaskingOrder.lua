@@ -198,15 +198,15 @@ local function setMissionSchedule(mission, roleData)
   mission.OnDeactivateRTB = true
 
   if roleData.endTime then
-    mission.endtime = roleData.endTime .. constants.TIME_FORMATS
+    mission.endtime = roleData.endTime .. constants.CMO_TIME_FORMAT
   end
 
   if roleData.timeOnStation then
     mission.TakeOffTime = nil
-    mission.TimeOnTargetStation = roleData.timeOnStation .. constants.TIME_FORMATS
+    mission.TimeOnTargetStation = roleData.timeOnStation .. constants.CMO_TIME_FORMAT
   elseif roleData.startTime then
     mission.TimeOnTargetStation = nil
-    mission.TakeOffTime = roleData.startTime .. constants.TIME_FORMATS
+    mission.TakeOffTime = roleData.startTime .. constants.CMO_TIME_FORMAT
   end
 end
 
@@ -338,7 +338,7 @@ local function scheduleReconUAV(config, plannerState, packageData)
   local takeoffTime = Utils.parseDatetimeToTimestamp(packageData.striker.endTime) +
       config.red.ground.missileSystemTypes.srbm.reloadTime -
       flightTime
-  local takeoffTimeStr = os.date(constants.DATE_FORMAT, takeoffTime) --[[@as string]]
+  local takeoffTimeStr = os.date(constants.UTC_DATE_FORMAT, takeoffTime) --[[@as string]]
   return Recon.addEntry(plannerState.recon, packageData.reconUAV, takeoffTimeStr)
 end
 
@@ -360,7 +360,7 @@ local function updatePackagePreparation(packageData, assignmentSafetyMargin)
 
   if not packageData.loadoutStatus.isLoadoutInitiated then
     startLoadoutForPackage(packageData)
-    local readyTime = os.date(constants.DATE_FORMAT, packageData.loadoutStatus.expectedReadyTime)
+    local readyTime = os.date(constants.UTC_DATE_FORMAT, packageData.loadoutStatus.expectedReadyTime)
 
     return false, {
       tag = "OK",

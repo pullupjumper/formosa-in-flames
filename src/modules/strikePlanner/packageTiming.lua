@@ -358,13 +358,13 @@ end
 ---@param roleData SBJ__MissionDeploymentDescriptor
 ---@param timing SBJ__RoleTiming
 local function setRoleTiming(roleData, timing)
-  roleData.startTime = os.date(constants.DATE_FORMAT, timing.startTime) --[[@as string]]
+  roleData.startTime = os.date(constants.UTC_DATE_FORMAT, timing.startTime) --[[@as string]]
   if timing.timeOnStation then
-    roleData.timeOnStation = os.date(constants.DATE_FORMAT, timing.timeOnStation) --[[@as string]]
+    roleData.timeOnStation = os.date(constants.UTC_DATE_FORMAT, timing.timeOnStation) --[[@as string]]
   else
     roleData.timeOnStation = nil
   end
-  roleData.endTime = os.date(constants.DATE_FORMAT, timing.endTime) --[[@as string]]
+  roleData.endTime = os.date(constants.UTC_DATE_FORMAT, timing.endTime) --[[@as string]]
 end
 
 ---Create a single package with proper timing
