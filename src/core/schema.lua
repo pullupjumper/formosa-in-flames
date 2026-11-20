@@ -690,7 +690,7 @@ function ScenEdit_DeleteMine(params) end
 ---@class SBJ__BuildAllShipLocationsParams
 ---@field startingPointMap table<string, CMO__Location>
 ---@field shipCounts SBJ__FleetCompositionConfig
----@field heading number Zone heading; ships of one type line up perpendicular to it
+---@field frame SBJ__LaneFrame Lane center and zone heading; ships of one type line up perpendicular to the heading
 ---@field formation SBJ__AmphibiousFormationConfig
 
 ---Per-zone state for amphibious operation phase tracking

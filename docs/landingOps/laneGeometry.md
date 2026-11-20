@@ -47,7 +47,7 @@ laneGeometry 不呼叫任何遊戲 API，輸入輸出都是座標與 table，所
 
 兩種方式，`buildLanes` 依 `params.laterals` 是否提供而定：
 
-1. **艦間空隙**：`buildWaterLaneLaterals` 取展開線 LST 之間寬度至少 `waterLaneMinSpacingM` 的空隙中點為候選，選連續 `count` 個、相鄰間距在 `[waterLaneMinSpacingM, waterLaneMaxSpacingM]` 內、整體最靠近中心的一組。這樣通道不會穿過船體。
+1. **艦間空隙**：`buildWaterLaneLaterals` 取展開線 LST 之間寬度至少 `waterLaneMinSpacingM` 的空隙中點為候選，選連續 `count` 個、相鄰間距在 `[waterLaneMinSpacingM, waterLaneMaxSpacingM]` 內、整體最靠近中心的一組。這樣通道不會穿過船體。LST 編隊本身以 `laneCenter` 為中心排（見 [shipMovement](shipMovement.md)），所以選出的通道會落在中心上。
 2. **均勻備援**：沒有 LST 或空隙排不出時回 `nil`，改用 `waterLaneSpacingM` 對稱於中心均勻排開。「排不出」會由 [mineClearing](mineClearing.md) 記 WARN。
 
 ---

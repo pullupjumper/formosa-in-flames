@@ -3,8 +3,8 @@ local GameApi = require("src.utils.gameApi")
 local GameUtils = require("src.utils.gameUtils")
 local LogFormat = require("src.utils.logFormat")
 local Logger = require("src.utils.logger")
-local Utils = require("src.utils.utils")
 local DebugFlow = require("src.modules.landingOps.debugFlow")
+local LaneGeometry = require("src.modules.landingOps.laneGeometry")
 
 local ShipMovement = {}
 
@@ -291,20 +291,37 @@ local function calculateStartingPoints(startingPoint, heading, formation)
   return startingPointMap
 end
 
+---Count the formation's columns. Water lanes go in the gaps between columns, so the count leaves
+---an even number of spare gaps and the sweeper lanes land on the lane center
+---@param shipCounts SBJ__FleetCompositionConfig
+---@return integer
+local function countColumns(shipCounts)
+  local sweepers = shipCounts.type082 or 0
+  local columns = sweepers + 1
+  for _, count in pairs(shipCounts) do
+    columns = math.max(columns, count)
+  end
+  if (columns - 1 - sweepers) % 2 == 1 then
+    columns = columns + 1
+  end
+  return columns
+end
+
+---Put each row's ships in the middle columns of a grid centered on the lane center axis, right to left,
+---at the row's distance from the Type 075 reference point
 ---@param shipRowMap table<string, SBJ__ShipCalculationState>
 ---@param params SBJ__BuildAllShipLocationsParams
 local function buildAllShipLocations(shipRowMap, params)
-  local formation = params.formation
+  local spacingM = params.formation.horizontalDistanceNm * constants.METERS_PER_NM
+  local columns = countColumns(params.shipCounts)
   for _, shipRow in ipairs(SHIP_ROWS) do
-    Utils.addAll(
-      shipRowMap[shipRow.key].locations,
-      GameUtils.buildLocations({
-        initialLocation = params.startingPointMap[shipRow.key],
-        num = params.shipCounts[shipRow.key],
-        bearing = params.heading - formation.rowBearingOffset,
-        distance = formation.horizontalDistanceNm,
-      })
-    )
+    local count = params.shipCounts[shipRow.key] or 0
+    local alongM = LaneGeometry.projectPoint(params.frame, params.startingPointMap[shipRow.key])
+    local firstColumn = math.floor((columns - count) / 2)
+    for i = 1, count do
+      local lateralM = ((columns - 1) / 2 - (firstColumn + i - 1)) * spacingM
+      table.insert(shipRowMap[shipRow.key].locations, LaneGeometry.buildPoint(params.frame, alongM, lateralM))
+    end
   end
 end
 
@@ -318,6 +335,12 @@ end
 ---@return boolean # True if all destination positions were built
 function ShipMovement.buildHoldingPositions(zones, formation, calculationResult)
   for _, zone in ipairs(zones) do
+    local laneCenter = GameUtils.findAreaLocations(constants.SIDES.RED, zone.landing.laneCenter)[1]
+    if not laneCenter then
+      Logger.error(LogFormat.line("ERROR", { operation = zone.name, reason = "lane_center_missing" }))
+      return false
+    end
+
     for groupIndex, group in ipairs(zone.fleet.groups) do
       initShipRowMap(zone.name, calculationResult)
       local startingPointMap, errorFields = calculateStartingPoints(group.to.startingPoint, zone.heading, formation)
@@ -331,7 +354,7 @@ function ShipMovement.buildHoldingPositions(zones, formation, calculationResult)
       buildAllShipLocations(calculationResult[zone.name].result, {
         startingPointMap = startingPointMap,
         shipCounts = group.shipCounts,
-        heading = zone.heading,
+        frame = { origin = laneCenter, bearing = zone.heading },
         formation = formation,
       })
     end

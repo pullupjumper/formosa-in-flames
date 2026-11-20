@@ -1,6 +1,7 @@
 ---@diagnostic disable: need-check-nil, assign-type-mismatch, cast-local-type, param-type-mismatch, inject-field
 -- LandingOps ShipMovement Unit Tests
 local ShipMovement = require("src.modules.landingOps.shipMovement")
+local LaneGeometry = require("src.modules.landingOps.laneGeometry")
 local GameApi = require("src.utils.gameApi")
 local Logger = require("src.utils.logger")
 local constants = require("src.core.constants")
@@ -132,6 +133,7 @@ describe("ShipMovement", function()
       name = "Taoyuan",
       heading = 180,
       sags = {},
+      landing = { laneCenter = { "RP-CENTER" } },
       fleet = {
         stagingArea = { "RP-STAGING-1", "RP-STAGING-2" },
         groups = {
@@ -883,24 +885,80 @@ describe("ShipMovement", function()
       assert.is_not_nil(calculationResult.Penghu)
     end)
 
-    it("should space ships by the horizontal distance along the row bearing", function()
-      local rp = buildLocation()
-      stubGetRPs.returns({ rp })
-      stubGetPoint.returns(rp)
-
-      local calculationResult = {}
+    ---@param shipCounts table<string, integer>
+    ---@return table<string, number[]> lateralsByRow Meters right of the lane center axis, per row
+    ---@return number[]|nil waterLaneLaterals Lanes rebuilt from the gaps between the LST columns
+    ---@return table calculationResult
+    local function buildCenteredFormation(shipCounts)
+      local center = { latitude = 25.0, longitude = 121.0 }
+      stubGetRPs.invokes(function(rpTable)
+        if rpTable.area[1] == "RP-CENTER" then return { center } end
+        return { { latitude = 25.2, longitude = 120.95 } }
+      end)
+      stubGetPoint.invokes(function(params) return { latitude = params.latitude, longitude = params.longitude } end)
       local config = buildAmphibOpsConfig()
-      ShipMovement.buildHoldingPositions(config.zones, config.formation, calculationResult)
+      config.zones[1].fleet.groups[1].shipCounts = shipCounts
+      local calculationResult = {}
 
-      local found = false
-      for _, call in ipairs(stubGetPoint.calls) do
-        local point = call.vals[1]
-        if point.distance == 0.5 and point.bearing == 90 then
-          found = true
-          break
+      assert.is_true(ShipMovement.buildHoldingPositions(config.zones, config.formation, calculationResult))
+
+      local frame = { origin = center, bearing = config.zones[1].heading }
+      local lateralsByRow, all = {}, {}
+      for key, row in pairs(calculationResult.Taoyuan.result) do
+        lateralsByRow[key] = {}
+        for _, location in ipairs(row.locations) do
+          local _, lateralM = LaneGeometry.projectPoint(frame, location)
+          table.insert(lateralsByRow[key], lateralM)
+          table.insert(all, lateralM)
         end
       end
-      assert.is_true(found)
+      local routeConfig = { waterLaneMinSpacingM = 500, waterLaneMaxSpacingM = 1000 }
+      return lateralsByRow, LaneGeometry.buildWaterLaneLaterals(all, shipCounts.type082, routeConfig), calculationResult
+    end
+
+    it("should center one sweeper lane on the lane center when the widest row has an odd count", function()
+      local spacingM = 0.5 * constants.METERS_PER_NM
+      local lateralsByRow, lanes = buildCenteredFormation({ type072a = 3, type073a = 1, type082 = 1 })
+
+      assert.are.equal(1, #lanes)
+      assert.is_near(0, lanes[1], 1)
+      assert.is_near(1.5 * spacingM, lateralsByRow.type072a[1], 1)
+      assert.is_near(0.5 * spacingM, lateralsByRow.type072a[2], 1)
+      assert.is_near(-0.5 * spacingM, lateralsByRow.type072a[3], 1)
+    end)
+
+    it("should center four sweeper lanes on the lane center when the widest row has an even count", function()
+      local spacingM = 0.5 * constants.METERS_PER_NM
+      local _, lanes = buildCenteredFormation({ type072a = 8, type073a = 7, ferry = 4, type082 = 4 })
+
+      assert.are.equal(4, #lanes)
+      for i, expected in ipairs({ -1.5, -0.5, 0.5, 1.5 }) do
+        assert.is_near(expected * spacingM, lanes[i], 1)
+      end
+    end)
+
+    it("should keep each row at its distance from the Type 075 reference point", function()
+      local rp075 = { latitude = 25.2, longitude = 120.95 }
+      local frame = { origin = { latitude = 25.0, longitude = 121.0 }, bearing = 180 }
+      local _, _, calculationResult = buildCenteredFormation({ type075 = 2, type082 = 1 })
+
+      local expectedAlong = LaneGeometry.projectPoint(frame, rp075)
+      for _, location in ipairs(calculationResult.Taoyuan.result.type075.locations) do
+        assert.is_near(expectedAlong, (LaneGeometry.projectPoint(frame, location)), 1)
+      end
+    end)
+
+    it("should fail and log when the lane center reference point is missing", function()
+      stubGetRPs.invokes(function(rpTable)
+        if rpTable.area[1] == "RP-CENTER" then return {} end
+        return { buildLocation() }
+      end)
+      stubGetPoint.returns(buildLocation())
+
+      local result = ShipMovement.buildHoldingPositions(buildAmphibOpsConfig().zones, buildFormation(), {})
+
+      assert.is_false(result)
+      assert.truthy(string.find(errorStub.calls[1].vals[1], "reason=lane_center_missing"))
     end)
 
     it("should fail and log when a starting reference point is missing", function()

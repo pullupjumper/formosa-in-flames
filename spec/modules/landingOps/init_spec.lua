@@ -68,6 +68,7 @@ describe("LandingOps", function()
         zones = { {
           name = "Taoyuan",
           heading = 180,
+          landing = { laneCenter = { "RP-CENTER" } },
           fleet = {
             groups = { {
               to = { startingPoint = { "RP-075-1" } },

@@ -21,7 +21,9 @@ SAG（水面行動群）護航編隊另外處理，以驅逐艦為中心、護�
 
 ## 艦型分層佈局
 
-以 Type 075 的參考點（`fleet.groups[].to.startingPoint`）為起點，其餘列依 `SHIP_ROW_LAYOUT` 逐列往海岸方向推算。一列內的艦沿 `heading - rowBearingOffset` 排開，間距 `horizontalDistanceNm`。
+Type 075 的參考點（`fleet.groups[].to.startingPoint`）只決定各列離岸多遠：其餘列依 `SHIP_ROW_LAYOUT` 逐列往海岸方向推算。左右位置以 `landing.laneCenter` 那條登陸方向線為中心：全區共用一組對稱的直行（column），間距 `horizontalDistanceNm`，每列的艦放在中間的直行，由右往左。
+
+直行數取最寬一列的艦數，至少 Type 082 數 + 1；若「直行數 − 1 − Type 082 數」為單數再加 1。水際通道排在直行之間的空隙（見 [laneGeometry](laneGeometry.md)），這樣通道會剛好以 `laneCenter` 為中心。
 
 ```
  登陸母艦乘載區（mothership）
@@ -81,7 +83,8 @@ Ferry、RORO、Barge 三者在 `SHIP_ROWS` 裡有的共用同一個 DBID（Ferry
 
 | 路徑 | 用途 |
 |---|---|
-| `config.red.amphibOps.formation` | `deployLineSetbackNm`、`horizontalDistanceNm`、`verticalDistanceNm`、`rowBearingOffset`、`shipSpeed` |
+| `config.red.amphibOps.formation` | `deployLineSetbackNm`、`horizontalDistanceNm`、`verticalDistanceNm`、`shipSpeed` |
+| `config.red.amphibOps.zones[].landing.laneCenter` | 編隊左右置中的基準點 |
 | `config.red.amphibOps.zones[].fleet` | `stagingArea`、`groups[]`（起點與各型艦數 `shipCounts`） |
 | `config.red.amphibOps.zones[].sags[]` | SAG 群組名稱與 `to.holdingArea` |
 
