@@ -49,15 +49,15 @@ flowchart TD
 | `MOVING` | 到達 `triggers.amphibiousOps.startTime` | `ShipMovement.moveToHoldingAreas` 發出全部命令 |
 | `WAITING_ARRIVAL` | 等待區艦數 > `arrivalThreshold` 且沒有艦在動 | 轉移貨物；Taoyuan 另有特例 |
 | `WAITING_ASSAULT` | 接觸數 < `contactThreshold`，或等待達 `periodSec` | `MineClearing.startMineClearing` + 記錄機降開始時間 |
-| `MINE_CLEARING` | `updateMineClearing` 回報 082 全部完成 | `AssaultBoat.pairBoats` + `AmphibiousAssault.moveToLaunchStations` + `HeliWave.schedule`（估第一波放飛時間） |
-| `BOAT_ASSAULT` | `updateBoats` 回報衝鋒舟全部到達或被摧毀 | `ObstacleClearing.startObstacleClearing` |
-| `OBSTACLE_CLEARING` | `updateObstacleClearing` 回報計時結束 | 有衝鋒舟的灘際通道標為 cleared |
-| `ASSAULT_LANDING` | `air.attackHelicopter.zone` 內 ZBD-05 ≥ 1（暫代的灘頭條件，TODO） | — |
-| `WAITING_ADMIN_OFFLOADING` | 無條件放行（TODO：絕對安全） | `AdminOffloading.startAdminOffloading` |
+| `MINE_CLEARING` | `updateMineClearing` 回報 082 全部完成 | `AssaultBoat.pairBoats` + `Breacher.assignSeats` + `ObstacleClearing.buildCells` + `AmphibiousAssault.moveToLaunchStations` + `HeliWave.schedule`（估第一波放飛時間） |
+| `BOAT_ASSAULT` | 第一艘衝鋒舟登岸（`findLandedLaneIdSet` 非空） | — |
+| `OBSTACLE_CLEARING` | 第一條灘際通道破好（`ObstacleClearing.hasClearedLane`） | — |
+| `ASSAULT_LANDING` | `air.attackHelicopter.zone` 內 ZBD-05 + ZTD-05 ≥ `landing.beachheadVehicles` | — |
+| `WAITING_ADMIN_OFFLOADING` | 泛水出發線清空：沒有沒放的兩棲車、氣墊船、衝鋒舟（絕對安全條件 TODO） | `AdminOffloading.startAdminOffloading` |
 
 `HeliWave.update` 每區每 tick 執行（計畫建立後），不隨階段結束而停，見 [heliWave](heliWave.md)。
 
-`BOAT_ASSAULT` 每 tick 先 `launchBoats` 再檢查到達。`ASSAULT_LANDING`、`WAITING_ADMIN_OFFLOADING`、`COMPLETED`（`constants.AMPHIBIOUS_LANDING_PHASES`）每 tick 另跑氣墊船，見 [hovercraft](hovercraft.md)。
+從 `BOAT_ASSAULT` 起，每 tick 在階段 step 之後跑灘際通道：`launchBoats`、`updateBoats`、`Breacher.update`（每條通道各自破障、排雷）、`InlandAdvance.update`。換階段只看條件，不等每艘舟。`ASSAULT_LANDING`、`WAITING_ADMIN_OFFLOADING`、`COMPLETED`（`constants.AMPHIBIOUS_LANDING_PHASES`）每 tick 另跑氣墊船，見 [hovercraft](hovercraft.md)。
 
 ### 為什麼一個 tick 能跨好幾個階段？
 

@@ -118,6 +118,7 @@ local function stepMineClearing(tickCtx, zone, zoneState)
 
   local done = AssaultBoat.pairBoats(zone, zoneState, tickCtx.filteredShips) and
       Breacher.assignSeats(amphibOps, zone, zoneState, tickCtx.filteredShips) and
+      ObstacleClearing.buildCells(amphibOps, zone, zoneState) and
       AmphibiousAssault.moveToLaunchStations(amphibOps, zone, tickCtx.filteredShips)
 
   if done then
@@ -126,20 +127,18 @@ local function stepMineClearing(tickCtx, zone, zoneState)
   end
 end
 
+---Obstacle clearing starts with the first boat ashore. Boats still under way never hold the zone back
 ---@type SBJ__PhaseStep
-local function stepBoatAssault(tickCtx, zone, zoneState)
-  local amphibOps = tickCtx.config.red.amphibOps
-  AssaultBoat.launchBoats(amphibOps, zone, zoneState)
-
-  if AssaultBoat.updateBoats(amphibOps, zoneState) and
-      ObstacleClearing.startObstacleClearing(amphibOps, zone, zoneState, tickCtx.currentTime) then
+local function stepBoatAssault(_, _, zoneState)
+  if next(AssaultBoat.findLandedLaneIdSet(zoneState)) then
     zoneState.phase = constants.AMPHIBIOUS_PHASES.OBSTACLE_CLEARING
   end
 end
 
+---The ACVs go once one lane is through its obstacles. They only take cleared lanes
 ---@type SBJ__PhaseStep
-local function stepObstacleClearing(tickCtx, zone, zoneState)
-  if ObstacleClearing.updateObstacleClearing(tickCtx.config.red.amphibOps, zone, zoneState, tickCtx.currentTime) then
+local function stepObstacleClearing(_, _, zoneState)
+  if ObstacleClearing.hasClearedLane(zoneState) then
     zoneState.phase = constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING
   end
 end
@@ -185,12 +184,15 @@ local function stepHovercraft(tickCtx, zone, zoneState)
   Hovercraft.updateHovercraft(amphibOps, zoneState)
 end
 
----Breach the lanes and move the columns of open lanes across the land minefield
+---Launch and track the assault boats, breach each lane on its own, and move the columns of open lanes
+---across the land minefield. A late boat still breaches its lane after the zone moved on
 ---@param tickCtx SBJ__LandingTickContext
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
 local function stepBeachLanes(tickCtx, zone, zoneState)
   local amphibOps = tickCtx.config.red.amphibOps
+  AssaultBoat.launchBoats(amphibOps, zone, zoneState)
+  AssaultBoat.updateBoats(amphibOps, zoneState)
   Breacher.update(amphibOps, zone, zoneState, tickCtx.currentTime)
   InlandAdvance.update(amphibOps, zone, zoneState)
 end
@@ -233,9 +235,12 @@ local function processZones(tickCtx, zones)
 
     HeliWave.update(tickCtx, zone, zoneState)
 
+    local phaseOrder = constants.AMPHIBIOUS_PHASE_ORDER
+    if phaseOrder[zoneState.phase] >= phaseOrder[constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT] then
+      stepBeachLanes(tickCtx, zone, zoneState)
+    end
     if constants.AMPHIBIOUS_LANDING_PHASES[zoneState.phase] then
       stepHovercraft(tickCtx, zone, zoneState)
-      stepBeachLanes(tickCtx, zone, zoneState)
     end
   end
 end

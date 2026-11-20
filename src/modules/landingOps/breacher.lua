@@ -2,13 +2,15 @@ local constants = require("src.core.constants")
 local GameApi = require("src.utils.gameApi")
 local LogFormat = require("src.utils.logFormat")
 local AmphibiousLogistics = require("src.modules.landingOps.amphibiousLogistics")
+local AssaultBoat = require("src.modules.landingOps.assaultBoat")
 local DebugFlow = require("src.modules.landingOps.debugFlow")
 local LaneGeometry = require("src.modules.landingOps.laneGeometry")
 local ObstacleClearing = require("src.modules.landingOps.obstacleClearing")
 local RoutePlanner = require("src.modules.landingOps.routePlanner")
 local TrackedUnits = require("src.modules.landingOps.trackedUnits")
 
----Breacher ZBD-05s: seats marked aboard ships, obstacle breaching on lanes no boat cleared, and land mine clearing.
+---Breacher ZBD-05s and beach lane progress: seats marked aboard ships, obstacle breaching by the lane's boat or breacher,
+---and land mine clearing.
 ---A seat sunk with its ship or a breacher killed is never replaced. A lane that loses every breacher before it opens is sealed.
 local Breacher = {}
 
@@ -141,9 +143,10 @@ end
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@param zoneState SBJ__ZoneState
 ---@param beachLane SBJ__BeachLaneEntry
----@param currentTime number
+---@param tick {currentTime: number, landedLaneIdSet: table<string, true>} landedLaneIdSet: beach lanes with a landed boat
 ---@return string|nil # Event to log for the lane, nil when nothing changed
-local function updateLane(amphibOps, zoneState, beachLane, currentTime)
+local function updateLane(amphibOps, zoneState, beachLane, tick)
+  local currentTime = tick.currentTime
   local breachers = findLaneBreachers(zoneState, beachLane.id)
   local arrivalNm = amphibOps.route.arrivalNm
 
@@ -153,9 +156,11 @@ local function updateLane(amphibOps, zoneState, beachLane, currentTime)
   end
 
   if beachLane.stage == STAGES.BLOCKED then
-    local isOnSite = hasArrived(breachers, STATUS.TO_SHORE, function() return beachLane.shorePoint end, arrivalNm)
+    local isOnSite = tick.landedLaneIdSet[beachLane.id] or
+        hasArrived(breachers, STATUS.TO_SHORE, function() return beachLane.shorePoint end, arrivalNm)
+    local isFastForward = DebugFlow.isFastForward(amphibOps, constants.AMPHIBIOUS_PHASES.OBSTACLE_CLEARING)
     if runSiteTimer(beachLane, "obstacleStartedAt", isOnSite,
-          { currentTime = currentTime, durationSec = amphibOps.obstacle.clearSec }) then
+          { currentTime = currentTime, durationSec = isFastForward and 0 or amphibOps.obstacle.clearSec }) then
       ObstacleClearing.clearLane(zoneState, beachLane)
       sendToFront(amphibOps, breachers, beachLane)
       return "obstacle_cleared"
@@ -271,7 +276,7 @@ function Breacher.launch(amphibOps, zoneState, unit, seat)
 end
 
 ---Advance every beach lane that is not open yet: seal it when its breachers are gone, breach its obstacles
----when no boat did, and clear its mines while a breacher waits at the minefield front
+---while its landed boat or a breacher stays at S_lane, and clear its mines while a breacher waits at the minefield front
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
@@ -283,10 +288,12 @@ function Breacher.update(amphibOps, zone, zoneState, currentTime)
 
   local report = LogFormat.report(constants.TAGS.AMPHIBIOUS_ASSAULT, "zone=" .. zone.name, "Breach lanes")
   local hasEvent = false
+  local tick = { currentTime = currentTime, landedLaneIdSet = AssaultBoat.findLandedLaneIdSet(zoneState) }
 
   forEachBeachLane(zoneState, function(beachLane)
     if beachLane.stage == STAGES.BLOCKED or beachLane.stage == STAGES.OBSTACLE_CLEARED then
-      local event = updateLane(amphibOps, zoneState, beachLane, currentTime)
+      local event = updateLane(amphibOps, zoneState, beachLane, tick)
+
       if event then
         hasEvent = true
         report.add(event == "sealed" and "WARN" or "OK", { beachLane = beachLane.id, event = event })

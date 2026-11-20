@@ -66,84 +66,56 @@ describe("ObstacleClearing", function()
     return count
   end
 
-  it("should tile the obstacle area and mark the living boat's lane as clearing", function()
+  it("should tile the obstacle area with every cell intact", function()
     local zoneState = buildZoneState()
 
-    ObstacleClearing.startObstacleClearing(CONFIG, zone, zoneState, 1000)
+    assert.is_true(ObstacleClearing.buildCells(CONFIG, zone, zoneState))
 
-    assert.are.equal(1000, zoneState.obstacleStartedAt)
     assert.are.equal(120, #zoneState.obstacle.cells) -- 6 x 20 cells
-    assert.are.equal(6, countState(zoneState.obstacle.cells, constants.OBSTACLE_CELL_STATES.CLEARING))
+    assert.are.equal(120, countState(zoneState.obstacle.cells, constants.OBSTACLE_CELL_STATES.INTACT))
+    assert.truthy(logStub.calls[1].vals[2]:find("zone=Penghu: Build obstacle cells", 1, true))
   end)
 
-  it("should not clear before clearSec has passed", function()
-    local zoneState = buildZoneState()
-    ObstacleClearing.startObstacleClearing(CONFIG, zone, zoneState, 1000)
-
-    assert.is_false(ObstacleClearing.updateObstacleClearing(CONFIG, zone, zoneState, 1500))
-    assert.are.equal(BLOCKED, zoneState.lanes.waterLanes[1].beachLanes[1].stage)
-  end)
-
-  it("should clear cells and open only lanes whose boat is alive after clearSec", function()
-    local zoneState = buildZoneState()
-    ObstacleClearing.startObstacleClearing(CONFIG, zone, zoneState, 1000)
-
-    local done = ObstacleClearing.updateObstacleClearing(CONFIG, zone, zoneState, 1600)
-    local beachLanes = zoneState.lanes.waterLanes[1].beachLanes
-
-    assert.is_true(done)
-    assert.are.equal(CLEARED, beachLanes[1].stage)
-    assert.are.equal(BLOCKED, beachLanes[2].stage)
-    assert.are.equal(BLOCKED, beachLanes[3].stage)
-    assert.are.equal(6, countState(zoneState.obstacle.cells, constants.OBSTACLE_CELL_STATES.CLEARED))
-    local route = { beachLanes[1].shorePoint, beachLanes[1].endPoint }
-    assert.is_true(LaneGeometry.isRouteClear(route, zoneState.obstacle.cells))
-  end)
-
-  it("should name the zone in the clearing report", function()
-    local zoneState = buildZoneState()
-    ObstacleClearing.startObstacleClearing(CONFIG, zone, zoneState, 1000)
-    logStub:clear()
-
-    ObstacleClearing.updateObstacleClearing(CONFIG, zone, zoneState, 1600)
-
-    local text = logStub.calls[1].vals[2]
-    assert.truthy(text:find("zone=Penghu: Clear obstacles", 1, true))
-    assert.truthy(text:find("beachLane=W1-B1", 1, true))
-  end)
-
-  it("should report that clearing started and tag the cells in front of a landed boat with its beach lane", function()
-    local zoneState = buildZoneState()
-
-    local isStarted = ObstacleClearing.startObstacleClearing(CONFIG, zone, zoneState, 1000)
-
-    assert.is_true(isStarted)
-    local tagged = 0
-    for _, cell in ipairs(zoneState.obstacle.cells) do
-      if cell.state == constants.OBSTACLE_CELL_STATES.CLEARING then
-        assert.are.equal("W1-B1", cell.beachLaneId)
-        tagged = tagged + 1
-      else
-        assert.is_nil(cell.beachLaneId)
-      end
-    end
-    assert.are.equal(6, tagged)
-  end)
-
-  it("should not start and should change nothing when the zone has no lanes", function()
+  it("should build nothing when the zone has no lanes", function()
     local zoneState = { boats = {} }
 
-    assert.is_false(ObstacleClearing.startObstacleClearing(CONFIG, zone, zoneState, 1000))
+    assert.is_false(ObstacleClearing.buildCells(CONFIG, zone, zoneState))
     assert.is_nil(zoneState.obstacle)
-    assert.is_nil(zoneState.obstacleStartedAt)
   end)
 
-  it("should clear at once in fast-forward without waiting for clearSec", function()
+  it("should clear only the cleared lane's cells and let a route through it", function()
     local zoneState = buildZoneState()
-    ObstacleClearing.startObstacleClearing(CONFIG, zone, zoneState, 1000)
-    local config = { obstacle = CONFIG.obstacle, debug = { enabled = true } }
+    ObstacleClearing.buildCells(CONFIG, zone, zoneState)
+    local beachLanes = zoneState.lanes.waterLanes[1].beachLanes
 
-    assert.is_true(ObstacleClearing.updateObstacleClearing(config, zone, zoneState, 1000))
-    assert.are.equal(CLEARED, zoneState.lanes.waterLanes[1].beachLanes[1].stage)
+    ObstacleClearing.clearLane(zoneState, beachLanes[1])
+
+    assert.are.equal(CLEARED, beachLanes[1].stage)
+    assert.are.equal(BLOCKED, beachLanes[2].stage)
+    assert.are.equal(6, countState(zoneState.obstacle.cells, constants.OBSTACLE_CELL_STATES.CLEARED))
+    assert.is_true(LaneGeometry.isRouteClear({ beachLanes[1].shorePoint, beachLanes[1].endPoint }, zoneState.obstacle.cells))
+    assert.is_false(LaneGeometry.isRouteClear({ beachLanes[2].shorePoint, beachLanes[2].endPoint }, zoneState.obstacle.cells))
+  end)
+
+  it("should keep a sealed lane sealed when its cells are cleared", function()
+    local zoneState = buildZoneState()
+    local beachLane = zoneState.lanes.waterLanes[1].beachLanes[1]
+    beachLane.stage = constants.BEACH_LANE_STAGES.SEALED
+
+    ObstacleClearing.clearLane(zoneState, beachLane)
+
+    assert.are.equal(constants.BEACH_LANE_STAGES.SEALED, beachLane.stage)
+  end)
+
+  it("should report a cleared lane only once some lane is through its obstacles", function()
+    local zoneState = buildZoneState()
+    local beachLanes = zoneState.lanes.waterLanes[1].beachLanes
+    beachLanes[2].stage = constants.BEACH_LANE_STAGES.SEALED
+
+    assert.is_false(ObstacleClearing.hasClearedLane(zoneState))
+
+    beachLanes[3].stage = constants.BEACH_LANE_STAGES.OPEN
+
+    assert.is_true(ObstacleClearing.hasClearedLane(zoneState))
   end)
 end)

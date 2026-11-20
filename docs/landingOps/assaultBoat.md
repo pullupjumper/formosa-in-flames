@@ -16,8 +16,8 @@ flowchart TD
 ```
 
 - `pairBoats`：`MINE_CLEARING` 結束那一 tick 算一次
-- `launchBoats`：`BOAT_ASSAULT` 每 tick 呼叫
-- `updateBoats`：每 tick 呼叫，全部完成才換階段
+- `launchBoats`、`updateBoats`：從 `BOAT_ASSAULT` 起每 tick 呼叫，換階段後也繼續，晚放的舟照樣出發
+- 第一艘舟登岸，區就進 `OBSTACLE_CLEARING`。不等其他舟
 
 每艘衝鋒舟的狀態記在 `zoneState.boats[guid]`（`SBJ__AssaultBoatState`）：`pending` → `launched` → `arrived`。被擊殺的舟整筆刪掉（擊殺事件或輪詢查不到），不留狀態，見 [trackedUnits](trackedUnits.md)。
 
@@ -43,10 +43,11 @@ flowchart TD
 `launchBoats` 對 `pending` 的舟，載艦進入 `zone.landing.acv.area` 且舟 `readytime_v == 0` 才放：
 
 1. `RoutePlanner.reserveBoatCourse` 算航線並預約 S_lane 的停車位（走配對的灘際通道，見 [routePlanner](routePlanner.md)）
-2. `boat.course = 航線`，`manualSpeed = formation.assaultBoatSpeed`，再 `boat:Launch(true)` — **先 course 再 Launch**
-3. 狀態改 `launched`，記 `finalPoint`（S_lane）
+2. 在 A_lane → S_lane 這段的 `formation.assaultBoatBrakeFraction` 處插入減速點，`desiredSpeed = formation.assaultBoatBrakeSpeed`。舟在減速點後慢下來，停得比較靠近 S_lane，`updateBoats` 才判得到「到位」，這條通道才開始破障計時
+3. `boat.course = 航線`，`manualSpeed = formation.assaultBoatSpeed`，再 `boat:Launch(true)` — **先 course 再 Launch**
+4. 狀態改 `launched`，記 `finalPoint`（S_lane）
 
-`launchBoats` 和 `updateBoats` 查不到舟就整筆刪掉。`updateBoats` 判斷：離 `finalPoint` 小於 `arrivalNm` → `arrived`。沒有任何舟處於 `pending` 或 `launched` 時回 `true`。
+`launchBoats` 和 `updateBoats` 查不到舟就整筆刪掉。`updateBoats` 判斷：離 `finalPoint` 小於 `formation.assaultBoatArrivalNm` → `arrived`。舟減速後常停在 S_lane 前幾百公尺，所以比其他單位共用的 `route.arrivalNm` 寬。`arrived` 不會退回去。
 
 `estimateShoreArrival` 估最後一艘 `pending` 舟到 S_lane 的時間，給 [heliWave](heliWave.md) 倒推放飛時間。和 `launchBoats` 用同一條放出規則：
 
@@ -54,7 +55,7 @@ flowchart TD
 - 不在區內：假設載艦先以 `formation.shipSpeed` 航到就位帶外緣（`launchStationFarNm`）再放；已比外緣靠岸就原地放。
 - 沒有 `pending` 的舟：回傳現在。
 
-`findLandedLaneIdSet` 回傳「舟已到達且仍存活」的灘際通道（查不到的舟同樣刪掉），[obstacleClearing](obstacleClearing.md) 只對這些通道破障。
+`findLandedLaneIdSet` 回傳「舟已到達且仍存活」的灘際通道（查不到的舟同樣刪掉），`Breacher.update` 用它判斷哪些通道有舟在場、可以計時破障（見 [breacher](breacher.md)）。
 
 ---
 
@@ -64,7 +65,7 @@ flowchart TD
 |---|---|
 | `pairBoats(zone, zoneState, ships)` | 配對並寫入 `zoneState.boats` |
 | `launchBoats(amphibOps, zone, zoneState)` | 放出已配對的舟 |
-| `updateBoats(amphibOps, zoneState)` | 更新狀態，全部完成回 `true` |
+| `updateBoats(amphibOps, zoneState)` | 把到 S_lane 的舟標成 `arrived` |
 | `estimateShoreArrival(amphibOps, zone, zoneState, currentTime)` | 估最後一艘 `pending` 舟到岸的時間 |
 | `findLandedLaneIdSet(zoneState)` | 已登岸且存活的舟所在的灘際通道 |
 
@@ -75,7 +76,9 @@ flowchart TD
 | 路徑 | 用途 |
 |---|---|
 | `formation.assaultBoatSpeed` | 衝鋒舟速度 |
-| `route.arrivalNm` | 到達判斷 |
+| `formation.assaultBoatBrakeSpeed` | 減速點到 S_lane 的速度（節） |
+| `formation.assaultBoatBrakeFraction` | 減速點在 A_lane（0）到 S_lane（1）之間的位置 |
+| `formation.assaultBoatArrivalNm` | 到岸判斷 |
 | `route.launchStationFarNm`、`shoreStandoffM`、`formation.shipSpeed` | 估到岸時間 |
 | `zones[].landing.acv.area` | 載艦進入此區才放出 |
 

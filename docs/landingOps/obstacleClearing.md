@@ -1,8 +1,8 @@
-# obstacleClearing — 岸上障礙與破障計時
+# obstacleClearing — 岸上障礙方塊
 
 > 原始碼：`src/modules/landingOps/obstacleClearing.lua`
 
-**職責**：在衝鋒舟全部到達後鋪設障礙方塊、計時，時間到把有舟登岸的灘際通道標為 cleared
+**職責**：鋪設障礙方塊、清掉一條通道的方塊，並回報有沒有通道已經破好。每條通道何時破障由 [breacher](breacher.md) 的 `Breacher.update` 決定。
 
 ---
 
@@ -10,24 +10,20 @@
 
 CMO 沒有破障機制，所以用「障礙方塊」表示。玩家事先在 control panel 的藍方參考點畫出障礙範圍（`landing.obstacleArea`），一定畫在預定登陸點，用來阻止敵方裝甲車輛前進；灘際通道就是為了穿越這片障礙。方塊只存在 state 裡（`zoneState.obstacle.cells`），不畫在 CMO 地圖上。
 
-方塊的鋪設與碰撞判斷見 [laneGeometry](laneGeometry.md)。每塊方塊有三種狀態（`constants.OBSTACLE_CELL_STATES`）：`intact`、`clearing`、`cleared`，並記所屬灘際通道 `beachLaneId`。
+方塊的鋪設與碰撞判斷見 [laneGeometry](laneGeometry.md)。每塊方塊有兩種狀態（`constants.OBSTACLE_CELL_STATES`）：`intact`、`cleared`。清掉的方塊會記下所屬灘際通道 `beachLaneId`。
 
 ---
 
 ## 流程
 
-```mermaid
-flowchart TD
-    START["startObstacleClearing"] --> WAIT["updateObstacleClearing"]
-    WAIT -->|超過 clearSec| DONE["通道標記 cleared"]
-```
+1. `buildCells`（`MINE_CLEARING` 結束、進 `BOAT_ASSAULT` 時）：以 `obstacle.cellSizeM` 鋪滿障礙範圍，全部 `intact`。沒有 `zoneState.lanes` 時回 `false`。
+2. 每條通道各自計時（`Breacher.update`）：這條通道已登岸的衝鋒舟，或它的破障車停在 S_lane，就開始計時。沒人在場就歸零。待滿 `obstacle.clearSec` 就呼叫 `clearLane`。快轉 `OBSTACLE_CLEARING` 時不用等。
+3. `clearLane`：把通道內陸線（A_lane 到 E_lane）碰到的方塊設為 `cleared`，通道 `stage` 從 `blocked` 改成 `obstacleCleared`。已封死的通道維持 `sealed`。
+4. `hasClearedLane`：有任何一條通道是 `obstacleCleared` 或 `open` 就回 `true`。[coordinator](coordinator.md) 用它從 `OBSTACLE_CLEARING` 進到 `ASSAULT_LANDING`。
 
-1. `startObstacleClearing`（`BOAT_ASSAULT` 結束時）：以 `obstacle.cellSizeM` 鋪滿障礙範圍，把「有舟登岸的灘際通道」內陸線（A_lane 到 E_lane）碰到的方塊設為 `clearing`，記下開始時間 `obstacleStartedAt`。沒有 `zoneState.lanes` 時回 `false`
-2. `updateObstacleClearing`（`OBSTACLE_CLEARING` 每 tick）：距開始超過 `obstacle.clearSec`（快轉時略過）就把這些方塊設為 `cleared`，透過 `clearLane` 把通道 `stage` 設為 `obstacleCleared`（已封死的通道維持 `sealed`），回傳 `true`
+### 為什麼每條通道各自計時？
 
-### 為什麼只有「有舟登岸」的通道才放行？
-
-破障由衝鋒舟執行。舟被摧毀或根本沒有配到的通道，方塊維持 `intact`，通道維持 `blocked`，[routePlanner](routePlanner.md) 不會選它，改由該通道的破障車破障（見 [breacher](breacher.md)）。舟在登岸後、計時結束前被摧毀，`findLandedLaneIdSet` 也會把它排除。因此兵力不足時實際可用的通道數少於 16 條。
+只要一艘舟卡住（例如 out of comms 停在半路），整區一起計時就會一直等下去。破障車要到 `ASSAULT_LANDING` 才下水，也救不了。各自計時後，卡住的舟只拖住自己那一條，那一條改等它的破障車。晚到的舟到岸後，一樣會幫自己那條通道計時。
 
 ### 為什麼只標通道內陸線碰到的方塊？
 
@@ -39,8 +35,9 @@ flowchart TD
 
 | 函式 | 說明 |
 |---|---|
-| `startObstacleClearing(amphibOps, zone, zoneState, currentTime)` | 鋪方塊並開始計時 |
-| `updateObstacleClearing(amphibOps, zone, zoneState, currentTime)` | 時間到回 `true` |
+| `buildCells(amphibOps, zone, zoneState)` | 鋪方塊；沒有通道回 `false` |
+| `clearLane(zoneState, beachLane)` | 清掉一條通道的方塊並改 `stage` |
+| `hasClearedLane(zoneState)` | 有通道已破好回 `true` |
 
 ---
 

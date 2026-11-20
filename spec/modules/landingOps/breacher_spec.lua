@@ -229,6 +229,60 @@ describe("Breacher", function()
         assert.are.same({ lane.shorePoint, lane.endPoint }, units["BR-1"].course)
       end)
 
+    ---Lanes 1 and 2 blocked with their breachers still aboard; boat 1 is ashore and boat 2 is stuck at sea
+    ---@return SBJ__ZoneState
+    local function buildLanesWithBoats()
+      local zoneState = buildZoneState()
+      for i = 3, 4 do beachLane(zoneState, i).stage = STAGES.SEALED end
+      addShip("LST-1", 0, 4)
+      zoneState.breacherSeats = { ["LST-1"] = { { beachLaneId = "W1-B1", slot = 1 }, { beachLaneId = "W1-B2", slot = 1 } } }
+      zoneState.breachers = {}
+      zoneState.boats = {
+        ["BOAT-1"] = { beachLaneId = "W1-B1", status = "arrived" },
+        ["BOAT-2"] = { beachLaneId = "W1-B2", status = "launched" },
+      }
+      addVehicle("BOAT-1")
+      addVehicle("BOAT-2")
+      return zoneState
+    end
+
+    it("should breach the lane of a landed boat after clearSec while another lane's boat is still at sea", function()
+      local config = buildConfig()
+      local zoneState = buildLanesWithBoats()
+
+      Breacher.update(config, zone, zoneState, 1000)
+      Breacher.update(config, zone, zoneState, 1599)
+      assert.are.equal(STAGES.BLOCKED, beachLane(zoneState, 1).stage)
+
+      Breacher.update(config, zone, zoneState, 1600)
+
+      assert.are.equal(STAGES.OBSTACLE_CLEARED, beachLane(zoneState, 1).stage)
+      assert.are.equal(STAGES.BLOCKED, beachLane(zoneState, 2).stage)
+      assert.is_true(hasLog("event=obstacle_cleared"))
+    end)
+
+    it("should stop the obstacle timer when the landed boat is destroyed", function()
+      local config = buildConfig()
+      local zoneState = buildLanesWithBoats()
+      Breacher.update(config, zone, zoneState, 1000)
+      units["BOAT-1"] = nil
+
+      Breacher.update(config, zone, zoneState, 1600)
+
+      assert.are.equal(STAGES.BLOCKED, beachLane(zoneState, 1).stage)
+    end)
+
+    it("should breach a landed boat's lane at once in fast-forward", function()
+      local config = buildConfig()
+      config.debug = { enabled = true, startStage = constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING }
+      local zoneState = buildLanesWithBoats()
+
+      Breacher.update(config, zone, zoneState, 1000)
+
+      assert.are.equal(STAGES.OBSTACLE_CLEARED, beachLane(zoneState, 1).stage)
+      assert.are.equal(STAGES.BLOCKED, beachLane(zoneState, 2).stage)
+    end)
+
     it("should restart the obstacle timer when no breacher is left at S_lane", function()
       local config = buildConfig()
       local zoneState = buildLaneWithBreachers(STAGES.BLOCKED, "toShore")

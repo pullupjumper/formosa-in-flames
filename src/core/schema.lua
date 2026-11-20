@@ -702,7 +702,6 @@ function ScenEdit_DeleteMine(params) end
 ---@field minesweepers? table<string, SBJ__MinesweeperState> Type 082 progress indexed by GUID
 ---@field boats? table<string, SBJ__AssaultBoatState> Assault boat pairing and progress indexed by boat GUID
 ---@field obstacle? SBJ__ObstacleState Beach obstacle cells
----@field obstacleStartedAt? number Time all boats finished and obstacle clearing began
 ---@field acvGuids? table<string, string[]> Launched ACV GUIDs per type key (zbd05, ztd05)
 ---@field acvPausedAt? table<string, number> Pause start per ACV type key; nil while releasing
 ---@field acvFirstWaveFull? boolean Latched once the first ACV wave is full or the wait timed out; hovercraft wait for it
@@ -745,7 +744,7 @@ function ScenEdit_DeleteMine(params) end
 ---@field rallyPoint CMO__Location Deepest rally slot past the land minefield
 ---@field stage string constants.BEACH_LANE_STAGES value
 ---@field breacherSlots? integer Front parking slots held for the lane's breachers, set when seats are marked
----@field obstacleStartedAt? number Time a breacher began breaching the lane's obstacles
+---@field obstacleStartedAt? number Time the lane's landed boat or a breacher began breaching its obstacles
 ---@field mineClearStartedAt? number Time a breacher began clearing the lane's land mines
 
 ---Square cell on a water or beach lane, used to find mines to remove in fast-forward
@@ -1072,6 +1071,9 @@ function ScenEdit_DeleteMine(params) end
 ---@field hovercraftSpeed number Hovercraft manual speed (knots)
 ---@field sweeperSpeed number Type 082 manual speed (knots)
 ---@field assaultBoatSpeed number Assault boat manual speed (knots)
+---@field assaultBoatBrakeSpeed number Assault boat speed from the brake waypoint to S_lane (knots)
+---@field assaultBoatBrakeFraction number Brake waypoint position between A_lane (0) and S_lane (1)
+---@field assaultBoatArrivalNm number Distance to S_lane that counts as an assault boat landed
 
 ---Fleet composition configuration for amphibious operations
 ---Defines the number of ships by type for amphibious assault fleets

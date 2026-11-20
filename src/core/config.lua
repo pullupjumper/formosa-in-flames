@@ -1816,6 +1816,9 @@ config.red.amphibOps.formation = {
   hovercraftSpeed = 40,
   sweeperSpeed = 25,
   assaultBoatSpeed = 30,
+  assaultBoatBrakeSpeed = 20,     -- 衝鋒舟接近 S_lane 時的減速航速（節）
+  assaultBoatBrakeFraction = 0.7, -- 減速點在 A_lane 到 S_lane 這段的位置（0 = A_lane，1 = S_lane）
+  assaultBoatArrivalNm = 0.3,     -- 衝鋒舟離 S_lane 多近算到岸（舟停得較遠，比 route.arrivalNm 寬）
 }
 -- Lane layout and routing shared by Type 082, assault boats, ACVs and hovercraft (docs/landingOps/assaultTimeline.md)
 config.red.amphibOps.route = {

@@ -3200,9 +3200,8 @@ constants.AMPHIBIOUS_LANDING_PHASES = {
 
 ---Obstacle cell states on the beach (cells exist only in saveData, not on the CMO map)
 constants.OBSTACLE_CELL_STATES = {
-  INTACT   = "intact",
-  CLEARING = "clearing",
-  CLEARED  = "cleared",
+  INTACT  = "intact",
+  CLEARED = "cleared",
 }
 
 ---Progress of one beach lane through the obstacles and the land minefield. A lane only moves forward;

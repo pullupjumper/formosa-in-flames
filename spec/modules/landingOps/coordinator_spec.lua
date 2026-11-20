@@ -217,9 +217,9 @@ describe("LandingOps Coordinator", function()
     local stubUpdateMineClearing
     local stubPairBoats
     local stubLaunchBoats
-    local stubUpdateBoats
-    local stubStartObstacleClearing
-    local stubUpdateObstacleClearing
+    local stubFindLandedLaneIdSet
+    local stubBuildCells
+    local stubHasClearedLane
     local stubLaunchHovercraft
     local stubGetUnit
     local stubUpdateHovercraft
@@ -236,9 +236,10 @@ describe("LandingOps Coordinator", function()
       stubPairBoats = stub(AssaultBoat, "pairBoats").returns(true)
       stub(Breacher, "assignSeats").returns(true)
       stubLaunchBoats = stub(AssaultBoat, "launchBoats")
-      stubUpdateBoats = stub(AssaultBoat, "updateBoats").returns(false)
-      stubStartObstacleClearing = stub(ObstacleClearing, "startObstacleClearing").returns(true)
-      stubUpdateObstacleClearing = stub(ObstacleClearing, "updateObstacleClearing").returns(false)
+      stub(AssaultBoat, "updateBoats")
+      stubFindLandedLaneIdSet = stub(AssaultBoat, "findLandedLaneIdSet").returns({})
+      stubBuildCells = stub(ObstacleClearing, "buildCells").returns(true)
+      stubHasClearedLane = stub(ObstacleClearing, "hasClearedLane").returns(false)
       stubLaunchHovercraft = stub(Hovercraft, "launchHovercraft")
       stubUpdateHovercraft = stub(Hovercraft, "updateHovercraft")
       stubGetUnit = stub(GameApi, "ScenEdit_GetUnit").returns({ guid = "ACV" })
@@ -379,8 +380,8 @@ describe("LandingOps Coordinator", function()
       zoneState.phase = constants.AMPHIBIOUS_PHASES.MINE_CLEARING
       fillFirstAcvWave(zoneState)
       stubUpdateMineClearing.returns(true)
-      stubUpdateBoats.returns(true)
-      stubUpdateObstacleClearing.returns(true)
+      stubFindLandedLaneIdSet.returns({ ["W1-B1"] = true })
+      stubHasClearedLane.returns(true)
 
       Coordinator.process(config, landingState,
         { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
@@ -389,7 +390,7 @@ describe("LandingOps Coordinator", function()
       assert.stub(stubPairBoats).was.called(1)
       assert.stub(stubMoveToLaunchStations).was.called(1)
       assert.stub(stubLaunchBoats).was.called(1)
-      assert.stub(stubStartObstacleClearing).was.called(1)
+      assert.stub(stubBuildCells).was.called(1)
       assert.stub(stubLaunchHovercraft).was.called(1)
       assert.stub(stubScheduleHeliWave).was.called(1)
     end)
@@ -413,8 +414,8 @@ describe("LandingOps Coordinator", function()
       zoneState.phase = constants.AMPHIBIOUS_PHASES.MINE_CLEARING
       fillFirstAcvWave(zoneState)
       stubUpdateMineClearing.returns(true)
-      stubUpdateBoats.returns(true)
-      stubUpdateObstacleClearing.returns(true)
+      stubFindLandedLaneIdSet.returns({ ["W1-B1"] = true })
+      stubHasClearedLane.returns(true)
 
       Coordinator.process(config, landingState,
         { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
@@ -502,7 +503,7 @@ describe("LandingOps Coordinator", function()
       assert.stub(stubLaunchHovercraft).was.called(1)
     end)
 
-    it("should keep BOAT_ASSAULT while boats are under way", function()
+    it("should keep BOAT_ASSAULT while no boat is ashore", function()
       local config = buildConfig()
       local landingState = buildLandingState()
       landingState.amphibOps.zoneStates.Taoyuan.phase = constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT
@@ -512,8 +513,48 @@ describe("LandingOps Coordinator", function()
 
       assert.are.equal(constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT, landingState.amphibOps.zoneStates.Taoyuan.phase)
       assert.stub(stubLaunchBoats).was.called(1)
-      assert.stub(stubStartObstacleClearing).was_not.called()
       assert.stub(stubLaunchHovercraft).was_not.called()
+    end)
+
+    it("should start obstacle clearing once one boat is ashore while the others are still under way", function()
+      local landingState = buildLandingState()
+      local zoneState = landingState.amphibOps.zoneStates.Taoyuan
+      zoneState.phase = constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT
+      stubFindLandedLaneIdSet.returns({ ["W1-B1"] = true })
+
+      Coordinator.process(buildConfig(), landingState,
+        { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
+
+      assert.are.equal(constants.AMPHIBIOUS_PHASES.OBSTACLE_CLEARING, zoneState.phase)
+      assert.stub(stubLaunchHovercraft).was_not.called()
+    end)
+
+    it("should hold OBSTACLE_CLEARING until one lane is through its obstacles", function()
+      local landingState = buildLandingState()
+      local zoneState = landingState.amphibOps.zoneStates.Taoyuan
+      zoneState.phase = constants.AMPHIBIOUS_PHASES.OBSTACLE_CLEARING
+
+      Coordinator.process(buildConfig(), landingState,
+        { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
+
+      assert.are.equal(constants.AMPHIBIOUS_PHASES.OBSTACLE_CLEARING, zoneState.phase)
+      assert.stub(stubLaunchBoats).was.called(1)
+
+      stubHasClearedLane.returns(true)
+      Coordinator.process(buildConfig(), landingState,
+        { contacts = buildContacts(), currentTime = 1300, filteredShips = buildFilteredShips() })
+
+      assert.are.equal(constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING, zoneState.phase)
+    end)
+
+    it("should keep launching late boats after the zone reached ASSAULT_LANDING", function()
+      local landingState = buildLandingState()
+      landingState.amphibOps.zoneStates.Taoyuan.phase = constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING
+
+      Coordinator.process(buildConfig(), landingState,
+        { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
+
+      assert.stub(stubLaunchBoats).was.called(1)
     end)
 
     it("should move ASSAULT_LANDING to COMPLETED via WAITING_ADMIN_OFFLOADING when beachhead exists", function()

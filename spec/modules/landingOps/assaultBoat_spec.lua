@@ -1,4 +1,4 @@
----@diagnostic disable: need-check-nil, assign-type-mismatch, cast-local-type, param-type-mismatch, inject-field
+---@diagnostic disable: need-check-nil, assign-type-mismatch, cast-local-type, param-type-mismatch, inject-field, undefined-field
 -- LandingOps AssaultBoat Unit Tests
 local AssaultBoat = require("src.modules.landingOps.assaultBoat")
 local LaneGeometry = require("src.modules.landingOps.laneGeometry")
@@ -39,7 +39,10 @@ describe("AssaultBoat", function()
 
   ---@return table
   local function buildConfig()
-    return { route = buildRouteConfig(), formation = { assaultBoatSpeed = 30 } }
+    return {
+      route = buildRouteConfig(),
+      formation = { assaultBoatSpeed = 30, assaultBoatBrakeSpeed = 5, assaultBoatBrakeFraction = 0.7, assaultBoatArrivalNm = 0.3 },
+    }
   end
 
   ---@param count integer
@@ -283,9 +286,30 @@ describe("AssaultBoat", function()
 
       assert.are.same({ "course", "launch" }, calls)
       assert.are.equal(30, boat.manualSpeed)
-      assert.are.equal(5, #boat.course)
+      assert.are.equal(6, #boat.course)
       assert.are.equal("launched", zoneState.boats["BOAT-1"].status)
       assert.are.same(zoneState.lanes.waterLanes[1].beachLanes[2].shorePoint, zoneState.boats["BOAT-1"].finalPoint)
+    end)
+
+    it("should brake to the brake speed on the back part of the run to S_lane", function()
+      local boat = { guid = "BOAT-1", readytime_v = 0, Launch = function() end }
+      stubUnits({ ["LST-1"] = { guid = "LST-1", inArea = function() return true end }, ["BOAT-1"] = boat })
+      local zoneState = {
+        lanes = buildLanes(1),
+        boats = { ["BOAT-1"] = { shipGuid = "LST-1", beachLaneId = "W1-B2", status = "pending" } },
+      }
+      local beachLane = zoneState.lanes.waterLanes[1].beachLanes[2]
+
+      AssaultBoat.launchBoats(buildConfig(), zone, zoneState)
+
+      local course = boat.course
+      local brakePoint = course[#course - 1]
+      assert.are.same(beachLane.shorePoint, course[#course])
+      assert.are.same(beachLane.assaultPoint, course[#course - 2])
+      assert.are.equal(5, brakePoint.desiredSpeed)
+      local legM = LaneGeometry.calculateDistanceM(beachLane.assaultPoint, beachLane.shorePoint)
+      assert.is_near(0.7 * legM, LaneGeometry.calculateDistanceM(beachLane.assaultPoint, brakePoint), 1)
+      assert.is_nil(beachLane.assaultPoint.desiredSpeed)
     end)
 
     it("should hold a slot on the boat's beach lane after launching", function()
@@ -376,7 +400,7 @@ describe("AssaultBoat", function()
   end)
 
   describe("updateBoats", function()
-    it("should finish when every boat has arrived or is no longer found", function()
+    it("should mark a boat at S_lane as arrived and drop a boat that is no longer found", function()
       stubUnits({ ["BOAT-1"] = { guid = "BOAT-1" } })
       stub(GameApi, "Tool_Range").returns(0.05)
       local zoneState = {
@@ -386,10 +410,29 @@ describe("AssaultBoat", function()
         },
       }
 
-      assert.is_true(AssaultBoat.updateBoats(buildConfig(), zoneState))
+      AssaultBoat.updateBoats(buildConfig(), zoneState)
+
       assert.are.equal("arrived", zoneState.boats["BOAT-1"].status)
       assert.is_nil(zoneState.boats["BOAT-2"])
       assert.are.same({ ["W1-B1"] = true }, AssaultBoat.findLandedLaneIdSet(zoneState))
+    end)
+
+    it("should count a boat as landed within its own arrival distance, wider than the route one", function()
+      stubUnits({ ["BOAT-1"] = { guid = "BOAT-1" }, ["BOAT-2"] = { guid = "BOAT-2" } })
+      stub(GameApi, "Tool_Range").invokes(function(guid)
+        return guid == "BOAT-1" and 0.2 or 0.4
+      end)
+      local zoneState = {
+        boats = {
+          ["BOAT-1"] = { beachLaneId = "W1-B1", status = "launched", finalPoint = FINAL_POINT },
+          ["BOAT-2"] = { beachLaneId = "W1-B2", status = "launched", finalPoint = FINAL_POINT },
+        },
+      }
+
+      AssaultBoat.updateBoats(buildConfig(), zoneState)
+
+      assert.are.equal("arrived", zoneState.boats["BOAT-1"].status)
+      assert.are.equal("launched", zoneState.boats["BOAT-2"].status)
     end)
 
     it("should remove a boat that is no longer found during fast-forward without touching it", function()
@@ -403,7 +446,8 @@ describe("AssaultBoat", function()
         boats = { ["BOAT-1"] = { beachLaneId = "W1-B1", status = "launched", finalPoint = FINAL_POINT } },
       }
 
-      assert.is_true(AssaultBoat.updateBoats(config, zoneState))
+      AssaultBoat.updateBoats(config, zoneState)
+
       assert.is_nil(zoneState.boats["BOAT-1"])
       assert.stub(setUnit).was.called(0)
     end)
@@ -453,18 +497,19 @@ describe("AssaultBoat", function()
       assert.is_nil(boat.course)
     end)
 
-    it("should leave an arrived boat alone and not hold the zone back for it", function()
+    it("should keep an arrived boat arrived after it drifts off S_lane", function()
       stubUnits({ ["BOAT-1"] = { guid = "BOAT-1" } })
       stub(GameApi, "Tool_Range").returns(2)
       local zoneState = {
         boats = { ["BOAT-1"] = { beachLaneId = "W1-B1", status = "arrived", finalPoint = FINAL_POINT } },
       }
 
-      assert.is_true(AssaultBoat.updateBoats(buildConfig(), zoneState))
+      AssaultBoat.updateBoats(buildConfig(), zoneState)
+
       assert.are.equal("arrived", zoneState.boats["BOAT-1"].status)
     end)
 
-    it("should not finish while a boat is still under way or pending", function()
+    it("should leave a boat that is still under way or pending unarrived", function()
       stubUnits({ ["BOAT-1"] = { guid = "BOAT-1" }, ["BOAT-2"] = { guid = "BOAT-2" } })
       stub(GameApi, "Tool_Range").returns(2)
       local zoneState = {
@@ -474,7 +519,11 @@ describe("AssaultBoat", function()
         },
       }
 
-      assert.is_false(AssaultBoat.updateBoats(buildConfig(), zoneState))
+      AssaultBoat.updateBoats(buildConfig(), zoneState)
+
+      assert.are.equal("launched", zoneState.boats["BOAT-1"].status)
+      assert.are.equal("pending", zoneState.boats["BOAT-2"].status)
+      assert.are.same({}, AssaultBoat.findLandedLaneIdSet(zoneState))
     end)
   end)
 

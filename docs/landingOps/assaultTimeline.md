@@ -76,232 +76,147 @@
 
 # 二、本專案設計 [專案設計]
 
+本節只講時間軸和與原文的差異。細節見各模組文件。
+
 ## 1. 整體流程
 
 ```
-開場：藍方近海佈雷（ScenEdit_AddMinefield）
-航渡：母艦到乘載區，其他登陸艦艇到展開線
-  → 直接火力準備：GJ-11 偵察、戰機打擊；052D 艦砲壓制空/機降區（一直持續到衝擊上陸）
-  → 獵雷艦（Type 082）反水雷，開水際通道與灘際通道（CMO 內建掃雷任務）
-  → LST 到泛水出發線，釋放衝鋒舟
-  → 衝鋒舟走水際通道，衝擊發起線轉橫隊，走灘際通道上岸
-  → 衝鋒舟在岸上破障（障礙區方塊）
-  → 灘際通道破障都完成，衝擊上陸：兩棲車泛水、分波登陸；氣墊船從母艦運送重裝備
-  → 灘頭堡建立、絕對安全後，行政下卸（駁船搭橋、RORO 下卸大量戰甲車）
+MOVING → WAITING_ARRIVAL → WAITING_ASSAULT → MINE_CLEARING → BOAT_ASSAULT → OBSTACLE_CLEARING → ASSAULT_LANDING → WAITING_ADMIN_OFFLOADING → COMPLETED
 ```
 
-### Phase 對照（`constants.AMPHIBIOUS_PHASES`）
-
-```
-WAITING_ASSAULT → MINE_CLEARING → BOAT_ASSAULT → OBSTACLE_CLEARING → ASSAULT_LANDING → WAITING_ADMIN_OFFLOADING → COMPLETED
-```
-
-| Phase | 做什麼 | 換下一階段 | Code |
+| Phase | 做什麼 | 換下一階段的條件 | 細節 |
 |---|---|---|---|
-| `WAITING_ASSAULT` | 條件成立 → 算通道、派 082 | 派完 | `mineClearing.startMineClearing` |
-| `MINE_CLEARING` | 082 走到最後航點（或被摧毀）→ `RTB()` | 全部完成 → 配對衝鋒舟、LST 前進（排除 082） | `mineClearing.updateMineClearing` |
-| `BOAT_ASSAULT` | 072A/072III 進 `zone.landing.acv.area` 就放衝鋒舟 | 衝鋒舟全部到 S_lane 或被摧毀 | `assaultBoat.lua` |
-| `OBSTACLE_CLEARING` | 計時 | 超過 `obstacle.clearSec` → 方塊標 `cleared` | `obstacleClearing.lua` |
-| `ASSAULT_LANDING` | 衝擊上陸：兩棲車分波、氣墊船走通道 | 灘頭堡建立（暫用 `air.attackHelicopter.zone` 內 ZBD-05 ≥ 1，TODO） | `acvWave.lua`、`hovercraft.lua` |
-| `WAITING_ADMIN_OFFLOADING` | 等絕對安全（TODO，目前直接放行） | `startAdminOffloading` 成功 | `adminOffloading.lua` |
+| `MOVING` | 等開戰時間 | 到 `triggers.amphibiousOps.startTime`，艦隊出發 | [shipMovement](shipMovement.md) |
+| `WAITING_ARRIVAL` | 等艦隊到齊 | 艦隊到齊 → 轉移貨物、排偵察 | [amphibiousLogistics](amphibiousLogistics.md) |
+| `WAITING_ASSAULT` | 等空/機降區敵情變少 | 接觸數 < `contactThreshold`，或等滿 `periodSec` → 派 082 掃雷 | [mineClearing](mineClearing.md) |
+| `MINE_CLEARING` | 082 開通道 | 082 全部走完 → 配對衝鋒舟、LST 往前、排直升機 | [mineClearing](mineClearing.md) |
+| `BOAT_ASSAULT` | 放衝鋒舟 | 任一艘衝鋒舟到岸 | [assaultBoat](assaultBoat.md) |
+| `OBSTACLE_CLEARING` | 每條通道各自破障 | 任一條通道破好 | [obstacleClearing](obstacleClearing.md) |
+| `ASSAULT_LANDING` | 破障車、兩棲車、氣墊船上岸 | 區內 ZBD-05 + ZTD-05 ≥ `beachheadVehicles` | [acvWave](acvWave.md)、[breacher](breacher.md) |
+| `WAITING_ADMIN_OFFLOADING` | 等泛水出發線清空 | 行政下卸開始 | [adminOffloading](adminOffloading.md) |
 
-直接火力準備：偵察在進入 `WAITING_ASSAULT` 時排一次；艦砲在 `WAITING_ASSAULT` 到 `ASSAULT_LANDING` 之間開火，見第 5 節。
+換階段只看條件，不等每一艘。有幾件事不屬於單一階段：
+- 衝鋒舟、破障、排雷、越過雷區：從 `BOAT_ASSAULT` 起每 tick 都跑。晚到的舟照樣幫自己的通道破障。
+- 兩棲車、氣墊船：從 `ASSAULT_LANDING` 起一直跑。
+- 直升機機波：排好後一直跑。
+- 艦砲壓制：`WAITING_ASSAULT` 到 `ASSAULT_LANDING`。
 
-兩棲車、氣墊船從 `ASSAULT_LANDING` 開始，之後的 phase（含 `COMPLETED`）也繼續跑。
+## 2. 位置與速度
 
-`.scen` 參考點缺（`LANE_CENTER_*` 或 `OBSTACLE_*` 是空的）時，該區記 log、停在 `WAITING_ASSAULT`，不會 crash。
-
-## 2. 艦艇位置與速度
-
-| 位置 | 艦艇 |
-|---|---|
-| 登陸母艦乘載區（距岸 20–30 浬） | Type 075、076、071 |
-| 登陸艦艇展開線（距岸 11–16 浬） | 其他登陸艦艇（072III、072A、073A、渡輪、駁船等） |
-
-其他艦艇再往前到泛水出發線（距岸 2–4 浬），釋放衝鋒舟與兩棲車。`formation.deployLineSetbackNm = 13`（浬）是登陸艦艇展開線與登陸母艦乘載區的距離。
-
-| 單位 | 速度 | 來源 |
+| 線 | 距岸 | 誰在這 |
 |---|---|---|
-| LST / LPD / 渡輪 / 駁船 | 14 kt | `formation.shipSpeed` |
-| 兩棲車 | 8 kt（約 14.8 km/h） | 油門 Full |
-| 氣墊船（Type 726A） | 40 kt | `formation.hovercraftSpeed`，設 `manualSpeed` |
-| 運輸直升機（Z-18） | 約 130 kt | CMO 實測；倒推放飛時間用 `heliWave.transport.cruiseSpeedKt` |
-| 衝鋒舟 | 30 kt | `formation.assaultBoatSpeed`（`manualSpeed`） |
+| 登陸母艦乘載區 | 約 25 浬（展開線再退 `formation.deployLineSetbackNm`） | 075、076、071 |
+| 登陸艦艇展開線 | 12 浬（`route.deployLineNm`） | 其他登陸艦艇、082 |
+| 就位帶（泛水出發線） | 2–4 浬（`route.launchStationNearNm`–`launchStationFarNm`） | LST 放衝鋒舟、兩棲車 |
+| 衝擊發起線 | 2 浬（`route.assaultLineNm`） | 縱隊轉橫隊 |
+| S_lane | 100 m（`route.shoreStandoffM`） | 衝鋒舟停點 |
 
-兩棲車與 LST 都比原文快（原文泛水編波約 7 km/h，過渡航態 14.4 km/h）。
-
-## 3. 通道數量（依營數）
-
-1 艘獵雷艦 = 1 個營 = 1 條水際通道 + 4 條灘際通道。
-
-| 部隊規模 | 水際通道 | 灘際通道 |
-|---|---|---|
-| 4 個營 | 4 | 16 |
-| 3 個營 | 3 | 12 |
-| 1 個營 | 1 | 4 |
-
-`config.red.amphibOps.zones[].fleet` 的 `type082` 數量需等於營數（目前 4 個作戰為 4 艘，2 個作戰為 1 艘）。
-
-## 4. 反水雷（獵雷艦 Type 082，`PLATFORMS.TYPE_082`）
-
-原文（第 16 頁）由掃雷艦、獵雷艦在編隊最前沿排雷並標示航道。
-
-| 項目 | 設計 |
+| 單位 | 速度 |
 |---|---|
-| 航行 | 展開線 → 泛水出發線，沿途開 1 條水際通道；再直線約 2 km 到衝擊發起線 |
-| 灘際通道 | 到衝擊發起線後走弓字型，掃出 4 條，長度為衝擊發起線到岸（2–6 km） |
-| 位置 | 水際通道延伸線在 4 條灘際通道正中間；偏移 -180、-60、+60、+180 m |
-| 間距 | 灘際通道中心線相距 120 m（取圖 37 下限），弓字型轉折間距同為 120 m；相鄰獵雷艦水際通道相距 750 m（500 + 250） |
-| 掃雷 | CMO 內建掃雷任務。**先設 `course`，再 assign 任務**。任務區域 4 角存在 `zoneState.minesweepers[guid].missionArea`；任務區域的設定是 `-- TODO`（使用者自己寫），詳見 [mineClearing](mineClearing.md) |
-| 配對 | 082 依橫向位置排序，一艘配一條水際通道（左到右） |
-| 完成 | 走到最後航點（距離 < `route.arrivalNm`）或被摧毀；通道存在 `zoneState.lanes` |
-| 結束 | 呼叫 `unit:RTB()` |
+| 艦艇 | 14 kt |
+| 兩棲車 | 8 kt |
+| 衝鋒舟 | 30 kt，最後一段 20 kt |
+| 氣墊船 | 40 kt |
+| 運輸直升機 | 約 130 kt |
 
-與原文差異：灘際通道原由破障階段處理，改由獵雷艦開，因為衝鋒舟不能反水雷。
+兩棲車與艦艇都比原文快（原文泛水編波約 7 km/h，過渡航態 14.4 km/h）。
 
-## 5. 直接火力準備
+## 3. 通道
 
-原文階段順序把直接火力準備排在破障之前，沒寫細節。本專案分兩條路，都在 [directFirePrep](directFirePrep.md)：
+1 艘 082 = 1 個營 = 1 條水際通道 + 4 條灘際通道。所以各區 `fleet` 的 `type082` 數量要等於營數。
 
-| 項目 | 戰機 | 艦砲 |
-|---|---|---|
-| 誰 | `zone.air.reconTemplate` 的偵察機（GJ-11），找到的目標由 strikePlanner 派機打 | SAG 裡的 052D，用 `HPJ_38` |
-| 何時 | 作戰區進入 `WAITING_ASSAULT` 時排一次偵察 | 階段在 `WAITING_ASSAULT`、`MINE_CLEARING`、`BOAT_ASSAULT`、`OBSTACLE_CLEARING`、`ASSAULT_LANDING` 時 |
-| 打什麼 | 依偵察目標的 `strikeMappings` | SAG `area` 內、`FACILITY_MOBILE` 的紅方接觸 |
-| 怎麼觸發 | coordinator 換階段時 | 事件腳本 `attackAirlandingZone.lua`（Unit Remains in Area） |
-| 彈量 | strikePlanner 決定 | `fireSupport.airlandingShotQty` 平分給所有目標，對地武器管制設 `TIGHT` |
+- 灘際通道相距 120 m（取圖 37 下限）。
+- 水際通道排在 LST 之間的空隙，間距 500–1000 m，不穿過船體。
 
-與原文差異：原文是一個獨立階段；本專案沒有專屬 phase，從 `WAITING_ASSAULT` 起和反水雷、衝鋒舟、破障同時進行，到 `ASSAULT_LANDING` 結束。行政下卸時不再開火。
+與原文差異：原文灘際通道在破障階段開。本專案改由 082 一起掃出，因為衝鋒舟不能反水雷。
 
-## 6. 衝鋒舟（Assault Boat，DBID 3948）
+## 4. 衝鋒舟
 
-| 項目 | 設計 |
-|---|---|
-| 搭載 | Type 072A、072III 每艘 2 艘（`unitGenerator.lua` 的 `embarkedUnits`） |
-| 釋放 | 反水雷結束後，LST 到泛水出發線，各自位置釋放，先於兩棲車 |
-| 路線 | 縱隊走水際通道，衝擊發起線轉橫隊，走灘際通道上岸 |
-| 配對 | 1 條灘際通道 1 艘衝鋒舟，依橫向位置排序一對一 |
-| 不足時 | 每艘 072A、072III 再釋放第二艘補 |
-| 放出 | `boat.course = 航線` → `boat.manualSpeed = 30` → `boat:Launch(true)`（先 course 再 Launch） |
-| 配對時機 | 掃雷結束那一 tick 算一次，存 `zoneState.boats` |
+對應原文第一波（先遣突擊群）。
 
-對應原文圖 37 第一波（先遣突擊群）。泛水出發線到灘頭約 4–9 分鐘，遠快於兩棲車。[推論]
+- 072A、072III 每艘載 2 艘。1 條灘際通道配 1 艘舟。
+- 舟不夠時，丟掉同一側最外側的通道。這些通道只能等破障車。
+- 載艦進就位帶就放。最後一段減速到 20 kt，盡量停在 S_lane 附近。
+- 離 S_lane 小於 `formation.assaultBoatArrivalNm`（0.3 浬）算到岸。其他單位仍用 `route.arrivalNm`（0.1 浬）。
 
-| 作戰 | 072III / 072A | 衝鋒舟 | 灘際通道需求 |
-|---|---|---|---|
-| type082 = 4（第一組） | 7 / 8 | 30 | 16，足夠 |
-| type082 = 4（第二組） | 2 / 4 | 12 | 16，**缺 4 艘** |
-| type082 = 1 | 2 / 3 | 10 | 4，足夠 |
+## 5. 破障（障礙方塊）
 
-第二組獵雷艦仍開滿 16 條，不派衝鋒舟的 4 條取橫向排序後同一側最外側，其餘 12 條連續一對一配對，航線最短。
+CMO 沒有破障機制。障礙範圍用藍方參考點畫，切成 50 m 方塊，只存在 state 裡。
 
-## 7. 岸上破障（障礙區方塊）
+- 每條通道各自計時。有已到岸的舟，或停在 S_lane 的破障車，就開始算。
+- 待滿 `obstacle.clearSec`（20 分鐘），通道上的方塊清掉。
+- 任一條通道清好，兩棲車就開始泛水。其他通道繼續破。
 
-CMO 沒有破障機制，改用「障礙區方塊」表示。
+為什麼不等全部通道？只要一艘舟卡住，整區就永遠等下去。
 
-**障礙範圍**：玩家事先在 control panel 畫，一定畫在預定登陸點，用來阻止敵方裝甲車輛前進。灘際通道就是為了穿越這片障礙。不在 CMO 地圖上畫，方塊只存在 state 裡。
+## 6. 破障車與陸上雷區
 
-**方塊**：預設 50 m × 50 m，記 4 個頂點經緯度。鋪滿障礙範圍，數量由範圍大小決定。狀態有 `intact`（未破壞）、`clearing`（破障中）、`cleared`（已破壞），另記所屬灘際通道。
+原文：破障車一次開寬 4 m、長 100 m 的雷區通路。CMO 沒有地雷，陸上雷區用藍方參考點畫，在障礙範圍後方。
 
-**流程**
-1. 所有衝鋒舟都走完航線、停在登陸區後，開始計時。
-2. 超過 `config.red.amphibOps.obstacle.clearSec`（預設值隨意給）後，衝鋒舟前方的方塊設為 `cleared`。
-3. 一條灘際通道的方塊全部 `cleared`，該通道算完成。
+```
+blocked ──(舟或破障車破障 20 分鐘)──→ obstacleCleared ──(破障車排雷 10 分鐘)──→ open
+破障車全滅 ──→ sealed（這條通道廢了）
+```
 
-**放行**：所有「有衝鋒舟破障的」灘際通道都完成，兩棲車才開始泛水，航線才能通過。沒有衝鋒舟的通道不計入，也不能走。第二組實際只能用 12 條。
+- 每條通道 2 輛 ZBD-05 當破障車，名稱 `ZBD-05-BREACH`。
+- 船放車時先放破障車。破障車沒到之前，那條通道不收別的車。
+- 通道 `open` 後，車隊整隊開過雷區。
 
-**通過判斷**：航線（航點之間的線段）與方塊任一條邊相交（含相切）就算碰到。碰到的方塊都是 `cleared` 才放行，碰到任一 `intact` 就不放行。
+與原文差異：衝鋒舟沒到岸時，破障車也能代替它破障。
 
-## 8. 兩棲車泛水與分波
+## 7. 兩棲車分波
 
-### 改版前（參考）
+不控制的話，渡輪每艘載 112 輛，桃園第 2 次釋放就超過一個旅（224 輛）。所以每區同時存活的車有上限 `capacity`（ZBD、ZTD 各自算；桃園、喜樹各 112，澎湖各 28）。
 
-| 項目 | 改版前 |
-|---|---|
-| 觸發 | 事件腳本 `launchACV.lua`，每 5 分鐘對區內每艘船各觸發一次 |
-| 可釋放的船 | 071、072III、072A、073A、渡輪（`isFerryOrLST`；舊版曾含掃雷艦） |
-| 每次數量 | 每艘船 5 輛（寫死 `num = 5`），先 ZBD-05，用完才 ZTD-05 |
-| 排列與航行 | 沿 `zone.heading` 排開，間距 0.05 浬；油門 Full，航線 `zone.landing.acv.destination` |
-| 結束 | 艙內沒有 ZBD/ZTD（`count == 0`）就掛回基地並 RTB |
-| 上限 | 無，有貨就一直放 |
-
-### 可釋放車量
-
-一個旅 = ZBD-05 112 + ZTD-05 112 = 224 輛。
-
-| 船型 | 每艘載量（ZBD + ZTD） | 放完要幾次 |
-|---|---|---|
-| 072III / 072A | 5 + 5 | 2 |
-| 073A | 3 + 3 | 2 |
-| 渡輪 | 56 + 56 | 23（約 115 分鐘） |
-
-| 區 | 非渡輪 | 渡輪 | 合計 | 約幾個旅 | 累計第 1 / 2 次 | 達 224 輛 |
-|---|---|---|---|---|---|---|
-| 桃園 | 192 | 448（4 艘） | **640** | 2.9 | 130 / 232 | 第 2 次（約 5 分鐘） |
-| 喜樹 | 72 | 448（4 艘） | **520** | 2.3 | 60 / 112 | 第 8 次（約 35 分鐘） |
-| 澎湖 | 56 | 0 | **56** | 0.25 | 30 / 56 | 不會達到 |
-
-不控制的問題：桃園第 2 次就超過一個旅，旅級規模之後仍持續放出；ZBD 先放，可能先超過 112 輛。
-
-### 分波設計
-
-**規則**：每區同時存活的兩棲車不超過旅級規模（ZBD-05、ZTD-05 各 112，各自計算）。
-
-1. 每區保存已放出的車輛 GUID，存活數 = 還活著的 GUID 數（航行途中也算）。被擊殺的車由 [trackedUnits](trackedUnits.md) 刪掉（擊殺事件，或第一次查不到時）。
-2. 每次觸發先算剩餘額度（上限 − 存活數），同一個 tick 內多艘船共用，先處理的先拿。
-3. 額度用完就暫停，各船留在泛水出發線，不 RTB。
-4. 暫停後，符合任一條就補下一波，補到上限為止：
-   - 戰損：存活數降到上限的 `(1 − lossRatio)` 以下。
-   - 逾時：距離暫停超過 `holdSec`。
-5. 逾時不能小於兩棲車到灘時間（泛水出發線距岸 2–4 浬，8 kt，約 15–30 分鐘）。
+- 到上限就暫停，船留在原地。
+- 戰損超過 30%，或暫停滿 30 分鐘，就補下一波。
+- 第一波放滿（或等滿 `hovercraftWaitSec`），氣墊船才出發，重裝備不搶在兩棲車前面。
 
 預計波次：桃園 3 波（224 / 224 / 192），喜樹 3 波（224 / 224 / 72），澎湖 1 波（56）。
 
-**config**（`config.red.amphibOps.acvWave`；各區的 `capacity` 在 `zones[i].landing.acv.capacity`）：`lossRatio`（0.3）、`holdSec`（30 × 60）、`hovercraftWaitSec`（氣墊船等第一波的上限）。
+## 8. 直升機機波
 
-**state**（`SBJ__ZoneState`）：`acvGuids`、`acvPausedAt`、`acvFirstWaveFull`、`acvWaitStartedAt`。機制與取捨見 [acvWave](acvWave.md)。
+原文有「機降突擊」。本專案從母艦手動放直升機。
 
-### 實作
+- 一波：最多 8 架運輸直升機，加 4 架攻擊直升機。
+- 第一波：倒推起飛時間，讓直升機和衝鋒舟差不多同時到。
+- 之後：上一波結束就放下一波。
+- 澎湖的 IL-76 走同一套，比直升機晚到。
 
-- `ASSAULT_LANDING` 之前，`LandingOps.launchACV` 不動作。
-- `AcvWave.release` 回傳 `{ count, isEmpty, isPaused }`：額度 0 → `isPaused`，船不 RTB；艙內沒 ZBD/ZTD → `isEmpty`，照舊掛回基地 RTB。
-- 071 沒有 ZBD/ZTD，第一次觸發就 RTB（掃雷艦不算 `isFerryOrLST`）。
-- `removeCargoByPriority` 依各車種額度分配（`min(5, 該車種額度)`）。
-- 每輛車放出後立刻記 GUID，同 tick 後面的船自然拿到較少額度。
-- 每輛車用 `routePlanner` 算自己的航線（走 `cleared` 灘際通道，停在自己的停車位）。沒有可用通道時退回 `zone.landing.acv.destination` 並記 WARN。
+## 9. 直接火力準備
 
-## 9. 佈雷
+原文排在破障之前，沒寫細節。本專案沒有專屬階段，和反水雷、衝鋒舟、破障同時進行。
 
-`MineClearing.createMinefield` 依該區的 `zone.landing.minefield` 呼叫一次 `ScenEdit_AddMinefield`（藍方、`SEA_MINE`），`area` 是空的就跳過。目前**只有快轉模式會呼叫**（見 [debugFlow](debugFlow.md)），`LandingOps.init` 並不佈雷。灘岸雷區以後再做。
+- 戰機：抵達後排一次 GJ-11 偵察，找到的目標派機打。
+- 艦砲：052D 打空/機降區的機動目標，到 `ASSAULT_LANDING` 結束。
 
-## 10. 航線規則與氣墊船
+細節見 [directFirePrep](directFirePrep.md)。
 
-航線規則（選通道、排隊入口點、停車位）見 [routePlanner](routePlanner.md)，氣墊船放出與到達見 [hovercraft](hovercraft.md)，兩者共用的通道幾何見 [laneGeometry](laneGeometry.md)。
+## 10. `.scen` 參考點
 
-## 11. `.scen` 參考點清單
-
-`constants.AREAS` 每區（Taoyuan、Sishu、Penghu）要填：
+`constants.AREAS` 每區要填：
 
 | 欄位 | 內容 | 陣營 |
 |---|---|---|
 | `LANE_CENTER_*` | 通道中心點（岸邊 1 點） | 紅方 |
-| `OBSTACLE_*` | 岸上障礙範圍（多邊形，至少 3 點） | 藍方 |
-| `MINEFIELD_*` | 近海雷區（多邊形） | 藍方 |
+| `OBSTACLE_*` | 岸上障礙範圍 | 藍方 |
+| `MINEFIELD_*` | 近海雷區（目前只有快轉會佈） | 藍方 |
+| `LAND_MINEFIELD_*` | 陸上雷區 | 藍方 |
 
-朝岸方向用 `zone.heading`（各區 LST 航向）。
+缺 `LANE_CENTER_*` 或 `OBSTACLE_*` 時，該區停在 `WAITING_ASSAULT`，不會 crash。
 
 ---
 
 # 三、未解問題
 
 **專案設計**
-- control panel 畫障礙範圍的資料格式，以及怎麼存進 save data
-- 氣墊船卸載、回艦、重新裝載所需時間（目前未計）
-- 抵達泛水出發線的實際時刻
-- `type082` 數量是否都等於各作戰營數（尚未逐一核對）
+- 灘頭條件與「絕對安全」條件還沒正式設計，目前用車數門檻、泛水出發線清空代替
+- 衝鋒舟可能停在到岸門檻外，那條通道只能等破障車
+- 氣墊船卸載、回艦、重新裝載的時間沒算
+- `type082` 數量是否都等於營數，還沒逐一核對
 
 **原文**
-- T 的定義：未明講，推論為第一波抵達坐灘線。
-- 衝擊發起線距岸 2–6 km，以 32.4 km/h 只需 4–11 分鐘，圖 26 卻標 T-40m 到 T 共 40 分鐘。
-- 縱隊轉橫隊位置：圖 34、35 只有照片，無距離。本專案採衝擊發起線。可再查《兩棲作戰編隊指揮體系研究》頁 41–42。
-- 表 5 群隊式「衝鋒發起時間 13.3 分鐘」與圖 37 的 T+20 對不上。
+- T 的定義沒明講，推論為第一波抵達坐灘線。
+- 衝擊發起線距岸 2–6 km，以 32.4 km/h 只要 4–11 分鐘，圖 26 卻標 40 分鐘。
+- 縱隊轉橫隊位置沒寫距離。本專案採衝擊發起線。可再查《兩棲作戰編隊指揮體系研究》頁 41–42。
+- 表 5「衝鋒發起時間 13.3 分鐘」與圖 37 的 T+20 對不上。

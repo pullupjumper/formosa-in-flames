@@ -137,6 +137,18 @@ end
 -- Launch
 -- ============================================================================
 
+---Insert a brake waypoint on the last leg so the boat slows down and stops close to S_lane
+---@param course CMO__Location[] Ends with A_lane then S_lane
+---@param formation SBJ__AmphibiousFormationConfig
+local function insertBrakePoint(course, formation)
+  local point = LaneGeometry.interpolate(course[#course - 1], course[#course], formation.assaultBoatBrakeFraction)
+  table.insert(course, #course, {
+    latitude = point.latitude,
+    longitude = point.longitude,
+    desiredSpeed = formation.assaultBoatBrakeSpeed,
+  })
+end
+
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param carrier CMO__Unit
 ---@return boolean
@@ -227,6 +239,7 @@ function AssaultBoat.launchBoats(amphibOps, zone, zoneState)
         })
 
         if course then
+          insertBrakePoint(course, amphibOps.formation)
           boat.course = course
           boat.manualSpeed = amphibOps.formation.assaultBoatSpeed
           boat:Launch(true)
@@ -269,13 +282,11 @@ function AssaultBoat.estimateShoreArrival(amphibOps, zone, zoneState, currentTim
   return arrivalAt
 end
 
----Update boats until each one reaches S_lane. A boat that is no longer found no longer holds the zone back
+---Mark each launched boat that reached S_lane as arrived
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@param zoneState SBJ__ZoneState
----@return boolean # True when no boat is still pending or under way
 function AssaultBoat.updateBoats(amphibOps, zoneState)
-  local arrivalNm = amphibOps.route.arrivalNm
-  local isAllDone = true
+  local arrivalNm = amphibOps.formation.assaultBoatArrivalNm
 
   for guid, entry in pairs(zoneState.boats or {}) do
     if entry.status == STATUS.PENDING or entry.status == STATUS.LAUNCHED then
@@ -290,13 +301,9 @@ function AssaultBoat.updateBoats(amphibOps, zoneState)
 
       if range and range < arrivalNm then
         entry.status = STATUS.ARRIVED
-      elseif boat then
-        isAllDone = false
       end
     end
   end
-
-  return isAllDone
 end
 
 ---@param zoneState SBJ__ZoneState
