@@ -7,11 +7,13 @@ local AdminOffloading = require("src.modules.landingOps.adminOffloading")
 local AmphibiousAssault = require("src.modules.landingOps.amphibiousAssault")
 local AmphibiousLogistics = require("src.modules.landingOps.amphibiousLogistics")
 local AssaultBoat = require("src.modules.landingOps.assaultBoat")
+local Breacher = require("src.modules.landingOps.breacher")
 local DebugFlow = require("src.modules.landingOps.debugFlow")
 local DirectFirePrep = require("src.modules.landingOps.directFirePrep")
 local FireSupportGate = require("src.modules.landingOps.fireSupportGate")
 local HeliWave = require("src.modules.landingOps.heliWave")
 local Hovercraft = require("src.modules.landingOps.hovercraft")
+local InlandAdvance = require("src.modules.landingOps.inlandAdvance")
 local MineClearing = require("src.modules.landingOps.mineClearing")
 local ObstacleClearing = require("src.modules.landingOps.obstacleClearing")
 local ShipMovement = require("src.modules.landingOps.shipMovement")
@@ -115,6 +117,7 @@ local function stepMineClearing(tickCtx, zone, zoneState)
   end
 
   local done = AssaultBoat.pairBoats(zone, zoneState, tickCtx.filteredShips) and
+      Breacher.assignSeats(amphibOps, zone, zoneState, tickCtx.filteredShips) and
       AmphibiousAssault.moveToLaunchStations(amphibOps, zone, tickCtx.filteredShips)
 
   if done then
@@ -182,6 +185,16 @@ local function stepHovercraft(tickCtx, zone, zoneState)
   Hovercraft.updateHovercraft(amphibOps, zoneState)
 end
 
+---Breach the lanes and move the columns of open lanes across the land minefield
+---@param tickCtx SBJ__LandingTickContext
+---@param zone SBJ__OperationalZoneDescriptor
+---@param zoneState SBJ__ZoneState
+local function stepBeachLanes(tickCtx, zone, zoneState)
+  local amphibOps = tickCtx.config.red.amphibOps
+  Breacher.update(amphibOps, zone, zoneState, tickCtx.currentTime)
+  InlandAdvance.update(amphibOps, zone, zoneState)
+end
+
 ---Phase order, from top to bottom. The steps are not exclusive: a step that advances the phase lets
 ---the next step run in the same tick. A zone can cross several phases at once.
 ---@type { phase: string, step: SBJ__PhaseStep }[]
@@ -222,6 +235,7 @@ local function processZones(tickCtx, zones)
 
     if constants.AMPHIBIOUS_LANDING_PHASES[zoneState.phase] then
       stepHovercraft(tickCtx, zone, zoneState)
+      stepBeachLanes(tickCtx, zone, zoneState)
     end
   end
 end

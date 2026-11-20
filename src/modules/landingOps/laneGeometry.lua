@@ -126,7 +126,9 @@ local function buildWaterLane(frame, params, index, lateralM)
       assaultPoint = LaneGeometry.buildPoint(frame, assaultAlong, lateralM + offset),
       shorePoint = LaneGeometry.buildPoint(frame, shoreAlong, lateralM + offset),
       endPoint = LaneGeometry.buildPoint(frame, params.inlandDepthM, lateralM + offset),
-      isCleared = false,
+      exitPoint = LaneGeometry.buildPoint(frame, params.exitDepthM, lateralM + offset),
+      rallyPoint = LaneGeometry.buildPoint(frame, params.rallyDepthM, lateralM + offset),
+      stage = constants.BEACH_LANE_STAGES.BLOCKED,
     })
   end
 
@@ -308,14 +310,15 @@ end
 
 ---@param frame SBJ__LaneFrame
 ---@param polygon CMO__Location[]
----@return number # Meters toward shore from the origin
-function LaneGeometry.calculateInlandDepthM(frame, polygon)
-  local depth = 0
+---@return number nearM Shallowest point of the polygon, meters toward shore from the origin
+---@return number farM Deepest point of the polygon, meters toward shore from the origin
+function LaneGeometry.calculateDepthRangeM(frame, polygon)
+  local nearM, farM = math.huge, -math.huge
   for _, pos in ipairs(polygon) do
     local along = LaneGeometry.projectPoint(frame, pos)
-    depth = math.max(depth, along)
+    nearM, farM = math.min(nearM, along), math.max(farM, along)
   end
-  return depth
+  return nearM, farM
 end
 
 -- ============================================================================

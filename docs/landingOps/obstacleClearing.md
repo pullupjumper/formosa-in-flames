@@ -23,11 +23,11 @@ flowchart TD
 ```
 
 1. `startObstacleClearing`（`BOAT_ASSAULT` 結束時）：以 `obstacle.cellSizeM` 鋪滿障礙範圍，把「有舟登岸的灘際通道」內陸線（A_lane 到 E_lane）碰到的方塊設為 `clearing`，記下開始時間 `obstacleStartedAt`。沒有 `zoneState.lanes` 時回 `false`
-2. `updateObstacleClearing`（`OBSTACLE_CLEARING` 每 tick）：距開始超過 `obstacle.clearSec`（快轉時略過）就把這些方塊設為 `cleared`，通道的 `isCleared = true`，回傳 `true`
+2. `updateObstacleClearing`（`OBSTACLE_CLEARING` 每 tick）：距開始超過 `obstacle.clearSec`（快轉時略過）就把這些方塊設為 `cleared`，透過 `clearLane` 把通道 `stage` 設為 `obstacleCleared`（已封死的通道維持 `sealed`），回傳 `true`
 
 ### 為什麼只有「有舟登岸」的通道才放行？
 
-破障由衝鋒舟執行。舟被摧毀或根本沒有配到的通道，方塊維持 `intact`，通道不會 `isCleared`，[routePlanner](routePlanner.md) 不會選它。舟在登岸後、計時結束前被摧毀，`findLandedLaneIdSet` 也會把它排除。因此兵力不足時實際可用的通道數少於 16 條。
+破障由衝鋒舟執行。舟被摧毀或根本沒有配到的通道，方塊維持 `intact`，通道維持 `blocked`，[routePlanner](routePlanner.md) 不會選它，改由該通道的破障車破障（見 [breacher](breacher.md)）。舟在登岸後、計時結束前被摧毀，`findLandedLaneIdSet` 也會把它排除。因此兵力不足時實際可用的通道數少於 16 條。
 
 ### 為什麼只標通道內陸線碰到的方塊？
 

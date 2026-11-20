@@ -92,6 +92,20 @@ local function transferCargoItem(fromUnit, toUnit, cargoItem)
   end
 end
 
+---@param ship CMO__Unit
+---@param dbid number
+---@return integer # Cargo items of this dbid aboard
+function AmphibiousLogistics.countCargo(ship, dbid)
+  local cargos = ship.cargo and ship.cargo[1] and ship.cargo[1].cargo or {}
+  local count = 0
+  for _, element in ipairs(cargos) do
+    if element.dbid == dbid then
+      count = count + 1
+    end
+  end
+  return count
+end
+
 ---@param fromUnit CMO__Unit|nil
 ---@param cargoItem SBJ__CargoDescriptor
 ---@return integer # Number of cargo items actually deleted

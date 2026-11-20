@@ -29,7 +29,6 @@ describe("AssaultBoat", function()
       waterLaneSpacingM = 750,
       beachLaneOffsetsM = { -180, -60, 60, 180 },
       shoreStandoffM = 100,
-      inlandMarginM = 100,
       columnSpacingM = 100,
       queueDepth = 5,
       queueSpacingM = 50,
@@ -50,7 +49,7 @@ describe("AssaultBoat", function()
       origin = ORIGIN,
       bearing = BEARING,
       count = count,
-      inlandDepthM = 400,
+      inlandDepthM = 400, exitDepthM = 700, rallyDepthM = 1700,
       areaMarginM = 60,
       routeConfig = buildRouteConfig(),
     })

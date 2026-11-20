@@ -22,7 +22,6 @@ describe("RoutePlanner", function()
       waterLaneSpacingM = 750,
       beachLaneOffsetsM = { -180, -60, 60, 180 },
       shoreStandoffM = 100,
-      inlandMarginM = 100,
       columnSpacingM = 100,
       queueDepth = 5,
       queueSpacingM = 50,
@@ -39,7 +38,7 @@ describe("RoutePlanner", function()
       origin = ORIGIN,
       bearing = BEARING,
       count = count,
-      inlandDepthM = 400,
+      inlandDepthM = 400, exitDepthM = 700, rallyDepthM = 1700,
       areaMarginM = 60,
       routeConfig = buildRouteConfig(),
     })
@@ -49,7 +48,7 @@ describe("RoutePlanner", function()
   local function clearAll(lanes)
     for _, waterLane in ipairs(lanes.waterLanes) do
       for _, beachLane in ipairs(waterLane.beachLanes) do
-        beachLane.isCleared = true
+        beachLane.stage = constants.BEACH_LANE_STAGES.OBSTACLE_CLEARED
       end
     end
   end
@@ -229,7 +228,7 @@ describe("RoutePlanner", function()
 
     it("should only route into cleared beach lanes", function()
       local lanes = buildLanes(4)
-      lanes.waterLanes[3].beachLanes[2].isCleared = true
+      lanes.waterLanes[3].beachLanes[2].stage = constants.BEACH_LANE_STAGES.OBSTACLE_CLEARED
       local params = buildParams(lanes)
 
       local plan = RoutePlanner.buildRoute(params)
@@ -400,6 +399,68 @@ describe("RoutePlanner", function()
 
       assert.are.equal(1, plan.slot)
       assert.are.equal("ACV-1", zoneState.laneSlots[plan.beachLaneId][1])
+    end)
+  end)
+
+  describe("lanes awaiting breachers", function()
+    ---@return SBJ__ZoneState
+    ---@return string[] beachLaneIds
+    local function buildZoneState()
+      local zoneState = { lanes = buildLanes(1) }
+      clearAll(zoneState.lanes)
+      local ids = {}
+      for _, beachLane in ipairs(zoneState.lanes.waterLanes[1].beachLanes) do
+        table.insert(ids, beachLane.id)
+      end
+      return zoneState, ids
+    end
+
+    ---@param zoneState SBJ__ZoneState
+    ---@param laneIds string[]
+    local function seatAboard(zoneState, laneIds)
+      zoneState.breacherSeats = { ["SHIP-1"] = {} }
+      for _, id in ipairs(laneIds) do
+        table.insert(zoneState.breacherSeats["SHIP-1"], { beachLaneId = id, slot = 1 })
+      end
+    end
+
+    local function request()
+      return { guid = "ACV-1", launchPos = LaneGeometry.buildPoint(frame, -4 * 1852, -1125), routeConfig = buildRouteConfig() }
+    end
+
+    it("should route other units only into a lane whose breachers have left the ships", function()
+      local zoneState, ids = buildZoneState()
+      seatAboard(zoneState, { ids[1], ids[2], ids[3] })
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid) return { guid = guid } end)
+
+      local plan = RoutePlanner.reserveCourse(zoneState, request())
+
+      assert.are.equal(ids[4], plan.beachLaneId)
+    end)
+
+    it("should have no enterable lane while every lane still waits for its breachers", function()
+      local zoneState, ids = buildZoneState()
+      seatAboard(zoneState, ids)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid) return { guid = guid } end)
+
+      assert.is_false(RoutePlanner.hasEnterableLane(zoneState))
+      assert.is_nil(RoutePlanner.reserveCourse(zoneState, request()))
+    end)
+
+    it("should open the lanes once the breachers leave the ship", function()
+      local zoneState, ids = buildZoneState()
+      seatAboard(zoneState, ids)
+      zoneState.breacherSeats["SHIP-1"] = nil
+
+      assert.is_true(RoutePlanner.hasEnterableLane(zoneState))
+    end)
+
+    it("should stop waiting for breachers aboard a sunk ship", function()
+      local zoneState, ids = buildZoneState()
+      seatAboard(zoneState, ids)
+      stub(GameApi, "ScenEdit_GetUnit").returns(nil)
+
+      assert.is_true(RoutePlanner.hasEnterableLane(zoneState))
     end)
   end)
 

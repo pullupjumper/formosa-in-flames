@@ -40,6 +40,7 @@
 | [mineClearing](mineClearing.md) | `mineClearing.lua` | 佈雷（除錯用）、Type 082 掃雷 |
 | [assaultBoat](assaultBoat.md) | `assaultBoat.lua` | 衝鋒舟配對、放出、到達追蹤 |
 | [obstacleClearing](obstacleClearing.md) | `obstacleClearing.lua` | 岸上障礙方塊與破障計時 |
+| [breacher](breacher.md) | `breacher.lua`、`inlandAdvance.lua` | 破障車、陸上雷區排雷、車隊越過雷區 |
 | [acvWave](acvWave.md) | `acvWave.lua` | 兩棲車生成、航線、存活上限與分波 |
 | [hovercraft](hovercraft.md) | `hovercraft.lua` | 氣墊船走通道、到點標記 |
 | [cargoRun](cargoRun.md) | `cargoRun.lua` | 載運階段：找有貨的載具、到點卸貨、返航 |

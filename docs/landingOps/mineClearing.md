@@ -67,7 +67,7 @@ CMO 的掃雷由內建任務完成。程式只把 082 指派到 `zone.landing.sw
 | `zones[].landing.sweeper` | 掃雷任務名稱與速度 |
 | `mineClearing.areaMarginM` | 掃雷任務區域比最外側灘際通道多出的寬度 |
 | `mineClearing.cellSizeM` | 快轉掃雷的方塊邊長 |
-| `route.inlandMarginM`、`arrivalNm` | E_lane 超出障礙的距離、到達判斷 |
+| `landMine.*`、`route.arrivalNm` | E_lane、雷區出口與停車列的位置，到達判斷 |
 | `zones[].landing.minefield` | 雷區：`area`、`number`、`delay` |
 
 ---

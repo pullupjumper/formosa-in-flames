@@ -157,28 +157,75 @@ local function buildSideApproach(waterLane, k, params)
   return approach
 end
 
+---@param head CMO__Location Slot 1
+---@param tail CMO__Location Far end of the row
+---@param routeConfig SBJ__RouteConfig
+---@return integer
+local function countRowSlots(head, tail, routeConfig)
+  return math.floor(LaneGeometry.calculateDistanceM(head, tail) / routeConfig.queueSpacingM) + 1
+end
+
+---@param head CMO__Location Slot 1
+---@param tail CMO__Location Far end of the row
+---@param slot integer
+---@param routeConfig SBJ__RouteConfig
+---@return CMO__Location pos
+---@return number backoffM Distance from slot 1
+local function buildRowSlotPoint(head, tail, slot, routeConfig)
+  local lengthM = LaneGeometry.calculateDistanceM(head, tail)
+  local backoffM = (slot - 1) * routeConfig.queueSpacingM
+  local t = lengthM > 0 and backoffM / lengthM or 0
+  return LaneGeometry.interpolate(head, tail, t), backoffM
+end
+
 ---@param beachLane SBJ__BeachLaneEntry
 ---@param routeConfig SBJ__RouteConfig
 ---@return integer
 local function countSlots(beachLane, routeConfig)
-  local lengthM = LaneGeometry.calculateDistanceM(beachLane.endPoint, beachLane.assaultPoint)
-  return math.floor(lengthM / routeConfig.queueSpacingM) + 1
+  return countRowSlots(beachLane.endPoint, beachLane.assaultPoint, routeConfig)
 end
 
----Build the position of a parking slot: slot 1 at E_lane, each next slot queueSpacingM further back toward A_lane
+---Build the position of a parking slot in front of the land minefield: slot 1 at E_lane,
+---each next slot queueSpacingM further back toward A_lane
 ---@param beachLane SBJ__BeachLaneEntry
 ---@param slot integer
 ---@param routeConfig SBJ__RouteConfig
 ---@return CMO__Location pos
 ---@return number backoffM Distance from E_lane
-local function buildSlotPoint(beachLane, slot, routeConfig)
-  local lengthM = LaneGeometry.calculateDistanceM(beachLane.endPoint, beachLane.assaultPoint)
-  local backoffM = (slot - 1) * routeConfig.queueSpacingM
-  local t = lengthM > 0 and backoffM / lengthM or 0
-  return LaneGeometry.interpolate(beachLane.endPoint, beachLane.assaultPoint, t), backoffM
+function RoutePlanner.buildSlotPoint(beachLane, slot, routeConfig)
+  return buildRowSlotPoint(beachLane.endPoint, beachLane.assaultPoint, slot, routeConfig)
 end
 
----Find the first free parking slot in a beach lane.
+---Build the position of a parking slot past the land minefield: slot 1 at the rally point (deepest),
+---each next slot queueSpacingM further back toward the minefield exit
+---@param beachLane SBJ__BeachLaneEntry
+---@param slot integer
+---@param routeConfig SBJ__RouteConfig
+---@return CMO__Location
+function RoutePlanner.buildRallySlotPoint(beachLane, slot, routeConfig)
+  return (buildRowSlotPoint(beachLane.rallyPoint, beachLane.exitPoint, slot, routeConfig))
+end
+
+---@param beachLane SBJ__BeachLaneEntry
+---@param routeConfig SBJ__RouteConfig
+---@return integer
+function RoutePlanner.countRallySlots(beachLane, routeConfig)
+  return countRowSlots(beachLane.rallyPoint, beachLane.exitPoint, routeConfig)
+end
+
+---Write a slot holder. Fill the gap below with false: a sparse table saves as a JSON object,
+---and its integer keys load back as strings
+---@param slotMap table<integer, string|false>
+---@param slot integer
+---@param guid string
+function RoutePlanner.setSlotHolder(slotMap, slot, guid)
+  for i = #slotMap + 1, slot - 1 do
+    slotMap[i] = false
+  end
+  slotMap[slot] = guid
+end
+
+---Find the first free parking slot in a beach lane. The front slots belong to the lane's breachers.
 ---A slot is free when it is empty, held by this unit, or held by a unit that no longer exists.
 ---@param beachLane SBJ__BeachLaneEntry
 ---@param slotMap table<integer, string|false>|nil
@@ -186,7 +233,7 @@ end
 ---@return integer|nil
 function RoutePlanner.findFreeSlot(beachLane, slotMap, params)
   slotMap = slotMap or {}
-  for slot = 1, countSlots(beachLane, params.routeConfig) do
+  for slot = (beachLane.breacherSlots or 0) + 1, countSlots(beachLane, params.routeConfig) do
     local holder = slotMap[slot]
     if not holder or holder == params.guid or params.removeMissing(holder) then
       return slot
@@ -211,11 +258,7 @@ function RoutePlanner.assignShoreSlot(beachLaneId, params)
     math.floor(shoreToEndM / params.routeConfig.queueSpacingM + 0.5) + 1,
     countSlots(beachLane, params.routeConfig))
   local slotMap = params.laneSlots[beachLaneId] or {}
-  -- Fill the gap below with false. A sparse table saves as a JSON object, and its integer keys load back as strings
-  for i = #slotMap + 1, slot - 1 do
-    slotMap[i] = false
-  end
-  slotMap[slot] = params.guid
+  RoutePlanner.setSlotHolder(slotMap, slot, params.guid)
   params.laneSlots[beachLaneId] = slotMap
   return true
 end
@@ -239,14 +282,25 @@ local function buildSlotCourse(approach, beachLane, slot)
   return course
 end
 
+---@param beachLane SBJ__BeachLaneEntry
+---@param lanesAwaitingBreachers table<string, true>|nil
+---@return boolean # True if units may drive into the lane: its obstacles are cleared, it is not sealed,
+---and none of its breachers is still aboard a ship, so the breachers lead the column
+local function isEnterable(beachLane, lanesAwaitingBreachers)
+  return (beachLane.stage == constants.BEACH_LANE_STAGES.OBSTACLE_CLEARED
+        or beachLane.stage == constants.BEACH_LANE_STAGES.OPEN)
+      and not (lanesAwaitingBreachers and lanesAwaitingBreachers[beachLane.id])
+end
+
 ---Build the cleared beach lanes of a water lane, rotated so that each new unit starts at the next lane
 ---@param waterLane SBJ__WaterLaneEntry
 ---@param k integer
+---@param lanesAwaitingBreachers table<string, true>|nil
 ---@return SBJ__BeachLaneEntry[]
-local function buildRotatedClearedBeachLanes(waterLane, k)
+local function buildRotatedClearedBeachLanes(waterLane, k, lanesAwaitingBreachers)
   local cleared = {}
   for _, beachLane in ipairs(waterLane.beachLanes) do
-    if beachLane.isCleared then
+    if isEnterable(beachLane, lanesAwaitingBreachers) then
       table.insert(cleared, beachLane)
     end
   end
@@ -259,10 +313,11 @@ local function buildRotatedClearedBeachLanes(waterLane, k)
 end
 
 ---@param waterLane SBJ__WaterLaneEntry
----@return boolean # True if the water lane has at least one cleared beach lane
-local function hasClearedBeachLane(waterLane)
+---@param lanesAwaitingBreachers table<string, true>|nil
+---@return boolean # True if the water lane has at least one enterable beach lane
+local function hasClearedBeachLane(waterLane, lanesAwaitingBreachers)
   for _, beachLane in ipairs(waterLane.beachLanes) do
-    if beachLane.isCleared then
+    if isEnterable(beachLane, lanesAwaitingBreachers) then
       return true
     end
   end
@@ -283,12 +338,12 @@ local function buildInWaterLane(waterLane, params, opts)
     approach = buildSideApproach(waterLane, k, params)
   end
 
-  for _, beachLane in ipairs(buildRotatedClearedBeachLanes(waterLane, k)) do
+  for _, beachLane in ipairs(buildRotatedClearedBeachLanes(waterLane, k, params.lanesAwaitingBreachers)) do
     local slotMap = params.laneSlots[beachLane.id] or {}
     local slot = RoutePlanner.findFreeSlot(beachLane, slotMap, params)
 
     if slot then
-      local slotPoint, backoffM = buildSlotPoint(beachLane, slot, params.routeConfig)
+      local slotPoint, backoffM = RoutePlanner.buildSlotPoint(beachLane, slot, params.routeConfig)
       local course = buildSlotCourse(approach, beachLane, { point = slotPoint, backoffM = backoffM })
       if isFromDeployLine then
         table.insert(course, 1, waterLane.deployPoint)
@@ -313,7 +368,7 @@ end
 function RoutePlanner.buildRoute(params, opts)
   local candidates = {}
   for _, waterLane in ipairs(params.lanes.waterLanes) do
-    if hasClearedBeachLane(waterLane) then
+    if hasClearedBeachLane(waterLane, params.lanesAwaitingBreachers) then
       table.insert(candidates, waterLane)
     end
   end
@@ -358,6 +413,37 @@ end
 -- Zone Reservations
 -- ============================================================================
 
+---Find the beach lanes whose breacher seats are still aboard a ship that exists.
+---A sunk ship takes its seats with it, so its lanes stop waiting
+---@param zoneState SBJ__ZoneState
+---@return table<string, true> # Beach lane ids
+function RoutePlanner.findLanesAwaitingBreachers(zoneState)
+  local lanes = {}
+  for shipGuid, seats in pairs(zoneState.breacherSeats or {}) do
+    if #seats > 0 and TrackedUnits.findUnit(zoneState, shipGuid) then
+      for _, seat in ipairs(seats) do
+        lanes[seat.beachLaneId] = true
+      end
+    end
+  end
+  return lanes
+end
+
+---@param zoneState SBJ__ZoneState
+---@return boolean # True if some beach lane takes units other than its breachers now
+function RoutePlanner.hasEnterableLane(zoneState)
+  if not zoneState.lanes then
+    return false
+  end
+  local lanesAwaitingBreachers = RoutePlanner.findLanesAwaitingBreachers(zoneState)
+  for _, waterLane in ipairs(zoneState.lanes.waterLanes) do
+    if hasClearedBeachLane(waterLane, lanesAwaitingBreachers) then
+      return true
+    end
+  end
+  return false
+end
+
 ---@param zoneState SBJ__ZoneState
 local function ensureLaneState(zoneState)
   zoneState.queueCounters = zoneState.queueCounters or {}
@@ -384,8 +470,41 @@ function RoutePlanner.reserveCourse(zoneState, request, opts)
     queueCounters = zoneState.queueCounters,
     laneSlots = zoneState.laneSlots,
     cells = zoneState.obstacle and zoneState.obstacle.cells,
+    lanesAwaitingBreachers = RoutePlanner.findLanesAwaitingBreachers(zoneState),
     removeMissing = function(guid) return TrackedUnits.removeMissing(zoneState, guid) end,
   }, opts)
+end
+
+---Build a breacher's course to its own beach lane and hold its front slot. The breacher stops at S_lane
+---to breach the obstacles while the lane is blocked; otherwise it drives on to its slot at the minefield front.
+---@param zoneState SBJ__ZoneState
+---@param seat SBJ__BreacherSeat
+---@param request SBJ__CourseRequest launchPos is where the breacher is released
+---@return CMO__Location[]|nil # nil when the zone has no lanes yet or the beach lane id is unknown
+function RoutePlanner.reserveBreacherCourse(zoneState, seat, request)
+  if not zoneState.lanes then
+    return nil
+  end
+
+  ensureLaneState(zoneState)
+  local _, beachLane = RoutePlanner.findBeachLane(zoneState.lanes, seat.beachLaneId)
+  local course = beachLane and RoutePlanner.buildBoatRoute(seat.beachLaneId, {
+    lanes = zoneState.lanes,
+    launchPos = request.launchPos,
+    routeConfig = request.routeConfig,
+    queueCounters = zoneState.queueCounters,
+  })
+  if not beachLane or not course then
+    return nil
+  end
+
+  if beachLane.stage ~= constants.BEACH_LANE_STAGES.BLOCKED then
+    table.insert(course, (RoutePlanner.buildSlotPoint(beachLane, seat.slot, request.routeConfig)))
+  end
+  local slotMap = zoneState.laneSlots[seat.beachLaneId] or {}
+  RoutePlanner.setSlotHolder(slotMap, seat.slot, request.guid)
+  zoneState.laneSlots[seat.beachLaneId] = slotMap
+  return course
 end
 
 ---Build an assault boat's course to its paired beach lane and reserve the parking slot on S_lane,

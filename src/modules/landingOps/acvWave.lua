@@ -4,6 +4,7 @@ local GameUtils = require("src.utils.gameUtils")
 local LogFormat = require("src.utils.logFormat")
 local Logger = require("src.utils.logger")
 local AmphibiousLogistics = require("src.modules.landingOps.amphibiousLogistics")
+local Breacher = require("src.modules.landingOps.breacher")
 local DebugFlow = require("src.modules.landingOps.debugFlow")
 local RoutePlanner = require("src.modules.landingOps.routePlanner")
 local TrackedUnits = require("src.modules.landingOps.trackedUnits")
@@ -12,6 +13,8 @@ local TrackedUnits = require("src.modules.landingOps.trackedUnits")
 ---Limit each zone's living ACVs to the brigade size per type. Release the ACVs in waves.
 ---Record launched GUIDs at once, so ships that trigger in the same tick share the quota.
 local AcvWave = {}
+
+local BREACHER_NAME_SUFFIX = "-BREACH"
 
 ---@type {name: string, dbid: number, key: string}[]
 local ACV_TYPES = {
@@ -158,20 +161,6 @@ local function buildACVRouter(amphibOps, zone, zoneState)
 end
 
 ---@param ship CMO__Unit
----@param dbid number
----@return integer
-local function countCargo(ship, dbid)
-  local cargos = ship.cargo and ship.cargo[1] and ship.cargo[1].cargo or {}
-  local count = 0
-  for _, element in ipairs(cargos) do
-    if element.dbid == dbid then
-      count = count + 1
-    end
-  end
-  return count
-end
-
----@param ship CMO__Unit
 ---@param totalNum number
 ---@param quota table<string, integer> Remaining quota per ACV type key
 ---@return SBJ__AcvAllocation[] # Allocation array
@@ -194,7 +183,7 @@ end
 
 ---@param acvType SBJ__AcvType
 ---@param location CMO__Location
----@param routeACV fun(unit: CMO__Unit, acvKey: string): CMO__Location[]|nil, SBJ__RoutePlanResult|nil
+---@param routeACV fun(unit: CMO__Unit, acvKey: string): CMO__Waypoint[]|nil, {beachLaneId: string, slot: integer}|nil
 ---@return SBJ__LogResult # Deferred log result describing the outcome
 local function createSingleACV(acvType, location, routeACV)
   local addedUnit = GameApi.ScenEdit_AddUnit({
@@ -210,7 +199,7 @@ local function createSingleACV(acvType, location, routeACV)
     return { tag = "FAIL", fields = { unit = acvType.name, reason = "add_unit_failed" } }
   end
 
-  local doctrine = GameApi.ScenEdit_SetDoctrine({ guid = addedUnit.guid }, { automatic_evasion = "no" })
+  local doctrine = GameApi.ScenEdit_SetDoctrine({ guid = addedUnit.guid }, { automatic_evasion = false })
 
   if not doctrine then
     return { tag = "FAIL", fields = { unit = acvType.name, reason = "set_doctrine_failed" } }
@@ -221,6 +210,7 @@ local function createSingleACV(acvType, location, routeACV)
   if course then
     addedUnit.course = course
   end
+
   return {
     tag = "OK",
     fields = {
@@ -264,7 +254,7 @@ local function spawnACVs(params)
 
   local hasCargo, hasQuotaForCargo = false, false
   for _, acvType in ipairs(ACV_TYPES) do
-    if countCargo(ship, acvType.dbid) > 0 then
+    if AmphibiousLogistics.countCargo(ship, acvType.dbid) > 0 then
       hasCargo = true
       hasQuotaForCargo = hasQuotaForCargo or (params.quota[acvType.key] or 0) > 0
     end
@@ -273,7 +263,7 @@ local function spawnACVs(params)
   if not hasCargo then
     return { count = 0, isEmpty = true, isPaused = false }
   end
-  if not hasQuotaForCargo then
+  if not hasQuotaForCargo or not params.hasEnterableLane then
     return { count = 0, isEmpty = false, isPaused = true }
   end
 
@@ -297,18 +287,57 @@ local function spawnACVs(params)
   return { count = count, isEmpty = false, isPaused = false }
 end
 
+---Release the breacher seats marked aboard a ship, ahead of any other ACV and outside the wave quota.
+---A seat with no ZBD-05 left aboard is lost
+---@param amphibOps SBJ__AmphibOpsConfig
+---@param zone SBJ__OperationalZoneDescriptor
+---@param zoneState SBJ__ZoneState
+---@param ship CMO__Unit
+local function releaseBreachers(amphibOps, zone, zoneState, ship)
+  local seats = Breacher.takeSeats(zoneState, ship.guid)
+  if #seats == 0 then
+    return
+  end
+
+  local zbd05 = ACV_TYPES[1]
+  local breacherType = { name = zbd05.name .. BREACHER_NAME_SUFFIX, dbid = zbd05.dbid, key = zbd05.key }
+  local deleted = AmphibiousLogistics.removeCargo(ship, { type = 2, num = #seats, dbid = zbd05.dbid })
+  local locations = GameUtils.buildLocations({
+    initialLocation = { latitude = ship.latitude, longitude = ship.longitude },
+    num = deleted,
+    bearing = zone.heading,
+    distance = amphibOps.formation.acvSpacingNm,
+  })
+
+  local report = LogFormat.report(
+    constants.TAGS.AMPHIBIOUS_ASSAULT,
+    "zone=" .. zone.name .. " ship=" .. (ship.name or ship.guid),
+    "Launch breachers")
+  for i = 1, deleted do
+    local seat = seats[i]
+    report.addAll({ createSingleACV(breacherType, locations[i], function(unit, acvKey)
+      AcvWave.addACV(zoneState, acvKey, unit.guid)
+      return Breacher.launch(amphibOps, zoneState, unit, seat), { beachLaneId = seat.beachLaneId, slot = seat.slot }
+    end) })
+  end
+  if deleted < #seats then
+    report.add("WARN", { reason = "breacher_cargo_short", seats = #seats, launched = deleted })
+  end
+  report.emit()
+end
+
 ---@param ship CMO__Unit
 ---@return boolean # True if some ACV cargo is left aboard
 function AcvWave.hasCargo(ship)
   for _, acvType in ipairs(ACV_TYPES) do
-    if countCargo(ship, acvType.dbid) > 0 then
+    if AmphibiousLogistics.countCargo(ship, acvType.dbid) > 0 then
       return true
     end
   end
   return false
 end
 
----Release one batch of ACVs from a ship within the zone's wave quota.
+---Release the ship's breachers, then one batch of ACVs within the zone's wave quota.
 ---Each ACV gets a course through the cleared lanes and counts against the quota at once.
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@param zone SBJ__OperationalZoneDescriptor
@@ -316,7 +345,11 @@ end
 ---@param ship CMO__Unit
 ---@return SBJ__LaunchACVResult|nil # nil when the ship is missing or destroyed
 function AcvWave.release(amphibOps, zone, zoneState, ship)
+  if not ship or ship.IsDestroyed then return end
+
+  releaseBreachers(amphibOps, zone, zoneState, ship)
   return spawnACVs({
+    hasEnterableLane = RoutePlanner.hasEnterableLane(zoneState),
     zoneName = zone.name,
     ship = ship,
     num = amphibOps.acvWave.launchBatchSize,

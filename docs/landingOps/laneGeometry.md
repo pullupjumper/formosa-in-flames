@@ -32,14 +32,16 @@ laneGeometry 不呼叫任何遊戲 API，輸入輸出都是座標與 table，所
 | `assaultPoint`（A_i） | 衝擊發起線 | `assaultLineNm` |
 | 灘際 `assaultPoint`（A_lane） | 灘際通道起點，橫向偏移 `beachLaneOffsetsM` | 同 A_i |
 | `shorePoint`（S_lane） | 灘際通道岸端 | `shoreStandoffM` |
-| `endPoint`（E_lane） | 灘際通道內陸端，超出障礙範圍 `inlandMarginM` | `calculateInlandDepthM` + margin |
+| `endPoint`（E_lane） | 停車位 1，在陸上雷區前緣前 `landMine.frontStandoffM` | `calculateDepthRangeM` 的 near − standoff |
+| `exitPoint` | 雷區後緣再往內 `landMine.exitMarginM` | far + margin |
+| `rallyPoint` | 雷區後停車列最深處，`exitPoint` 再往內 `landMine.rallyDepthM` | |
 
 每條水際通道另有：
 
 - `sweepCourse`：展開線點 → L_i → A_i，再接**弓字型**（`buildSerpentine`：A→S、S→S、S→A、A→A…），082 照這條路線掃雷
 - `missionArea`：包住整條水際通道的四角矩形，寬度為最外側灘際通道偏移加 `areaMarginM`，供使用者建立掃雷任務
 
-灘際通道有 `isCleared` 旗標，初始為 `false`，由 [obstacleClearing](obstacleClearing.md) 在破障結束時設為 `true`。
+灘際通道有 `stage`（`constants.BEACH_LANE_STAGES`），初始為 `blocked`。流程見 [breacher](breacher.md)。
 
 ### 水際通道的橫向位置怎麼定？
 
@@ -80,7 +82,7 @@ laneGeometry 不呼叫任何遊戲 API，輸入輸出都是座標與 table，所
 | `calculateDistanceM(a, b)`、`interpolate(a, b, fraction)` | 近距離距離與內插 |
 | `buildWaterLaneLaterals(shipLaterals, count, routeConfig)` | 依艦間空隙排通道橫向位置 |
 | `buildLanes(params)` | 建全部通道，回傳 `SBJ__LanePlanState` |
-| `calculateInlandDepthM(frame, polygon)` | 多邊形朝岸最深的距離 |
+| `calculateDepthRangeM(frame, polygon)` | 多邊形朝岸最淺與最深的距離 |
 | `buildMineCorridors(lanes, cellSizeM)`、`findMineCell(frame, corridors, pos)` | 雷格 |
 | `buildObstacleCells(frame, polygon, cellSizeM)` | 障礙方塊 |
 | `isSegmentIntersecting`、`isSegmentTouchingCell`、`isRouteClear` | 碰撞判斷 |

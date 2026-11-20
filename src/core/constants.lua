@@ -344,6 +344,10 @@ constants.AREAS = {
   MINEFIELD_TAOYUAN = { "RP-211570", "RP-211571", "RP-211572", "RP-211573" },
   MINEFIELD_SISHU = { "RP-211574", "RP-211575", "RP-211576", "RP-211577" },
   MINEFIELD_PENGHU = { "RP-211578", "RP-211579", "RP-211580", "RP-211581" },
+  -- .scen 參考點名稱（岸上反裝甲雷區，多邊形，在障礙範圍後方；暫定名稱，待 .scen 畫好後替換）
+  LAND_MINEFIELD_TAOYUAN = { "RP-236539", "RP-236540", "RP-236541", "RP-236542" },
+  LAND_MINEFIELD_SISHU = { "RP-236543", "RP-236544", "RP-236545", "RP-236546" },
+  LAND_MINEFIELD_PENGHU = { "RP-236547", "RP-236548", "RP-236549", "RP-236550" },
 
   AREA_OF_OPS_NORTH = { "RP-8012", "RP-8013", "RP-8014", "RP-8015" },
   AREA_OF_OPS_CENTER = {
@@ -3199,6 +3203,15 @@ constants.OBSTACLE_CELL_STATES = {
   INTACT   = "intact",
   CLEARING = "clearing",
   CLEARED  = "cleared",
+}
+
+---Progress of one beach lane through the obstacles and the land minefield. A lane only moves forward;
+---SEALED is final and means every breacher of a lane that was not yet open is gone
+constants.BEACH_LANE_STAGES = {
+  BLOCKED          = "blocked",
+  OBSTACLE_CLEARED = "obstacleCleared",
+  OPEN             = "open",
+  SEALED           = "sealed",
 }
 
 constants.MISSILE_SYSTEM_TYPES = {

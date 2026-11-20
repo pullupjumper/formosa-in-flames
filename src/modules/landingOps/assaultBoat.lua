@@ -161,7 +161,8 @@ local function estimateRunSec(amphibOps, zone, frame, carrier)
   end
 
   local sailHours = (offshoreNm - launchNm) / amphibOps.formation.shipSpeed
-  local runHours = math.max(0, launchNm - route.shoreStandoffM / constants.METERS_PER_NM) / amphibOps.formation.assaultBoatSpeed
+  local runHours = math.max(0, launchNm - route.shoreStandoffM / constants.METERS_PER_NM) /
+      amphibOps.formation.assaultBoatSpeed
 
   return (sailHours + runHours) * constants.SECONDS_PER_HOUR
 end
@@ -229,6 +230,7 @@ function AssaultBoat.launchBoats(amphibOps, zone, zoneState)
           boat.course = course
           boat.manualSpeed = amphibOps.formation.assaultBoatSpeed
           boat:Launch(true)
+          GameApi.ScenEdit_SetDoctrine({ guid = boat.guid }, { automatic_evasion = false, navigation_surface = 2 })
           entry.status = STATUS.LAUNCHED
           entry.finalPoint = course[#course]
           report.add("OK", { boat = boatGuid, beachLane = entry.beachLaneId })

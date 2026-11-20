@@ -36,6 +36,16 @@ local function forEachLandedLane(zoneState, fn)
   end
 end
 
+---Clear the obstacle cells on a beach lane's line and let units drive in. A sealed lane stays sealed
+---@param zoneState SBJ__ZoneState
+---@param beachLane SBJ__BeachLaneEntry
+function ObstacleClearing.clearLane(zoneState, beachLane)
+  setLaneCells(zoneState.obstacle and zoneState.obstacle.cells or {}, beachLane, constants.OBSTACLE_CELL_STATES.CLEARED)
+  if beachLane.stage == constants.BEACH_LANE_STAGES.BLOCKED then
+    beachLane.stage = constants.BEACH_LANE_STAGES.OBSTACLE_CLEARED
+  end
+end
+
 ---Start obstacle clearing in a zone. Tile the obstacle area into cells and set the cells in front of landed boats to clearing.
 ---Then start the clearing timer.
 ---@param amphibOps SBJ__AmphibOpsConfig
@@ -70,7 +80,7 @@ function ObstacleClearing.startObstacleClearing(amphibOps, zone, zoneState, curr
   return true
 end
 
----Update obstacle clearing in a zone. After clearSec, clear the cells of each lane whose boat is alive and open those lanes
+---Update obstacle clearing in a zone. After clearSec, clear each lane whose boat is alive
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
@@ -83,12 +93,10 @@ function ObstacleClearing.updateObstacleClearing(amphibOps, zone, zoneState, cur
     return false
   end
 
-  local cells = zoneState.obstacle and zoneState.obstacle.cells or {}
   local report = LogFormat.report(constants.TAGS.AMPHIBIOUS_ASSAULT, "zone=" .. zone.name, "Clear obstacles")
 
   forEachLandedLane(zoneState, function(beachLane)
-    setLaneCells(cells, beachLane, constants.OBSTACLE_CELL_STATES.CLEARED)
-    beachLane.isCleared = true
+    ObstacleClearing.clearLane(zoneState, beachLane)
     report.add("OK", { beachLane = beachLane.id })
   end)
   report.emit()

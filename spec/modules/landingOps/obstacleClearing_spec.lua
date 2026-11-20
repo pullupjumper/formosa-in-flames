@@ -17,6 +17,8 @@ describe("ObstacleClearing", function()
     stub(Logger, "error")
   end)
 
+  local BLOCKED = constants.BEACH_LANE_STAGES.BLOCKED
+  local CLEARED = constants.BEACH_LANE_STAGES.OBSTACLE_CLEARED
   local CENTER = { latitude = 25.0, longitude = 121.0 }
   local BEARING = 150
   local frame = { origin = CENTER, bearing = BEARING }
@@ -30,7 +32,7 @@ describe("ObstacleClearing", function()
       waterLaneSpacingM = 750, beachLaneOffsetsM = { -180, -60, 60, 180 }, shoreStandoffM = 100,
     }
     local params = {
-      origin = CENTER, bearing = BEARING, count = 1, inlandDepthM = 400, areaMarginM = 60,
+      origin = CENTER, bearing = BEARING, count = 1, inlandDepthM = 400, exitDepthM = 700, rallyDepthM = 1700, areaMarginM = 60,
       routeConfig = routeConfig,
     }
     local boats = {
@@ -79,7 +81,7 @@ describe("ObstacleClearing", function()
     ObstacleClearing.startObstacleClearing(CONFIG, zone, zoneState, 1000)
 
     assert.is_false(ObstacleClearing.updateObstacleClearing(CONFIG, zone, zoneState, 1500))
-    assert.is_false(zoneState.lanes.waterLanes[1].beachLanes[1].isCleared)
+    assert.are.equal(BLOCKED, zoneState.lanes.waterLanes[1].beachLanes[1].stage)
   end)
 
   it("should clear cells and open only lanes whose boat is alive after clearSec", function()
@@ -90,9 +92,9 @@ describe("ObstacleClearing", function()
     local beachLanes = zoneState.lanes.waterLanes[1].beachLanes
 
     assert.is_true(done)
-    assert.is_true(beachLanes[1].isCleared)
-    assert.is_false(beachLanes[2].isCleared)
-    assert.is_false(beachLanes[3].isCleared)
+    assert.are.equal(CLEARED, beachLanes[1].stage)
+    assert.are.equal(BLOCKED, beachLanes[2].stage)
+    assert.are.equal(BLOCKED, beachLanes[3].stage)
     assert.are.equal(6, countState(zoneState.obstacle.cells, constants.OBSTACLE_CELL_STATES.CLEARED))
     local route = { beachLanes[1].shorePoint, beachLanes[1].endPoint }
     assert.is_true(LaneGeometry.isRouteClear(route, zoneState.obstacle.cells))
@@ -142,6 +144,6 @@ describe("ObstacleClearing", function()
     local config = { obstacle = CONFIG.obstacle, debug = { enabled = true } }
 
     assert.is_true(ObstacleClearing.updateObstacleClearing(config, zone, zoneState, 1000))
-    assert.is_true(zoneState.lanes.waterLanes[1].beachLanes[1].isCleared)
+    assert.are.equal(CLEARED, zoneState.lanes.waterLanes[1].beachLanes[1].stage)
   end)
 end)

@@ -709,6 +709,9 @@ function ScenEdit_DeleteMine(params) end
 ---@field acvWaitStartedAt? number Time hovercraft first started waiting for the first ACV wave
 ---@field queueCounters? table<string, integer> Units routed per water lane id
 ---@field laneSlots? SBJ__LaneSlotsState Parking slot holders per beach lane
+---@field rallySlots? SBJ__LaneSlotsState Rally slot holders past the land minefield per beach lane
+---@field breacherSeats? table<string, SBJ__BreacherSeat[]> Breacher seats still aboard, indexed by ship GUID
+---@field breachers? table<string, SBJ__BreacherState> Launched breachers indexed by GUID
 ---@field hovercraft? table<string, SBJ__HovercraftState> Routed hovercraft indexed by GUID
 ---@field heliWave? SBJ__HeliWaveState Transport and escort helicopter waves, set when the boat assault begins
 
@@ -737,8 +740,13 @@ function ScenEdit_DeleteMine(params) end
 ---@field waterLaneId string Parent water lane id
 ---@field assaultPoint CMO__Location A_lane, start on the assault line
 ---@field shorePoint CMO__Location S_lane, just off the shore
----@field endPoint CMO__Location E_lane, inland past the obstacle area
----@field isCleared boolean Whether obstacles on this lane are cleared
+---@field endPoint CMO__Location E_lane, parking slot 1 just short of the land minefield
+---@field exitPoint CMO__Location Just past the land minefield
+---@field rallyPoint CMO__Location Deepest rally slot past the land minefield
+---@field stage string constants.BEACH_LANE_STAGES value
+---@field breacherSlots? integer Front parking slots held for the lane's breachers, set when seats are marked
+---@field obstacleStartedAt? number Time a breacher began breaching the lane's obstacles
+---@field mineClearStartedAt? number Time a breacher began clearing the lane's land mines
 
 ---Square cell on a water or beach lane, used to find mines to remove in fast-forward
 ---@class SBJ__MineCell: table
@@ -761,6 +769,8 @@ function ScenEdit_DeleteMine(params) end
 ---@field count integer Number of water lanes (Type 082 count)
 ---@field laterals? number[] Lateral position per water lane; omitted spaces them evenly by waterLaneSpacingM
 ---@field inlandDepthM number E_lane distance inland
+---@field exitDepthM number Minefield exit distance inland
+---@field rallyDepthM number Deepest rally slot distance inland
 ---@field areaMarginM number Sweep mission area margin
 ---@field routeConfig SBJ__RouteConfig
 
@@ -772,6 +782,16 @@ function ScenEdit_DeleteMine(params) end
 
 ---@class SBJ__ObstacleState: table
 ---@field cells SBJ__ObstacleCellEntry[]
+
+---Breacher seat marked aboard a ship
+---@class SBJ__BreacherSeat: table
+---@field beachLaneId string
+---@field slot integer Front parking slot the breacher holds
+
+---@class SBJ__BreacherState: table
+---@field beachLaneId string
+---@field slot integer Front parking slot the breacher holds
+---@field status string "toShore" (breaching the obstacles at S_lane) or "toFront" (at the minefield front)
 
 ---Slot holders per beach lane id, shared by ACVs and hovercraft so no two units take the same slot
 ---@alias SBJ__LaneSlotsState table<string, table<integer, string|false>>
@@ -793,6 +813,7 @@ function ScenEdit_DeleteMine(params) end
 ---@field guid string Unit taking the slot
 ---@field laneSlots SBJ__LaneSlotsState Slot holders per beach lane id (shared by every unit kind)
 ---@field cells SBJ__ObstacleCellEntry[]|nil
+---@field lanesAwaitingBreachers? table<string, true> Beach lanes closed to other units until their breachers leave the ships
 ---@field removeMissing fun(guid: string): boolean Remove a slot holder that no longer exists; true if it was removed
 
 ---@class SBJ__BuildRouteOpts: table
@@ -867,6 +888,7 @@ function ScenEdit_DeleteMine(params) end
 ---Input table for spawning ACVs in AcvWave
 ---@class SBJ__ACVDeploymentParams: table
 ---@field zoneName string Zone the ACVs land in, for the launch log
+---@field hasEnterableLane boolean False holds the ship's ACVs aboard: no lane takes them before its breachers
 ---@field bearing number Deployment direction (degrees)
 ---@field distance number Deployment distance (nautical miles)
 ---@field ship CMO__Unit Parent landing ship
@@ -1031,6 +1053,7 @@ function ScenEdit_DeleteMine(params) end
 ---@field beachheadVehicles integer Landed ZBD-05 + ZTD-05 in the zone needed to count as a secured beachhead (force size differs per zone)
 ---@field laneCenter string[] Reference point name of the lane center on the shore (one point)
 ---@field obstacleArea string[] Beach obstacle polygon reference point names (BLUE side)
+---@field landMinefieldArea string[] Land minefield polygon behind the obstacle area, reference point names (BLUE side)
 ---@field minefield SBJ__MinefieldDescriptor BLUE offshore minefield the zone's sweepers clear
 ---@field offloadArea string[] Vehicle offload area reference points
 ---@field sweeper SBJ__SweeperDescriptor
@@ -1112,6 +1135,7 @@ function ScenEdit_DeleteMine(params) end
 ---@field route SBJ__RouteConfig Lane layout and routing through swept lanes
 ---@field mineClearing SBJ__MineClearingConfig Type 082 mine clearing settings
 ---@field obstacle SBJ__ObstacleConfig Beach obstacle settings
+---@field landMine SBJ__LandMineConfig Land minefield and breacher settings
 ---@field acvWave SBJ__AcvWaveConfig ACV wave limits
 ---@field heliWave SBJ__HeliWaveConfig Helicopter waves and airlift batches
 
@@ -1135,7 +1159,6 @@ function ScenEdit_DeleteMine(params) end
 ---@field waterLaneMaxSpacingM number Widest spacing between adjacent water lanes
 ---@field beachLaneOffsetsM number[] Beach lane lateral offsets from their water lane, ascending
 ---@field shoreStandoffM number S_lane distance offshore
----@field inlandMarginM number How far E_lane extends past the obstacle area
 ---@field columnSpacingM number Spacing between queue entry points along the water lane
 ---@field queueDepth integer Number of queue entry points per water lane
 ---@field queueSpacingM number Spacing between parking slots inside a beach lane
@@ -1186,6 +1209,13 @@ function ScenEdit_DeleteMine(params) end
 ---@class SBJ__ObstacleConfig: table
 ---@field cellSizeM number Obstacle cell edge length
 ---@field clearSec number Seconds after all boats land before obstacles are cleared
+
+---@class SBJ__LandMineConfig: table
+---@field breachersPerLane integer Breacher ZBD-05s marked aboard per beach lane
+---@field clearSec number Seconds a breacher must wait at the minefield front to clear it
+---@field frontStandoffM number Distance from E_lane to the minefield front
+---@field exitMarginM number Distance from the minefield back edge to the rally row
+---@field rallyDepthM number Length of the rally row past the minefield
 
 ---@class SBJ__AcvWaveConfig: table
 ---@field launchBatchSize integer ACVs released per launch call

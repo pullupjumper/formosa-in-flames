@@ -27,7 +27,7 @@
    - 兩棲車與衝鋒舟（`sortWaterLanesByLateral`）用**橫向**距離；差在 `laneTieM` 內才平手
 2. **排隊入口點**：每條水際通道一個計數器 `k`（`zoneState.queueCounters`），每呼叫一次加 1。入口往外海退 `(k mod queueDepth) × columnSpacingM`，讓同時放出的單位不疊在同一點。
 3. **選灘際通道**：只選 `cleared` 的，從 `k` 開始輪流。衝鋒舟例外，直接用配對的那條。
-4. **停車位**：灘際通道從 E_lane 往 A_lane 每 `queueSpacingM` 一格，拿第一個空格。空格的定義：沒人、是自己，或佔位單位已被擊殺。擊殺事件當下就由 [trackedUnits](trackedUnits.md) 把該格寫成 `false`；事件沒趕上時，排路線時 `removeMissing` 回 `true` 也當空格（呼叫端傳 `TrackedUnits.removeMissing`，查不到的佔位者會從所有登記表刪掉）。格子滿換下一條灘際通道，再滿換下一條水際通道。
+4. **停車位**：灘際通道從 E_lane 往 A_lane 每 `queueSpacingM` 一格，拿第一個空格（前 `breacherSlots` 格留給該通道的破障車）。只走 `obstacleCleared` 或 `open` 的通道，`blocked` 與 `sealed` 都不進。空格的定義：沒人、是自己，或佔位單位已被擊殺。擊殺事件當下就由 [trackedUnits](trackedUnits.md) 把該格寫成 `false`；事件沒趕上時，排路線時 `removeMissing` 回 `true` 也當空格（呼叫端傳 `TrackedUnits.removeMissing`，查不到的佔位者會從所有登記表刪掉）。格子滿換下一條灘際通道，再滿換下一條水際通道。
 5. **航線**：`[入口點, (L_i), (A_i), A_lane, (S_lane), 停車位]`；括號內的點在特定條件下省略。氣墊船最前面多加展開線點。
 6. **安全檢查**：航線碰到任何非 `cleared` 的方塊就換下一條，全部失敗回 `nil`。
 

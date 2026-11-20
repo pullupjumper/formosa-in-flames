@@ -36,7 +36,6 @@ describe("MineClearing", function()
         waterLaneMaxSpacingM = 1000,
         beachLaneOffsetsM = { -180, -60, 60, 180 },
         shoreStandoffM = 100,
-        inlandMarginM = 100,
         columnSpacingM = 100,
         queueDepth = 5,
         queueSpacingM = 50,
@@ -44,6 +43,7 @@ describe("MineClearing", function()
         arrivalNm = 0.1,
       },
       mineClearing = { areaMarginM = 60 },
+      landMine = { frontStandoffM = 50, exitMarginM = 100, rallyDepthM = 2000 },
       formation = { shipSpeed = 17, sweeperSpeed = 8 }
     }
   end
@@ -56,7 +56,7 @@ describe("MineClearing", function()
       movement = { holdingAreas = { deployLine = { "RP-LST" }, mothership = { "RP-ANC" } } },
       landing = {
         laneCenter = { "RP-CENTER" },
-        obstacleArea = { "RP-O1", "RP-O2", "RP-O3" },
+        landMinefieldArea = { "RP-M1", "RP-M2", "RP-M3" },
         sweeper = { missionName = "", settings = {} },
         acv = { area = { "RP-10", "RP-11" } },
         minefield = { area = {}, number = 0, delay = 0 },
@@ -109,6 +109,13 @@ describe("MineClearing", function()
   local function stubReferencePoints()
     stub(GameApi, "ScenEdit_GetReferencePoints").invokes(function(query)
       if query.area[1] == "RP-CENTER" then return { CENTER } end
+      if query.area[1] == "RP-M1" then
+        return {
+          LaneGeometry.buildPoint(frame, 500, -2000),
+          LaneGeometry.buildPoint(frame, 800, 0),
+          LaneGeometry.buildPoint(frame, 500, 2000),
+        }
+      end
       return {
         LaneGeometry.buildPoint(frame, 0, -2000),
         LaneGeometry.buildPoint(frame, 300, 0),
@@ -178,9 +185,11 @@ describe("MineClearing", function()
       assert.are.equal("W1", zoneState.minesweepers["529-L"].waterLaneId)
       assert.are.equal(4, #zoneState.minesweepers["529-L"].missionArea)
       assert.is_false(zoneState.minesweepers["529-L"].isDone)
-      -- E_lane = obstacle depth 300 m + inland margin 100 m
-      local endAlong = LaneGeometry.projectPoint(frame, zoneState.lanes.waterLanes[1].beachLanes[1].endPoint)
-      assert.is_near(400, endAlong, 0.5)
+      local beachLane = zoneState.lanes.waterLanes[1].beachLanes[1]
+      -- E_lane 50 m short of the minefield front (500 m); exit 100 m past its back (800 m); rally row 2000 m long
+      assert.is_near(450, (LaneGeometry.projectPoint(frame, beachLane.endPoint)), 0.5)
+      assert.is_near(900, (LaneGeometry.projectPoint(frame, beachLane.exitPoint)), 0.5)
+      assert.is_near(2900, (LaneGeometry.projectPoint(frame, beachLane.rallyPoint)), 0.5)
     end)
 
     it("should place water lanes at the midpoints of the gaps between LSTs", function()
@@ -265,6 +274,7 @@ describe("MineClearing", function()
 
       local course = zoneState.lanes.waterLanes[1].sweepCourse
       assert.are.equal(5, course[2].desiredSpeed)
+      assert.is_nil(zoneState.lanes.waterLanes[1].launchPoint.desiredSpeed)
       assert.are.equal("SWEEP/TAOYUAN", sweeper.mission)
       assert.are.equal(8, sweeper.manualSpeed)
       assert.is_false(sweeper.obeyEMCON)

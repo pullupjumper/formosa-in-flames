@@ -123,7 +123,7 @@ end
 -- ============================================================================
 
 ---Start mine clearing in a zone: build the lanes and send each Type 082 down its water lane and serpentine.
----Fail (logged, nothing changed) when the lane center or obstacle area reference points are missing.
+---Fail (logged, nothing changed) when the lane center or land minefield reference points are missing.
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
@@ -133,14 +133,17 @@ function MineClearing.startMineClearing(amphibOps, zone, zoneState, ships)
   local report = LogFormat.report(constants.TAGS.AMPHIBIOUS_ASSAULT, "zone=" .. zone.name, "Start mine clearing")
 
   local center = GameUtils.findAreaLocations(constants.SIDES.RED, zone.landing.laneCenter)[1]
-  local obstacle = GameUtils.findAreaLocations(constants.SIDES.BLUE, zone.landing.obstacleArea)
-  if not center or #obstacle < 3 then
+  local landMinefield = GameUtils.findAreaLocations(constants.SIDES.BLUE, zone.landing.landMinefieldArea)
+  if not center or #landMinefield < 3 then
     report.add("FAIL", { reason = "lane_reference_points_not_set" })
     report.emit()
     return false
   end
 
   local frame = { origin = center, bearing = zone.heading }
+  local landMine = amphibOps.landMine
+  local minefieldNearM, minefieldFarM = LaneGeometry.calculateDepthRangeM(frame, landMinefield)
+  local exitDepthM = minefieldFarM + landMine.exitMarginM
   local sweepers = findSweepers(zone, frame, ships)
   if #sweepers == 0 then
     report.add("FAIL", { reason = "no_type082_in_zone" })
@@ -158,7 +161,9 @@ function MineClearing.startMineClearing(amphibOps, zone, zoneState, ships)
       count = #sweepers,
       routeConfig = amphibOps.route,
     }, report),
-    inlandDepthM = LaneGeometry.calculateInlandDepthM(frame, obstacle) + amphibOps.route.inlandMarginM,
+    inlandDepthM = minefieldNearM - landMine.frontStandoffM,
+    exitDepthM = exitDepthM,
+    rallyDepthM = exitDepthM + landMine.rallyDepthM,
     areaMarginM = amphibOps.mineClearing.areaMarginM,
     routeConfig = amphibOps.route,
   })
@@ -183,7 +188,8 @@ function MineClearing.startMineClearing(amphibOps, zone, zoneState, ships)
 
   for i, sweeper in ipairs(sweepers) do
     local waterLane = lanes.waterLanes[i]
-    waterLane.sweepCourse[2].desiredSpeed = 5
+    local slowPoint = waterLane.sweepCourse[2]
+    waterLane.sweepCourse[2] = { latitude = slowPoint.latitude, longitude = slowPoint.longitude, desiredSpeed = 5 }
     sweeper.course = waterLane.sweepCourse
 
     if DebugFlow.isFastForward(amphibOps, constants.AMPHIBIOUS_PHASES.MINE_CLEARING) then
@@ -199,6 +205,7 @@ function MineClearing.startMineClearing(amphibOps, zone, zoneState, ships)
     sweeper.mission = zone.landing.sweeper.missionName
     sweeper.manualSpeed = amphibOps.formation.sweeperSpeed
     sweeper.obeyEMCON = false
+    GameApi.ScenEdit_SetDoctrine({ guid = sweeper.guid }, { automatic_evasion = false, navigation_surface = 2 })
     GameApi.ScenEdit_SetEMCON("Unit", sweeper.guid, "Sonar=Active")
     report.add("OK", { ship = sweeper.name or sweeper.guid, waterLane = waterLane.id })
   end

@@ -1829,7 +1829,6 @@ config.red.amphibOps.route = {
   waterLaneMaxSpacingM = 1000,                -- 水際通道最大間距（教範 500–1000 m）
   beachLaneOffsetsM = { -180, -60, 60, 180 }, -- 灘際通道相對水際通道的橫向偏移
   shoreStandoffM = 100,                       -- S_lane 離岸距離
-  inlandMarginM = 100,                        -- E_lane 超出障礙範圍的距離
   columnSpacingM = 100,                       -- 排隊入口點間距（往外海退）
   queueDepth = 5,                             -- 排隊入口點數量
   queueSpacingM = 50,                         -- 通道內停車位間距
@@ -1844,6 +1843,14 @@ config.red.amphibOps.mineClearing = {
 config.red.amphibOps.obstacle = {
   cellSizeM = 50,
   clearSec = 20 * 60,
+}
+-- Land minefield behind the obstacle area, cleared by breacher ZBD-05s (docs/landingOps/breacher.md)
+config.red.amphibOps.landMine = {
+  breachersPerLane = 2, -- 每條灘際通道的破障車數量，在船上就標記
+  clearSec = 10 * 60,   -- 雷區前緣有破障車在場，排雷所需秒數
+  frontStandoffM = 50,  -- E_lane（停車位 1）離雷區前緣的距離
+  exitMarginM = 100,    -- 越過雷區後，雷區後緣到雷區後停車列的距離
+  rallyDepthM = 2000,   -- 雷區後停車列的長度
 }
 config.red.amphibOps.acvWave = {
   launchBatchSize = 5,        -- 每次放行的兩棲車數量
@@ -2034,6 +2041,7 @@ config.red.amphibOps.zones = {
       beachheadVehicles = 168, -- 區內 ZBD-05 + ZTD-05 合計達此數量才算灘頭穩固、開始行政下卸（旅級約 3/4）
       laneCenter = constants.AREAS.LANE_CENTER_TAOYUAN,
       obstacleArea = constants.AREAS.OBSTACLE_TAOYUAN,
+      landMinefieldArea = constants.AREAS.LAND_MINEFIELD_TAOYUAN,
       minefield = { area = constants.AREAS.MINEFIELD_TAOYUAN, number = 500, delay = 0 }, -- 藍方近海雷區；delay 為 CMO 布設延遲
       offloadArea = constants.AREAS.OFFLOAD_AREA_TAOYUAN,
       sweeper = {
@@ -2194,6 +2202,7 @@ config.red.amphibOps.zones = {
       beachheadVehicles = 168, -- 區內 ZBD-05 + ZTD-05 合計達此數量才算灘頭穩固、開始行政下卸（旅級約 3/4）
       laneCenter = constants.AREAS.LANE_CENTER_SISHU,
       obstacleArea = constants.AREAS.OBSTACLE_SISHU,
+      landMinefieldArea = constants.AREAS.LAND_MINEFIELD_SISHU,
       minefield = { area = constants.AREAS.MINEFIELD_SISHU, number = 500, delay = 0 }, -- 藍方近海雷區；delay 為 CMO 布設延遲
       offloadArea = constants.AREAS.OFFLOAD_AREA_SISHU,
       sweeper = {
@@ -2346,6 +2355,7 @@ config.red.amphibOps.zones = {
       beachheadVehicles = 42, -- 區內 ZBD-05 + ZTD-05 合計達此數量才算灘頭穩固、開始行政下卸（營級）
       laneCenter = constants.AREAS.LANE_CENTER_PENGHU,
       obstacleArea = constants.AREAS.OBSTACLE_PENGHU,
+      landMinefieldArea = constants.AREAS.LAND_MINEFIELD_PENGHU,
       minefield = { area = constants.AREAS.MINEFIELD_PENGHU, number = 100, delay = 0 }, -- 藍方近海雷區；delay 為 CMO 布設延遲
       offloadArea = constants.AREAS.OFFLOAD_AREA_PENGHU,
       sweeper = {

@@ -1,6 +1,7 @@
 ---@diagnostic disable: need-check-nil, assign-type-mismatch, cast-local-type, param-type-mismatch, inject-field, missing-fields
 -- LandingOps AcvWave Unit Tests
 local AcvWave = require("src.modules.landingOps.acvWave")
+local Breacher = require("src.modules.landingOps.breacher")
 local GameApi = require("src.utils.gameApi")
 local Logger = require("src.utils.logger")
 local RoutePlanner = require("src.modules.landingOps.routePlanner")
@@ -171,7 +172,7 @@ describe("AcvWave", function()
 
   describe("release", function()
     local DESTINATION = { { latitude = 25.0, longitude = 121.0 } }
-    local logStub, errorStub, stubGetPoint, stubAddUnit, stubSetDoctrine, stubReserveCourse
+    local logStub, errorStub, stubGetPoint, stubAddUnit, stubSetDoctrine, stubReserveCourse, stubHasEnterableLane
 
     before_each(function()
       logStub = stub(Logger, "log")
@@ -179,6 +180,7 @@ describe("AcvWave", function()
       stub(Logger, "warn")
       stub(GameApi, "ScenEdit_CurrentTime").returns(1000)
       stubReserveCourse = stub(RoutePlanner, "reserveCourse")
+      stubHasEnterableLane = stub(RoutePlanner, "hasEnterableLane").returns(true)
       stubGetPoint = stub(GameApi, "World_GetPointFromBearing")
       stubAddUnit = stub(GameApi, "ScenEdit_AddUnit")
       stubSetDoctrine = stub(GameApi, "ScenEdit_SetDoctrine")
@@ -204,7 +206,7 @@ describe("AcvWave", function()
 
     ---Release a batch from a ship in a zone whose cap per type equals quota.
     ---Every lane course request returns course; no course means no lane has room
-    ---@param params {ship: table|nil, quota: table<string, integer>, num: integer, course?: table, beachLaneId?: string, slot?: integer, debug?: table}
+    ---@param params {ship: table|nil, quota: table<string, integer>, num: integer, course?: table, beachLaneId?: string, slot?: integer, debug?: table, zoneState?: table}
     ---@return table|nil result
     ---@return table zoneState
     local function release(params)
@@ -215,7 +217,7 @@ describe("AcvWave", function()
         heading = 90,
         landing = { acv = { capacity = params.quota, destination = DESTINATION } },
       }
-      local zoneState = {}
+      local zoneState = params.zoneState or {}
       local amphibOps = {
         acvWave = { launchBatchSize = params.num, lossRatio = 0.5, holdSec = 600 },
         route = {},
@@ -234,6 +236,16 @@ describe("AcvWave", function()
         return locations[calls]
       end)
     end
+
+    it("should hold the ship's ACVs aboard while no lane takes them before its breachers", function()
+      stubHasEnterableLane.returns(false)
+
+      local result = release({ ship = buildCargoShip(2, 2), quota = { zbd05 = 99, ztd05 = 99 }, num = 4 })
+
+      assert.is_true(result.isPaused)
+      assert.is_false(result.isEmpty)
+      assert.stub(stubAddUnit).was_not.called()
+    end)
 
     it("should launch both ZBD and ZTD vehicles and return total count", function()
       local locations = {
@@ -620,6 +632,33 @@ describe("AcvWave", function()
 
       assert.are.same(DESTINATION, addedUnit.course)
       assert.are.same({ "NEW-UNIT" }, zoneState.acvGuids.zbd05)
+    end)
+
+    it("should launch the ship's marked breachers first, even when the wave quota is spent", function()
+      placeAt({ { latitude = 25.1, longitude = 121.1 }, { latitude = 25.2, longitude = 121.2 } })
+      local added = 0
+      stubAddUnit.invokes(function()
+        added = added + 1
+        return { guid = "BR-" .. added }
+      end)
+      stubSetDoctrine.returns(true)
+      local breacherCourse = { { latitude = 25.5, longitude = 121.5 } }
+      local stubLaunch = stub(Breacher, "launch").returns(breacherCourse)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid) return { guid = guid } end)
+      local ship, deleted = buildCargoShip(3, 0)
+      local seats = { { beachLaneId = "W1-B1", slot = 1 }, { beachLaneId = "W1-B1", slot = 2 } }
+
+      local result, zoneState = release({
+        ship = ship, num = 5, quota = { zbd05 = 0, ztd05 = 0 },
+        zoneState = { breacherSeats = { ["SHIP-001"] = seats } },
+      })
+
+      assert.is_true(result.isPaused)
+      assert.are.equal(2, #deleted)
+      assert.are.equal("ZBD-05-BREACH", stubAddUnit.calls[1].vals[1].name)
+      assert.stub(stubLaunch).was.called(2)
+      assert.are.same({ "BR-1", "BR-2" }, zoneState.acvGuids.zbd05)
+      assert.is_nil(zoneState.breacherSeats["SHIP-001"])
     end)
   end)
 end)

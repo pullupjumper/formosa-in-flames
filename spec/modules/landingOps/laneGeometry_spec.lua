@@ -19,7 +19,6 @@ describe("LaneGeometry", function()
       waterLaneMaxSpacingM = 1000,
       beachLaneOffsetsM = { -180, -60, 60, 180 },
       shoreStandoffM = 100,
-      inlandMarginM = 100,
       columnSpacingM = 100,
       queueDepth = 5,
       queueSpacingM = 50,
@@ -39,7 +38,7 @@ describe("LaneGeometry", function()
       origin = ORIGIN,
       bearing = BEARING,
       count = count,
-      inlandDepthM = 400,
+      inlandDepthM = 400, exitDepthM = 700, rallyDepthM = 1700,
       areaMarginM = 60,
       routeConfig = buildRouteConfig(),
     })
@@ -219,7 +218,7 @@ describe("LaneGeometry", function()
     it("should place water lanes at the given laterals", function()
       local lanes = LaneGeometry.buildLanes({
         origin = ORIGIN, bearing = BEARING, count = 2, laterals = { -300, 420 },
-        inlandDepthM = 400, areaMarginM = 60, routeConfig = buildRouteConfig(),
+        inlandDepthM = 400, exitDepthM = 700, rallyDepthM = 1700, areaMarginM = 60, routeConfig = buildRouteConfig(),
       })
       local _, left = project(lanes.waterLanes[1].launchPoint)
       local _, right = project(lanes.waterLanes[2].launchPoint)
@@ -262,8 +261,10 @@ describe("LaneGeometry", function()
       assert.is_near(-2 * 1852, (project(waterLane.assaultPoint)), 0.01)
       assert.is_near(-100, (project(beachLane.shorePoint)), 0.01)
       assert.is_near(400, (project(beachLane.endPoint)), 0.01)
+      assert.is_near(700, (project(beachLane.exitPoint)), 0.01)
+      assert.is_near(1700, (project(beachLane.rallyPoint)), 0.01)
       assert.are.equal("W1-B1", beachLane.id)
-      assert.is_false(beachLane.isCleared)
+      assert.are.equal(constants.BEACH_LANE_STAGES.BLOCKED, beachLane.stage)
     end)
 
     it("should build the sweep course as water lane then A-S-S-A-A-S-S-A serpentine", function()
@@ -297,27 +298,17 @@ describe("LaneGeometry", function()
     end)
   end)
 
-  describe("calculateInlandDepthM", function()
-    it("should return the deepest polygon vertex along the bearing", function()
+  describe("calculateDepthRangeM", function()
+    it("should return the shallowest and deepest polygon vertices along the bearing", function()
       local polygon = {
         LaneGeometry.buildPoint(frame, 50, -500),
         LaneGeometry.buildPoint(frame, 320, -500),
         LaneGeometry.buildPoint(frame, 250, 500),
       }
 
-      assert.is_near(320, LaneGeometry.calculateInlandDepthM(frame, polygon), 0.01)
-    end)
-  end)
-
-  describe("calculateInlandDepthM (seaward polygon)", function()
-    it("should return zero when the whole polygon lies seaward of the origin", function()
-      local polygon = {
-        LaneGeometry.buildPoint(frame, -300, -50),
-        LaneGeometry.buildPoint(frame, -100, 50),
-        LaneGeometry.buildPoint(frame, -200, 80),
-      }
-
-      assert.are.equal(0, LaneGeometry.calculateInlandDepthM(frame, polygon))
+      local nearM, farM = LaneGeometry.calculateDepthRangeM(frame, polygon)
+      assert.is_near(50, nearM, 0.01)
+      assert.is_near(320, farM, 0.01)
     end)
   end)
 
