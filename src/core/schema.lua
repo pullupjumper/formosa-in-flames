@@ -1217,7 +1217,6 @@ function ScenEdit_DeleteMine(params) end
 ---@field clearSec number Seconds a breacher must wait at the minefield front to clear it
 ---@field frontStandoffM number Distance from E_lane to the minefield front
 ---@field exitMarginM number Distance from the minefield back edge to the rally row
----@field rallyDepthM number Length of the rally row past the minefield
 
 ---@class SBJ__AcvWaveConfig: table
 ---@field launchBatchSize integer ACVs released per launch call

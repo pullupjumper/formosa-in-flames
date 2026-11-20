@@ -2,6 +2,7 @@
 -- LandingOps MineClearing Unit Tests
 local MineClearing = require("src.modules.landingOps.mineClearing")
 local LaneGeometry = require("src.modules.landingOps.laneGeometry")
+local RoutePlanner = require("src.modules.landingOps.routePlanner")
 local GameApi = require("src.utils.gameApi")
 local Logger = require("src.utils.logger")
 local constants = require("src.core.constants")
@@ -43,7 +44,7 @@ describe("MineClearing", function()
         arrivalNm = 0.1,
       },
       mineClearing = { areaMarginM = 60 },
-      landMine = { frontStandoffM = 50, exitMarginM = 100, rallyDepthM = 2000 },
+      landMine = { frontStandoffM = 50, exitMarginM = 100 },
       formation = { shipSpeed = 17, sweeperSpeed = 8 }
     }
   end
@@ -60,6 +61,7 @@ describe("MineClearing", function()
         sweeper = { missionName = "", settings = {} },
         acv = { area = { "RP-10", "RP-11" } },
         minefield = { area = {}, number = 0, delay = 0 },
+        beachheadVehicles = 170,
       },
     }
   end
@@ -186,10 +188,11 @@ describe("MineClearing", function()
       assert.are.equal(4, #zoneState.minesweepers["529-L"].missionArea)
       assert.is_false(zoneState.minesweepers["529-L"].isDone)
       local beachLane = zoneState.lanes.waterLanes[1].beachLanes[1]
-      -- E_lane 50 m short of the minefield front (500 m); exit 100 m past its back (800 m); rally row 2000 m long
+      -- E_lane 50 m short of the minefield front (500 m); exit 100 m past its back (800 m)
       assert.is_near(450, (LaneGeometry.projectPoint(frame, beachLane.endPoint)), 0.5)
       assert.is_near(900, (LaneGeometry.projectPoint(frame, beachLane.exitPoint)), 0.5)
-      assert.is_near(2900, (LaneGeometry.projectPoint(frame, beachLane.rallyPoint)), 0.5)
+      -- 170 beachhead vehicles over 8 beach lanes: 22 rally slots per lane, 50 m apart
+      assert.are.equal(22, RoutePlanner.countRallySlots(beachLane, buildConfig().route))
     end)
 
     it("should place water lanes at the midpoints of the gaps between LSTs", function()

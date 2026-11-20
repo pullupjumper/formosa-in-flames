@@ -118,6 +118,17 @@ local function buildLaterals(zone, params, report)
   return laterals
 end
 
+---Size the rally row so the zone's beach lanes together park the whole beachhead force
+---@param routeConfig SBJ__RouteConfig
+---@param zone SBJ__OperationalZoneDescriptor
+---@param waterLaneCount integer
+---@return number
+local function calculateRallyLengthM(routeConfig, zone, waterLaneCount)
+  local beachLaneCount = waterLaneCount * #routeConfig.beachLaneOffsetsM
+  local slotsPerLane = math.ceil(zone.landing.beachheadVehicles / beachLaneCount)
+  return (slotsPerLane - 1) * routeConfig.queueSpacingM
+end
+
 -- ============================================================================
 -- Public API
 -- ============================================================================
@@ -163,7 +174,7 @@ function MineClearing.startMineClearing(amphibOps, zone, zoneState, ships)
     }, report),
     inlandDepthM = minefieldNearM - landMine.frontStandoffM,
     exitDepthM = exitDepthM,
-    rallyDepthM = exitDepthM + landMine.rallyDepthM,
+    rallyDepthM = exitDepthM + calculateRallyLengthM(amphibOps.route, zone, #sweepers),
     areaMarginM = amphibOps.mineClearing.areaMarginM,
     routeConfig = amphibOps.route,
   })

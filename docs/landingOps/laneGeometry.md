@@ -34,7 +34,7 @@ laneGeometry 不呼叫任何遊戲 API，輸入輸出都是座標與 table，所
 | `shorePoint`（S_lane） | 灘際通道岸端 | `shoreStandoffM` |
 | `endPoint`（E_lane） | 停車位 1，在陸上雷區前緣前 `landMine.frontStandoffM` | `calculateDepthRangeM` 的 near − standoff |
 | `exitPoint` | 雷區後緣再往內 `landMine.exitMarginM` | far + margin |
-| `rallyPoint` | 雷區後停車列最深處，`exitPoint` 再往內 `landMine.rallyDepthM` | |
+| `rallyPoint` | 雷區後停車列最深處，`exitPoint` 再往內，長度夠全區灘際通道合計停 `landing.beachheadVehicles` 台 | |
 
 每條水際通道另有：
 

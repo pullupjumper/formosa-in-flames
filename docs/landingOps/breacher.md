@@ -43,6 +43,6 @@ stateDiagram-v2
 | `landMine.clearSec` | 排雷秒數 |
 | `landMine.frontStandoffM` | E_lane 離雷區前緣 |
 | `landMine.exitMarginM` | 雷區後緣到停車列 |
-| `landMine.rallyDepthM` | 雷區後停車列長度 |
+| `zones[].landing.beachheadVehicles` | 推算雷區後停車列長度：每條灘際通道停 ⌈車數 ÷ 灘際通道數⌉ 台，間距 `route.queueSpacingM` |
 | `zones[].landing.landMinefieldArea` | 陸上雷區（藍方參考點） |
 | `obstacle.clearSec` | 破障車破障也用這個秒數 |

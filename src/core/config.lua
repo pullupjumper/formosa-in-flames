@@ -1852,8 +1852,7 @@ config.red.amphibOps.landMine = {
   breachersPerLane = 2, -- 每條灘際通道的破障車數量，在船上就標記
   clearSec = 10 * 60,   -- 雷區前緣有破障車在場，排雷所需秒數
   frontStandoffM = 50,  -- E_lane（停車位 1）離雷區前緣的距離
-  exitMarginM = 100,    -- 越過雷區後，雷區後緣到雷區後停車列的距離
-  rallyDepthM = 2000,   -- 雷區後停車列的長度
+  exitMarginM = 100,    -- 越過雷區後，雷區後緣到雷區後停車列的距離（停車列長度由 landing.beachheadVehicles 推算）
 }
 config.red.amphibOps.acvWave = {
   launchBatchSize = 5,        -- 每次放行的兩棲車數量
