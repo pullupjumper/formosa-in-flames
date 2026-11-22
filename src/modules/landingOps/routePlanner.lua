@@ -419,7 +419,7 @@ end
 ---@return table<string, true> # Beach lane ids
 function RoutePlanner.findLanesAwaitingBreachers(zoneState)
   local lanes = {}
-  for shipGuid, seats in pairs(zoneState.breacherSeats or {}) do
+  for shipGuid, seats in pairs(zoneState.breacherSeats) do
     if #seats > 0 and TrackedUnits.findUnit(zoneState, shipGuid) then
       for _, seat in ipairs(seats) do
         lanes[seat.beachLaneId] = true
@@ -444,12 +444,6 @@ function RoutePlanner.hasEnterableLane(zoneState)
   return false
 end
 
----@param zoneState SBJ__ZoneState
-local function ensureLaneState(zoneState)
-  zoneState.queueCounters = zoneState.queueCounters or {}
-  zoneState.laneSlots = zoneState.laneSlots or {}
-end
-
 ---Build a course through the zone's cleared lanes to a parking slot and reserve that slot for the unit.
 ---A slot held by a unit that no longer exists is freed and reused.
 ---@param zoneState SBJ__ZoneState
@@ -461,7 +455,6 @@ function RoutePlanner.reserveCourse(zoneState, request, opts)
     return nil
   end
 
-  ensureLaneState(zoneState)
   return RoutePlanner.buildRoute({
     lanes = zoneState.lanes,
     launchPos = request.launchPos,
@@ -486,7 +479,6 @@ function RoutePlanner.reserveBreacherCourse(zoneState, seat, request)
     return nil
   end
 
-  ensureLaneState(zoneState)
   local _, beachLane = RoutePlanner.findBeachLane(zoneState.lanes, seat.beachLaneId)
   local course = beachLane and RoutePlanner.buildBoatRoute(seat.beachLaneId, {
     lanes = zoneState.lanes,
@@ -518,7 +510,6 @@ function RoutePlanner.reserveBoatCourse(zoneState, beachLaneId, request)
     return nil
   end
 
-  ensureLaneState(zoneState)
   local course = RoutePlanner.buildBoatRoute(beachLaneId, {
     lanes = zoneState.lanes,
     launchPos = request.launchPos,

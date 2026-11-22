@@ -6,6 +6,7 @@ local GameApi = require("src.utils.gameApi")
 local Logger = require("src.utils.logger")
 local constants = require("src.core.constants")
 local autoRevert = require("spec.support.autoRevert")
+local ZoneStateFixture = require("spec.support.zoneStateFixture")
 
 describe("Hovercraft", function()
   autoRevert(before_each, after_each)
@@ -61,7 +62,7 @@ describe("Hovercraft", function()
       beachLane.stage = isCleared and constants.BEACH_LANE_STAGES.OBSTACLE_CLEARED or constants.BEACH_LANE_STAGES
       .BLOCKED
     end
-    return { lanes = lanes, obstacle = { cells = {} } }
+    return ZoneStateFixture({ lanes = lanes, obstacle = { cells = {} } })
   end
 
   ---@param calls string[]
@@ -151,7 +152,7 @@ describe("Hovercraft", function()
       local calls = {}
       stubFleet(buildCraft(calls))
       local zoneState = buildZoneState(true)
-      zoneState.acvGuids = { zbd05 = { "ACV-DEAD" } }
+      zoneState.acv.guids = { zbd05 = { "ACV-DEAD" } }
       zoneState.laneSlots = {}
       for _, beachLane in ipairs(zoneState.lanes.waterLanes[1].beachLanes) do
         zoneState.laneSlots[beachLane.id] = { "ACV-DEAD" }
@@ -159,7 +160,7 @@ describe("Hovercraft", function()
 
       Hovercraft.launchHovercraft(CONFIG, zone, zoneState, { { guid = "LHD-1" } })
 
-      assert.are.same({}, zoneState.acvGuids.zbd05)
+      assert.are.same({}, zoneState.acv.guids.zbd05)
     end)
 
     it("should not launch when no beach lane is cleared", function()
@@ -211,7 +212,7 @@ describe("Hovercraft", function()
     ---@param phase string
     ---@return SBJ__ZoneState
     local function buildState(phase)
-      return { hovercraft = { ["LCAC-1"] = { finalPoint = FINAL_POINT, phase = phase } } }
+      return ZoneStateFixture({ hovercraft = { ["LCAC-1"] = { finalPoint = FINAL_POINT, phase = phase } } })
     end
 
     it("should unload a hovercraft that reaches its parking slot", function()
@@ -347,21 +348,21 @@ describe("Hovercraft", function()
 
     it("should return true when a mothership holds a loaded, unrouted hovercraft", function()
       stubFleet(buildCraft({}))
-      local zoneState = {}
+      local zoneState = ZoneStateFixture({})
 
       assert.is_true(Hovercraft.hasUnlaunchedHovercraft(zone, zoneState, ships))
     end)
 
     it("should return false once the hovercraft is routed", function()
       stubFleet(buildCraft({}))
-      local zoneState = { hovercraft = { ["LCAC-1"] = {} } }
+      local zoneState = ZoneStateFixture({ hovercraft = { ["LCAC-1"] = {} } })
 
       assert.is_false(Hovercraft.hasUnlaunchedHovercraft(zone, zoneState, ships))
     end)
 
     it("should return false when the hovercraft carries no cargo", function()
       stubFleet(buildCraft({}, { cargo = { { cargo = {} } } }))
-      local zoneState = {}
+      local zoneState = ZoneStateFixture({})
 
       assert.is_false(Hovercraft.hasUnlaunchedHovercraft(zone, zoneState, ships))
     end)
@@ -378,7 +379,7 @@ describe("Hovercraft", function()
         if guid == "LHD-1" then return outside end
         return craft
       end)
-      local zoneState = {}
+      local zoneState = ZoneStateFixture({})
 
       assert.is_false(Hovercraft.hasUnlaunchedHovercraft(zone, zoneState, ships))
     end)

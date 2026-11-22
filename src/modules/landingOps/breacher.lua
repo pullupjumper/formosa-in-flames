@@ -80,7 +80,7 @@ end
 ---@return {guid: string, entry: SBJ__BreacherState}[] # Living breachers of the lane
 local function findLaneBreachers(zoneState, beachLaneId)
   local found = {}
-  for guid, entry in pairs(zoneState.breachers or {}) do
+  for guid, entry in pairs(zoneState.breachers) do
     if entry.beachLaneId == beachLaneId and TrackedUnits.findUnit(zoneState, guid) then
       table.insert(found, { guid = guid, entry = entry })
     end
@@ -237,10 +237,8 @@ end
 ---@param shipGuid string
 ---@return SBJ__BreacherSeat[]
 function Breacher.takeSeats(zoneState, shipGuid)
-  local seats = zoneState.breacherSeats and zoneState.breacherSeats[shipGuid] or {}
-  if zoneState.breacherSeats then
-    zoneState.breacherSeats[shipGuid] = nil
-  end
+  local seats = zoneState.breacherSeats[shipGuid] or {}
+  zoneState.breacherSeats[shipGuid] = nil
   return seats
 end
 
@@ -261,7 +259,6 @@ function Breacher.launch(amphibOps, zoneState, unit, seat)
   end
 
   local _, beachLane = RoutePlanner.findBeachLane(zoneState.lanes, seat.beachLaneId)
-  zoneState.breachers = zoneState.breachers or {}
   zoneState.breachers[unit.guid] = {
     beachLaneId = seat.beachLaneId,
     slot = seat.slot,
@@ -282,7 +279,7 @@ end
 ---@param zoneState SBJ__ZoneState
 ---@param currentTime number
 function Breacher.update(amphibOps, zone, zoneState, currentTime)
-  if not zoneState.lanes or not zoneState.breachers then
+  if not zoneState.lanes then
     return
   end
 

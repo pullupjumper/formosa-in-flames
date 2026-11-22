@@ -24,6 +24,14 @@ local ACV_TYPES = {
 
 AcvWave.ACV_TYPES = ACV_TYPES
 
+---@param acv SBJ__AcvState
+---@param key string ACV type key (zbd05, ztd05)
+---@return string[] # Launched GUIDs of the type, created empty on first use
+local function getTypeGuids(acv, key)
+  acv.guids[key] = acv.guids[key] or {}
+  return acv.guids[key]
+end
+
 ---@param zoneState SBJ__ZoneState
 ---@param guids string[]
 ---@return integer
@@ -45,9 +53,9 @@ end
 ---@return integer
 local function calculateTypeQuota(zoneState, key, config, currentTime)
   local capacity = config.capacity[key] or 0
-  zoneState.acvGuids[key] = zoneState.acvGuids[key] or {}
-  local alive = removeMissingACVs(zoneState, zoneState.acvGuids[key])
-  local pausedAt = zoneState.acvPausedAt[key]
+  local acv = zoneState.acv
+  local alive = removeMissingACVs(zoneState, getTypeGuids(acv, key))
+  local pausedAt = acv.pausedAt[key]
 
   if pausedAt then
     local hasLosses = alive < capacity * (1 - config.lossRatio)
@@ -55,12 +63,12 @@ local function calculateTypeQuota(zoneState, key, config, currentTime)
     if not hasLosses and not hasTimedOut then
       return 0
     end
-    zoneState.acvPausedAt[key] = nil
+    acv.pausedAt[key] = nil
   end
 
   local quota = math.max(math.floor(capacity - alive), 0)
   if quota == 0 then
-    zoneState.acvPausedAt[key] = currentTime
+    acv.pausedAt[key] = currentTime
   end
   return quota
 end
@@ -82,9 +90,6 @@ end
 ---@param currentTime number
 ---@return table<string, integer> # Quota keyed by ACV type key
 function AcvWave.getQuota(zoneState, config, currentTime)
-  zoneState.acvGuids = zoneState.acvGuids or {}
-  zoneState.acvPausedAt = zoneState.acvPausedAt or {}
-
   local quota = {}
   for key in pairs(config.capacity) do
     quota[key] = calculateTypeQuota(zoneState, key, config, currentTime)
@@ -99,25 +104,24 @@ end
 ---@param currentTime number
 ---@return boolean # True once the first wave filled every type or the wait timed out
 function AcvWave.isFirstWaveFull(zoneState, config, currentTime)
-  if zoneState.acvFirstWaveFull then
+  local acv = zoneState.acv
+  if acv.isFirstWaveFull then
     return true
   end
 
-  zoneState.acvWaitStartedAt = zoneState.acvWaitStartedAt or currentTime
-  if currentTime - zoneState.acvWaitStartedAt >= config.hovercraftWaitSec then
-    zoneState.acvFirstWaveFull = true
+  acv.waitStartedAt = acv.waitStartedAt or currentTime
+  if currentTime - acv.waitStartedAt >= config.hovercraftWaitSec then
+    acv.isFirstWaveFull = true
     return true
   end
 
-  zoneState.acvGuids = zoneState.acvGuids or {}
   for key, capacity in pairs(config.capacity) do
-    local guids = zoneState.acvGuids[key] or {}
-    if removeMissingACVs(zoneState, guids) < capacity then
+    if removeMissingACVs(zoneState, getTypeGuids(acv, key)) < capacity then
       return false
     end
   end
 
-  zoneState.acvFirstWaveFull = true
+  acv.isFirstWaveFull = true
   return true
 end
 
@@ -125,9 +129,7 @@ end
 ---@param key string ACV type key
 ---@param guid string
 function AcvWave.addACV(zoneState, key, guid)
-  zoneState.acvGuids = zoneState.acvGuids or {}
-  zoneState.acvGuids[key] = zoneState.acvGuids[key] or {}
-  table.insert(zoneState.acvGuids[key], guid)
+  table.insert(getTypeGuids(zoneState.acv, key), guid)
 end
 
 ---Build the per-ACV course callback. It plans a course through the cleared lanes to a parking slot

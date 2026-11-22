@@ -557,9 +557,7 @@ function AdminOffloading.update(amphibOps, zone, zoneState, params)
     return false
   end
 
-  ---@type SBJ__AdminOffloadState
-  local state = zoneState.adminOffloading or { groups = {} }
-  zoneState.adminOffloading = state
+  local state = zoneState.adminOffloading
   if state.halted then
     return true
   end

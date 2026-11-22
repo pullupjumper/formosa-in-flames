@@ -7,6 +7,7 @@ local GameApi = require("src.utils.gameApi")
 local Logger = require("src.utils.logger")
 local constants = require("src.core.constants")
 local autoRevert = require("spec.support.autoRevert")
+local ZoneStateFixture = require("spec.support.zoneStateFixture")
 
 describe("InlandAdvance", function()
   autoRevert(before_each, after_each)
@@ -45,11 +46,11 @@ describe("InlandAdvance", function()
       units[guid] = { guid = guid }
       ranges[guid] = 0
     end
-    return {
+    return ZoneStateFixture({
       lanes = lanes,
       laneSlots = { ["W1-B1"] = { "BR-1", "BR-2", "ACV-3", "HC-4" } },
-      acvGuids = { zbd05 = { "BR-1", "BR-2" }, ztd05 = { "ACV-3" } },
-    }
+      acv = { guids = { zbd05 = { "BR-1", "BR-2" }, ztd05 = { "ACV-3" } }, pausedAt = {}, isFirstWaveFull = false },
+    })
   end
 
   before_each(function()

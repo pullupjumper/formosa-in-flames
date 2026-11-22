@@ -17,6 +17,7 @@ local MissileSystem = require("src.modules.missileSystem.init")
 local StrikePlanner = require("src.modules.strikePlanner.init")
 local constants = require("src.core.constants")
 local autoRevert = require("spec.support.autoRevert")
+local ZoneStateFixture = require("spec.support.zoneStateFixture")
 
 describe("LandingOps Coordinator", function()
   autoRevert(before_each, after_each)
@@ -68,11 +69,11 @@ describe("LandingOps Coordinator", function()
   ---@param overrides? table
   ---@return table
   local function buildZoneState(overrides)
-    local zoneState = {
+    local zoneState = ZoneStateFixture({
       phase = constants.AMPHIBIOUS_PHASES.MOVING,
       amphibiousAssaultStartTime = nil,
       lastCargoLoadAt = nil,
-    }
+    })
     if overrides then
       for k, v in pairs(overrides) do
         zoneState[k] = v
@@ -84,7 +85,7 @@ describe("LandingOps Coordinator", function()
   ---Fill the zone's first ACV wave up to the capacity set by buildZone
   ---@param zoneState table
   local function fillFirstAcvWave(zoneState)
-    zoneState.acvGuids = {
+    zoneState.acv.guids = {
       zbd05 = { "ZBD-1", "ZBD-2", "ZBD-3", "ZBD-4" },
       ztd05 = { "ZTD-1", "ZTD-2", "ZTD-3", "ZTD-4" },
     }
@@ -497,7 +498,7 @@ describe("LandingOps Coordinator", function()
       local landingState = buildLandingState()
       local zoneState = landingState.amphibOps.zoneStates.Taoyuan
       zoneState.phase = constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING
-      zoneState.acvWaitStartedAt = 1000 - config.red.amphibOps.acvWave.hovercraftWaitSec
+      zoneState.acv.waitStartedAt = 1000 - config.red.amphibOps.acvWave.hovercraftWaitSec
 
       Coordinator.process(config, landingState,
         { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })

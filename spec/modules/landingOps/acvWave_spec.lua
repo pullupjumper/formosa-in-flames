@@ -7,6 +7,7 @@ local Logger = require("src.utils.logger")
 local RoutePlanner = require("src.modules.landingOps.routePlanner")
 local constants = require("src.core.constants")
 local autoRevert = require("spec.support.autoRevert")
+local ZoneStateFixture = require("spec.support.zoneStateFixture")
 
 describe("AcvWave", function()
   autoRevert(before_each, after_each)
@@ -28,20 +29,20 @@ describe("AcvWave", function()
   ---@param count integer
   local function launch(zoneState, key, count)
     for i = 1, count do
-      local guid = key .. "-" .. i .. "-" .. #(zoneState.acvGuids and zoneState.acvGuids[key] or {})
+      local guid = key .. "-" .. i .. "-" .. #(zoneState.acv.guids[key] or {})
       aliveSet[guid] = true
       AcvWave.addACV(zoneState, key, guid)
     end
   end
 
   it("should give each ACV type its own full capacity at first", function()
-    local zoneState = {}
+    local zoneState = ZoneStateFixture({})
 
     assert.are.same({ zbd05 = 4, ztd05 = 4 }, AcvWave.getQuota(zoneState, CONFIG, 0))
   end)
 
   it("should round a fractional capacity down to a whole quota", function()
-    local zoneState = {}
+    local zoneState = ZoneStateFixture({})
     local config = { capacity = { zbd05 = 112 / 3 }, lossRatio = 0.5, holdSec = 600, hovercraftWaitSec = 1000 }
     launch(zoneState, "zbd05", 3)
 
@@ -49,68 +50,68 @@ describe("AcvWave", function()
   end)
 
   it("should reduce the quota by ACVs already launched this tick", function()
-    local zoneState = {}
+    local zoneState = ZoneStateFixture({})
     launch(zoneState, "zbd05", 3)
 
     assert.are.same({ zbd05 = 1, ztd05 = 4 }, AcvWave.getQuota(zoneState, CONFIG, 0))
   end)
 
   it("should pause a type that reached capacity and keep the other open", function()
-    local zoneState = {}
+    local zoneState = ZoneStateFixture({})
     launch(zoneState, "zbd05", 4)
 
     local quota = AcvWave.getQuota(zoneState, CONFIG, 100)
 
     assert.are.equal(0, quota.zbd05)
     assert.are.equal(4, quota.ztd05)
-    assert.are.equal(100, zoneState.acvPausedAt.zbd05)
+    assert.are.equal(100, zoneState.acv.pausedAt.zbd05)
   end)
 
   it("should stay paused when losses are below lossRatio and hold time has not passed", function()
-    local zoneState = {}
+    local zoneState = ZoneStateFixture({})
     launch(zoneState, "zbd05", 4)
     AcvWave.getQuota(zoneState, CONFIG, 100)
-    aliveSet[zoneState.acvGuids.zbd05[1]] = nil -- 3 of 4 alive, threshold is 2
+    aliveSet[zoneState.acv.guids.zbd05[1]] = nil -- 3 of 4 alive, threshold is 2
 
     assert.are.equal(0, AcvWave.getQuota(zoneState, CONFIG, 200).zbd05)
   end)
 
   it("should resume and refill to capacity when alive drops below (1 - lossRatio)", function()
-    local zoneState = {}
+    local zoneState = ZoneStateFixture({})
     launch(zoneState, "zbd05", 4)
     AcvWave.getQuota(zoneState, CONFIG, 100)
-    aliveSet[zoneState.acvGuids.zbd05[1]] = nil
-    aliveSet[zoneState.acvGuids.zbd05[2]] = nil
-    aliveSet[zoneState.acvGuids.zbd05[3]] = nil -- 1 of 4 alive
+    aliveSet[zoneState.acv.guids.zbd05[1]] = nil
+    aliveSet[zoneState.acv.guids.zbd05[2]] = nil
+    aliveSet[zoneState.acv.guids.zbd05[3]] = nil -- 1 of 4 alive
 
     local quota = AcvWave.getQuota(zoneState, CONFIG, 200)
 
     assert.are.equal(3, quota.zbd05)
-    assert.is_nil(zoneState.acvPausedAt.zbd05)
-    assert.are.equal(1, #zoneState.acvGuids.zbd05)
+    assert.is_nil(zoneState.acv.pausedAt.zbd05)
+    assert.are.equal(1, #zoneState.acv.guids.zbd05)
   end)
 
   it("should resume after holdSec even without heavy losses", function()
-    local zoneState = {}
+    local zoneState = ZoneStateFixture({})
     launch(zoneState, "zbd05", 4)
     AcvWave.getQuota(zoneState, CONFIG, 100)
-    aliveSet[zoneState.acvGuids.zbd05[1]] = nil
+    aliveSet[zoneState.acv.guids.zbd05[1]] = nil
 
     assert.are.equal(1, AcvWave.getQuota(zoneState, CONFIG, 700).zbd05)
   end)
 
   it("should resume exactly when holdSec has passed, not one second earlier", function()
-    local zoneState = {}
+    local zoneState = ZoneStateFixture({})
     launch(zoneState, "zbd05", 4)
     AcvWave.getQuota(zoneState, CONFIG, 100)
-    aliveSet[zoneState.acvGuids.zbd05[1]] = nil
+    aliveSet[zoneState.acv.guids.zbd05[1]] = nil
 
     assert.are.equal(0, AcvWave.getQuota(zoneState, CONFIG, 699).zbd05)
     assert.are.equal(1, AcvWave.getQuota(zoneState, CONFIG, 700).zbd05)
   end)
 
   it("should free the parking slot of an ACV that is no longer found", function()
-    local zoneState = { laneSlots = { ["W1-B1"] = { "ACV-DEAD" } } }
+    local zoneState = ZoneStateFixture({ laneSlots = { ["W1-B1"] = { "ACV-DEAD" } } })
     AcvWave.addACV(zoneState, "zbd05", "ACV-DEAD")
 
     AcvWave.getQuota(zoneState, CONFIG, 0)
@@ -133,7 +134,7 @@ describe("AcvWave", function()
 
   describe("isFirstWaveFull", function()
     it("should be false until every type reaches capacity", function()
-      local zoneState = {}
+      local zoneState = ZoneStateFixture({})
       launch(zoneState, "zbd05", 4)
       launch(zoneState, "ztd05", 3)
 
@@ -141,7 +142,7 @@ describe("AcvWave", function()
     end)
 
     it("should release after the wait times out", function()
-      local zoneState = {}
+      local zoneState = ZoneStateFixture({})
       launch(zoneState, "zbd05", 1)
 
       assert.is_false(AcvWave.isFirstWaveFull(zoneState, CONFIG, 0))
@@ -150,22 +151,22 @@ describe("AcvWave", function()
     end)
 
     it("should record that the first wave is full once the wait times out", function()
-      local zoneState = {}
+      local zoneState = ZoneStateFixture({})
       launch(zoneState, "zbd05", 1)
       AcvWave.isFirstWaveFull(zoneState, CONFIG, 0)
 
       AcvWave.isFirstWaveFull(zoneState, CONFIG, 1000)
 
-      assert.is_true(zoneState.acvFirstWaveFull)
+      assert.is_true(zoneState.acv.isFirstWaveFull)
     end)
 
     it("should latch true even after losses", function()
-      local zoneState = {}
+      local zoneState = ZoneStateFixture({})
       launch(zoneState, "zbd05", 4)
       launch(zoneState, "ztd05", 4)
       assert.is_true(AcvWave.isFirstWaveFull(zoneState, CONFIG, 0))
 
-      aliveSet[zoneState.acvGuids.zbd05[1]] = nil
+      aliveSet[zoneState.acv.guids.zbd05[1]] = nil
       assert.is_true(AcvWave.isFirstWaveFull(zoneState, CONFIG, 0))
     end)
   end)
@@ -217,7 +218,7 @@ describe("AcvWave", function()
         heading = 90,
         landing = { acv = { capacity = params.quota, destination = DESTINATION } },
       }
-      local zoneState = params.zoneState or {}
+      local zoneState = params.zoneState or ZoneStateFixture()
       local amphibOps = {
         acvWave = { launchBatchSize = params.num, lossRatio = 0.5, holdSec = 600 },
         route = {},
@@ -618,7 +619,7 @@ describe("AcvWave", function()
         launchPos = { latitude = 25.1, longitude = 121.1 },
         routeConfig = {},
       })
-      assert.are.same({ "NEW-UNIT" }, zoneState.acvGuids.zbd05)
+      assert.are.same({ "NEW-UNIT" }, zoneState.acv.guids.zbd05)
       assert.are.same(route, addedUnit.course)
     end)
 
@@ -631,7 +632,7 @@ describe("AcvWave", function()
       local _, zoneState = release({ ship = buildCargoShip(1, 0), num = 1, quota = { zbd05 = 5, ztd05 = 5 } })
 
       assert.are.same(DESTINATION, addedUnit.course)
-      assert.are.same({ "NEW-UNIT" }, zoneState.acvGuids.zbd05)
+      assert.are.same({ "NEW-UNIT" }, zoneState.acv.guids.zbd05)
     end)
 
     it("should launch the ship's marked breachers first, even when the wave quota is spent", function()
@@ -650,14 +651,14 @@ describe("AcvWave", function()
 
       local result, zoneState = release({
         ship = ship, num = 5, quota = { zbd05 = 0, ztd05 = 0 },
-        zoneState = { breacherSeats = { ["SHIP-001"] = seats } },
+        zoneState = ZoneStateFixture({ breacherSeats = { ["SHIP-001"] = seats } }),
       })
 
       assert.is_true(result.isPaused)
       assert.are.equal(2, #deleted)
       assert.are.equal("ZBD-05-BREACH", stubAddUnit.calls[1].vals[1].name)
       assert.stub(stubLaunch).was.called(2)
-      assert.are.same({ "BR-1", "BR-2" }, zoneState.acvGuids.zbd05)
+      assert.are.same({ "BR-1", "BR-2" }, zoneState.acv.guids.zbd05)
       assert.is_nil(zoneState.breacherSeats["SHIP-001"])
     end)
   end)

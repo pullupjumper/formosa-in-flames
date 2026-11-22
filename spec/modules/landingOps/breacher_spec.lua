@@ -8,6 +8,7 @@ local GameApi = require("src.utils.gameApi")
 local Logger = require("src.utils.logger")
 local constants = require("src.core.constants")
 local autoRevert = require("spec.support.autoRevert")
+local ZoneStateFixture = require("spec.support.zoneStateFixture")
 
 describe("Breacher", function()
   autoRevert(before_each, after_each)
@@ -44,14 +45,14 @@ describe("Breacher", function()
 
   ---@return SBJ__ZoneState
   local function buildZoneState()
-    return {
+    return ZoneStateFixture({
       lanes = LaneGeometry.buildLanes({
         origin = ORIGIN, bearing = BEARING, count = 1,
         inlandDepthM = 400, exitDepthM = 700, rallyDepthM = 1700,
         areaMarginM = 60, routeConfig = buildRouteConfig(),
       }),
       obstacle = { cells = {} },
-    }
+    })
   end
 
   ---@param zoneState SBJ__ZoneState
@@ -347,7 +348,7 @@ describe("Breacher", function()
 
   describe("takeSeats", function()
     it("should hand the ship's seats over once", function()
-      local zoneState = { breacherSeats = { ["LST-1"] = { { beachLaneId = "W1-B1", slot = 1 } } } }
+      local zoneState = ZoneStateFixture({ breacherSeats = { ["LST-1"] = { { beachLaneId = "W1-B1", slot = 1 } } } })
 
       assert.are.equal(1, #Breacher.takeSeats(zoneState, "LST-1"))
       assert.are.equal(0, #Breacher.takeSeats(zoneState, "LST-1"))

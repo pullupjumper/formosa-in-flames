@@ -25,7 +25,7 @@ function Hovercraft.hasUnlaunchedHovercraft(zone, zoneState, ships)
   for _, u in ipairs(ships) do
     local ship = GameApi.ScenEdit_GetUnit(u.guid)
     if ship and constants.MOTHERSHIP_DBID_SET[ship.dbid] and ship:inArea(zone.movement.holdingAreas.mothership) and
-        #findReadyHovercraft(ship, zoneState.hovercraft or {}) > 0 then
+        #findReadyHovercraft(ship, zoneState.hovercraft) > 0 then
       return true
     end
   end
@@ -42,7 +42,6 @@ function Hovercraft.launchHovercraft(amphibOps, zone, zoneState, ships)
     return
   end
 
-  zoneState.hovercraft = zoneState.hovercraft or {}
   local report = LogFormat.report(constants.TAGS.AMPHIBIOUS_ASSAULT, "zone=" .. zone.name, "Launch hovercraft")
 
   for _, u in ipairs(ships) do
@@ -93,7 +92,7 @@ end
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@param zoneState SBJ__ZoneState
 function Hovercraft.updateHovercraft(amphibOps, zoneState)
-  for guid, entry in pairs(zoneState.hovercraft or {}) do
+  for guid, entry in pairs(zoneState.hovercraft) do
     local craft = TrackedUnits.findUnit(zoneState, guid)
 
     if craft then

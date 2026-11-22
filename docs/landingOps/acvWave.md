@@ -10,7 +10,7 @@
 
 不加控制時，渡輪一次載 56+56 輛，桃園第 2 次釋放就超過一個旅（224 輛），之後仍持續放出。acvWave 規定**每區每車種**（ZBD-05、ZTD-05 各自計算）同時存活數不超過該區的 `capacity`（旅級 112，Penghu 營級 28）。
 
-額度以已放出的車輛 GUID 計算：存活數 = 仍存在的 GUID 數（航行途中也算）。被擊殺的車由 [trackedUnits](trackedUnits.md) 刪掉（擊殺事件，或計算時第一次查不到）。GUID 存在 `zoneState.acvGuids`，暫停時間存在 `zoneState.acvPausedAt`（型別見 `schema.lua` 的 `SBJ__ZoneState`）。
+額度以已放出的車輛 GUID 計算：存活數 = 仍存在的 GUID 數（航行途中也算）。被擊殺的車由 [trackedUnits](trackedUnits.md) 刪掉（擊殺事件，或計算時第一次查不到）。GUID 存在 `zoneState.acv.guids`，暫停時間存在 `zoneState.acv.pausedAt`（型別見 `schema.lua` 的 `SBJ__AcvState`）。
 
 ---
 
@@ -71,7 +71,7 @@ ACV 的航線要走已掃出的通道：`buildACVRouter` 對每輛新生成的�
 - 每個車種的存活數都達到 `capacity`
 - 或從第一次呼叫起算已超過 `hovercraftWaitSec`
 
-等待計時從**第一次呼叫**開始（存在 `acvWaitStartedAt`），不是從階段開始。這個結果由 [coordinator](coordinator.md) 的 `stepHovercraft` 用來決定是否放氣墊船。
+等待計時從**第一次呼叫**開始（存在 `acv.waitStartedAt`），不是從階段開始。這個結果由 [coordinator](coordinator.md) 的 `stepHovercraft` 用來決定是否放氣墊船。
 
 ### 為什麼要有逾時？
 

@@ -234,7 +234,7 @@ function MineClearing.updateMineClearing(amphibOps, zoneState)
   local arrivalNm = amphibOps.route.arrivalNm
   local isAllDone = true
 
-  for guid, entry in pairs(zoneState.minesweepers or {}) do
+  for guid, entry in pairs(zoneState.minesweepers) do
     if not entry.isDone then
       local sweeper = TrackedUnits.findUnit(zoneState, guid)
       if sweeper and GameUtils.isWithinNm(guid, entry.finalPoint, arrivalNm) then

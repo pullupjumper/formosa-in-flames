@@ -8,6 +8,7 @@ local GameApi = require("src.utils.gameApi")
 local Logger = require("src.utils.logger")
 local constants = require("src.core.constants")
 local autoRevert = require("spec.support.autoRevert")
+local ZoneStateFixture = require("spec.support.zoneStateFixture")
 
 describe("HeliWave", function()
   autoRevert(before_each, after_each)
@@ -132,10 +133,10 @@ describe("HeliWave", function()
   ---@param overrides? table
   ---@return SBJ__ZoneState
   local function buildZoneState(overrides)
-    local zoneState = {
+    local zoneState = ZoneStateFixture({
       phase = constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT,
       lanes = { origin = FRAME.origin, bearing = FRAME.bearing, waterLanes = {} },
-    }
+    })
     for k, v in pairs(overrides or {}) do
       zoneState[k] = v
     end

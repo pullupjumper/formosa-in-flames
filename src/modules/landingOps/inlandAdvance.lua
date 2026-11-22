@@ -14,7 +14,7 @@ local InlandAdvance = {}
 ---@return table<string, true>
 local function buildACVSet(zoneState)
   local set = {}
-  for _, guids in pairs(zoneState.acvGuids or {}) do
+  for _, guids in pairs(zoneState.acv.guids) do
     for _, guid in ipairs(guids) do
       set[guid] = true
     end
@@ -54,7 +54,6 @@ end
 local function advanceLane(amphibOps, zoneState, beachLane, acvSet)
   local routeConfig = amphibOps.route
   local slotMap = zoneState.laneSlots[beachLane.id] or {}
-  zoneState.rallySlots = zoneState.rallySlots or {}
   local rallyMap = zoneState.rallySlots[beachLane.id] or {}
   zoneState.rallySlots[beachLane.id] = rallyMap
   local moved = 0
@@ -88,7 +87,7 @@ end
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
 function InlandAdvance.update(amphibOps, zone, zoneState)
-  if not zoneState.lanes or not zoneState.laneSlots then
+  if not zoneState.lanes then
     return
   end
 

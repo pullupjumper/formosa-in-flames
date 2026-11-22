@@ -3,6 +3,7 @@
 local TrackedUnits = require("src.modules.landingOps.trackedUnits")
 local GameApi = require("src.utils.gameApi")
 local autoRevert = require("spec.support.autoRevert")
+local ZoneStateFixture = require("spec.support.zoneStateFixture")
 
 describe("TrackedUnits", function()
   autoRevert(before_each, after_each)
@@ -11,8 +12,8 @@ describe("TrackedUnits", function()
   ---@param guid string
   ---@return SBJ__ZoneState
   local function buildZoneStateHolding(guid)
-    return {
-      acvGuids = { zbd05 = { "ACV-KEEP", guid } },
+    return ZoneStateFixture({
+      acv = { guids = { zbd05 = { "ACV-KEEP", guid } }, pausedAt = {}, isFirstWaveFull = false },
       boats = { [guid] = { status = "arrived" }, ["BOAT-KEEP"] = { status = "arrived" } },
       hovercraft = { [guid] = { phase = "enroute" } },
       minesweepers = { [guid] = { isDone = false } },
@@ -22,13 +23,13 @@ describe("TrackedUnits", function()
         airlift = { currentWave = { [guid] = {} } },
       },
       laneSlots = { ["W1-B1"] = { guid, "ACV-KEEP" } },
-    }
+    })
   end
 
   ---@param zoneState SBJ__ZoneState
   ---@param guid string
   local function assertRemovedEverywhere(zoneState, guid)
-    assert.are.same({ "ACV-KEEP" }, zoneState.acvGuids.zbd05)
+    assert.are.same({ "ACV-KEEP" }, zoneState.acv.guids.zbd05)
     assert.is_nil(zoneState.boats[guid])
     assert.is_not_nil(zoneState.boats["BOAT-KEEP"])
     assert.is_nil(zoneState.hovercraft[guid])
@@ -53,7 +54,46 @@ describe("TrackedUnits", function()
     end)
 
     it("should return false for a zone with no records yet", function()
-      assert.is_false(TrackedUnits.remove({}, "X-1"))
+      assert.is_false(TrackedUnits.remove(ZoneStateFixture(), "X-1"))
+    end)
+
+    ---Put a GUID into one unit record of a fresh zone state
+    ---@type table<string, fun(zoneState: SBJ__ZoneState, guid: string)>
+    local PUT_IN_RECORD = {
+      minesweepers = function(zoneState, guid) zoneState.minesweepers[guid] = { isDone = false } end,
+      boats = function(zoneState, guid) zoneState.boats[guid] = { status = "arrived" } end,
+      breacherSeats = function(zoneState, guid) zoneState.breacherSeats[guid] = { { beachLaneId = "W1-B1", slot = 1 } } end,
+      breachers = function(zoneState, guid) zoneState.breachers[guid] = { beachLaneId = "W1-B1", slot = 1 } end,
+      hovercraft = function(zoneState, guid) zoneState.hovercraft[guid] = { phase = "enroute" } end,
+      acv = function(zoneState, guid) zoneState.acv.guids.zbd05 = { guid } end,
+      laneSlots = function(zoneState, guid) zoneState.laneSlots["W1-B1"] = { guid } end,
+      rallySlots = function(zoneState, guid) zoneState.rallySlots["W1-B1"] = { guid } end,
+    }
+
+    ---Records of a fresh zone state that hold no unit GUID TrackedUnits should clear
+    local NOT_UNIT_RECORDS = {
+      queueCounters = true,
+      -- A lost barge or RORO halts the zone, so its GUID stays in the group to be found missing
+      adminOffloading = true,
+    }
+
+    it("should know for every record of a fresh zone state whether it holds units", function()
+      for key, value in pairs(ZoneStateFixture()) do
+        if type(value) == "table" then
+          assert(PUT_IN_RECORD[key] ~= nil or NOT_UNIT_RECORDS[key] == true,
+            "add zoneState." .. key .. " to PUT_IN_RECORD or NOT_UNIT_RECORDS")
+        end
+      end
+    end)
+
+    it("should remove a unit from each unit record of a fresh zone state", function()
+      for key, putInRecord in pairs(PUT_IN_RECORD) do
+        local zoneState = ZoneStateFixture()
+        putInRecord(zoneState, "X-1")
+
+        assert(TrackedUnits.remove(zoneState, "X-1"), "zoneState." .. key .. " held the unit")
+        assert(not TrackedUnits.remove(zoneState, "X-1"), "zoneState." .. key .. " still holds the unit")
+      end
     end)
   end)
 

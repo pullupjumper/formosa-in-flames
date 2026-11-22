@@ -662,7 +662,7 @@ function ScenEdit_DeleteMine(params) end
 
 ---Administrative offloading state of one zone
 ---@class SBJ__AdminOffloadState: table
----@field halted? boolean Latched when any group ship or bridge is lost
+---@field halted boolean Latched when any group ship or bridge is lost
 ---@field groups SBJ__OffloadGroup[]
 
 ---Per-tick inputs shared by the admin offloading steps
@@ -726,21 +726,25 @@ function ScenEdit_DeleteMine(params) end
 ---@field amphibiousAssaultStartTime? number Amphibious assault start timestamp
 ---@field lastCargoLoadAt? number Time of the last remaining-cargo load, set when the assault begins
 ---@field lanes? SBJ__LanePlanState Water and beach lanes, built when mine clearing starts
----@field minesweepers? table<string, SBJ__MinesweeperState> Type 082 progress indexed by GUID
----@field boats? table<string, SBJ__AssaultBoatState> Assault boat pairing and progress indexed by boat GUID
----@field obstacle? SBJ__ObstacleState Beach obstacle cells
----@field acvGuids? table<string, string[]> Launched ACV GUIDs per type key (zbd05, ztd05)
----@field acvPausedAt? table<string, number> Pause start per ACV type key; nil while releasing
----@field acvFirstWaveFull? boolean Latched once the first ACV wave is full or the wait timed out; hovercraft wait for it
----@field acvWaitStartedAt? number Time hovercraft first started waiting for the first ACV wave
----@field queueCounters? table<string, integer> Units routed per water lane id
----@field laneSlots? SBJ__LaneSlotsState Parking slot holders per beach lane
----@field rallySlots? SBJ__LaneSlotsState Rally slot holders past the land minefield per beach lane
----@field breacherSeats? table<string, SBJ__BreacherSeat[]> Breacher seats still aboard, indexed by ship GUID
----@field breachers? table<string, SBJ__BreacherState> Launched breachers indexed by GUID
----@field hovercraft? table<string, SBJ__HovercraftState> Routed hovercraft indexed by GUID
+---@field obstacle? SBJ__ObstacleState Beach obstacle cells, built when the boat assault begins
 ---@field heliWave? SBJ__HeliWaveState Transport and escort helicopter waves, set when the boat assault begins
----@field adminOffloading? SBJ__AdminOffloadState Barge groups and RORO queues, set when admin offloading starts
+---@field minesweepers table<string, SBJ__MinesweeperState> Type 082 progress indexed by GUID
+---@field boats table<string, SBJ__AssaultBoatState> Assault boat pairing and progress indexed by boat GUID
+---@field breacherSeats table<string, SBJ__BreacherSeat[]> Breacher seats still aboard, indexed by ship GUID
+---@field breachers table<string, SBJ__BreacherState> Launched breachers indexed by GUID
+---@field hovercraft table<string, SBJ__HovercraftState> Routed hovercraft indexed by GUID
+---@field acv SBJ__AcvState Launched ACVs and the wave quota
+---@field queueCounters table<string, integer> Units routed per water lane id
+---@field laneSlots SBJ__LaneSlotsState Parking slot holders per beach lane
+---@field rallySlots SBJ__LaneSlotsState Rally slot holders past the land minefield per beach lane
+---@field adminOffloading SBJ__AdminOffloadState Barge groups and RORO queues
+
+---ACVs of one zone and their wave quota
+---@class SBJ__AcvState: table
+---@field guids table<string, string[]> Launched ACV GUIDs per type key (zbd05, ztd05)
+---@field pausedAt table<string, number> Pause start per ACV type key; nil while releasing
+---@field isFirstWaveFull boolean Latched once the first ACV wave is full or the wait timed out; hovercraft wait for it
+---@field waitStartedAt? number Time hovercraft first started waiting for the first ACV wave
 
 ---Local flat frame for lane geometry
 ---@class SBJ__LaneFrame: table

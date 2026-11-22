@@ -86,11 +86,28 @@ saveData.red.air.airTaskingOrder = {}
 -- Amphibious Operations (China)
 -- ============================================================================
 
+---@return SBJ__ZoneState
+local function newZoneState()
+  return {
+    phase = constants.AMPHIBIOUS_PHASES.MOVING,
+    minesweepers = {},
+    boats = {},
+    breacherSeats = {},
+    breachers = {},
+    hovercraft = {},
+    acv = { guids = {}, pausedAt = {}, isFirstWaveFull = false },
+    queueCounters = {},
+    laneSlots = {},
+    rallySlots = {},
+    adminOffloading = { groups = {}, halted = false },
+  }
+end
+
 saveData.red.amphibOps = {}
 saveData.red.amphibOps.zoneStates = {
-  Taoyuan = { phase = constants.AMPHIBIOUS_PHASES.MOVING },
-  Sishu   = { phase = constants.AMPHIBIOUS_PHASES.MOVING },
-  Penghu  = { phase = constants.AMPHIBIOUS_PHASES.MOVING },
+  Taoyuan = newZoneState(),
+  Sishu   = newZoneState(),
+  Penghu  = newZoneState(),
 }
 saveData.red.amphibOps.calculationResult = {}
 

@@ -6,6 +6,7 @@ local GameApi = require("src.utils.gameApi")
 local Logger = require("src.utils.logger")
 local constants = require("src.core.constants")
 local autoRevert = require("spec.support.autoRevert")
+local ZoneStateFixture = require("spec.support.zoneStateFixture")
 
 describe("AmphibiousAssault", function()
   autoRevert(before_each, after_each)
@@ -507,7 +508,7 @@ describe("AmphibiousAssault", function()
     ---@return table zoneStates
     ---@return table zoneState
     local function buildZoneStates(phase)
-      local zoneState = { phase = phase }
+      local zoneState = ZoneStateFixture({ phase = phase })
       return { ZoneAlpha = zoneState }, zoneState
     end
 

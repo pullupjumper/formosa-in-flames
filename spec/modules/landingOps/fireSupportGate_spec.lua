@@ -2,6 +2,7 @@
 -- LandingOps FireSupportGate Unit Tests
 local FireSupportGate = require("src.modules.landingOps.fireSupportGate")
 local constants = require("src.core.constants")
+local ZoneStateFixture = require("spec.support.zoneStateFixture")
 
 describe("FireSupportGate", function()
   local PHASES = constants.AMPHIBIOUS_PHASES
@@ -25,7 +26,7 @@ describe("FireSupportGate", function()
     local zones, zoneStates = {}, {}
     for name, phase in pairs(phases) do
       table.insert(zones, { name = name })
-      zoneStates[name] = { phase = phase }
+      zoneStates[name] = ZoneStateFixture({ phase = phase })
     end
     local config = { red = { amphibOps = { zones = zones, fireSupport = { srbmHoldAmmoPct = 50 } } } }
     local landingState = {

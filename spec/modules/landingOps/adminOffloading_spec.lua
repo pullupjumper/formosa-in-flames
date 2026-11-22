@@ -7,6 +7,7 @@ local Logger = require("src.utils.logger")
 local Utils = require("src.utils.utils")
 local constants = require("src.core.constants")
 local autoRevert = require("spec.support.autoRevert")
+local ZoneStateFixture = require("spec.support.zoneStateFixture")
 
 describe("AdminOffloading", function()
   autoRevert(before_each, after_each)
@@ -62,7 +63,7 @@ describe("AdminOffloading", function()
   ---@param amphibOps table
   ---@return table
   local function buildZoneState(amphibOps)
-    return { lanes = amphibOps.lanes }
+    return ZoneStateFixture({ lanes = amphibOps.lanes })
   end
 
   ---@param amphibOps table
@@ -845,7 +846,7 @@ describe("AdminOffloading", function()
       front.IsDestroyed = true
 
       assert.is_false(tick(amphibOps, zoneState))
-      assert.is_nil(zoneState.adminOffloading.halted)
+      assert.is_false(zoneState.adminOffloading.halted)
     end)
   end)
 
@@ -892,12 +893,12 @@ describe("AdminOffloading", function()
       assert.are.same({ 1, 1, 0 }, group(zoneState).rallyCounts)
     end)
 
-    it("should return false and create no state when the zone has no lanes", function()
+    it("should return false and form no group when the zone has no lanes", function()
       local amphibOps = buildAmphibOps(1)
-      local zoneState = {}
+      local zoneState = ZoneStateFixture({})
 
       assert.is_false(tick(amphibOps, zoneState))
-      assert.is_nil(zoneState.adminOffloading)
+      assert.are.same({}, zoneState.adminOffloading.groups)
     end)
   end)
 

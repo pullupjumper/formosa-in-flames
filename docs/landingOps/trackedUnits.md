@@ -10,14 +10,19 @@
 
 | 登記表 | 主人 | 刪法 |
 |---|---|---|
-| `acvGuids[type]` | [acvWave](acvWave.md) | 從陣列移除 |
+| `acv.guids[type]` | [acvWave](acvWave.md) | 從陣列移除 |
 | `boats` | [assaultBoat](assaultBoat.md) | 刪 key |
 | `hovercraft` | [hovercraft](hovercraft.md) | 刪 key |
 | `minesweepers` | [mineClearing](mineClearing.md) | 刪 key |
 | `heliWave.transport.currentWave`、`heliWave.attackHelis`、`heliWave.airlift.currentWave` | [heliWave](heliWave.md) | 刪 key |
+| `breachers` | [breacher](breacher.md) | 刪 key |
+| `breacherSeats` | [breacher](breacher.md) | 刪 key（船沉了，船上的座位一起消失） |
 | `laneSlots[beachLaneId]` | [routePlanner](routePlanner.md) | 寫 `false`，保持陣列連續 |
+| `rallySlots[beachLaneId]` | [inlandAdvance](breacher.md) | 寫 `false`，保持陣列連續 |
 
-同一個單位可能同時在兩個登記表（例如衝鋒舟和它預約的停車位），全部都刪。新增登記表時，要在這裡加一列。
+同一個單位可能同時在兩個登記表（例如衝鋒舟和它預約的停車位），全部都刪。
+
+`zoneState` 的預設形狀在 `src/core/saveData.lua` 的 `newZoneState`。新增表格欄位時，`spec/modules/landingOps/trackedUnits_spec.lua` 會失敗，直到你把它分到 `PUT_IN_RECORD`（會記單位，`remove` 要清）或 `NOT_UNIT_RECORDS`（不記單位）。`queueCounters` 與 `adminOffloading` 屬於後者：駁船或 RORO 沉了會讓整區停止下卸，所以它的 GUID 要留著讓下一個 tick 發現。
 
 ## 兩條路
 

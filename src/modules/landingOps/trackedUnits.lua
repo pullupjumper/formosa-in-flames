@@ -59,18 +59,18 @@ end
 function TrackedUnits.remove(zoneState, guid)
   local heliWave = zoneState.heliWave or {}
   local isMapRemoved = removeFromMaps({
-    zoneState.boats or {},
-    zoneState.hovercraft or {},
-    zoneState.minesweepers or {},
-    zoneState.breachers or {},
-    zoneState.breacherSeats or {},
+    zoneState.boats,
+    zoneState.hovercraft,
+    zoneState.minesweepers,
+    zoneState.breachers,
+    zoneState.breacherSeats,
     heliWave.transport and heliWave.transport.currentWave or {},
     heliWave.attackHelis or {},
     heliWave.airlift and heliWave.airlift.currentWave or {},
   }, guid)
-  local isACVRemoved = removeACV(zoneState.acvGuids or {}, guid)
-  local isSlotRemoved = removeSlotHolder(zoneState.laneSlots or {}, guid)
-  local isRallySlotRemoved = removeSlotHolder(zoneState.rallySlots or {}, guid)
+  local isACVRemoved = removeACV(zoneState.acv.guids, guid)
+  local isSlotRemoved = removeSlotHolder(zoneState.laneSlots, guid)
+  local isRallySlotRemoved = removeSlotHolder(zoneState.rallySlots, guid)
   return isMapRemoved or isACVRemoved or isSlotRemoved or isRallySlotRemoved
 end
 

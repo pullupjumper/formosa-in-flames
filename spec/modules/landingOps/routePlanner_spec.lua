@@ -5,6 +5,7 @@ local LaneGeometry = require("src.modules.landingOps.laneGeometry")
 local GameApi = require("src.utils.gameApi")
 local constants = require("src.core.constants")
 local autoRevert = require("spec.support.autoRevert")
+local ZoneStateFixture = require("spec.support.zoneStateFixture")
 
 describe("RoutePlanner", function()
   autoRevert(before_each, after_each)
@@ -378,7 +379,7 @@ describe("RoutePlanner", function()
     end)
 
     it("should reserve the slot in the zone's lane state", function()
-      local zoneState = { lanes = buildLanes(1) }
+      local zoneState = ZoneStateFixture({ lanes = buildLanes(1) })
       clearAll(zoneState.lanes)
 
       local plan = RoutePlanner.reserveCourse(zoneState, buildRequest("ACV-1"))
@@ -388,7 +389,7 @@ describe("RoutePlanner", function()
     end)
 
     it("should take over a slot whose holder no longer exists", function()
-      local zoneState = { lanes = buildLanes(1), laneSlots = {} }
+      local zoneState = ZoneStateFixture({ lanes = buildLanes(1), laneSlots = {} })
       clearAll(zoneState.lanes)
       for _, beachLane in ipairs(zoneState.lanes.waterLanes[1].beachLanes) do
         zoneState.laneSlots[beachLane.id] = { "ACV-DEAD" }
@@ -406,7 +407,7 @@ describe("RoutePlanner", function()
     ---@return SBJ__ZoneState
     ---@return string[] beachLaneIds
     local function buildZoneState()
-      local zoneState = { lanes = buildLanes(1) }
+      local zoneState = ZoneStateFixture({ lanes = buildLanes(1) })
       clearAll(zoneState.lanes)
       local ids = {}
       for _, beachLane in ipairs(zoneState.lanes.waterLanes[1].beachLanes) do
@@ -470,7 +471,7 @@ describe("RoutePlanner", function()
     }
 
     it("should return the course and hold the slot on S_lane", function()
-      local zoneState = { lanes = buildLanes(4) }
+      local zoneState = ZoneStateFixture({ lanes = buildLanes(4) })
 
       local course = RoutePlanner.reserveBoatCourse(zoneState, "W2-B3", request)
 
@@ -480,7 +481,7 @@ describe("RoutePlanner", function()
     end)
 
     it("should return nil and hold no slot for an unknown beach lane", function()
-      local zoneState = { lanes = buildLanes(1) }
+      local zoneState = ZoneStateFixture({ lanes = buildLanes(1) })
 
       assert.is_nil(RoutePlanner.reserveBoatCourse(zoneState, "W9-B9", request))
       assert.are.same({}, zoneState.laneSlots)

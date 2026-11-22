@@ -6,6 +6,7 @@ local GameApi = require("src.utils.gameApi")
 local Logger = require("src.utils.logger")
 local constants = require("src.core.constants")
 local autoRevert = require("spec.support.autoRevert")
+local ZoneStateFixture = require("spec.support.zoneStateFixture")
 
 describe("ObstacleClearing", function()
   autoRevert(before_each, after_each)
@@ -39,7 +40,7 @@ describe("ObstacleClearing", function()
       ["BOAT-ALIVE"] = { beachLaneId = "W1-B1", status = "arrived" },
       ["BOAT-DEAD"] = { beachLaneId = "W1-B2", status = "arrived" },
     }
-    local zoneState = { lanes = LaneGeometry.buildLanes(params), boats = boats }
+    local zoneState = ZoneStateFixture({ lanes = LaneGeometry.buildLanes(params), boats = boats })
     return zoneState
   end
 
@@ -77,7 +78,7 @@ describe("ObstacleClearing", function()
   end)
 
   it("should build nothing when the zone has no lanes", function()
-    local zoneState = { boats = {} }
+    local zoneState = ZoneStateFixture({ boats = {} })
 
     assert.is_false(ObstacleClearing.buildCells(CONFIG, zone, zoneState))
     assert.is_nil(zoneState.obstacle)
