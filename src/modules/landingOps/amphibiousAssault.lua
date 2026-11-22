@@ -21,12 +21,11 @@ local FERRY_OR_LST_DBIDS = {
   [constants.PLATFORMS.TYPE_072A]   = true,
   [constants.PLATFORMS.TYPE_073A]   = true,
 }
-local FERRY_NAME = "Ferry"
 
 ---@type table<string, boolean>
 local NON_LST_NAMES = {
-  RORO  = true,
-  Barge = true,
+  [constants.LANDING_SHIP_NAMES.RORO]  = true,
+  [constants.LANDING_SHIP_NAMES.BARGE] = true,
 }
 
 ---@type {name: string, dbid: number}[]
@@ -56,7 +55,7 @@ end
 ---@param ship CMO__Unit
 ---@return boolean # True if ship is a ferry or LST
 local function isFerryOrLST(ship)
-  return FERRY_OR_LST_DBIDS[ship.dbid] == true or ship.name == FERRY_NAME
+  return FERRY_OR_LST_DBIDS[ship.dbid] == true or ship.name == constants.LANDING_SHIP_NAMES.FERRY
 end
 
 ---@param zones SBJ__OperationalZoneDescriptor[]
@@ -137,7 +136,7 @@ local function findDeployLineLSTs(zone, frame, units)
   for _, u in ipairs(units) do
     local unit = GameApi.ScenEdit_GetUnit(u.guid)
 
-    if unit and unit.type == "Ship" and unit:inArea(zone.movement.holdingAreas.deployLine) and isLST(unit) then
+    if unit and unit.type == constants.UNIT_TYPES.SHIP and unit:inArea(zone.movement.holdingAreas.deployLine) and isLST(unit) then
       local alongM, lateralM = LaneGeometry.projectPoint(frame, unit)
       table.insert(entries, { unit = unit, alongM = alongM, lateralM = lateralM })
     end

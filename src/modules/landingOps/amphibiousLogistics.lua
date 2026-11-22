@@ -57,6 +57,12 @@ local SHIP_TRANSFER_RULES = {
 -- Cargo Operations
 -- ============================================================================
 
+---@param unit CMO__Unit
+---@return CMO__Cargo[] # Cargo items aboard; empty when the unit carries none
+function AmphibiousLogistics.getCargo(unit)
+  return unit.cargo and unit.cargo[1] and unit.cargo[1].cargo or {}
+end
+
 ---@param cargos CMO__Cargo[]
 ---@param dbid number
 ---@param maxCount number
@@ -76,14 +82,11 @@ end
 ---@param toUnit CMO__Unit
 ---@param cargoItem SBJ__CargoDescriptor
 local function transferCargoItem(fromUnit, toUnit, cargoItem)
-  if not fromUnit or
-      not fromUnit.cargo or
-      not fromUnit.cargo[1] or
-      not fromUnit.cargo[1].cargo then
+  if not fromUnit then
     return
   end
 
-  local guids = findMatchingCargos(fromUnit.cargo[1].cargo, cargoItem.dbid, cargoItem.num)
+  local guids = findMatchingCargos(AmphibiousLogistics.getCargo(fromUnit), cargoItem.dbid, cargoItem.num)
   for _, guid in ipairs(guids) do
     fromUnit:deleteUnitCargo(guid)
   end
@@ -96,9 +99,8 @@ end
 ---@param dbid number
 ---@return integer # Cargo items of this dbid aboard
 function AmphibiousLogistics.countCargo(ship, dbid)
-  local cargos = ship.cargo and ship.cargo[1] and ship.cargo[1].cargo or {}
   local count = 0
-  for _, element in ipairs(cargos) do
+  for _, element in ipairs(AmphibiousLogistics.getCargo(ship)) do
     if element.dbid == dbid then
       count = count + 1
     end
@@ -110,14 +112,11 @@ end
 ---@param cargoItem SBJ__CargoDescriptor
 ---@return integer # Number of cargo items actually deleted
 function AmphibiousLogistics.removeCargo(fromUnit, cargoItem)
-  if not fromUnit or
-      not fromUnit.cargo or
-      cargoItem.num == 0 or
-      not fromUnit.cargo[1] then
+  if not fromUnit or cargoItem.num == 0 then
     return 0
   end
 
-  local guids = findMatchingCargos(fromUnit.cargo[1].cargo, cargoItem.dbid, cargoItem.num)
+  local guids = findMatchingCargos(AmphibiousLogistics.getCargo(fromUnit), cargoItem.dbid, cargoItem.num)
   local resultCount = 0
   for _, guid in ipairs(guids) do
     if fromUnit:deleteUnitCargo(guid) then
@@ -272,17 +271,17 @@ end
 ---Transfer the remaining cargo to embarked units for admin offloading.
 ---Reload transport helicopters and landing craft on Type 075/076 and Type 071 ships.
 ---@param zone SBJ__OperationalZoneDescriptor
----@param units CMO__SideUnit[]
+---@param sideUnits CMO__SideUnit[]
 ---@return boolean # Always true
-function AmphibiousLogistics.transferRemainingCargos(zone, units)
+function AmphibiousLogistics.transferRemainingCargos(zone, sideUnits)
   local report = LogFormat.report(
     constants.TAGS.AMPHIBIOUS_LOGISTICS, "zone=" .. zone.name, "Transfer remaining cargos")
 
-  for _, u in ipairs(units) do
-    local unit = GameApi.ScenEdit_GetUnit(u.guid)
+  for _, sideUnit in ipairs(sideUnits) do
+    local unit = GameApi.ScenEdit_GetUnit(sideUnit.guid)
 
     if not unit then
-      report.add("SKIP", { guid = u.guid, reason = "unit_not_found" })
+      report.add("SKIP", { guid = sideUnit.guid, reason = "unit_not_found" })
     else
       processShipTransfers(unit.guid, unit.dbid, zone)
       report.add("OK", { ship = unit.name or unit.guid, dbid = unit.dbid })

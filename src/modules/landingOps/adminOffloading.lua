@@ -1,6 +1,8 @@
 local constants = require("src.core.constants")
 local GameApi = require("src.utils.gameApi")
+local GameUtils = require("src.utils.gameUtils")
 local LogFormat = require("src.utils.logFormat")
+local AmphibiousLogistics = require("src.modules.landingOps.amphibiousLogistics")
 local LaneGeometry = require("src.modules.landingOps.laneGeometry")
 local RoutePlanner = require("src.modules.landingOps.routePlanner")
 local DebugFlow = require("src.modules.landingOps.debugFlow")
@@ -13,14 +15,9 @@ local AdminOffloading = {}
 -- Constants
 -- ============================================================================
 
-local SHIP_NAMES = {
-  BARGE = "Barge",
-  RORO = "RORO",
-}
-
 ---@type table<number, string>
 local CARGO_TYPE_MAP = {
-  [2] = "Ground unit",
+  [constants.CARGO_TYPES.GROUND_UNIT] = "Ground unit",
 }
 
 local DEFAULT_CARGO_TYPE = "Facility"
@@ -120,18 +117,12 @@ local function isLost(guid)
 end
 
 ---@param ship CMO__Unit
----@return table[] # Cargo items aboard
-local function findCargo(ship)
-  return ship.cargo and ship.cargo[1] and ship.cargo[1].cargo or {}
-end
-
----@param ship CMO__Unit
 ---@param maxCount integer
 ---@return SBJ__CargoItem[]
 local function findCargoItems(ship, maxCount)
   local cargoItems = {}
 
-  for _, item in ipairs(findCargo(ship)) do
+  for _, item in ipairs(AmphibiousLogistics.getCargo(ship)) do
     if #cargoItems == maxCount then
       break
     end
@@ -164,15 +155,6 @@ local function moveFinalWaypoint(ship, offloadCtx, point)
   end
 
   setShipCourse(ship, offloadCtx, { point })
-end
-
----@param ship CMO__Unit
----@param point CMO__Location
----@param arrivalNm number
----@return boolean # True if the ship is within arrivalNm of the point
-local function isNear(ship, point, arrivalNm)
-  local range = GameApi.Tool_Range(ship.guid, point)
-  return range ~= nil and range < arrivalNm
 end
 
 -- ============================================================================
@@ -262,7 +244,7 @@ local function getUnit(guid)
 end
 
 ---@param offloadCtx SBJ__AdminOffloadContext
----@param name string SHIP_NAMES value
+---@param name string constants.LANDING_SHIP_NAMES value
 ---@param ships CMO__SideUnit[]
 ---@return CMO__Unit[] # Ships of this name on the deploy line that no group holds yet
 local function findUnassignedShips(offloadCtx, name, ships)
@@ -336,7 +318,7 @@ end
 ---@param offloadCtx SBJ__AdminOffloadContext
 ---@param ships CMO__SideUnit[]
 local function assignBarges(offloadCtx, ships)
-  for _, barge in ipairs(findUnassignedShips(offloadCtx, SHIP_NAMES.BARGE, ships)) do
+  for _, barge in ipairs(findUnassignedShips(offloadCtx, constants.LANDING_SHIP_NAMES.BARGE, ships)) do
     local waterLane, window = findFreeWindow(offloadCtx)
     if not waterLane or not window then
       return
@@ -370,13 +352,13 @@ end
 ---@param offloadCtx SBJ__AdminOffloadContext
 ---@param ships CMO__SideUnit[]
 local function assignROROs(offloadCtx, ships)
-  for _, roro in ipairs(findUnassignedShips(offloadCtx, SHIP_NAMES.RORO, ships)) do
+  for _, roro in ipairs(findUnassignedShips(offloadCtx, constants.LANDING_SHIP_NAMES.RORO, ships)) do
     local berth, group = findShortestBerth(offloadCtx.state)
     if not berth or not group then
       return
     end
 
-    if #findCargo(roro) > 0 then
+    if #AmphibiousLogistics.getCargo(roro) > 0 then
       local waterLane, beachLane = getLane(offloadCtx, berth.beachLaneId)
       table.insert(berth.queue, roro.guid)
 
@@ -403,7 +385,8 @@ local function stepBarge(offloadCtx, group)
   local adminConfig = offloadCtx.adminConfig
 
   if not group.bargeParked then
-    if not isNear(barge, buildParkPoint(offloadCtx.frame, bargeLane, adminConfig.bargeStandoffM), adminConfig.shipArrivalNm) then
+    local parkPoint = buildParkPoint(offloadCtx.frame, bargeLane, adminConfig.bargeStandoffM)
+    if not GameUtils.isWithinNm(barge.guid, parkPoint, adminConfig.shipArrivalNm) then
       return
     end
     holdInPlace(barge)
@@ -442,7 +425,8 @@ local function holdArrivedROROs(offloadCtx, berth)
 
   for slot, guid in ipairs(berth.queue) do
     local roro = GameApi.ScenEdit_GetUnit(guid)
-    if roro and isNear(roro, buildBerthPoint(offloadCtx, beachLane, slot), offloadCtx.adminConfig.shipArrivalNm) then
+    local berthPoint = buildBerthPoint(offloadCtx, beachLane, slot)
+    if roro and GameUtils.isWithinNm(guid, berthPoint, offloadCtx.adminConfig.shipArrivalNm) then
       holdInPlace(roro)
       if slot == 1 then
         berth.parkedAt = berth.parkedAt or offloadCtx.currentTime
@@ -514,7 +498,7 @@ end
 ---@param berth SBJ__RoroBerth
 ---@return boolean # True if the front RORO is parked and still carries cargo
 local function isReadyToOffload(berth)
-  return berth.parkedAt ~= nil and #findCargo(getUnit(berth.queue[1])) > 0
+  return berth.parkedAt ~= nil and #AmphibiousLogistics.getCargo(getUnit(berth.queue[1])) > 0
 end
 
 ---@param group SBJ__OffloadGroup
@@ -538,7 +522,7 @@ local function stepGroupBerths(offloadCtx, group)
   end
 
   for i, berth in ipairs(group.berths) do
-    if berth.queue[1] and #findCargo(getUnit(berth.queue[1])) == 0 then
+    if berth.queue[1] and #AmphibiousLogistics.getCargo(getUnit(berth.queue[1])) == 0 then
       recallFrontRORO(offloadCtx, berth)
       if group.activeBerth == i then
         group.activeBerth = nil

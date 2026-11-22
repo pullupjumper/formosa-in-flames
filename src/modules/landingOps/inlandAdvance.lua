@@ -1,5 +1,6 @@
 local constants = require("src.core.constants")
 local GameApi = require("src.utils.gameApi")
+local GameUtils = require("src.utils.gameUtils")
 local LogFormat = require("src.utils.logFormat")
 local DebugFlow = require("src.modules.landingOps.debugFlow")
 local RoutePlanner = require("src.modules.landingOps.routePlanner")
@@ -42,8 +43,7 @@ end
 ---@param routeConfig SBJ__RouteConfig
 ---@return boolean # True if the unit exists and has reached its parking slot
 local function isParked(zoneState, guid, slotPoint, routeConfig)
-  local range = TrackedUnits.findUnit(zoneState, guid) and GameApi.Tool_Range(guid, slotPoint)
-  return range ~= nil and range ~= false and range < routeConfig.arrivalNm
+  return TrackedUnits.findUnit(zoneState, guid) ~= nil and GameUtils.isWithinNm(guid, slotPoint, routeConfig.arrivalNm)
 end
 
 ---@param amphibOps SBJ__AmphibOpsConfig

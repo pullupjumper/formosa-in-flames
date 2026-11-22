@@ -21,9 +21,9 @@ local SHIP_ROWS = {
   { key = "type072iii", dbid = constants.PLATFORMS.TYPE_072III },
   { key = "type072a",   dbid = constants.PLATFORMS.TYPE_072A },
   { key = "type073a",   dbid = constants.PLATFORMS.TYPE_073A },
-  { key = "ferry",      dbid = constants.PLATFORMS.FERRY,      name = "Ferry" },
-  { key = "roro",       dbid = constants.PLATFORMS.FERRY,      name = "RORO" },
-  { key = "barge",      dbid = constants.PLATFORMS.BARGE,      name = "Barge" },
+  { key = "ferry",      dbid = constants.PLATFORMS.FERRY,      name = constants.LANDING_SHIP_NAMES.FERRY },
+  { key = "roro",       dbid = constants.PLATFORMS.FERRY,      name = constants.LANDING_SHIP_NAMES.RORO },
+  { key = "barge",      dbid = constants.PLATFORMS.BARGE,      name = constants.LANDING_SHIP_NAMES.BARGE },
   { key = "type082",    dbid = constants.PLATFORMS.TYPE_082 }
 }
 

@@ -1,5 +1,6 @@
 local constants = require("src.core.constants")
 local GameApi = require("src.utils.gameApi")
+local GameUtils = require("src.utils.gameUtils")
 local LogFormat = require("src.utils.logFormat")
 local DebugFlow = require("src.modules.landingOps.debugFlow")
 local LaneGeometry = require("src.modules.landingOps.laneGeometry")
@@ -297,9 +298,7 @@ function AssaultBoat.updateBoats(amphibOps, zoneState)
         DebugFlow.teleport(guid, entry.finalPoint)
       end
 
-      local range = boat and entry.finalPoint and GameApi.Tool_Range(guid, entry.finalPoint)
-
-      if range and range < arrivalNm then
+      if boat and entry.finalPoint and GameUtils.isWithinNm(guid, entry.finalPoint, arrivalNm) then
         entry.status = STATUS.ARRIVED
       end
     end

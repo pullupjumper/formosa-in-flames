@@ -574,6 +574,15 @@ function GameUtils.findAreaLocations(sideName, area)
   return locations
 end
 
+---@param guid string
+---@param point CMO__Location
+---@param rangeNm number
+---@return boolean # True if the unit is closer than rangeNm to the point. False when the range cannot be read
+function GameUtils.isWithinNm(guid, point, rangeNm)
+  local range = GameApi.Tool_Range(guid, point)
+  return type(range) == "number" and range < rangeNm
+end
+
 ---Converts reference point names to polygon coordinates and performs point-in-polygon test
 ---@param sideName string
 ---@param point CMO__Location|nil

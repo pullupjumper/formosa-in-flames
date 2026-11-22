@@ -1845,6 +1845,7 @@ config.red.amphibOps.route = {
 config.red.amphibOps.mineClearing = {
   areaMarginM = 60, -- 掃雷任務區域比最外側灘際通道再寬多少
   cellSizeM = 300,  -- 快轉掃雷時判斷水雷在不在通道內的方塊邊長
+  sweepSpeedKt = 5, -- 掃雷艦從蛇形掃雷航線第 2 個點起的航速（節）
 }
 config.red.amphibOps.obstacle = {
   cellSizeM = 50,

@@ -1,5 +1,7 @@
 local constants = require("src.core.constants")
 local GameApi = require("src.utils.gameApi")
+local GameUtils = require("src.utils.gameUtils")
+local AmphibiousLogistics = require("src.modules.landingOps.amphibiousLogistics")
 
 ---Own the cargo run of a transport (helicopter, airlifter, hovercraft): it waits loaded aboard its host,
 ---goes out to its drop point, unloads there, then heads home.
@@ -14,24 +16,9 @@ CargoRun.PHASE = {
 }
 
 ---@param unit CMO__Unit
----@return boolean # True if the unit carries at least one cargo item
-local function hasCargo(unit)
-  return unit.cargo ~= nil and unit.cargo[1] ~= nil and unit.cargo[1].cargo ~= nil and #unit.cargo[1].cargo > 0
-end
-
----@param unit CMO__Unit
 ---@return boolean
 local function isCargoUnloaded(unit)
   return unit.condition == constants.UNIT_CONDITIONS.UNDERWAY and unit.cargo == nil
-end
-
----@param unit CMO__Unit
----@param dropPoint CMO__Location
----@param arrivalNm number
----@return boolean # True if the unit is within arrivalNm of the drop point
-local function hasArrived(unit, dropPoint, arrivalNm)
-  local range = GameApi.Tool_Range(unit.guid, dropPoint)
-  return range ~= nil and range < arrivalNm
 end
 
 ---Find the transports aboard a host that are ready and loaded
@@ -47,7 +34,7 @@ function CargoRun.findReady(host, platformType, dbid, skipMap)
   for _, guid in ipairs(embarked) do
     if not (skipMap and skipMap[guid]) then
       local unit = GameApi.ScenEdit_GetUnit(guid)
-      if unit and unit.dbid == dbid and unit.readytime_v == 0 and hasCargo(unit) then
+      if unit and unit.dbid == dbid and unit.readytime_v == 0 and #AmphibiousLogistics.getCargo(unit) > 0 then
         table.insert(ready, unit)
       end
     end
@@ -70,7 +57,7 @@ end
 ---@param arrivalNm number
 function CargoRun.step(unit, run, dropPoint, arrivalNm)
   if run.phase == CargoRun.PHASE.ENROUTE then
-    if hasArrived(unit, dropPoint, arrivalNm) then
+    if GameUtils.isWithinNm(unit.guid, dropPoint, arrivalNm) then
       GameApi.ScenEdit_UnloadCargo(unit.guid)
       run.phase = CargoRun.PHASE.UNLOADING
     end

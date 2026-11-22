@@ -200,7 +200,8 @@ function MineClearing.startMineClearing(amphibOps, zone, zoneState, ships)
   for i, sweeper in ipairs(sweepers) do
     local waterLane = lanes.waterLanes[i]
     local slowPoint = waterLane.sweepCourse[2]
-    waterLane.sweepCourse[2] = { latitude = slowPoint.latitude, longitude = slowPoint.longitude, desiredSpeed = 5 }
+    local sweepSpeedKt = amphibOps.mineClearing.sweepSpeedKt
+    waterLane.sweepCourse[2] = { latitude = slowPoint.latitude, longitude = slowPoint.longitude, desiredSpeed = sweepSpeedKt }
     sweeper.course = waterLane.sweepCourse
 
     if DebugFlow.isFastForward(amphibOps, constants.AMPHIBIOUS_PHASES.MINE_CLEARING) then
@@ -236,9 +237,7 @@ function MineClearing.updateMineClearing(amphibOps, zoneState)
   for guid, entry in pairs(zoneState.minesweepers or {}) do
     if not entry.isDone then
       local sweeper = TrackedUnits.findUnit(zoneState, guid)
-      local range = sweeper and GameApi.Tool_Range(guid, entry.finalPoint)
-
-      if sweeper and range and range < arrivalNm then
+      if sweeper and GameUtils.isWithinNm(guid, entry.finalPoint, arrivalNm) then
         sweeper:RTB(true)
         entry.isDone = true
 

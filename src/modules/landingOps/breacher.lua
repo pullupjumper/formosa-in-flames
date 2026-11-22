@@ -1,5 +1,6 @@
 local constants = require("src.core.constants")
 local GameApi = require("src.utils.gameApi")
+local GameUtils = require("src.utils.gameUtils")
 local LogFormat = require("src.utils.logFormat")
 local AmphibiousLogistics = require("src.modules.landingOps.amphibiousLogistics")
 local AssaultBoat = require("src.modules.landingOps.assaultBoat")
@@ -95,8 +96,7 @@ end
 local function hasArrived(breachers, status, point, arrivalNm)
   for _, breacher in ipairs(breachers) do
     if breacher.entry.status == status then
-      local range = GameApi.Tool_Range(breacher.guid, point(breacher.entry))
-      if range and range < arrivalNm then
+      if GameUtils.isWithinNm(breacher.guid, point(breacher.entry), arrivalNm) then
         return true
       end
     end

@@ -43,7 +43,7 @@ describe("MineClearing", function()
         laneTieNm = 0.5,
         arrivalNm = 0.1,
       },
-      mineClearing = { areaMarginM = 60 },
+      mineClearing = { areaMarginM = 60, sweepSpeedKt = 5 },
       landMine = { frontStandoffM = 50, exitMarginM = 100 },
       formation = { shipSpeed = 17, sweeperSpeed = 8 }
     }
@@ -146,7 +146,10 @@ describe("MineClearing", function()
     it("should clear the zone's old minefield before laying the new one", function()
       local order = {}
       local stubDelete = stub(GameApi, "ScenEdit_DeleteMinefield").invokes(function() table.insert(order, "delete") end)
-      stub(GameApi, "ScenEdit_AddMinefield").invokes(function() table.insert(order, "add") return 40 end)
+      stub(GameApi, "ScenEdit_AddMinefield").invokes(function()
+        table.insert(order, "add")
+        return 40
+      end)
       local zone = buildZone()
       zone.landing.minefield = { area = { "RP-M1", "RP-M2", "RP-M3" }, number = 40, delay = 0 }
 

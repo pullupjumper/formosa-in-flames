@@ -171,7 +171,7 @@ local function removeCargoByPriority(ship, totalNum, quota)
   for _, acvType in ipairs(ACV_TYPES) do
     if remaining <= 0 then break end
     local num = math.min(remaining, quota[acvType.key] or 0)
-    local deleted = AmphibiousLogistics.removeCargo(ship, { type = 2, num = num, dbid = acvType.dbid })
+    local deleted = AmphibiousLogistics.removeCargo(ship, { type = constants.CARGO_TYPES.GROUND_UNIT, num = num, dbid = acvType.dbid })
     if deleted > 0 then
       table.insert(allocations, { acvType = acvType, count = deleted })
       remaining = remaining - deleted
@@ -301,7 +301,7 @@ local function releaseBreachers(amphibOps, zone, zoneState, ship)
 
   local zbd05 = ACV_TYPES[1]
   local breacherType = { name = zbd05.name .. BREACHER_NAME_SUFFIX, dbid = zbd05.dbid, key = zbd05.key }
-  local deleted = AmphibiousLogistics.removeCargo(ship, { type = 2, num = #seats, dbid = zbd05.dbid })
+  local deleted = AmphibiousLogistics.removeCargo(ship, { type = constants.CARGO_TYPES.GROUND_UNIT, num = #seats, dbid = zbd05.dbid })
   local locations = GameUtils.buildLocations({
     initialLocation = { latitude = ship.latitude, longitude = ship.longitude },
     num = deleted,

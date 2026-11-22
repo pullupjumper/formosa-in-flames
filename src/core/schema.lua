@@ -1191,6 +1191,7 @@ function ScenEdit_DeleteMine(params) end
 ---@class SBJ__MineClearingConfig: table
 ---@field areaMarginM number Extra width of the sweep mission area beyond the outermost beach lane
 ---@field cellSizeM number Fast-forward mine cell edge length
+---@field sweepSpeedKt number Sweeper speed from the second point of the serpentine sweep course, in knots
 
 ---BLUE offshore minefield in front of a zone's beach
 ---@class SBJ__MinefieldDescriptor: table

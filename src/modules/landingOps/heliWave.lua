@@ -380,22 +380,13 @@ local function isWaveDone(zoneState, unitMap)
   return next(findFlyingTransports(zoneState, unitMap)) == nil
 end
 
----@param heli CMO__Unit
----@param entry SBJ__WaveAircraftState
----@param arrivalNm number
----@return boolean # True if the helicopter is within arrivalNm of its landing point
-local function hasArrived(heli, entry, arrivalNm)
-  local range = GameApi.Tool_Range(heli.guid, entry.landingPoint)
-  return range ~= nil and range < arrivalNm
-end
-
 ---Update one attack helicopter on its way. Near its landing point it joins the CAS mission, which takes over
 ---@param heli CMO__Unit
 ---@param entry SBJ__WaveAircraftState
 ---@param casAssignNm number
 ---@param missionName string
 local function updateAttackHeli(heli, entry, casAssignNm, missionName)
-  if entry.phase == PHASE.ENROUTE and hasArrived(heli, entry, casAssignNm) then
+  if entry.phase == PHASE.ENROUTE and GameUtils.isWithinNm(heli.guid, entry.landingPoint, casAssignNm) then
     heli.course = nil
     GameApi.ScenEdit_AssignUnitToMission(heli.guid, missionName)
     entry.phase = PHASE.CAS

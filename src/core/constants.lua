@@ -3141,6 +3141,18 @@ constants.PLATFORM_TYPES = {
   BOATS    = "Boats",
 }
 
+---Cargo type codes of createUnitCargo and of cargo items aboard a unit
+constants.CARGO_TYPES = {
+  GROUND_UNIT = 2,
+}
+
+---Unit names that landingOps matches ships by. A RORO uses the ferry DBID, so only its name tells it apart
+constants.LANDING_SHIP_NAMES = {
+  FERRY = "Ferry",
+  RORO  = "RORO",
+  BARGE = "Barge",
+}
+
 constants.CONTACT_TYPES = {
   AIR = 0,
   SURFACE = 2,
