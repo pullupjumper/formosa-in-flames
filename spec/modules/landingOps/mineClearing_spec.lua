@@ -485,23 +485,6 @@ describe("MineClearing", function()
       assert.spy(sweeper.RTB).was.called_with(sweeper, true)
     end)
 
-    it("should place a finished sweeper back at its base in fast-forward", function()
-      local sweeper = buildSweeper("529-1", 0, { base = { latitude = 24.5, longitude = 120.5 } })
-      stubUnits({ ["529-1"] = sweeper })
-      stub(GameApi, "Tool_Range").returns(0.05)
-      local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
-      local config = buildConfig()
-      config.debug = { enabled = true, startStage = constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT }
-      local zoneState = {
-        phase = constants.AMPHIBIOUS_PHASES.MINE_CLEARING,
-        minesweepers = { ["529-1"] = { finalPoint = FINAL, isDone = false } },
-      }
-
-      MineClearing.updateMineClearing(config, zoneState)
-
-      assert.stub(stubSetUnit).was.called_with({ guid = "529-1", latitude = 24.5, longitude = 120.5 })
-    end)
-
     it("should not report done while a sweeper is still under way", function()
       local rtbCalled = false
       stubUnits({ ["529-1"] = buildSweeper("529-1", 0, { RTB = function() rtbCalled = true end }) })

@@ -240,10 +240,6 @@ function MineClearing.updateMineClearing(amphibOps, zoneState)
       if sweeper and GameUtils.isWithinNm(guid, entry.finalPoint, arrivalNm) then
         sweeper:RTB(true)
         entry.isDone = true
-
-        if DebugFlow.isFastForward(amphibOps, zoneState.phase) then
-          DebugFlow.teleport(sweeper.guid, { latitude = sweeper.base.latitude, longitude = sweeper.base.longitude })
-        end
       elseif sweeper then
         isAllDone = false
       end

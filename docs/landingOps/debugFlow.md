@@ -26,7 +26,7 @@
 |---|---|
 | `MOVING` | 艦隊與 SAG 瞬移到等待位置，`manualSpeed` 設 0 |
 | `WAITING_ASSAULT` | 不等接觸數與 `periodSec`，直接放行 |
-| `MINE_CLEARING` | 刪除落在通道內的水雷、082 瞬移到掃雷終點，完成後瞬移回基地；LST、SAG 瞬移到就位點；另有佈雷，見下節 |
+| `MINE_CLEARING` | 刪除落在通道內的水雷、082 瞬移到掃雷終點，完成後照常返航；LST、SAG 瞬移到就位點；另有佈雷，見下節 |
 | `BOAT_ASSAULT` | 衝鋒舟放出後瞬移到 S_lane |
 | `OBSTACLE_CLEARING` | 略過 `clearSec` 計時 |
 
