@@ -2,7 +2,7 @@
 
 > 原始碼：`src/modules/landingOps/acvWave.lua`
 
-**職責**：兩棲車（ZBD-05、ZTD-05）的所有細節：車種、貨艙、生成、航線；限制每區同時存活數並以波次釋放；決定氣墊船何時可以出發
+**職責**：兩棲車（ZBD-05、ZTD-05）的所有細節：哪艘船可以放、車種、貨艙、生成、航線；限制每區同時存活數並以波次釋放；決定氣墊船何時可以出發
 
 ---
 
@@ -30,9 +30,21 @@
 
 ---
 
+## 哪艘船可以放
+
+事件腳本 `launchACV.lua` 經門面 `LandingOps.launchACV` 呼叫 `launchFromShip(amphibOps, zoneStates, ship)`：
+
+- 只處理渡輪或 LST（071／072／073 或名稱為 Ferry，`isFerryOrLST`），且船所在作戰區（以 `landing.acv.area` 判斷，`getShipZone`）已到 `ASSAULT_LANDING` 之後
+- `release` 回 `isEmpty`（艙內沒有 ZBD/ZTD，如 071）：船掛回基地並 RTB
+- `release` 回 `isPaused`（額度為 0）：船留在泛水出發線等下一波，不 RTB
+
+`hasUnreleasedACV` 用同一個 `isFerryOrLST` 判斷哪些船算數，再用 `hasCargo` 看船上還有沒有 ACV。[coordinator](coordinator.md) 用它決定灘頭與行政下卸能不能開始。
+
+---
+
 ## 放出兩棲車
 
-[amphibiousAssault](amphibiousAssault.md) 的 `launchACV` 決定哪艘船可以放，再呼叫 `release(amphibOps, zone, zoneState, ship)`。一次最多放 `acvWave.launchBatchSize` 輛，額度由 `getQuota` 算出，不離開本模組。
+`launchFromShip` 通過檢查後呼叫 `release(amphibOps, zone, zoneState, ship)`。一次最多放 `acvWave.launchBatchSize` 輛，額度由 `getQuota` 算出，不離開本模組。
 
 ### 生成
 
@@ -50,7 +62,7 @@ flowchart TD
 
 回傳 `SBJ__LaunchACVResult`（`count`、`isEmpty`、`isPaused`）；船不存在或已被摧毀時回 `nil`。
 
-- `isEmpty`：由 [amphibiousAssault](amphibiousAssault.md) 讓船掛回基地並 RTB
+- `isEmpty`：由 `launchFromShip` 讓船掛回基地並 RTB
 - `isPaused`：船留在泛水出發線，等 [acvWave](acvWave.md) 補下一波
 - 一般情況：`removeCargoByPriority` 依 `ACV_TYPES` 的順序（ZBD-05、ZTD-05）分配，每型最多取自己剩餘額度，再逐輛 `createSingleACV`，遇到第一個失敗即停
 
@@ -83,6 +95,8 @@ ACV 的航線要走已掃出的通道：`buildACVRouter` 對每輛新生成的�
 
 | 函式 | 說明 |
 |---|---|
+| `launchFromShip(amphibOps, zoneStates, ship)` | 船觸發時判斷能不能放，放一批 ACV；空船回港 |
+| `hasUnreleasedACV(zone, ships)` | ACV 區內是否還有渡輪或 LST 載著 ACV |
 | `release(amphibOps, zone, zoneState, ship)` | 在額度內從船上放一批兩棲車並排航線 |
 | `hasCargo(ship)` | 船上是否還有 ZBD/ZTD |
 | `ACV_TYPES` | 車種清單（名稱、DBID、額度 key） |
@@ -94,6 +108,8 @@ ACV 的航線要走已掃出的通道：`buildACVRouter` 對每輛新生成的�
 ---
 
 ## 設定
+
+`zones[i].landing.acv.area` 判斷船屬於哪一區，`zones[i].movement.baseGUID` 是空船掛回的基地。
 
 上限依作戰區規模各自設定：`zones[i].landing.acv.capacity`（Taoyuan、Sishu 各 112，Penghu 營級 28）。呼叫端用 `buildZoneWaveConfig(waveConfig, zone)` 把它併入共用參數。
 
@@ -109,7 +125,6 @@ ACV 的航線要走已掃出的通道：`buildACVRouter` 對每輛新生成的�
 
 ## 相關模組
 
-- [amphibiousAssault](amphibiousAssault.md) — 決定哪艘船放，處理 `isEmpty`／`isPaused`
 - [amphibiousLogistics](amphibiousLogistics.md) — `removeCargo`
 - [routePlanner](routePlanner.md) — `reserveCourse`
 - [hovercraft](hovercraft.md) — 受 `isFirstWaveFull` 限制

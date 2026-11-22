@@ -1078,20 +1078,28 @@ describe("ShipMovement", function()
       assert.are.equal(1.5, stubGetPoint.calls[1].vals[1].distance)
     end)
 
-    it("should count the SAG ships it positioned and the ones it skipped", function()
+    it("should place only the SAG's Type 052D and Type 054A ships that still exist", function()
+      local sagUnit = buildUnit({ guid = "SAG-001", group = { unitlist = { "D1", "GONE", "F1", "OTHER" } } })
       stubUnits({
+        ["SAG Alpha"] = sagUnit,
         D1 = buildUnit({ guid = "D1", dbid = constants.PLATFORMS.TYPE_052D }),
         F1 = buildUnit({ guid = "F1", dbid = constants.PLATFORMS.TYPE_054A }),
         OTHER = buildUnit({ guid = "OTHER", dbid = constants.PLATFORMS.FERRY }),
       })
-      stub(GameApi, "ScenEdit_SetUnit")
+      local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
       stub(GameApi, "World_GetPointFromBearing").returns(buildLocation())
-      local sagUnit = buildUnit({ guid = "SAG-001", group = { unitlist = { "D1", "GONE", "F1", "OTHER" } } })
+      local config = buildAmphibOpsConfig({ sags = { buildSAGDescriptor() }, debug = { enabled = true } })
 
-      local positioned, skipped = ShipMovement.teleportSagToFormation(sagUnit, buildLocation(), 180)
+      ShipMovement.moveToHoldingAreas(config.zones[1], buildCalculationResult(), {}, config)
 
-      assert.are.equal(2, positioned)
-      assert.are.equal(2, skipped)
+      local placed = {}
+      for _, call in ipairs(stubSetUnit.calls) do
+        placed[call.vals[1].guid] = true
+      end
+      assert.is_true(placed.D1)
+      assert.is_true(placed.F1)
+      assert.is_nil(placed.OTHER)
+      assert.is_nil(placed.GONE)
     end)
 
     it("should set the SAG course when its holding area is a single point", function()
@@ -1137,4 +1145,362 @@ describe("ShipMovement", function()
       assert.is_nil(sagUnit.course)
     end)
   end)
+end)
+
+describe("ShipMovement moveToLaunchStations", function()
+  autoRevert(before_each, after_each)
+
+  ---@type luassert.spy
+  local logStub
+
+  before_each(function()
+    logStub = stub(Logger, "log")
+    stub(Logger, "warn")
+    stub(Logger, "error")
+  end)
+
+  ---Create a landing mission descriptor
+  ---@param overrides? table
+  ---@return table
+  local function buildMission(overrides)
+    local mission = {
+      name = "TestMission",
+      startTime = 3600,
+    }
+    if overrides then
+      for k, v in pairs(overrides) do mission[k] = v end
+    end
+    return mission
+  end
+
+  ---Create an operational zone descriptor
+  ---@param overrides? table
+  ---@return table
+  local function buildZone(overrides)
+    local zone = {
+      name = "ZoneAlpha",
+      sags = {},
+      heading = 270,
+      movement = {
+        holdingAreas = {
+          deployLine = { "RP-LST-1", "RP-LST-2" },
+          mothership = { "RP-ANC-1", "RP-ANC-2" },
+        },
+      },
+      air = {
+      },
+      landing = {
+        laneCenter = { "RP-CENTER" },
+        boat = { missions = { buildMission({ name = "BoatMission1" }) } },
+        lst = {
+          speed = 10,
+          distance = 5,
+        },
+        acv = {
+          area = { "RP-ACV-1", "RP-ACV-2" },
+          destination = { { latitude = 25.0, longitude = 121.0 } },
+        },
+      },
+    }
+    if overrides then
+      for k, v in pairs(overrides) do
+        if type(zone[k]) == "table" and (k == "movement" or k == "air" or k == "landing" or k == "fleet") then
+          for groupKey, groupValue in pairs(v) do zone[k][groupKey] = groupValue end
+        else
+          zone[k] = v
+        end
+      end
+    end
+    return zone
+  end
+
+  ---Create a ship unit with sensible defaults
+  ---@param overrides? table
+  ---@return table
+  local function buildUnit(overrides)
+    local unit = {
+      guid = "SHIP-001",
+      name = "TestShip",
+      dbid = constants.PLATFORMS.TYPE_071,
+      type = "Ship",
+      latitude = 25.0,
+      longitude = 121.0,
+      course = {},
+      manualSpeed = 0,
+      IsDestroyed = false,
+      inArea = function() return false end,
+      cargo = {
+        [1] = {
+          cargo = {
+            { guid = "CARGO-ZBD-1", dbid = 241 },
+            { guid = "CARGO-ZBD-2", dbid = 241 },
+            { guid = "CARGO-ZTD-1", dbid = 240 },
+            { guid = "CARGO-ZTD-2", dbid = 240 },
+          },
+        },
+      },
+      deleteUnitCargo = function() return true end,
+    }
+    if overrides then
+      for k, v in pairs(overrides) do unit[k] = v end
+    end
+    return unit
+  end
+
+  describe("moveToLaunchStations", function()
+    local stubGetUnit, stubGetReferencePoints
+    -- degrees of latitude per nautical mile (laneGeometry flat-earth scale)
+    local NM = constants.METERS_PER_NM / constants.METERS_PER_DEGREE
+
+    -- Zone heading 0 (north) with the lane center at 25.0N: along = (latitude - 25.0) in meters toward the north
+    local center = { latitude = 25.0, longitude = 121.0 }
+
+    local amphibOps = {
+      route = { launchStationNearNm = 2, launchStationFarNm = 4 },
+    }
+
+    ---Create a side unit entry as returned by the side's unit list
+    ---@param guid string
+    ---@return table
+    local function sideUnit(guid)
+      return { guid = guid, name = guid }
+    end
+
+    ---Create a zone heading north toward the shore
+    ---@return table
+    local function buildNorthZone()
+      return buildZone({ heading = 0 })
+    end
+
+    ---Create an LST at the given distance offshore
+    ---@param zone table
+    ---@param offshoreNm number
+    ---@param overrides? table
+    ---@return table
+    local function buildLST(zone, offshoreNm, overrides)
+      local unit = buildUnit({
+        latitude = center.latitude - offshoreNm * NM,
+        longitude = center.longitude,
+        inArea = function(_, area)
+          return area == zone.movement.holdingAreas.deployLine
+        end,
+      })
+      if overrides then
+        for k, v in pairs(overrides) do unit[k] = v end
+      end
+      return unit
+    end
+
+    before_each(function()
+      stubGetUnit = stub(GameApi, "ScenEdit_GetUnit")
+      stubGetReferencePoints = stub(GameApi, "ScenEdit_GetReferencePoints").returns({ center })
+    end)
+
+    it("should move the formation to the middle of the 2-4 nm band keeping its shape", function()
+      local zone = buildNorthZone()
+      local rear = buildLST(zone, 12, sideUnit("SHIP-001"))
+      local front = buildLST(zone, 11.2, sideUnit("SHIP-002"))
+      stubGetUnit.invokes(function(id)
+        return id == "SHIP-001" and rear or front
+      end)
+
+      local result = ShipMovement.moveToLaunchStations(
+        amphibOps, zone, { sideUnit("SHIP-001"), sideUnit("SHIP-002") }
+      )
+
+      assert.is_true(result)
+      assert.are.equal(1, #rear.course)
+      assert.is_near(center.latitude - 3.4 * NM, rear.course[1].latitude, 1e-6)
+      assert.is_near(center.latitude - 2.6 * NM, front.course[1].latitude, 1e-6)
+      assert.is_near(center.longitude, rear.course[1].longitude, 1e-6)
+      assert.are.equal(zone.landing.lst.speed, rear.manualSpeed)
+      assert.stub(logStub).was.called()
+    end)
+
+    it("should keep the lateral position of each LST", function()
+      local zone = buildNorthZone()
+      local unit = buildLST(zone, 12, { longitude = center.longitude + 0.01 })
+      stubGetUnit.returns(unit)
+
+      ShipMovement.moveToLaunchStations(amphibOps, zone, { sideUnit("SHIP-001") })
+
+      assert.is_near(center.longitude + 0.01, unit.course[1].longitude, 1e-6)
+      assert.is_near(center.latitude - 3 * NM, unit.course[1].latitude, 1e-6)
+    end)
+
+    it("should return false and leave courses untouched when the formation is deeper than the band", function()
+      local zone = buildNorthZone()
+      local rear = buildLST(zone, 12, sideUnit("SHIP-001"))
+      local front = buildLST(zone, 9.5, sideUnit("SHIP-002"))
+      stubGetUnit.invokes(function(id)
+        return id == "SHIP-001" and rear or front
+      end)
+
+      local result = ShipMovement.moveToLaunchStations(amphibOps, zone,
+        { sideUnit("SHIP-001"), sideUnit("SHIP-002") })
+
+      assert.is_false(result)
+      assert.are.same({}, rear.course)
+      assert.are.same({}, front.course)
+    end)
+
+    -- No lane center means no reference to measure the band from
+    it("should return false when the lane center is not set", function()
+      stubGetReferencePoints.returns({})
+      local zone = buildNorthZone()
+      stubGetUnit.returns(buildLST(zone, 12))
+
+      local result = ShipMovement.moveToLaunchStations(amphibOps, zone, { sideUnit("SHIP-001") })
+
+      assert.is_false(result)
+    end)
+
+    it("should not set course for RORO ships even when in holding area", function()
+      local zone = buildNorthZone()
+      local unit = buildLST(zone, 12, { name = "RORO" })
+      stubGetUnit.returns(unit)
+
+      ShipMovement.moveToLaunchStations(amphibOps, zone, { sideUnit("SHIP-001") })
+
+      assert.are.same({}, unit.course)
+      assert.are.equal(0, unit.manualSpeed)
+    end)
+
+    it("should not set course for Barge ships even when in holding area", function()
+      local zone = buildNorthZone()
+      local unit = buildLST(zone, 12, { name = "Barge" })
+      stubGetUnit.returns(unit)
+
+      ShipMovement.moveToLaunchStations(amphibOps, zone, { sideUnit("SHIP-001") })
+
+      assert.are.same({}, unit.course)
+    end)
+
+    it("should not set course for Type 529 sweepers in the holding area", function()
+      local zone = buildNorthZone()
+      local sweepCourse = { { latitude = 24.0, longitude = 120.0 } }
+      local unit = buildLST(zone, 12, { name = "Type 529", dbid = constants.PLATFORMS.TYPE_082, course = sweepCourse })
+      stubGetUnit.returns(unit)
+
+      local result = ShipMovement.moveToLaunchStations(amphibOps, zone, { sideUnit("SHIP-001") })
+
+      assert.is_true(result)
+      assert.are.same(sweepCourse, unit.course)
+    end)
+
+    it("should set course for SAG groups to staging area", function()
+      local sagCourse = { { latitude = 24.0, longitude = 120.0 } }
+      local sagUnit = buildUnit({ guid = "SAG-001" })
+      stubGetUnit.invokes(function(id)
+        if id == "SAG Alpha" then return sagUnit end
+        return nil
+      end)
+
+      local zone = buildZone()
+      zone.sags = {
+        {
+          groupName = "SAG Alpha",
+          to = { amphibiousVehicleStagingArea = sagCourse },
+        },
+      }
+
+      local result = ShipMovement.moveToLaunchStations(amphibOps, zone, {})
+
+      assert.is_true(result)
+      assert.are.same(sagCourse, sagUnit.course)
+      assert.stub(logStub).was.called()
+    end)
+
+    it("should teleport every SAG ship into formation in fast-forward", function()
+      local ffConfig = {
+        route = amphibOps.route,
+        debug = { enabled = true, startStage = constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT },
+      }
+      local sagCourse = { { latitude = 24.0, longitude = 120.0 } }
+      local sagUnit = buildUnit({ guid = "SAG-001", group = { unitlist = { "D-1", "F-1" } } })
+      local destroyer = buildUnit({ guid = "D-1", dbid = constants.PLATFORMS.TYPE_052D })
+      local frigate = buildUnit({ guid = "F-1", dbid = constants.PLATFORMS.TYPE_054A })
+      stubGetUnit.invokes(function(id)
+        return ({ ["SAG Alpha"] = sagUnit, ["D-1"] = destroyer, ["F-1"] = frigate })[id]
+      end)
+      stub(GameApi, "World_GetPointFromBearing").returns({ latitude = 24.01, longitude = 120.01 })
+      local setUnit = stub(GameApi, "ScenEdit_SetUnit")
+
+      local zone = buildZone()
+      zone.sags = { { groupName = "SAG Alpha", to = { amphibiousVehicleStagingArea = sagCourse } } }
+
+      assert.is_true(ShipMovement.moveToLaunchStations(ffConfig, zone, {}))
+
+      assert.stub(setUnit).was.called_with({ guid = "D-1", latitude = 24.0, longitude = 120.0 })
+      assert.stub(setUnit).was.called_with({ guid = "F-1", latitude = 24.01, longitude = 120.01 })
+      assert.are.same(sagCourse, sagUnit.course)
+    end)
+
+    it("should return false when SAG unit is not found", function()
+      stubGetUnit.returns(nil)
+
+      local zone = buildZone()
+      zone.sags = {
+        {
+          groupName = "SAG Alpha",
+          to = { amphibiousVehicleStagingArea = {} },
+        },
+      }
+
+      local result = ShipMovement.moveToLaunchStations(amphibOps, zone, {})
+
+      assert.is_false(result)
+    end)
+
+    it("should skip units that cannot be retrieved", function()
+      stubGetUnit.returns(nil)
+
+      local zone = buildNorthZone()
+      local units = { sideUnit("MISSING-001") }
+
+      local result = ShipMovement.moveToLaunchStations(amphibOps, zone, units)
+
+      assert.is_true(result)
+    end)
+
+    it("should skip units that are not of type Ship", function()
+      local zone = buildNorthZone()
+      local unit = buildUnit({
+        type = "Aircraft",
+        inArea = function(_, area)
+          return area == zone.movement.holdingAreas.deployLine
+        end,
+      })
+
+      stubGetUnit.invokes(function(id)
+        if id == "SHIP-001" then return unit end
+        return nil
+      end)
+
+      local units = { sideUnit("SHIP-001") }
+
+      ShipMovement.moveToLaunchStations(amphibOps, zone, units)
+
+      assert.are.same({}, unit.course)
+    end)
+
+    it("should not set course for ships not in any holding area", function()
+      local unit = buildUnit({
+        inArea = function() return false end,
+      })
+
+      stubGetUnit.invokes(function(id)
+        if id == "SHIP-001" then return unit end
+        return nil
+      end)
+
+      local zone = buildNorthZone()
+      local units = { sideUnit("SHIP-001") }
+
+      ShipMovement.moveToLaunchStations(amphibOps, zone, units)
+
+      assert.are.same({}, unit.course)
+    end)
+  end)
+
 end)

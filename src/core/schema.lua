@@ -641,7 +641,7 @@ function ScenEdit_DeleteMine(params) end
 -- ============================================================================
 -- Amphibious Operations
 -- ============================================================================
--- Amphibious operations types for amphibiousAssault and landingOps modules
+-- Amphibious operations types for the landingOps modules
 
 ---One RORO berth: a beach lane beside the barge lane, with its queue of ROROs
 ---@class SBJ__RoroBerth: table
@@ -955,7 +955,7 @@ function ScenEdit_DeleteMine(params) end
 ---@field count integer Number of water lanes wanted
 ---@field routeConfig SBJ__RouteConfig
 
----Inputs for AmphibiousAssault moveLSTToLaunchStation
+---Inputs for ShipMovement moveLSTToLaunchStation
 ---@class SBJ__MoveLSTToLaunchStationParams: table
 ---@field frame SBJ__LaneFrame
 ---@field shiftM number Meters toward shore applied to the whole formation

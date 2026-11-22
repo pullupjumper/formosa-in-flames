@@ -3,11 +3,12 @@ local PersistentState = require("src.core.persistentState")
 local GameApi = require("src.utils.gameApi")
 local LogFormat = require("src.utils.logFormat")
 local Logger = require("src.utils.logger")
-local AmphibiousAssault = require("src.modules.landingOps.amphibiousAssault")
+local AcvWave = require("src.modules.landingOps.acvWave")
 local Coordinator = require("src.modules.landingOps.coordinator")
 local DirectFirePrep = require("src.modules.landingOps.directFirePrep")
 local ShipMovement = require("src.modules.landingOps.shipMovement")
 local TrackedUnits = require("src.modules.landingOps.trackedUnits")
+local ZoneCount = require("src.modules.landingOps.zoneCount")
 
 local LandingOps = {}
 
@@ -60,7 +61,7 @@ end
 ---@param ship CMO__Unit
 ---@return boolean # True if the launch workflow was handled
 function LandingOps.launchACV(config, saveData, ship)
-  return AmphibiousAssault.launchACV(
+  return AcvWave.launchFromShip(
     config.red.amphibOps, PersistentState.landingOps(saveData).amphibOps.zoneStates, ship)
 end
 
@@ -93,7 +94,7 @@ end
 ---@param config SBJ__Config
 ---@return SBJ__LandingUnitCountSet # Unit counts keyed by zone name, then by unit type label
 function LandingOps.countUnitsInEachArea(config)
-  return AmphibiousAssault.countUnitsInEachArea(config.red.amphibOps.zones)
+  return ZoneCount.countUnitsInEachArea(config.red.amphibOps.zones)
 end
 
 return LandingOps

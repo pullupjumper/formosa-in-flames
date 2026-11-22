@@ -16,7 +16,7 @@
 | 裝載 | [amphibiousLogistics](amphibiousLogistics.md) | 貨物轉移 |
 | 反水雷 | [mineClearing](mineClearing.md) | 算通道、派 Type 082 掃雷 |
 | 空降 | [heliWave](heliWave.md) | 運輸直升機機波與攻擊直升機護航 |
-| 突擊 | [assaultBoat](assaultBoat.md)、[obstacleClearing](obstacleClearing.md)、[amphibiousAssault](amphibiousAssault.md)、[acvWave](acvWave.md)、[hovercraft](hovercraft.md) | 衝鋒舟破障，之後兩棲車分波、氣墊船走通道 |
+| 突擊 | [assaultBoat](assaultBoat.md)、[obstacleClearing](obstacleClearing.md)、[shipMovement](shipMovement.md)、[acvWave](acvWave.md)、[hovercraft](hovercraft.md) | 衝鋒舟破障，之後兩棲車分波、氣墊船走通道 |
 | 卸載 | [adminOffloading](adminOffloading.md) | 駁船與 RORO 泊位下卸 |
 
 階段機的轉換條件與每個 tick 的執行順序見 [coordinator](coordinator.md)。階段設計的來源與取捨見 [assaultTimeline](assaultTimeline.md)。
@@ -30,9 +30,8 @@
 | [init（門面）](#門面-api) | `init.lua` | 對外入口，並組合 persistent state 與 config 後轉交內部模組 |
 | [coordinator](coordinator.md) | `coordinator.lua` | 逐區階段推進、貨物補運 |
 | [fireSupportGate](fireSupportGate.md) | `fireSupportGate.lua` | 火力支援暫停閘門 |
-| [shipMovement](shipMovement.md) | `shipMovement.lua` | 預算等待位置、艦隊與 SAG 移動 |
+| [shipMovement](shipMovement.md) | `shipMovement.lua` | 預算等待位置；艦隊與 SAG 開到等待區，LST 與 SAG 再前進到就位帶 |
 | [amphibiousLogistics](amphibiousLogistics.md) | `amphibiousLogistics.lua` | 貨物轉移 |
-| [amphibiousAssault](amphibiousAssault.md) | `amphibiousAssault.lua` | LST 就位、ACV 釋放 |
 | [heliWave](heliWave.md) | `heliWave.lua` | 直升機機波：放飛、左右翼航線、卸貨、返航 |
 | [adminOffloading](adminOffloading.md) | `adminOffloading.lua` | 駁船與 RORO 泊位、下卸車輛 |
 | [laneGeometry](laneGeometry.md) | `laneGeometry.lua` | 通道幾何（純函式） |
@@ -41,9 +40,10 @@
 | [assaultBoat](assaultBoat.md) | `assaultBoat.lua` | 衝鋒舟配對、放出、到達追蹤 |
 | [obstacleClearing](obstacleClearing.md) | `obstacleClearing.lua` | 岸上障礙方塊與破障計時 |
 | [breacher](breacher.md) | `breacher.lua`、`inlandAdvance.lua` | 破障車、陸上雷區排雷、車隊越過雷區 |
-| [acvWave](acvWave.md) | `acvWave.lua` | 兩棲車生成、航線、存活上限與分波 |
+| [acvWave](acvWave.md) | `acvWave.lua` | 哪艘船可以放兩棲車；生成、航線、存活上限與分波 |
 | [hovercraft](hovercraft.md) | `hovercraft.lua` | 氣墊船走通道、到點標記 |
 | [cargoRun](cargoRun.md) | `cargoRun.lua` | 載運階段：找有貨的載具、到點卸貨、返航 |
+| [zoneCount](zoneCount.md) | `zoneCount.lua` | 數空/機降區敵人、各區已登陸單位 |
 | [trackedUnits](trackedUnits.md) | `trackedUnits.lua` | 被擊殺的單位從所有登記表刪掉 |
 | [directFirePrep](directFirePrep.md) | `directFirePrep.lua` | 直接火力準備：SAG 艦砲壓制空/機降區、排登陸區偵察 |
 | [debugFlow](debugFlow.md) | `debugFlow.lua` | 實測用的快轉與瞬移開關 |
@@ -66,7 +66,7 @@ flowchart TB
 ```
 
 - **事件腳本**：`landingCheck.lua`（每 5 分鐘）呼叫 `process`；`launchACV.lua`、`attackAirlandingZone.lua` 由單位進入區域觸發。
-- **階段模組**：shipMovement、amphibiousLogistics、mineClearing、assaultBoat、obstacleClearing、amphibiousAssault、acvWave、hovercraft、adminOffloading、directFirePrep。
+- **階段模組**：shipMovement、amphibiousLogistics、mineClearing、assaultBoat、obstacleClearing、acvWave、hovercraft、adminOffloading、directFirePrep。
 - **通道模組**：[laneGeometry](laneGeometry.md) 與 [routePlanner](routePlanner.md)，被 mineClearing、assaultBoat、obstacleClearing、hovercraft 和 acvWave 共用；它們不碰遊戲 API。
 - **外部模組**：coordinator 把 `missileSystem` 的 SRBM 庫存查詢交給 fireSupportGate；directFirePrep 用 `strikePlanner` 排 GJ-11 偵察、用 `attackManager` 指揮 SAG 射擊。
 - 除錯開關 [debugFlow](debugFlow.md) 被多數階段模組讀取，圖上省略。
@@ -79,7 +79,7 @@ flowchart TB
 |---|---|---|
 | `init(config, saveData)` | 開局預算各區艦隊等待位置，結果寫入 `calculationResult` | `src/core/init.lua` |
 | `process(config, saveData)` | 取得接觸與艦船清單後轉交 `Coordinator.process`，並記錄耗時 | `landingCheck.lua` |
-| `launchACV(config, saveData, ship)` | 轉交 [amphibiousAssault](amphibiousAssault.md) 的 `launchACV`，在 `ASSAULT_LANDING` 起釋放 ACV | `launchACV.lua` |
+| `launchACV(config, saveData, ship)` | 轉交 [acvWave](acvWave.md) 的 `launchFromShip`，在 `ASSAULT_LANDING` 起釋放 ACV | `launchACV.lua` |
 | `attackAirlandingZone(config, saveData, ship)` | 轉交 directFirePrep：052D 所屬 SAG 在突擊階段壓制空/機降區的可移動設施 | `attackAirlandingZone.lua` |
 | `countUnitsInEachArea(config)` | 各區已登陸單位統計 | `unitStatusUI.lua` |
 

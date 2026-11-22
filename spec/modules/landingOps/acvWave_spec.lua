@@ -663,3 +663,307 @@ describe("AcvWave", function()
     end)
   end)
 end)
+
+describe("AcvWave ship release", function()
+  autoRevert(before_each, after_each)
+
+  before_each(function()
+    stub(Logger, "log")
+    stub(Logger, "warn")
+    stub(Logger, "error")
+  end)
+
+  ---Create a landing mission descriptor
+  ---@param overrides? table
+  ---@return table
+  local function buildMission(overrides)
+    local mission = {
+      name = "TestMission",
+      startTime = 3600,
+    }
+    if overrides then
+      for k, v in pairs(overrides) do mission[k] = v end
+    end
+    return mission
+  end
+
+  ---Create an operational zone descriptor
+  ---@param overrides? table
+  ---@return table
+  local function buildZone(overrides)
+    local zone = {
+      name = "ZoneAlpha",
+      sags = {},
+      heading = 270,
+      movement = {
+        holdingAreas = {
+          deployLine = { "RP-LST-1", "RP-LST-2" },
+          mothership = { "RP-ANC-1", "RP-ANC-2" },
+        },
+      },
+      air = {
+      },
+      landing = {
+        laneCenter = { "RP-CENTER" },
+        boat = { missions = { buildMission({ name = "BoatMission1" }) } },
+        lst = {
+          speed = 10,
+          distance = 5,
+        },
+        acv = {
+          area = { "RP-ACV-1", "RP-ACV-2" },
+          destination = { { latitude = 25.0, longitude = 121.0 } },
+        },
+      },
+    }
+    if overrides then
+      for k, v in pairs(overrides) do
+        if type(zone[k]) == "table" and (k == "movement" or k == "air" or k == "landing" or k == "fleet") then
+          for groupKey, groupValue in pairs(v) do zone[k][groupKey] = groupValue end
+        else
+          zone[k] = v
+        end
+      end
+    end
+    return zone
+  end
+
+  ---Create an amphibOpsConfig
+  ---@param overrides? table
+  ---@return table
+  local function buildAmphibOpsConfig(overrides)
+    local config = {
+      zones = { buildZone() },
+    }
+    if overrides then
+      for k, v in pairs(overrides) do config[k] = v end
+    end
+    return config
+  end
+
+  ---Create a ship unit with sensible defaults
+  ---@param overrides? table
+  ---@return table
+  local function buildUnit(overrides)
+    local unit = {
+      guid = "SHIP-001",
+      name = "TestShip",
+      dbid = constants.PLATFORMS.TYPE_071,
+      type = "Ship",
+      latitude = 25.0,
+      longitude = 121.0,
+      course = {},
+      manualSpeed = 0,
+      IsDestroyed = false,
+      inArea = function() return false end,
+      cargo = {
+        [1] = {
+          cargo = {
+            { guid = "CARGO-ZBD-1", dbid = 241 },
+            { guid = "CARGO-ZBD-2", dbid = 241 },
+            { guid = "CARGO-ZTD-1", dbid = 240 },
+            { guid = "CARGO-ZTD-2", dbid = 240 },
+          },
+        },
+      },
+      deleteUnitCargo = function() return true end,
+    }
+    if overrides then
+      for k, v in pairs(overrides) do unit[k] = v end
+    end
+    return unit
+  end
+
+  describe("launchFromShip", function()
+    ---@param phase string
+    ---@return table zoneStates
+    ---@return table zoneState
+    local function buildZoneStates(phase)
+      local zoneState = ZoneStateFixture({ phase = phase })
+      return { ZoneAlpha = zoneState }, zoneState
+    end
+
+    ---Create a loaded LST inside the ACV area of ZoneAlpha
+    ---@param overrides? table
+    ---@return table
+    local function buildLaunchShip(overrides)
+      local ship = buildUnit({ inArea = function() return true end, RTB = function() end })
+      for k, v in pairs(overrides or {}) do ship[k] = v end
+      return ship
+    end
+
+    it("should release ACVs once the ship's zone reaches ASSAULT_LANDING", function()
+      local ship = buildLaunchShip()
+      local amphibOps = buildAmphibOpsConfig()
+      local zoneStates, zoneState = buildZoneStates(constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING)
+      local stubRelease = stub(AcvWave, "release").returns({ count = 2, isEmpty = false, isPaused = false })
+
+      local result = AcvWave.launchFromShip(amphibOps, zoneStates, ship)
+
+      assert.is_true(result)
+      assert.stub(stubRelease).was.called_with(amphibOps, amphibOps.zones[1], zoneState, ship)
+    end)
+
+    it("should not release before the zone reaches ASSAULT_LANDING", function()
+      local zoneStates = buildZoneStates(constants.AMPHIBIOUS_PHASES.OBSTACLE_CLEARING)
+      local stubRelease = stub(AcvWave, "release")
+
+      local result = AcvWave.launchFromShip(buildAmphibOpsConfig(), zoneStates, buildLaunchShip())
+
+      assert.is_false(result)
+      assert.stub(stubRelease).was_not.called()
+    end)
+
+    it("should return false when the ship is in no zone's ACV area", function()
+      local zoneStates = buildZoneStates(constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING)
+      local stubRelease = stub(AcvWave, "release")
+
+      local result = AcvWave.launchFromShip(buildAmphibOpsConfig(), zoneStates,
+        buildLaunchShip({ inArea = function() return false end }))
+
+      assert.is_false(result)
+      assert.stub(stubRelease).was_not.called()
+    end)
+
+    local SHIP_CASES = {
+      { label = "Type 071",               overrides = { dbid = constants.PLATFORMS.TYPE_071 },                    isReleased = true },
+      { label = "Type 072III",            overrides = { dbid = constants.PLATFORMS.TYPE_072III },                 isReleased = true },
+      { label = "Type 072A",              overrides = { dbid = constants.PLATFORMS.TYPE_072A },                   isReleased = true },
+      { label = "Type 073A",              overrides = { dbid = constants.PLATFORMS.TYPE_073A },                   isReleased = true },
+      { label = "a ship named Ferry",     overrides = { name = "Ferry", dbid = 99999 },                           isReleased = true },
+      { label = "an unrecognized ship",   overrides = { name = "Destroyer", dbid = 99999 },                       isReleased = false },
+      { label = "a Type 529 minesweeper", overrides = { name = "Type 529", dbid = constants.PLATFORMS.TYPE_082 }, isReleased = false },
+      { label = "a Type 075 LHD",         overrides = { name = "Type075", dbid = constants.PLATFORMS.TYPE_075 },  isReleased = false },
+    }
+
+    for _, case in ipairs(SHIP_CASES) do
+      it("should " .. (case.isReleased and "" or "not ") .. "release ACVs from " .. case.label, function()
+        local zoneStates = buildZoneStates(constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING)
+        local stubRelease = stub(AcvWave, "release").returns({ count = 1, isEmpty = false, isPaused = false })
+
+        local result = AcvWave.launchFromShip(buildAmphibOpsConfig(), zoneStates, buildLaunchShip(case.overrides))
+
+        assert.are.equal(case.isReleased, result)
+        assert.stub(stubRelease).was.called(case.isReleased and 1 or 0)
+      end)
+    end
+
+    it("should release into the zone whose ACV area holds the ship", function()
+      local zone1 = buildZone({ name = "ZoneAlpha" })
+      local zone2 = buildZone({ name = "ZoneBravo" })
+      local amphibOps = buildAmphibOpsConfig({ zones = { zone1, zone2 } })
+      local zoneStates = {
+        ZoneAlpha = { phase = constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING },
+        ZoneBravo = { phase = constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING },
+      }
+      local ship = buildLaunchShip({ inArea = function(_, area) return area == zone2.landing.acv.area end })
+      local stubRelease = stub(AcvWave, "release").returns({ count = 1, isEmpty = false, isPaused = false })
+
+      AcvWave.launchFromShip(amphibOps, zoneStates, ship)
+
+      assert.stub(stubRelease).was.called_with(amphibOps, zone2, zoneStates.ZoneBravo, ship)
+    end)
+
+    it("should release into the first zone when several ACV areas hold the ship", function()
+      local zone1 = buildZone({ name = "ZoneAlpha" })
+      local amphibOps = buildAmphibOpsConfig({ zones = { zone1, buildZone({ name = "ZoneBravo" }) } })
+      local zoneStates = {
+        ZoneAlpha = { phase = constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING },
+        ZoneBravo = { phase = constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING },
+      }
+      local ship = buildLaunchShip()
+      local stubRelease = stub(AcvWave, "release").returns({ count = 1, isEmpty = false, isPaused = false })
+
+      AcvWave.launchFromShip(amphibOps, zoneStates, ship)
+
+      assert.stub(stubRelease).was.called_with(amphibOps, zone1, zoneStates.ZoneAlpha, ship)
+    end)
+
+    it("should return false when there are no operational zones", function()
+      local stubRelease = stub(AcvWave, "release")
+
+      local result = AcvWave.launchFromShip(buildAmphibOpsConfig({ zones = {} }), {}, buildLaunchShip())
+
+      assert.is_false(result)
+      assert.stub(stubRelease).was_not.called()
+    end)
+
+    it("should host the ship back to base and RTB when the ship is empty", function()
+      local wasRTB = false
+      local ship = buildLaunchShip({ RTB = function(_, force) wasRTB = force end })
+      local amphibOps = buildAmphibOpsConfig({ zones = { buildZone({ movement = { baseGUID = "BASE-001" } }) } })
+      local zoneStates = buildZoneStates(constants.AMPHIBIOUS_PHASES.COMPLETED)
+      stub(AcvWave, "release").returns({ count = 0, isEmpty = true, isPaused = false })
+      local stubHost = stub(GameApi, "ScenEdit_HostUnitToParent").returns(true)
+
+      local result = AcvWave.launchFromShip(amphibOps, zoneStates, ship)
+
+      assert.is_true(result)
+      assert.is_true(wasRTB)
+      assert.stub(stubHost).was.called_with({ HostedUnitNameOrID = ship.guid, SelectedBaseNameOrID = "BASE-001" })
+    end)
+
+    it("should not RTB the ship when the wave is paused", function()
+      local wasRTB = false
+      local ship = buildLaunchShip({ RTB = function() wasRTB = true end })
+      local zoneStates = buildZoneStates(constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING)
+      stub(AcvWave, "release").returns({ count = 0, isEmpty = false, isPaused = true })
+      local stubHost = stub(GameApi, "ScenEdit_HostUnitToParent")
+
+      local result = AcvWave.launchFromShip(buildAmphibOpsConfig(), zoneStates, ship)
+
+      assert.is_true(result)
+      assert.is_false(wasRTB)
+      assert.stub(stubHost).was_not.called()
+    end)
+  end)
+
+
+  describe("hasUnreleasedACV", function()
+    local ships = { { guid = "SHIP-001" } }
+
+    ---@param units table<string, table>
+    local function stubUnits(units)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid) return units[guid] end)
+    end
+
+    it("should return true when a ship in the ACV area still carries ACVs", function()
+      local zone = buildZone()
+      stubUnits({ ["SHIP-001"] = buildUnit({ inArea = function() return true end }) })
+
+      assert.is_true(AcvWave.hasUnreleasedACV(zone, ships))
+    end)
+
+    it("should return false when the ship carries no ZBD or ZTD", function()
+      local zone = buildZone()
+      local ship = buildUnit({
+        inArea = function() return true end,
+        cargo = { [1] = { cargo = { { guid = "C-1", dbid = constants.PLATFORMS.PLL05 } } } },
+      })
+      stubUnits({ ["SHIP-001"] = ship })
+
+      assert.is_false(AcvWave.hasUnreleasedACV(zone, ships))
+    end)
+
+    it("should ignore a loaded ship outside the ACV area", function()
+      local zone = buildZone()
+      stubUnits({ ["SHIP-001"] = buildUnit({ inArea = function() return false end }) })
+
+      assert.is_false(AcvWave.hasUnreleasedACV(zone, ships))
+    end)
+
+    it("should ignore a loaded ship that is not an LST or ferry", function()
+      local zone = buildZone()
+      stubUnits({ ["SHIP-001"] = buildUnit({ dbid = 1, inArea = function() return true end }) })
+
+      assert.is_false(AcvWave.hasUnreleasedACV(zone, ships))
+    end)
+
+    it("should skip a unit that no longer exists", function()
+      local zone = buildZone()
+      stubUnits({})
+
+      assert.is_false(AcvWave.hasUnreleasedACV(zone, ships))
+    end)
+  end)
+end)

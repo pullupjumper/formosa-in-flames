@@ -24,6 +24,14 @@ local ACV_TYPES = {
 
 AcvWave.ACV_TYPES = ACV_TYPES
 
+---@type table<number, boolean>
+local FERRY_OR_LST_DBIDS = {
+  [constants.PLATFORMS.TYPE_071]    = true,
+  [constants.PLATFORMS.TYPE_072III] = true,
+  [constants.PLATFORMS.TYPE_072A]   = true,
+  [constants.PLATFORMS.TYPE_073A]   = true,
+}
+
 ---@param acv SBJ__AcvState
 ---@param key string ACV type key (zbd05, ztd05)
 ---@return string[] # Launched GUIDs of the type, created empty on first use
@@ -364,6 +372,80 @@ function AcvWave.release(amphibOps, zone, zoneState, ship)
     ),
     routeACV = buildACVRouter(amphibOps, zone, zoneState),
   })
+end
+
+---@param ship CMO__Unit
+---@return boolean # True if ship is a ferry or LST
+local function isFerryOrLST(ship)
+  return FERRY_OR_LST_DBIDS[ship.dbid] == true or ship.name == constants.LANDING_SHIP_NAMES.FERRY
+end
+
+---@param zones SBJ__OperationalZoneDescriptor[]
+---@param ship CMO__Unit
+---@return SBJ__OperationalZoneDescriptor|nil # Zone descriptor, or nil if the ship is not in any zone
+local function getShipZone(zones, ship)
+  for _, zone in ipairs(zones) do
+    if ship:inArea(zone.landing.acv.area) then
+      return zone
+    end
+  end
+
+  return nil
+end
+
+---Launch amphibious combat vehicles for a ship after its zone reaches the assault landing.
+---A paused wave leaves the ship waiting at the launch line. An empty ship returns to base.
+---@param amphibOps SBJ__AmphibOpsConfig
+---@param zoneStates table<string, SBJ__ZoneState> Zone states indexed by zone name
+---@param ship CMO__Unit
+---@return boolean # True if the launch workflow was handled
+function AcvWave.launchFromShip(amphibOps, zoneStates, ship)
+  if not isFerryOrLST(ship) then
+    return false
+  end
+
+  local zone = getShipZone(amphibOps.zones, ship)
+  if not zone then
+    return false
+  end
+
+  local zoneState = zoneStates[zone.name]
+  if not zoneState or not constants.AMPHIBIOUS_LANDING_PHASES[zoneState.phase] then
+    return false
+  end
+
+  local result = AcvWave.release(amphibOps, zone, zoneState, ship)
+
+  if result and result.isEmpty then
+    local hosted = GameApi.ScenEdit_HostUnitToParent({
+      HostedUnitNameOrID = ship.guid,
+      SelectedBaseNameOrID = zone.movement.baseGUID
+    })
+
+    if not hosted then
+      return false
+    end
+
+    ship:RTB(true)
+  end
+
+  return true
+end
+
+---@param zone SBJ__OperationalZoneDescriptor
+---@param ships CMO__SideUnit[]
+---@return boolean # True if some ship in the ACV area still holds ZBD/ZTD cargo
+function AcvWave.hasUnreleasedACV(zone, ships)
+  for _, u in ipairs(ships) do
+    local ship = GameApi.ScenEdit_GetUnit(u.guid)
+    if ship and isFerryOrLST(ship) and ship:inArea(zone.landing.acv.area) then
+      if AcvWave.hasCargo(ship) then
+        return true
+      end
+    end
+  end
+
+  return false
 end
 
 return AcvWave

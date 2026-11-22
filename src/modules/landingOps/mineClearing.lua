@@ -2,9 +2,9 @@ local constants = require("src.core.constants")
 local GameApi = require("src.utils.gameApi")
 local GameUtils = require("src.utils.gameUtils")
 local LogFormat = require("src.utils.logFormat")
-local AmphibiousAssault = require("src.modules.landingOps.amphibiousAssault")
 local DebugFlow = require("src.modules.landingOps.debugFlow")
 local LaneGeometry = require("src.modules.landingOps.laneGeometry")
+local ShipMovement = require("src.modules.landingOps.shipMovement")
 local TrackedUnits = require("src.modules.landingOps.trackedUnits")
 
 local MineClearing = {}
@@ -106,7 +106,7 @@ end
 ---@param report SBJ__LogReport
 ---@return number[]|nil
 local function buildLaterals(zone, params, report)
-  local shipLaterals = AmphibiousAssault.findDeployLineLSTLaterals(zone, params.frame, params.ships)
+  local shipLaterals = ShipMovement.findDeployLineLSTLaterals(zone, params.frame, params.ships)
   if #shipLaterals == 0 then
     return nil
   end

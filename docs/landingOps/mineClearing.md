@@ -12,7 +12,7 @@
 
 1. 讀 `landing.laneCenter`（紅方）與 `landing.obstacleArea`（藍方，至少 3 點）
 2. 找本區的 Type 082（`TYPE_082`，在展開線或母艦區內），依橫向位置由左到右排序
-3. 由 [amphibiousAssault](amphibiousAssault.md) 的 `findDeployLineLSTLaterals` 取得 LST 位置，排通道橫向位置
+3. 由 [shipMovement](shipMovement.md) 的 `findDeployLineLSTLaterals` 取得 LST 位置，排通道橫向位置
 4. 呼叫 [laneGeometry](laneGeometry.md) 的 `buildLanes`，結果存入 `zoneState.lanes`
 5. 每艘 082 領一條水際通道（一艘一營一條）：設 `course = sweepCourse`、速度、主動聲納，記入 `zoneState.minesweepers[guid]`
 

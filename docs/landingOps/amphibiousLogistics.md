@@ -78,6 +78,6 @@
 ## 相關模組
 
 - [shipMovement](shipMovement.md) — 前置：艦隊移動
-- [amphibiousAssault](amphibiousAssault.md) — `launchACV` 呼叫 `removeCargo`
+- [acvWave](acvWave.md) — 放 ACV 時呼叫 `removeCargo`
 - [hovercraft](hovercraft.md) — 氣墊船走通道與卸貨
 - [系統架構](README.md)

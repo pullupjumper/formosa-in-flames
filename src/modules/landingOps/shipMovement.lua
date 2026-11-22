@@ -145,7 +145,7 @@ end
 ---@param heading number Zone heading the SAG faces
 ---@return integer positioned
 ---@return integer skipped
-function ShipMovement.teleportSagToFormation(sagUnit, holdingPoint, heading)
+local function teleportSagToFormation(sagUnit, holdingPoint, heading)
   local type052d, type054a = 0, 0
   local positioned, skipped = 0, 0
 
@@ -218,7 +218,7 @@ local function moveSag(sag, heading, amphibOps)
   end
 
   sagUnit.course = nil
-  local positioned, skipped = ShipMovement.teleportSagToFormation(sagUnit, holdingPoint, heading)
+  local positioned, skipped = teleportSagToFormation(sagUnit, holdingPoint, heading)
 
   return {
     tag = "OK",
@@ -326,6 +326,159 @@ local function buildAllShipLocations(shipRowMap, params)
 end
 
 -- ============================================================================
+-- Launch Stations
+-- ============================================================================
+
+---@type table<string, boolean>
+local NON_LST_NAMES = {
+  [constants.LANDING_SHIP_NAMES.RORO]  = true,
+  [constants.LANDING_SHIP_NAMES.BARGE] = true,
+}
+
+---@param unit CMO__Unit
+---@return boolean # True if unit is an LST (not RORO, Barge or Type 082)
+local function isLST(unit)
+  return not NON_LST_NAMES[unit.name] and unit.dbid ~= constants.PLATFORMS.TYPE_082
+end
+
+---@param amphibOps SBJ__AmphibOpsConfig
+---@param zone SBJ__OperationalZoneDescriptor
+---@param entry SBJ__LstStation
+---@param params SBJ__MoveLSTToLaunchStationParams
+---@return SBJ__LogResult # Deferred log result describing the outcome
+local function moveLSTToLaunchStation(amphibOps, zone, entry, params)
+  local unit = entry.unit
+  local alongM = entry.alongM + params.shiftM
+  local station = LaneGeometry.buildPoint(params.frame, alongM, entry.lateralM)
+
+  if DebugFlow.isFastForward(amphibOps, constants.AMPHIBIOUS_PHASES.MINE_CLEARING) then
+    DebugFlow.teleport(unit.guid, station)
+  end
+  unit.course = { station }
+  unit.manualSpeed = zone.landing.lst.speed
+  return {
+    tag = "OK",
+    fields = {
+      ship = unit.name,
+      offshoreNm = string.format("%.1f", -alongM / constants.METERS_PER_NM),
+      speed = zone.landing.lst.speed
+    }
+  }
+end
+
+---@param amphibOps SBJ__AmphibOpsConfig
+---@param descriptor SBJ__SAGDescriptor
+---@param heading number Zone heading the SAG faces
+---@return SBJ__LogResult # Deferred log result describing the outcome
+local function setCourseForSAG(amphibOps, descriptor, heading)
+  local unit = GameApi.ScenEdit_GetUnit(descriptor.groupName)
+
+  if not unit then
+    return { tag = "FAIL", fields = { sag = descriptor.groupName, reason = "sag_unit_not_found" } }
+  end
+
+  local route = descriptor.to.amphibiousVehicleStagingArea
+  local fields = { sag = descriptor.groupName, dest = "amphibious_vehicle_staging_area" }
+
+  if DebugFlow.isFastForward(amphibOps, constants.AMPHIBIOUS_PHASES.MINE_CLEARING) then
+    if not unit.group or not unit.group.unitlist then
+      return { tag = "FAIL", fields = { sag = descriptor.groupName, reason = "sag_unitlist_missing" } }
+    end
+
+    fields.positioned, fields.skipped = teleportSagToFormation(unit, route[#route], heading)
+  end
+
+  unit.course = route
+  return { tag = "OK", fields = fields }
+end
+
+---@param zone SBJ__OperationalZoneDescriptor
+---@param frame SBJ__LaneFrame
+---@param units CMO__SideUnit[]
+---@return SBJ__LstStation[]
+local function findDeployLineLSTs(zone, frame, units)
+  local entries = {}
+
+  for _, u in ipairs(units) do
+    local unit = GameApi.ScenEdit_GetUnit(u.guid)
+
+    if unit and unit.type == constants.UNIT_TYPES.SHIP and unit:inArea(zone.movement.holdingAreas.deployLine) and isLST(unit) then
+      local alongM, lateralM = LaneGeometry.projectPoint(frame, unit)
+      table.insert(entries, { unit = unit, alongM = alongM, lateralM = lateralM })
+    end
+  end
+
+  return entries
+end
+
+---Move every LST anchored in a zone to its launch station.
+---The formation keeps its shape. Shift it along the landing bearing to the middle of the offshore band.
+---@param amphibOps SBJ__AmphibOpsConfig
+---@param zone SBJ__OperationalZoneDescriptor
+---@param units CMO__SideUnit[]
+---@return boolean success True when the formation fits the band
+---@return SBJ__LogResult[] results Deferred log results in emission order
+local function moveZoneLSTsToLaunchStations(amphibOps, zone, units)
+  local center = GameUtils.findAreaLocations(constants.SIDES.RED, zone.landing.laneCenter)[1]
+  if not center then
+    return false, { { tag = "FAIL", fields = { reason = "lane_center_not_set" } } }
+  end
+
+  local frame = { origin = center, bearing = zone.heading }
+  local entries = findDeployLineLSTs(zone, frame, units)
+  if #entries == 0 then
+    return true, {}
+  end
+
+  local nearM = amphibOps.route.launchStationNearNm * constants.METERS_PER_NM
+  local farM = amphibOps.route.launchStationFarNm * constants.METERS_PER_NM
+  local seawardM, shoreM = entries[1].alongM, entries[1].alongM
+  for _, entry in ipairs(entries) do
+    seawardM = math.min(seawardM, entry.alongM)
+    shoreM = math.max(shoreM, entry.alongM)
+  end
+
+  if shoreM - seawardM > farM - nearM then
+    return false, { {
+      tag = "FAIL",
+      fields = {
+        reason = "formation_exceeds_station_band",
+        depthNm = string.format("%.2f", (shoreM - seawardM) / constants.METERS_PER_NM),
+        bandNm = amphibOps.route.launchStationFarNm - amphibOps.route.launchStationNearNm,
+      }
+    } }
+  end
+
+  local shiftM = -(nearM + farM) / 2 - (seawardM + shoreM) / 2
+  local results = {}
+  for _, entry in ipairs(entries) do
+    table.insert(results, moveLSTToLaunchStation(amphibOps, zone, entry, { frame = frame, shiftM = shiftM }))
+  end
+
+  return true, results
+end
+
+---@param amphibOps SBJ__AmphibOpsConfig
+---@param sags SBJ__SAGDescriptor[]
+---@param heading number Zone heading the SAGs face
+---@return boolean success True when no SAG failed
+---@return SBJ__LogResult[] results Deferred log results in emission order
+local function moveZoneSAGsToLaunchStations(amphibOps, sags, heading)
+  local results = {}
+
+  for _, descriptor in ipairs(sags) do
+    local result = setCourseForSAG(amphibOps, descriptor, heading)
+    table.insert(results, result)
+
+    if result.tag == "FAIL" then
+      return false, results
+    end
+  end
+
+  return true, results
+end
+
+-- ============================================================================
 -- Public API
 -- ============================================================================
 
@@ -402,6 +555,42 @@ function ShipMovement.moveToHoldingAreas(zone, calculationResult, filteredUnits,
   report.emit({ unmatched = unmatched > 0 and unmatched or nil })
 
   return not LogFormat.hasFailure(results)
+end
+
+---@param zone SBJ__OperationalZoneDescriptor
+---@param frame SBJ__LaneFrame
+---@param units CMO__SideUnit[]
+---@return number[] # Meters to the right of the landing bearing
+function ShipMovement.findDeployLineLSTLaterals(zone, frame, units)
+  local laterals = {}
+  for _, entry in ipairs(findDeployLineLSTs(zone, frame, units)) do
+    table.insert(laterals, entry.lateralM)
+  end
+  return laterals
+end
+
+---Move the LSTs to their offshore stations and the SAGs to the staging areas.
+---The LSTs on the deploy line keep their formation and move to launchStationNearNm..launchStationFarNm off the shore.
+---RORO ships, barges and Type 082s stay put.
+---@param amphibOps SBJ__AmphibOpsConfig
+---@param zone SBJ__OperationalZoneDescriptor
+---@param units CMO__SideUnit[]
+---@return boolean # True if all LST courses were set
+function ShipMovement.moveToLaunchStations(amphibOps, zone, units)
+  local report = LogFormat.report(constants.TAGS.AMPHIBIOUS_ASSAULT, "zone=" .. zone.name, "Move to launch stations")
+
+  local success, results = moveZoneLSTsToLaunchStations(amphibOps, zone, units)
+  report.addAll(results)
+
+  if success then
+    local sagResults
+    success, sagResults = moveZoneSAGsToLaunchStations(amphibOps, zone.sags, zone.heading)
+    report.addAll(sagResults)
+  end
+
+  report.emit()
+
+  return success
 end
 
 return ShipMovement

@@ -124,7 +124,7 @@ flowchart TD
 
 ## 相關模組
 
-- [amphibiousAssault](amphibiousAssault.md) — 前置：灘頭由 ACV 建立
+- [acvWave](acvWave.md) — 前置：灘頭由 ACV 建立
 - [breacher](breacher.md) — 灘際通道到 `OPEN` 的流程
 - [laneGeometry](laneGeometry.md) — lane 座標
 - [coordinator](coordinator.md) — 每 tick 的呼叫時機

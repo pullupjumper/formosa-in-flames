@@ -4,7 +4,6 @@ local LogFormat = require("src.utils.logFormat")
 local Logger = require("src.utils.logger")
 local AcvWave = require("src.modules.landingOps.acvWave")
 local AdminOffloading = require("src.modules.landingOps.adminOffloading")
-local AmphibiousAssault = require("src.modules.landingOps.amphibiousAssault")
 local AmphibiousLogistics = require("src.modules.landingOps.amphibiousLogistics")
 local AssaultBoat = require("src.modules.landingOps.assaultBoat")
 local Breacher = require("src.modules.landingOps.breacher")
@@ -17,6 +16,7 @@ local InlandAdvance = require("src.modules.landingOps.inlandAdvance")
 local MineClearing = require("src.modules.landingOps.mineClearing")
 local ObstacleClearing = require("src.modules.landingOps.obstacleClearing")
 local ShipMovement = require("src.modules.landingOps.shipMovement")
+local ZoneCount = require("src.modules.landingOps.zoneCount")
 local MissileSystem = require("src.modules.missileSystem.init")
 
 local Coordinator = {}
@@ -47,7 +47,7 @@ end
 ---@param zoneState SBJ__ZoneState
 ---@return boolean # True if no ACV, hovercraft or boat is left on the deploy line
 local function isDeployLineReleased(tickCtx, zone, zoneState)
-  return not AmphibiousAssault.hasUnreleasedACV(zone, tickCtx.filteredShips) and
+  return not AcvWave.hasUnreleasedACV(zone, tickCtx.filteredShips) and
       not Hovercraft.hasUnlaunchedHovercraft(zone, zoneState, tickCtx.filteredShips) and
       not AssaultBoat.hasPendingBoats(zoneState)
 end
@@ -93,7 +93,7 @@ end
 ---@type SBJ__PhaseStep
 local function stepWaitingAssault(tickCtx, zone, zoneState)
   local amphibOps = tickCtx.config.red.amphibOps
-  local contactCount = AmphibiousAssault.countContactsInArea(tickCtx.contacts, zone.air.transportHelicopter.zone)
+  local contactCount = ZoneCount.countContactsInArea(tickCtx.contacts, zone.air.transportHelicopter.zone)
   local elapsed = tickCtx.currentTime - (zoneState.amphibiousAssaultStartTime or tickCtx.currentTime)
   local shouldLaunch = contactCount < zone.air.contactThreshold or
       elapsed >= amphibOps.periodSec or
@@ -125,7 +125,7 @@ local function stepMineClearing(tickCtx, zone, zoneState)
   local done = AssaultBoat.pairBoats(zone, zoneState, tickCtx.filteredShips) and
       Breacher.assignSeats(amphibOps, zone, zoneState, tickCtx.filteredShips) and
       ObstacleClearing.buildCells(amphibOps, zone, zoneState) and
-      AmphibiousAssault.moveToLaunchStations(amphibOps, zone, tickCtx.filteredShips)
+      ShipMovement.moveToLaunchStations(amphibOps, zone, tickCtx.filteredShips)
 
   if done then
     zoneState.phase = constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT
@@ -154,16 +154,16 @@ end
 ---@type SBJ__PhaseStep
 local function stepAssaultLanding(tickCtx, zone, zoneState)
   local amphibOps = tickCtx.config.red.amphibOps
-  local counts = AmphibiousAssault.countUnitsInEachArea(amphibOps.zones)[zone.name]
+  local counts = ZoneCount.countLandedUnits(zone)
   local landedVehicles = 0
 
   for _, acvType in ipairs(AcvWave.ACV_TYPES) do
-    landedVehicles = landedVehicles + (counts and counts[acvType.name] or 0)
+    landedVehicles = landedVehicles + (counts[acvType.name] or 0)
   end
 
   local hasBeachhead = landedVehicles >= zone.landing.beachheadVehicles
 
-  if hasBeachhead or not AmphibiousAssault.hasUnreleasedACV(zone, tickCtx.filteredShips) then
+  if hasBeachhead or not AcvWave.hasUnreleasedACV(zone, tickCtx.filteredShips) then
     zoneState.phase = constants.AMPHIBIOUS_PHASES.WAITING_ADMIN_OFFLOADING
   end
 end

@@ -5,7 +5,8 @@ local GameApi = require("src.utils.gameApi")
 local Logger = require("src.utils.logger")
 local ShipMovement = require("src.modules.landingOps.shipMovement")
 local AmphibiousLogistics = require("src.modules.landingOps.amphibiousLogistics")
-local AmphibiousAssault = require("src.modules.landingOps.amphibiousAssault")
+local AcvWave = require("src.modules.landingOps.acvWave")
+local ZoneCount = require("src.modules.landingOps.zoneCount")
 local AdminOffloading = require("src.modules.landingOps.adminOffloading")
 local MineClearing = require("src.modules.landingOps.mineClearing")
 local AssaultBoat = require("src.modules.landingOps.assaultBoat")
@@ -210,7 +211,12 @@ describe("LandingOps Coordinator", function()
     local stubCountContactsInArea
     local stubScheduleHeliWave, stubUpdateHeliWave
     local stubMoveToLaunchStations
-    local stubCountUnitsInEachArea
+    local stubCountLandedUnits
+
+    ---@param countsByZone table<string, table<string, number>> Landed unit counts keyed by zone name
+    local function setLandedCounts(countsByZone)
+      stubCountLandedUnits.invokes(function(zone) return countsByZone[zone.name] or {} end)
+    end
     local stubUpdateAdminOffloading
     local stubTransferRemainingCargos
     local stubAddReconEntry
@@ -229,7 +235,7 @@ describe("LandingOps Coordinator", function()
     local stubHasPendingBoats
 
     before_each(function()
-      stubHasUnreleasedACV = stub(AmphibiousAssault, "hasUnreleasedACV").returns(false)
+      stubHasUnreleasedACV = stub(AcvWave, "hasUnreleasedACV").returns(false)
       stubHasUnlaunchedHovercraft = stub(Hovercraft, "hasUnlaunchedHovercraft").returns(false)
       stubHasPendingBoats = stub(AssaultBoat, "hasPendingBoats").returns(false)
       stubStartMineClearing = stub(MineClearing, "startMineClearing").returns(true)
@@ -250,11 +256,11 @@ describe("LandingOps Coordinator", function()
         .returns(buildHoldingResult({ units = {} }))
       stubTransfer = stub(AmphibiousLogistics, "transfer").returns(true)
       stubTransferTransportAircraft = stub(AmphibiousLogistics, "transferTransportAircraftCargo")
-      stubCountContactsInArea = stub(AmphibiousAssault, "countContactsInArea").returns(99)
+      stubCountContactsInArea = stub(ZoneCount, "countContactsInArea").returns(99)
       stubScheduleHeliWave = stub(HeliWave, "schedule")
       stubUpdateHeliWave = stub(HeliWave, "update")
-      stubMoveToLaunchStations = stub(AmphibiousAssault, "moveToLaunchStations").returns(true)
-      stubCountUnitsInEachArea = stub(AmphibiousAssault, "countUnitsInEachArea").returns({})
+      stubMoveToLaunchStations = stub(ShipMovement, "moveToLaunchStations").returns(true)
+      stubCountLandedUnits = stub(ZoneCount, "countLandedUnits").returns({})
       stubUpdateAdminOffloading = stub(AdminOffloading, "update").returns(false)
       stubTransferRemainingCargos = stub(AmphibiousLogistics, "transferRemainingCargos").returns(true)
       stubAddReconEntry = stub(StrikePlanner, "addReconEntry")
@@ -567,7 +573,7 @@ describe("LandingOps Coordinator", function()
       local filteredShips = buildFilteredShips()
 
       landingState.amphibOps.zoneStates.Taoyuan.phase = constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING
-      stubCountUnitsInEachArea.returns({
+      setLandedCounts({
         Taoyuan = {
           ["ZBD-05"] = 6,
           ["ZTD-05"] = 4,
@@ -637,7 +643,7 @@ describe("LandingOps Coordinator", function()
       config.red.amphibOps.zones = { buildZone({ landing = { beachheadVehicles = 5 } }) }
       local landingState = buildLandingState()
       landingState.amphibOps.zoneStates.Taoyuan.phase = constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING
-      stubCountUnitsInEachArea.returns({ Taoyuan = { ["ZBD-05"] = 3, ["ZTD-05"] = 2 } })
+      setLandedCounts({ Taoyuan = { ["ZBD-05"] = 3, ["ZTD-05"] = 2 } })
 
       Coordinator.process(config, landingState,
         { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
@@ -649,7 +655,7 @@ describe("LandingOps Coordinator", function()
       local config = buildConfig()
       local landingState = buildLandingState()
       landingState.amphibOps.zoneStates.Taoyuan.phase = constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING
-      stubCountUnitsInEachArea.returns({ Taoyuan = { ["ZBD-05"] = 6, ["ZTD-05"] = 3 } })
+      setLandedCounts({ Taoyuan = { ["ZBD-05"] = 6, ["ZTD-05"] = 3 } })
       stubHasUnreleasedACV.returns(true)
 
       Coordinator.process(config, landingState,
@@ -663,7 +669,7 @@ describe("LandingOps Coordinator", function()
       local config = buildConfig()
       local landingState = buildLandingState()
       landingState.amphibOps.zoneStates.Taoyuan.phase = constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING
-      stubCountUnitsInEachArea.returns({ Taoyuan = { ["ZBD-05"] = 2, ["ZTD-05"] = 1 } })
+      setLandedCounts({ Taoyuan = { ["ZBD-05"] = 2, ["ZTD-05"] = 1 } })
       stubHasUnreleasedACV.returns(false)
 
       Coordinator.process(config, landingState,
@@ -677,7 +683,7 @@ describe("LandingOps Coordinator", function()
       local config = buildConfig()
       local landingState = buildLandingState()
       landingState.amphibOps.zoneStates.Taoyuan.phase = constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING
-      stubCountUnitsInEachArea.returns({})
+      setLandedCounts({})
       stubHasUnreleasedACV.returns(true)
 
       Coordinator.process(config, landingState,
@@ -690,7 +696,7 @@ describe("LandingOps Coordinator", function()
       local config = buildConfig()
       local landingState = buildLandingState()
       landingState.amphibOps.zoneStates.Taoyuan.phase = constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING
-      stubCountUnitsInEachArea.returns({ Sishu = { ["ZBD-05"] = 50, ["ZTD-05"] = 50 } })
+      setLandedCounts({ Sishu = { ["ZBD-05"] = 50, ["ZTD-05"] = 50 } })
       stubHasUnreleasedACV.returns(true)
 
       Coordinator.process(config, landingState,

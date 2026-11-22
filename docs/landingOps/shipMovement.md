@@ -2,13 +2,13 @@
 
 > 原始碼：`src/modules/landingOps/shipMovement.lua`
 
-**職責**：預算各型登陸艦的等待位置，並驅動艦隊與 SAG 從集結區移動到陣位
+**職責**：預算各型登陸艦的等待位置，並驅動艦隊與 SAG 的兩段航程：集結區到等待區，再從展開線到就位帶
 
 ---
 
 ## 概述
 
-shipMovement 是登陸作戰的第一階段。登陸艦從集結區（`fleet.stagingArea`）移動到等待區（`movement.holdingAreas`：登陸母艦乘載區 `mothership`、登陸艦艇展開線 `deployLine`），每型艦占一列，形成分層編隊。
+shipMovement 管登陸艦隊的兩段航程。第一段在登陸作戰一開始：登陸艦從集結區（`fleet.stagingArea`）移動到等待區（`movement.holdingAreas`：登陸母艦乘載區 `mothership`、登陸艦艇展開線 `deployLine`），每型艦占一列，形成分層編隊。
 
 位置分兩步算：
 
@@ -16,6 +16,8 @@ shipMovement 是登陸作戰的第一階段。登陸艦從集結區（`fleet.sta
 2. 每次 `moveToHoldingAreas` 把集結區內的艦依序派到所屬列的下一個位置，並推進該列的 `locationIndex`
 
 SAG（水面行動群）護航編隊另外處理，以驅逐艦為中心、護衛艦在左右翼。
+
+第二段在反水雷完成後：展開線上的 LST 前進到離岸 `launchStationNearNm`～`launchStationFarNm` 的就位帶（中心約在泛水出發線），SAG 移到兩棲載具集結區，見 [LST 就位](#lst-就位)。
 
 ---
 
@@ -45,13 +47,35 @@ Ferry、RORO、Barge 三者在 `SHIP_ROWS` 裡有的共用同一個 DBID（Ferry
 
 ## SAG 護航編隊
 
-`moveSag` 讓 SAG 群組沿 `to.holdingArea` 航行。快轉模式（見 [debugFlow](debugFlow.md)）時改成直接瞬移並排好陣型，由 `teleportSagToFormation` 完成；[amphibiousAssault](amphibiousAssault.md) 的 SAG 就位也共用它。
+`moveSag` 讓 SAG 群組沿 `to.holdingArea` 航行。快轉模式（見 [debugFlow](debugFlow.md)）時改成直接瞬移並排好陣型，由 `teleportSagToFormation` 完成；第二段航程的 SAG 就位也共用它。
 
 | 艦型 | 位置 |
 |---|---|
 | 052D 第一艘 | 等待區終點（編隊中心） |
 | 052D 其餘 | 中心後方（`heading - 180`）1.5 nm |
 | 054A 第一艘／第二艘 | 左翼／右翼，偏離 45°、距中心 1.5 nm |
+
+---
+
+## LST 就位
+
+`moveToLaunchStations` 由 [coordinator](coordinator.md) 在 `MINE_CLEARING` 結束時呼叫：
+
+1. 以 `landing.laneCenter` 和 `zone.heading` 建座標系
+2. 找展開線上的 LST（Ship 型別、非 RORO、非 Barge、非 Type 082，見 `isLST`）
+3. 保持隊形，整體沿進場方位平移，讓隊形縱深中心落在 `launchStationNearNm ~ launchStationFarNm` 的正中
+4. 設航點與 `lst.speed`
+5. SAG 沿 `to.amphibiousVehicleStagingArea` 航行；快轉時直接瞬移並排陣型
+
+隊形縱深大於就位帶寬度時回 FAIL（`formation_exceeds_station_band`），**不改任何航線**，階段停在 `MINE_CLEARING`，下個 tick 重試。
+
+### 為什麼 082 與 RORO 不跟著走？
+
+Type 082 在反水雷階段已經 RTB，RORO 與駁船要留在展開線等 [adminOffloading](adminOffloading.md)。`isLST` 因此用名稱與 DBID 排除它們。
+
+### 為什麼先掃雷再移 LST？
+
+通道的橫向位置取自展開線上 LST 之間的空隙（`findDeployLineLSTLaterals`，由 [mineClearing](mineClearing.md) 呼叫），讓通道不穿過船體。LST 一旦前進，這個參考就變了，所以順序是先算通道、掃完、再移 LST。
 
 ---
 
@@ -75,7 +99,8 @@ Ferry、RORO、Barge 三者在 `SHIP_ROWS` 裡有的共用同一個 DBID（Ferry
 |---|---|
 | `buildHoldingPositions(zones, formation, calculationResult)` | 預算所有作戰區的等待位置 |
 | `moveToHoldingAreas(zone, calculationResult, filteredUnits, amphibOps)` | 單一作戰區的艦隊與 SAG 移動 |
-| `teleportSagToFormation(sagUnit, holdingPoint, heading)` | SAG 瞬移並排陣型（快轉專用，與 amphibiousAssault 共用） |
+| `moveToLaunchStations(amphibOps, zone, units)` | LST 與 SAG 就位；任一失敗回 `false` |
+| `findDeployLineLSTLaterals(zone, frame, units)` | 展開線 LST 的橫向位置，供 [mineClearing](mineClearing.md) 排通道 |
 
 ---
 
@@ -86,13 +111,15 @@ Ferry、RORO、Barge 三者在 `SHIP_ROWS` 裡有的共用同一個 DBID（Ferry
 | `config.red.amphibOps.formation` | `deployLineSetbackNm`、`horizontalDistanceNm`、`verticalDistanceNm`、`shipSpeed` |
 | `config.red.amphibOps.zones[].landing.laneCenter` | 編隊左右置中的基準點 |
 | `config.red.amphibOps.zones[].fleet` | `stagingArea`、`groups[]`（起點與各型艦數 `shipCounts`） |
-| `config.red.amphibOps.zones[].sags[]` | SAG 群組名稱與 `to.holdingArea` |
+| `config.red.amphibOps.zones[].sags[]` | SAG 群組名稱、`to.holdingArea`、`to.amphibiousVehicleStagingArea` |
+| `config.red.amphibOps.route.launchStationNearNm`、`launchStationFarNm` | LST 就位帶 |
+| `config.red.amphibOps.zones[].landing.lst.speed` | LST 前進到就位帶的速度 |
 
 ---
 
 ## 相關模組
 
 - [amphibiousLogistics](amphibiousLogistics.md) — 艦隊到位後的貨物裝載
-- [amphibiousAssault](amphibiousAssault.md) — 下一步：LST 前進到泛水出發線
+- [mineClearing](mineClearing.md) — 用 `findDeployLineLSTLaterals` 排通道，掃完才輪到 LST 就位
 - [debugFlow](debugFlow.md) — 快轉時改為瞬移
 - [系統架構](README.md)
