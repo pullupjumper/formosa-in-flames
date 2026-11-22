@@ -1,15 +1,17 @@
 local constants = require("src.core.constants")
 local GameApi = require("src.utils.gameApi")
-local GameUtils = require("src.utils.gameUtils")
 local LogFormat = require("src.utils.logFormat")
-local Utils = require("src.utils.utils")
+local LaneGeometry = require("src.modules.landingOps.laneGeometry")
+local RoutePlanner = require("src.modules.landingOps.routePlanner")
+local DebugFlow = require("src.modules.landingOps.debugFlow")
 
+---Park one barge and two RORO queues on three adjacent open beach lanes of each water lane, then unload the ROROs
+---onto the beach through the barge bridge. Every tick is idempotent: all progress lives in zoneState.adminOffloading.
 local AdminOffloading = {}
 
 -- ============================================================================
 -- Constants
 -- ============================================================================
-
 
 local SHIP_NAMES = {
   BARGE = "Barge",
@@ -22,283 +24,85 @@ local CARGO_TYPE_MAP = {
 }
 
 local DEFAULT_CARGO_TYPE = "Facility"
+local WINDOW_SIZE = 3
+-- Lateral gaps below this are rounding noise, so two windows this close count as a tie
+local TIE_TOLERANCE_M = 1
 
 -- ============================================================================
--- Course Calculation
+-- Geometry
 -- ============================================================================
 
----Build the course for a barge to reach the offload area.
----Project the barge position onto the LST approach bearing line with spherical geometry.
----@param zone SBJ__OperationalZoneDescriptor
----@param unit CMO__Unit
----@return CMO__Waypoint|nil # Destination waypoint, or nil on error
-local function buildCourseForBarge(zone, unit)
-  local points = GameApi.ScenEdit_GetReferencePoints({ side = constants.SIDES.RED, area = zone.landing.offloadArea })
+---Select the window of three adjacent open beach lanes whose middle lane is closest to the water lane center.
+---A tie goes to the lower index.
+---@param frame SBJ__LaneFrame
+---@param waterLane SBJ__WaterLaneEntry
+---@return SBJ__BeachLaneEntry[]|nil # Left, middle and right lane; nil when no window is all open
+local function selectWindow(frame, waterLane)
+  local beachLanes = waterLane.beachLanes
+  local _, centerLateral = LaneGeometry.projectPoint(frame, waterLane.launchPoint)
+  local best, bestGap
 
-  if not points then
-    return nil
-  end
+  for first = 1, #beachLanes - WINDOW_SIZE + 1 do
+    local isOpen = true
+    for i = first, first + WINDOW_SIZE - 1 do
+      isOpen = isOpen and beachLanes[i].stage == constants.BEACH_LANE_STAGES.OPEN
+    end
 
-  local centerPoint = Utils.calculateSphericalCenter(points)
-
-  if not centerPoint then
-    return nil
-  end
-
-  local d1 = GameApi.Tool_Range({ latitude = unit.latitude, longitude = unit.longitude }, centerPoint)
-
-  if not d1 then
-    return nil
-  end
-
-  local b1 = GameApi.Tool_Bearing({ latitude = unit.latitude, longitude = unit.longitude }, centerPoint)
-
-  if not b1 then
-    return nil
-  end
-
-  local b2 = math.abs(zone.heading - b1)
-  local d2 = d1 * math.cos(b2 * 2 * math.pi / 360)
-  local destination = GameApi.World_GetPointFromBearing({
-    latitude = unit.latitude,
-    longitude = unit.longitude,
-    distance = d2,
-    bearing = zone.heading
-  })
-
-  if not destination then
-    return nil
-  end
-
-  return destination
-end
-
----@param zone SBJ__OperationalZoneDescriptor
----@param unit CMO__Unit
----@param bargeDest CMO__Waypoint Barge's destination waypoint
----@return CMO__Waypoint[]|nil # Two-waypoint course (approach, then barge position), or nil on error
-local function buildCourseForRORO(zone, unit, bargeDest)
-  local destination = GameApi.World_GetPointFromBearing({
-    latitude = unit.latitude,
-    longitude = unit.longitude,
-    distance = zone.landing.lst.distance,
-    bearing = zone.heading
-  })
-
-  if not destination then
-    return nil
-  end
-
-  return { destination, bargeDest }
-end
-
--- ============================================================================
--- Unit Classification and Processing
--- ============================================================================
-
----@param unit CMO__Unit
----@param zone SBJ__OperationalZoneDescriptor
----@param bargeMap table<string, SBJ__BargeState> Barge registry indexed by barge GUID
----@return CMO__Waypoint|nil dest Barge destination for RORO pairing, nil when the course failed
----@return SBJ__LogResult result Deferred log result describing the outcome
-local function processBarge(unit, zone, bargeMap)
-  local destination = buildCourseForBarge(zone, unit)
-
-  if not destination then
-    return nil, {
-      tag = "SKIP",
-      fields = { ship = unit.name, guid = unit.guid, reason = "course_calculation_failed" }
-    }
-  end
-
-  unit.course = { destination }
-  unit.manualSpeed = zone.landing.lst.speed
-  bargeMap[unit.guid] = { guid = unit.guid, roros = {} }
-  return destination, {
-    tag = "OK",
-    fields = { ship = unit.name, guid = unit.guid, action = "course_set" }
-  }
-end
-
----@param roroEntry { unit: CMO__Unit, zone: SBJ__OperationalZoneDescriptor }
----@param bargeEntry SBJ__BargeEntry
----@param bargeMap table<string, SBJ__BargeState> Barge registry indexed by barge GUID
----@return SBJ__LogResult # Deferred log result describing the outcome
-local function pairROROWithBarge(roroEntry, bargeEntry, bargeMap)
-  table.insert(bargeMap[bargeEntry.unit.guid].roros, roroEntry.unit.guid)
-  local course = buildCourseForRORO(roroEntry.zone, roroEntry.unit, bargeEntry.dest)
-
-  if not course then
-    return {
-      tag = "SKIP",
-      fields = {
-        ship = roroEntry.unit.name,
-        guid = roroEntry.unit.guid,
-        barge = bargeEntry.unit.guid,
-        reason = "roro_course_failed"
-      }
-    }
-  end
-
-  roroEntry.unit.course = course
-  roroEntry.unit.manualSpeed = roroEntry.zone.landing.lst.speed
-  return {
-    tag = "OK",
-    fields = {
-      ship = roroEntry.unit.name,
-      guid = roroEntry.unit.guid,
-      barge = bargeEntry.unit.guid,
-      action = "paired"
-    }
-  }
-end
-
--- ============================================================================
--- Vehicle Offloading
--- ============================================================================
-
----@param ship CMO__Unit
----@param num number
----@return SBJ__CargoItem[] # Cargo items found
-local function findCargoItems(ship, num)
-  local cargoItems = {}
-  local count = 0
-
-  for _, item in ipairs(ship.cargo[1].cargo) do
-    table.insert(cargoItems, { guid = item.guid, dbid = item.dbid, name = item.name, type = item.Type })
-    count = count + 1
-
-    if count == num then
-      break
+    if isOpen then
+      local _, lateral = LaneGeometry.projectPoint(frame, beachLanes[first + 1].shorePoint)
+      local gap = math.abs(lateral - centerLateral)
+      if not best or gap < bestGap - TIE_TOLERANCE_M then
+        best, bestGap = first, gap
+      end
     end
   end
 
-  return cargoItems
-end
-
----@param ship CMO__Unit
----@param item SBJ__CargoItem
----@param location CMO__Location
----@param index integer
----@return SBJ__LogResult # Deferred log result describing the outcome
-local function createOffloadedVehicle(ship, item, location, index)
-  ship:deleteUnitCargo(item.guid)
-  local unitType = CARGO_TYPE_MAP[item.type] or DEFAULT_CARGO_TYPE
-
-  local vehicle = GameApi.ScenEdit_AddUnit({
-    side      = constants.SIDES.RED,
-    type      = unitType,
-    latitude  = location.latitude,
-    longitude = location.longitude,
-    dbid      = item.dbid,
-    unitname  = item.name,
-  })
-
-  if not vehicle then
-    return {
-      tag = "FAIL",
-      fields = { unit = item.name, dbid = item.dbid, index = index, reason = "add_unit_failed" }
-    }
+  if not best then
+    return nil
   end
-
-  return {
-    tag = "OK",
-    fields = { unit = item.name, type = unitType, dbid = item.dbid, index = index }
-  }
+  return { beachLanes[best], beachLanes[best + 1], beachLanes[best + 2] }
 end
 
----@param ship CMO__Unit
----@param cargoItems SBJ__CargoItem[]
----@param locations CMO__Location[]
----@return integer|nil count Vehicles offloaded, nil when a spawn failed
----@return SBJ__LogResult[] results Deferred log results in emission order
-local function createOffloadedVehicles(ship, cargoItems, locations)
-  local results = {}
-
-  for index, item in ipairs(cargoItems) do
-    local result = createOffloadedVehicle(ship, item, locations[index], index)
-    table.insert(results, result)
-
-    if result.tag == "FAIL" then
-      return nil, results
-    end
-  end
-
-  return #results, results
+---@param frame SBJ__LaneFrame
+---@param beachLane SBJ__BeachLaneEntry
+---@param offshoreM number Meters seaward of the lane center
+---@return CMO__Location
+local function buildParkPoint(frame, beachLane, offshoreM)
+  local _, lateral = LaneGeometry.projectPoint(frame, beachLane.shorePoint)
+  return LaneGeometry.buildPoint(frame, -offshoreM, lateral)
 end
 
----@param params SBJ__VehicleOffloadParams
----@return integer|nil # Number of vehicles offloaded, or nil on error
-local function offloadVehicles(params)
-  local ship = params.ship
-  if not ship or ship.IsDestroyed then return end
+---@param offloadCtx SBJ__AdminOffloadContext
+---@param beachLane SBJ__BeachLaneEntry
+---@param slot integer Queue slot, 1 = front
+---@return CMO__Location
+local function buildBerthPoint(offloadCtx, beachLane, slot)
+  local adminConfig = offloadCtx.adminConfig
+  return buildParkPoint(offloadCtx.frame, beachLane,
+    adminConfig.bargeStandoffM + (slot - 1) * adminConfig.roroQueueSpacingM)
+end
 
-  local acvLocations = GameUtils.buildLocations({
-    initialLocation = { latitude = ship.latitude, longitude = ship.longitude },
-    num = params.num,
-    bearing = params.bearing,
-    distance = params.distance,
-    firstDistance = params.firstDistance
-  })
+---Rally point past the ACV rally row, one queue spacing further inland for each vehicle already sent
+---@param offloadCtx SBJ__AdminOffloadContext
+---@param beachLane SBJ__BeachLaneEntry
+---@param sentCount integer Admin vehicles sent to the lane, this one included
+---@return CMO__Location
+local function buildAdminRallyPoint(offloadCtx, beachLane, sentCount)
+  local rallyAlongM, lateral = LaneGeometry.projectPoint(offloadCtx.frame, beachLane.rallyPoint)
+  return LaneGeometry.buildPoint(offloadCtx.frame,
+    rallyAlongM + sentCount * offloadCtx.routeConfig.queueSpacingM, lateral)
+end
 
-  local cargoItems = findCargoItems(ship, params.num)
-  local count, results = createOffloadedVehicles(ship, cargoItems, acvLocations)
-
-  local report = LogFormat.report(
-    constants.TAGS.ADMIN_OFFLOADING, "ship=" .. (ship.name or ship.guid), "Offload vehicles")
-  report.addAll(results)
-  report.emit()
-
-  return count
+---@param waterLane SBJ__WaterLaneEntry
+---@param beachLane SBJ__BeachLaneEntry
+---@param parkPoint CMO__Location
+---@return CMO__Location[]
+local function buildShipCourse(waterLane, beachLane, parkPoint)
+  return { waterLane.deployPoint, waterLane.launchPoint, waterLane.assaultPoint, beachLane.assaultPoint, parkPoint }
 end
 
 -- ============================================================================
--- Bridge and Pairing
--- ============================================================================
-
----@param bargeMap table<string, SBJ__BargeState> Barge registry indexed by barge GUID
----@param ship CMO__Unit
----@return boolean # True if the barge has no bridge or its bridge is destroyed
-local function isBridgeDestroyed(bargeMap, ship)
-  if bargeMap[ship.guid] and bargeMap[ship.guid].bridgeGUID then
-    local bridge = GameApi.ScenEdit_GetUnit(bargeMap[ship.guid].bridgeGUID)
-
-    if not bridge then
-      return true
-    end
-
-    return false
-  end
-
-  return true
-end
-
----@param bargeMap table<string, SBJ__BargeState> Barge registry indexed by barge GUID
----@param ship CMO__Unit
----@return boolean # True if barge has an active bridge GUID
-local function hasExtendedBridge(bargeMap, ship)
-  return bargeMap[ship.guid] ~= nil and bargeMap[ship.guid].bridgeGUID ~= nil
-end
-
----@param zones SBJ__OperationalZoneDescriptor[]
----@param barge CMO__Unit
----@param roro CMO__Unit
----@param pairingRangeNm number
----@return SBJ__OperationalZoneDescriptor|nil # Zone descriptor, or nil if the units are not in position
-local function getBargeROROZone(zones, barge, roro, pairingRangeNm)
-  for _, zone in ipairs(zones) do
-    local distance = GameApi.Tool_Range(roro.guid, barge.guid)
-
-    if distance and roro:inArea(zone.landing.acv.area) and barge:inArea(zone.landing.acv.area) and distance < pairingRangeNm then
-      return zone
-    end
-  end
-
-  return nil
-end
-
--- ============================================================================
--- Arrival Handling
+-- Unit Helpers
 -- ============================================================================
 
 ---@param ship CMO__Unit
@@ -308,134 +112,504 @@ local function holdInPlace(ship)
   ship.holdposition = true
 end
 
----@param amphibOps SBJ__AmphibOpsConfig
----@param barge CMO__Unit
----@param bargeState SBJ__BargeState
-local function offloadPairedROROs(amphibOps, barge, bargeState)
-  for _, guid in ipairs(bargeState.roros) do
+---@param guid string
+---@return boolean # True if the unit is missing or destroyed
+local function isLost(guid)
+  local unit = GameApi.ScenEdit_GetUnit(guid)
+  return not unit or unit.IsDestroyed == true
+end
+
+---@param ship CMO__Unit
+---@return table[] # Cargo items aboard
+local function findCargo(ship)
+  return ship.cargo and ship.cargo[1] and ship.cargo[1].cargo or {}
+end
+
+---@param ship CMO__Unit
+---@param maxCount integer
+---@return SBJ__CargoItem[]
+local function findCargoItems(ship, maxCount)
+  local cargoItems = {}
+
+  for _, item in ipairs(findCargo(ship)) do
+    if #cargoItems == maxCount then
+      break
+    end
+    table.insert(cargoItems, { guid = item.guid, dbid = item.dbid, name = item.name, type = item.Type })
+  end
+
+  return cargoItems
+end
+
+---@param ship CMO__Unit
+---@param offloadCtx SBJ__AdminOffloadContext
+---@param course CMO__Location[]
+local function setShipCourse(ship, offloadCtx, course)
+  ship.holdposition = false
+  ship.course = course
+  ship.manualSpeed = offloadCtx.zone.landing.lst.speed
+end
+
+---Replace only the last waypoint of a sailing ship. A parked ship has no course left, so it gets a new one.
+---@param ship CMO__Unit
+---@param offloadCtx SBJ__AdminOffloadContext
+---@param point CMO__Location
+local function moveFinalWaypoint(ship, offloadCtx, point)
+  local course = ship.course
+  if course and #course > 0 then
+    course[#course] = point
+    ship.course = course
+    ship.manualSpeed = offloadCtx.zone.landing.lst.speed
+    return
+  end
+
+  setShipCourse(ship, offloadCtx, { point })
+end
+
+---@param ship CMO__Unit
+---@param point CMO__Location
+---@param arrivalNm number
+---@return boolean # True if the ship is within arrivalNm of the point
+local function isNear(ship, point, arrivalNm)
+  local range = GameApi.Tool_Range(ship.guid, point)
+  return range ~= nil and range < arrivalNm
+end
+
+-- ============================================================================
+-- Group Lookup
+-- ============================================================================
+
+---@param state SBJ__AdminOffloadState
+---@param guid string
+---@return boolean # True if a group holds the barge or a berth queues the RORO
+local function isAssigned(state, guid)
+  for _, group in ipairs(state.groups) do
+    if group.bargeGuid == guid then
+      return true
+    end
+    for _, berth in ipairs(group.berths) do
+      for _, queued in ipairs(berth.queue) do
+        if queued == guid then
+          return true
+        end
+      end
+    end
+  end
+  return false
+end
+
+---@param state SBJ__AdminOffloadState
+---@return SBJ__RoroBerth|nil berth Shortest queue; ties go to the first group, then the left berth
+---@return SBJ__OffloadGroup|nil group
+local function findShortestBerth(state)
+  local bestBerth, bestGroup
+  for _, group in ipairs(state.groups) do
+    for _, berth in ipairs(group.berths) do
+      if not bestBerth or #berth.queue < #bestBerth.queue then
+        bestBerth, bestGroup = berth, group
+      end
+    end
+  end
+  return bestBerth, bestGroup
+end
+
+---@param state SBJ__AdminOffloadState
+---@param waterLaneId string
+---@return boolean
+local function hasGroup(state, waterLaneId)
+  for _, group in ipairs(state.groups) do
+    if group.waterLaneId == waterLaneId then
+      return true
+    end
+  end
+  return false
+end
+
+---@param offloadCtx SBJ__AdminOffloadContext
+---@return SBJ__WaterLaneEntry|nil waterLane First water lane without a group that has an all-open window
+---@return SBJ__BeachLaneEntry[]|nil window
+local function findFreeWindow(offloadCtx)
+  for _, waterLane in ipairs(offloadCtx.zoneState.lanes.waterLanes) do
+    if not hasGroup(offloadCtx.state, waterLane.id) then
+      local window = selectWindow(offloadCtx.frame, waterLane)
+      if window then
+        return waterLane, window
+      end
+    end
+  end
+  return nil, nil
+end
+
+---Look up a lane of this zone's own plan, so the id always exists
+---@param offloadCtx SBJ__AdminOffloadContext
+---@param beachLaneId string
+---@return SBJ__WaterLaneEntry
+---@return SBJ__BeachLaneEntry
+local function getLane(offloadCtx, beachLaneId)
+  local waterLane, beachLane = RoutePlanner.findBeachLane(offloadCtx.zoneState.lanes, beachLaneId)
+  ---@cast waterLane SBJ__WaterLaneEntry
+  ---@cast beachLane SBJ__BeachLaneEntry
+  return waterLane, beachLane
+end
+
+---Look up a group ship. The halt check at the start of the tick already proved every group ship exists
+---@param guid string
+---@return CMO__Unit
+local function getUnit(guid)
+  local unit = GameApi.ScenEdit_GetUnit(guid)
+  ---@cast unit CMO__Unit
+  return unit
+end
+
+---@param offloadCtx SBJ__AdminOffloadContext
+---@param name string SHIP_NAMES value
+---@param ships CMO__SideUnit[]
+---@return CMO__Unit[] # Ships of this name on the deploy line that no group holds yet
+local function findUnassignedShips(offloadCtx, name, ships)
+  local deployLine = offloadCtx.zone.movement.holdingAreas.deployLine
+  local found = {}
+
+  for _, sideUnit in ipairs(ships) do
+    local unit = GameApi.ScenEdit_GetUnit(sideUnit.guid)
+    if unit and unit.name == name and unit.type == constants.UNIT_TYPES.SHIP and
+        unit:inArea(deployLine) and not isAssigned(offloadCtx.state, unit.guid) then
+      table.insert(found, unit)
+    end
+  end
+
+  return found
+end
+
+-- ============================================================================
+-- Safety
+-- ============================================================================
+
+---@param group SBJ__OffloadGroup
+---@return string[] # GUIDs of the barge and every queued RORO
+local function findGroupShipGuids(group)
+  local guids = { group.bargeGuid }
+  for _, berth in ipairs(group.berths) do
+    for _, guid in ipairs(berth.queue) do
+      table.insert(guids, guid)
+    end
+  end
+  return guids
+end
+
+---@param state SBJ__AdminOffloadState
+---@return string|nil # GUID of the first lost group ship or bridge
+local function findLostGuid(state)
+  for _, group in ipairs(state.groups) do
+    for _, guid in ipairs(findGroupShipGuids(group)) do
+      if isLost(guid) then
+        return guid
+      end
+    end
+    if group.bridgeGuid and isLost(group.bridgeGuid) then
+      return group.bridgeGuid
+    end
+  end
+  return nil
+end
+
+---@param offloadCtx SBJ__AdminOffloadContext
+---@param lostGuid string
+local function abort(offloadCtx, lostGuid)
+  offloadCtx.state.halted = true
+
+  for _, group in ipairs(offloadCtx.state.groups) do
+    for _, guid in ipairs(findGroupShipGuids(group)) do
+      local ship = GameApi.ScenEdit_GetUnit(guid)
+      if ship and not ship.IsDestroyed then
+        holdInPlace(ship)
+      end
+    end
+  end
+
+  offloadCtx.report.add("WARN", { event = "halted", lost = lostGuid })
+end
+
+-- ============================================================================
+-- Group Steps
+-- ============================================================================
+
+---@param offloadCtx SBJ__AdminOffloadContext
+---@param ships CMO__SideUnit[]
+local function assignBarges(offloadCtx, ships)
+  for _, barge in ipairs(findUnassignedShips(offloadCtx, SHIP_NAMES.BARGE, ships)) do
+    local waterLane, window = findFreeWindow(offloadCtx)
+    if not waterLane or not window then
+      return
+    end
+
+    table.insert(offloadCtx.state.groups, {
+      waterLaneId = waterLane.id,
+      bargeLaneId = window[2].id,
+      bargeGuid = barge.guid,
+      berths = {
+        { beachLaneId = window[1].id, queue = {} },
+        { beachLaneId = window[3].id, queue = {} },
+      },
+      rallyCounts = { 0, 0, 0 },
+    })
+
+    local course = buildShipCourse(waterLane, window[2],
+      buildParkPoint(offloadCtx.frame, window[2], offloadCtx.adminConfig.bargeStandoffM))
+    setShipCourse(barge, offloadCtx, course)
+
+    if offloadCtx.isFastForward then
+      holdInPlace(barge)
+      DebugFlow.teleport(barge.guid, course[#course])
+    end
+
+    offloadCtx.report.add("OK",
+      { ship = barge.guid, event = "barge_assigned", waterLane = waterLane.id, beachLane = window[2].id })
+  end
+end
+
+---@param offloadCtx SBJ__AdminOffloadContext
+---@param ships CMO__SideUnit[]
+local function assignROROs(offloadCtx, ships)
+  for _, roro in ipairs(findUnassignedShips(offloadCtx, SHIP_NAMES.RORO, ships)) do
+    local berth, group = findShortestBerth(offloadCtx.state)
+    if not berth or not group then
+      return
+    end
+
+    if #findCargo(roro) > 0 then
+      local waterLane, beachLane = getLane(offloadCtx, berth.beachLaneId)
+      table.insert(berth.queue, roro.guid)
+
+      local course = buildShipCourse(waterLane, beachLane, buildBerthPoint(offloadCtx, beachLane, #berth.queue))
+      setShipCourse(roro, offloadCtx, course)
+
+      if offloadCtx.isFastForward then
+        holdInPlace(roro)
+        DebugFlow.teleport(roro.guid, course[#course])
+      end
+
+      offloadCtx.report.add("OK", {
+        ship = roro.guid, event = "roro_queued", group = group.bargeGuid, beachLane = beachLane.id, slot = #berth.queue,
+      })
+    end
+  end
+end
+
+---@param offloadCtx SBJ__AdminOffloadContext
+---@param group SBJ__OffloadGroup
+local function stepBarge(offloadCtx, group)
+  local barge = getUnit(group.bargeGuid)
+  local _, bargeLane = getLane(offloadCtx, group.bargeLaneId)
+  local adminConfig = offloadCtx.adminConfig
+
+  if not group.bargeParked then
+    if not isNear(barge, buildParkPoint(offloadCtx.frame, bargeLane, adminConfig.bargeStandoffM), adminConfig.shipArrivalNm) then
+      return
+    end
+    holdInPlace(barge)
+    group.bargeParked = true
+  end
+
+  if group.bridgeGuid then
+    return
+  end
+
+  local bridgePoint = buildParkPoint(offloadCtx.frame, bargeLane, adminConfig.bridgeStandoffM)
+  local bridge = GameApi.ScenEdit_AddUnit({
+    side = constants.SIDES.RED,
+    type = constants.UNIT_TYPES.FACILITY,
+    latitude = bridgePoint.latitude,
+    longitude = bridgePoint.longitude,
+    dbid = constants.PLATFORMS.BRIDGE,
+    unitname = "bridge",
+  })
+
+  if not bridge then
+    offloadCtx.report.add("FAIL", { ship = group.bargeGuid, reason = "add_bridge_failed" })
+    return
+  end
+
+  group.bridgeGuid = bridge.guid
+  offloadCtx.report.add("OK", { ship = group.bargeGuid, event = "bridge_built", bridge = bridge.guid })
+end
+
+---Hold each queued RORO that reached its slot. The front one also stamps the berth as parked.
+---Arrival is read from the range alone: a fast-forwarded RORO is already held when it lands on its slot.
+---@param offloadCtx SBJ__AdminOffloadContext
+---@param berth SBJ__RoroBerth
+local function holdArrivedROROs(offloadCtx, berth)
+  local _, beachLane = getLane(offloadCtx, berth.beachLaneId)
+
+  for slot, guid in ipairs(berth.queue) do
     local roro = GameApi.ScenEdit_GetUnit(guid)
-
-    if roro then
-      local zone = getBargeROROZone(amphibOps.zones, barge, roro, amphibOps.adminOffloading.bargeRoroPairingRangeNm)
-
-      if zone then
-        offloadVehicles({
-          ship = roro,
-          num = amphibOps.adminOffloading.roroBatchSize,
-          bearing = zone.heading,
-          distance = amphibOps.formation.acvSpacingNm,
-          firstDistance = 1
-        })
+    if roro and isNear(roro, buildBerthPoint(offloadCtx, beachLane, slot), offloadCtx.adminConfig.shipArrivalNm) then
+      holdInPlace(roro)
+      if slot == 1 then
+        berth.parkedAt = berth.parkedAt or offloadCtx.currentTime
       end
     end
   end
 end
 
----@param amphibOps SBJ__AmphibOpsConfig
----@param bargeMap table<string, SBJ__BargeState> Barge registry indexed by barge GUID
----@param ship CMO__Unit
----@return boolean # True if the offload workflow was handled
-local function handleBargeArrival(amphibOps, bargeMap, ship)
-  if not bargeMap[ship.guid] then
-    return false
+---Send the empty front RORO home and move every RORO behind it up one slot
+---@param offloadCtx SBJ__AdminOffloadContext
+---@param berth SBJ__RoroBerth
+local function recallFrontRORO(offloadCtx, berth)
+  local _, beachLane = getLane(offloadCtx, berth.beachLaneId)
+  local emptyGuid = table.remove(berth.queue, 1)
+  local roro = getUnit(emptyGuid)
+  roro.holdposition = false
+  roro.manualSpeed = offloadCtx.zone.landing.lst.speed
+  roro:RTB(true)
+  berth.parkedAt = nil
+  offloadCtx.report.add("OK", { ship = emptyGuid, event = "roro_recalled", beachLane = berth.beachLaneId })
+
+  for slot, guid in ipairs(berth.queue) do
+    moveFinalWaypoint(getUnit(guid), offloadCtx, buildBerthPoint(offloadCtx, beachLane, slot))
   end
+end
 
-  if not hasExtendedBridge(bargeMap, ship) then
-    holdInPlace(ship)
+---@param group SBJ__OffloadGroup
+---@return string[] # Beach lane ids in rally order: left berth lane, barge lane, right berth lane
+local function findGroupLaneIds(group)
+  return { group.berths[1].beachLaneId, group.bargeLaneId, group.berths[2].beachLaneId }
+end
 
-    local bridge = GameApi.ScenEdit_AddUnit({
+---Offload the next vehicles of one RORO. Vehicles of both berths spawn past the land minefield on the barge lane,
+---because the bridge spans the obstacle belt, then drive to rally rows spread round-robin over the group lanes.
+---@param offloadCtx SBJ__AdminOffloadContext
+---@param roro CMO__Unit
+---@param group SBJ__OffloadGroup
+local function offloadBatch(offloadCtx, roro, group)
+  local laneIds = findGroupLaneIds(group)
+  local _, bargeLane = getLane(offloadCtx, group.bargeLaneId)
+
+  for _, item in ipairs(findCargoItems(roro, offloadCtx.adminConfig.roroBatchSize)) do
+    local sentTotal = group.rallyCounts[1] + group.rallyCounts[2] + group.rallyCounts[3]
+    local laneIndex = sentTotal % #laneIds + 1
+    local _, rallyLane = getLane(offloadCtx, laneIds[laneIndex])
+    local unitType = CARGO_TYPE_MAP[item.type] or DEFAULT_CARGO_TYPE
+    local vehicle = GameApi.ScenEdit_AddUnit({
       side = constants.SIDES.RED,
-      type = constants.UNIT_TYPES.FACILITY,
-      latitude = ship.latitude,
-      longitude = ship.longitude,
-      dbid = constants.PLATFORMS.BRIDGE,
-      unitname = "bridge",
+      type = unitType,
+      latitude = bargeLane.exitPoint.latitude,
+      longitude = bargeLane.exitPoint.longitude,
+      dbid = item.dbid,
+      unitname = item.name,
     })
 
-    if not bridge then
-      return false
+    if not vehicle then
+      offloadCtx.report.add("FAIL", { unit = item.name, dbid = item.dbid, ship = roro.guid, reason = "add_unit_failed" })
+      return
     end
 
-    bargeMap[ship.guid].bridgeGUID = bridge.guid
+    roro:deleteUnitCargo(item.guid)
+    group.rallyCounts[laneIndex] = group.rallyCounts[laneIndex] + 1
+    vehicle.course = { rallyLane.exitPoint, buildAdminRallyPoint(offloadCtx, rallyLane, group.rallyCounts[laneIndex]) }
+    offloadCtx.report.add("OK",
+      { unit = item.name, type = unitType, ship = roro.guid, beachLane = rallyLane.id, sent = sentTotal + 1 })
+  end
+end
+
+---@param berth SBJ__RoroBerth
+---@return boolean # True if the front RORO is parked and still carries cargo
+local function isReadyToOffload(berth)
+  return berth.parkedAt ~= nil and #findCargo(getUnit(berth.queue[1])) > 0
+end
+
+---@param group SBJ__OffloadGroup
+---@return integer|nil # Berth whose front RORO has waited longest; a tie goes to berth 1; nil when none is ready
+local function selectBerth(group)
+  local best
+  for i, berth in ipairs(group.berths) do
+    if isReadyToOffload(berth) and (not best or berth.parkedAt < group.berths[best].parkedAt) then
+      best = i
+    end
+  end
+  return best
+end
+
+---The barge deck passes one vehicle width, so one RORO offloads at a time and keeps the deck until its cargo is empty.
+---@param offloadCtx SBJ__AdminOffloadContext
+---@param group SBJ__OffloadGroup
+local function stepGroupBerths(offloadCtx, group)
+  for _, berth in ipairs(group.berths) do
+    holdArrivedROROs(offloadCtx, berth)
   end
 
-  if not isBridgeDestroyed(bargeMap, ship) then
-    offloadPairedROROs(amphibOps, ship, bargeMap[ship.guid])
+  for i, berth in ipairs(group.berths) do
+    if berth.queue[1] and #findCargo(getUnit(berth.queue[1])) == 0 then
+      recallFrontRORO(offloadCtx, berth)
+      if group.activeBerth == i then
+        group.activeBerth = nil
+      end
+    end
   end
 
-  return true
+  if not (group.bargeParked and group.bridgeGuid) then
+    return
+  end
+
+  group.activeBerth = group.activeBerth or selectBerth(group)
+  if group.activeBerth then
+    offloadBatch(offloadCtx, getUnit(group.berths[group.activeBerth].queue[1]), group)
+  end
 end
 
 -- ============================================================================
 -- Public API
 -- ============================================================================
 
----Start admin offloading in a single zone.
----Direct barges to the offload areas and RORO ships to follow. This creates the logistics chain RORO -> Barge -> Beach.
----@param zone SBJ__OperationalZoneDescriptor
----@param bargeMap table<string, SBJ__BargeState> Barge registry indexed by barge GUID
----@param filteredUnits CMO__SideUnit[]
----@return boolean # Always true
-function AdminOffloading.startAdminOffloading(zone, bargeMap, filteredUnits)
-  ---@type { unit: CMO__Unit, zone: SBJ__OperationalZoneDescriptor }[]
-  local roros = {}
-  ---@type { unit: CMO__Unit, zone: SBJ__OperationalZoneDescriptor, dest: CMO__Waypoint }[]
-  local bargeEntries = {}
-  local report = LogFormat.report(constants.TAGS.ADMIN_OFFLOADING, "zone=" .. zone.name, "Admin offloading")
-
-  for _, sideUnit in ipairs(filteredUnits) do
-    local unit = GameApi.ScenEdit_GetUnit(sideUnit.guid)
-
-    if unit then
-      if unit.name == SHIP_NAMES.BARGE and
-          unit.type == constants.UNIT_TYPES.SHIP and
-          unit:inArea(zone.movement.holdingAreas.deployLine) then
-        local dest, result = processBarge(unit, zone, bargeMap)
-        report.add(result.tag, result.fields)
-
-        if dest then
-          table.insert(bargeEntries, { unit = unit, zone = zone, dest = dest })
-        end
-      end
-
-      if unit.name == SHIP_NAMES.RORO and
-          unit.type == constants.UNIT_TYPES.SHIP and
-          unit:inArea(zone.movement.holdingAreas.deployLine) then
-        table.insert(roros, { unit = unit, zone = zone })
-      end
-    end
-  end
-
-  for _, roro in ipairs(roros) do
-    for _, barge in ipairs(bargeEntries) do
-      if barge.unit:inArea(roro.zone.movement.holdingAreas.deployLine) then
-        local result = pairROROWithBarge(roro, barge, bargeMap)
-        report.add(result.tag, result.fields)
-      end
-    end
-  end
-
-  report.emit()
-  return true
-end
-
----Handle a barge or RORO reaching its offload position.
----A barge stops and extends a bridge once, then offloads its paired ROROs while the bridge stands.
----A RORO stops in place. A barge missing from the registry is not handled.
+---Run one tick of administrative offloading in a zone, in this order: halt check, barge groups, RORO queues,
+---then for each group the barge parking and bridge, the berth recall and shift, and the offload from the one active berth.
+---Any lost group ship or bridge halts the zone for good and holds every remaining group ship in place.
 ---@param amphibOps SBJ__AmphibOpsConfig
----@param bargeMap table<string, SBJ__BargeState> Barge registry indexed by barge GUID
----@param ship CMO__Unit
----@return boolean # True if the offload workflow was handled
-function AdminOffloading.handleShipArrival(amphibOps, bargeMap, ship)
-  if ship.name == SHIP_NAMES.BARGE then
-    return handleBargeArrival(amphibOps, bargeMap, ship)
+---@param zone SBJ__OperationalZoneDescriptor
+---@param zoneState SBJ__ZoneState
+---@param params SBJ__AdminOffloadUpdateParams
+---@return boolean # True once the zone is halted, so the caller completes the phase
+function AdminOffloading.update(amphibOps, zone, zoneState, params)
+  if not zoneState.lanes then
+    return false
   end
 
-  if ship.name == SHIP_NAMES.RORO then
-    holdInPlace(ship)
+  ---@type SBJ__AdminOffloadState
+  local state = zoneState.adminOffloading or { groups = {} }
+  zoneState.adminOffloading = state
+  if state.halted then
+    return true
   end
 
-  return true
+  ---@type SBJ__AdminOffloadContext
+  local offloadCtx = {
+    adminConfig = amphibOps.adminOffloading,
+    routeConfig = amphibOps.route,
+    zone = zone,
+    zoneState = zoneState,
+    state = state,
+    currentTime = params.currentTime,
+    isFastForward = DebugFlow.isFastForward(amphibOps, constants.AMPHIBIOUS_PHASES.WAITING_ADMIN_OFFLOADING),
+    frame = LaneGeometry.buildFrame(zoneState.lanes),
+    report = LogFormat.report(constants.TAGS.ADMIN_OFFLOADING, "zone=" .. zone.name, "Admin offloading"),
+  }
+
+  local lostGuid = findLostGuid(state)
+  if lostGuid then
+    abort(offloadCtx, lostGuid)
+    offloadCtx.report.emit()
+    return true
+  end
+
+  assignBarges(offloadCtx, params.ships)
+  assignROROs(offloadCtx, params.ships)
+
+  for _, group in ipairs(state.groups) do
+    stepBarge(offloadCtx, group)
+    stepGroupBerths(offloadCtx, group)
+  end
+
+  offloadCtx.report.emit()
+  return false
 end
 
 return AdminOffloading

@@ -102,7 +102,7 @@ describe("LandingOps", function()
     it("should forward landing state, contacts, time and ships to coordinator", function()
       local stubProcess = stub(Coordinator, "process")
       local config = buildConfig({})
-      local saveData = buildSaveData({ barges = { ["BARGE-001"] = { roros = {} } } })
+      local saveData = buildSaveData({})
       local contacts = { buildContact() }
       local filteredShips = { { guid = "SHIP-001" } }
       stub(GameApi, "ScenEdit_GetContacts").returns(contacts)

@@ -52,8 +52,8 @@ flowchart TD
 | `MINE_CLEARING` | `updateMineClearing` 回報 082 全部完成 | `AssaultBoat.pairBoats` + `Breacher.assignSeats` + `ObstacleClearing.buildCells` + `AmphibiousAssault.moveToLaunchStations` + `HeliWave.schedule`（估第一波放飛時間） |
 | `BOAT_ASSAULT` | 第一艘衝鋒舟登岸（`findLandedLaneIdSet` 非空） | — |
 | `OBSTACLE_CLEARING` | 第一條灘際通道破好（`ObstacleClearing.hasClearedLane`） | — |
-| `ASSAULT_LANDING` | `air.attackHelicopter.zone` 內 ZBD-05 + ZTD-05 ≥ `landing.beachheadVehicles` | — |
-| `WAITING_ADMIN_OFFLOADING` | 泛水出發線清空：沒有沒放的兩棲車、氣墊船、衝鋒舟（絕對安全條件 TODO） | `AdminOffloading.startAdminOffloading` |
+| `ASSAULT_LANDING` | `air.attackHelicopter.zone` 內 ZBD-05 + ZTD-05 ≥ `landing.beachheadVehicles`，或泛水出發線內已沒有船載著 ACV（船被擊沉或車被打掉時不會卡住） | — |
+| `WAITING_ADMIN_OFFLOADING` | 泛水出發線清空：沒有沒放的兩棲車、氣墊船、衝鋒舟 | 每 tick `AdminOffloading.update`；它回報停擺（任一組船或浮橋損失）才轉 `COMPLETED` |
 
 `HeliWave.update` 每區每 tick 執行（計畫建立後），不隨階段結束而停，見 [heliWave](heliWave.md)。
 

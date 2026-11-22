@@ -143,6 +143,8 @@ local function stepObstacleClearing(_, _, zoneState)
   end
 end
 
+---The beachhead holds once enough ACVs are ashore, or once no ship still carries one: sunk ships and lost ACVs
+---can leave the zone short of beachheadVehicles for good
 ---@type SBJ__PhaseStep
 local function stepAssaultLanding(tickCtx, zone, zoneState)
   local amphibOps = tickCtx.config.red.amphibOps
@@ -155,7 +157,7 @@ local function stepAssaultLanding(tickCtx, zone, zoneState)
 
   local hasBeachhead = landedVehicles >= zone.landing.beachheadVehicles
 
-  if hasBeachhead then
+  if hasBeachhead or not AmphibiousAssault.hasUnreleasedACV(zone, tickCtx.filteredShips) then
     zoneState.phase = constants.AMPHIBIOUS_PHASES.WAITING_ADMIN_OFFLOADING
   end
 end
@@ -166,9 +168,11 @@ local function stepWaitingAdminOffloading(tickCtx, zone, zoneState)
     return
   end
 
-  local done = AdminOffloading.startAdminOffloading(zone, tickCtx.landingState.amphibOps.barges, tickCtx.filteredShips)
+  local isHalted = AdminOffloading.update(tickCtx.config.red.amphibOps, zone, zoneState, {
+    ships = tickCtx.filteredShips, currentTime = tickCtx.currentTime
+  })
 
-  if done then
+  if isHalted then
     zoneState.phase = constants.AMPHIBIOUS_PHASES.COMPLETED
   end
 end

@@ -3,7 +3,6 @@ local PersistentState = require("src.core.persistentState")
 local GameApi = require("src.utils.gameApi")
 local LogFormat = require("src.utils.logFormat")
 local Logger = require("src.utils.logger")
-local AdminOffloading = require("src.modules.landingOps.adminOffloading")
 local AmphibiousAssault = require("src.modules.landingOps.amphibiousAssault")
 local Coordinator = require("src.modules.landingOps.coordinator")
 local DirectFirePrep = require("src.modules.landingOps.directFirePrep")
@@ -63,16 +62,6 @@ end
 function LandingOps.launchACV(config, saveData, ship)
   return AmphibiousAssault.launchACV(
     config.red.amphibOps, PersistentState.landingOps(saveData).amphibOps.zoneStates, ship)
-end
-
----Offload vehicles in the workflow for barge and RORO event units
----@param config SBJ__Config
----@param saveData SBJ__SaveData
----@param ship CMO__Unit
----@return boolean # True if the offload workflow was handled
-function LandingOps.offloadVehicles(config, saveData, ship)
-  return AdminOffloading.handleShipArrival(
-    config.red.amphibOps, PersistentState.landingOps(saveData).amphibOps.barges, ship)
 end
 
 ---Attack airlanding zone contacts with SAG surface fire support

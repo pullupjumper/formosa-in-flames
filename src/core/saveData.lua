@@ -93,7 +93,6 @@ saveData.red.amphibOps.zoneStates = {
   Penghu  = { phase = constants.AMPHIBIOUS_PHASES.MOVING },
 }
 saveData.red.amphibOps.calculationResult = {}
-saveData.red.amphibOps.barges = {}
 
 
 -- ============================================================================

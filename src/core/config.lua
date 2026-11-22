@@ -1597,8 +1597,11 @@ config.red.amphibOps.debug = {
 }
 config.red.amphibOps.periodSec = 5 * 60
 config.red.amphibOps.adminOffloading = {
-  roroBatchSize = 20,          -- RORO 每次最多卸下的車輛數
-  bargeRoroPairingRangeNm = 1, -- 駁船與 RORO 距離小於此值才算同一組
+  roroBatchSize = 20,      -- RORO 每次最多卸下的車輛數
+  bargeStandoffM = 500,    -- 駁船停在灘際通道離岸這麼遠（公尺），也是 RORO 第 1 個泊位
+  bridgeStandoffM = 250,   -- 浮橋架在駁船所在通道離岸這麼遠（公尺）
+  roroQueueSpacingM = 300, -- 同一個 RORO 泊位的排隊間距（公尺）
+  shipArrivalNm = 0.15,    -- 船與停泊點距離小於此值才算到達（海浬）
 }
 config.red.amphibOps.fireSupport = {
   srbmHoldAmmoPct = 50,    -- SRBM 總彈量 % 低於此值時，偵察驅動的 SRBM 打擊暫停，直到所有區抵達集結水域
@@ -2045,7 +2048,6 @@ config.red.amphibOps.zones = {
       obstacleArea = constants.AREAS.OBSTACLE_TAOYUAN,
       landMinefieldArea = constants.AREAS.LAND_MINEFIELD_TAOYUAN,
       minefield = { area = constants.AREAS.MINEFIELD_TAOYUAN, number = 500, delay = 0 }, -- 藍方近海雷區；delay 為 CMO 布設延遲
-      offloadArea = constants.AREAS.OFFLOAD_AREA_TAOYUAN,
       sweeper = {
         missionName = "MINECLEARING/TOA/1/1",
         settings = {},
@@ -2206,7 +2208,6 @@ config.red.amphibOps.zones = {
       obstacleArea = constants.AREAS.OBSTACLE_SISHU,
       landMinefieldArea = constants.AREAS.LAND_MINEFIELD_SISHU,
       minefield = { area = constants.AREAS.MINEFIELD_SISHU, number = 500, delay = 0 }, -- 藍方近海雷區；delay 為 CMO 布設延遲
-      offloadArea = constants.AREAS.OFFLOAD_AREA_SISHU,
       sweeper = {
         missionName = "MINECLEARING/SISHU/1/1",
         settings = {},
@@ -2359,7 +2360,6 @@ config.red.amphibOps.zones = {
       obstacleArea = constants.AREAS.OBSTACLE_PENGHU,
       landMinefieldArea = constants.AREAS.LAND_MINEFIELD_PENGHU,
       minefield = { area = constants.AREAS.MINEFIELD_PENGHU, number = 100, delay = 0 }, -- 藍方近海雷區；delay 為 CMO 布設延遲
-      offloadArea = constants.AREAS.OFFLOAD_AREA_PENGHU,
       sweeper = {
         missionName = "MINECLEARING/PENGHU/1/1",
         settings = {},

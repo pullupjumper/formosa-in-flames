@@ -92,7 +92,7 @@ MOVING → WAITING_ARRIVAL → WAITING_ASSAULT → MINE_CLEARING → BOAT_ASSAUL
 | `MINE_CLEARING` | 082 開通道 | 082 全部走完 → 配對衝鋒舟、LST 往前、排直升機 | [mineClearing](mineClearing.md) |
 | `BOAT_ASSAULT` | 放衝鋒舟 | 任一艘衝鋒舟到岸 | [assaultBoat](assaultBoat.md) |
 | `OBSTACLE_CLEARING` | 每條通道各自破障 | 任一條通道破好 | [obstacleClearing](obstacleClearing.md) |
-| `ASSAULT_LANDING` | 破障車、兩棲車、氣墊船上岸 | 區內 ZBD-05 + ZTD-05 ≥ `beachheadVehicles` | [acvWave](acvWave.md)、[breacher](breacher.md) |
+| `ASSAULT_LANDING` | 破障車、兩棲車、氣墊船上岸 | 區內 ZBD-05 + ZTD-05 ≥ `beachheadVehicles`，或已沒有船載著 ACV | [acvWave](acvWave.md)、[breacher](breacher.md) |
 | `WAITING_ADMIN_OFFLOADING` | 等泛水出發線清空 | 行政下卸開始 | [adminOffloading](adminOffloading.md) |
 
 換階段只看條件，不等每一艘。有幾件事不屬於單一階段：

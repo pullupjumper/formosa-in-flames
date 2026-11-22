@@ -1,989 +1,922 @@
----@diagnostic disable: need-check-nil, assign-type-mismatch, cast-local-type, param-type-mismatch, inject-field
+---@diagnostic disable: need-check-nil, assign-type-mismatch, cast-local-type, param-type-mismatch, inject-field, missing-fields
 -- LandingOps AdminOffloading Unit Tests
 local AdminOffloading = require("src.modules.landingOps.adminOffloading")
+local LaneGeometry = require("src.modules.landingOps.laneGeometry")
 local GameApi = require("src.utils.gameApi")
 local Logger = require("src.utils.logger")
+local Utils = require("src.utils.utils")
+local constants = require("src.core.constants")
 local autoRevert = require("spec.support.autoRevert")
 
 describe("AdminOffloading", function()
   autoRevert(before_each, after_each)
 
-  ---@type luassert.spy
-  local logStub
-  ---@type luassert.spy
-  local errorStub
+  local STAGES = constants.BEACH_LANE_STAGES
+  local ORIGIN = { latitude = 25.0, longitude = 121.0 }
+  local BEARING = 150
+  local frame = { origin = ORIGIN, bearing = BEARING }
+  local ARRIVAL_NM = 0.15
+  local LST_SPEED = 8
 
-  before_each(function()
-    logStub = stub(Logger, "log")
-    stub(Logger, "warn")
-    errorStub = stub(Logger, "error")
-  end)
+  ---@type table<string, table>
+  local units
+  local addUnitStub
+  local addedUnits
+  local clock
 
-  ---Create an operational zone descriptor
-  ---@param overrides? table
+  ---@param beachLaneOffsetsM number[]
   ---@return table
-  local function buildZone(overrides)
-    local zone = {
-      name = "ZoneAlpha",
-      heading = 270,
-      movement = {
-        holdingAreas = {
-          deployLine = { "RP-LST-1", "RP-LST-2" },
-        },
-      },
-      landing = {
-        offloadArea = { "RP-OFF-1", "RP-OFF-2", "RP-OFF-3", "RP-OFF-4" },
-        lst = {
-          speed = 10,
-          distance = 5,
-        },
-        acv = {
-          area = { "RP-ACV-1", "RP-ACV-2" },
-          destination = { { latitude = 25.0, longitude = 121.0 } },
-        },
-      },
+  local function buildRouteConfig(beachLaneOffsetsM)
+    return {
+      deployLineNm = 12, launchLineNm = 3, assaultLineNm = 2,
+      waterLaneSpacingM = 750, beachLaneOffsetsM = beachLaneOffsetsM or { -180, -60, 60, 180 }, shoreStandoffM = 100,
+      columnSpacingM = 100, queueDepth = 5, queueSpacingM = 50, laneTieNm = 0.5, laneTieM = 100, arrivalNm = 0.1,
     }
-    if overrides then
-      for k, v in pairs(overrides) do
-        if type(zone[k]) == "table" and (k == "movement" or k == "air" or k == "landing" or k == "fleet") then
-          for groupKey, groupValue in pairs(v) do zone[k][groupKey] = groupValue end
-        else
-          zone[k] = v
-        end
+  end
+
+  ---@param waterLaneCount integer
+  ---@param beachLaneOffsetsM? number[]
+  ---@return table
+  local function buildClosedAmphibOps(waterLaneCount, beachLaneOffsetsM)
+    local routeConfig = buildRouteConfig(beachLaneOffsetsM)
+    return {
+      route = routeConfig,
+      adminOffloading = {
+        roroBatchSize = 20, bargeStandoffM = 500, bridgeStandoffM = 250, roroQueueSpacingM = 300,
+        shipArrivalNm = ARRIVAL_NM,
+      },
+      lanes = LaneGeometry.buildLanes({
+        origin = ORIGIN, bearing = BEARING, count = waterLaneCount,
+        inlandDepthM = 400, exitDepthM = 700, rallyDepthM = 1700,
+        areaMarginM = 60, routeConfig = routeConfig,
+      }),
+    }
+  end
+
+  local zone = {
+    name = "Sishu",
+    movement = { holdingAreas = { deployLine = { "RP-LST" } } },
+    landing = { lst = { speed = LST_SPEED } },
+  }
+
+  ---@param amphibOps table
+  ---@return table
+  local function buildZoneState(amphibOps)
+    return { lanes = amphibOps.lanes }
+  end
+
+  ---@param amphibOps table
+  ---@param waterLaneIndex integer
+  ---@param beachLaneIndex integer
+  ---@return table
+  local function beachLane(amphibOps, waterLaneIndex, beachLaneIndex)
+    return amphibOps.lanes.waterLanes[waterLaneIndex].beachLanes[beachLaneIndex]
+  end
+
+  ---@param amphibOps table
+  ---@param stages string[]|nil Stage per beach lane of every water lane; nil opens every lane
+  local function openLanes(amphibOps, stages)
+    for _, waterLane in ipairs(amphibOps.lanes.waterLanes) do
+      for j, lane in ipairs(waterLane.beachLanes) do
+        lane.stage = stages and stages[j] or STAGES.OPEN
       end
     end
-    return zone
   end
 
-  ---Create an amphibOpsConfig
-  ---@param overrides? table
+  ---@param waterLaneCount integer
+  ---@param beachLaneOffsetsM? number[]
+  ---@return table # Amphib ops config with every beach lane open
+  local function buildAmphibOps(waterLaneCount, beachLaneOffsetsM)
+    local amphibOps = buildClosedAmphibOps(waterLaneCount, beachLaneOffsetsM)
+    openLanes(amphibOps)
+    return amphibOps
+  end
+
+  ---@param point table
+  ---@return number alongM
+  ---@return number lateralM
+  local function project(point)
+    return LaneGeometry.projectPoint(frame, point)
+  end
+
+  ---@param guid string
+  ---@param name string
+  ---@param cargoCount integer
   ---@return table
-  local function buildAmphibOpsConfig(overrides)
-    local config = {
-      zones = { buildZone() },
-      adminOffloading = { roroBatchSize = 20, bargeRoroPairingRangeNm = 1 },
-      formation = { acvSpacingNm = 0.5 },
-    }
-    if overrides then
-      for k, v in pairs(overrides) do config[k] = v end
+  local function addShip(guid, name, cargoCount)
+    local cargo = {}
+    for i = 1, cargoCount do
+      table.insert(cargo, { guid = guid .. "-C" .. i, dbid = 3000 + i, name = "Veh-" .. guid .. "-" .. i, Type = 1 })
     end
-    return config
-  end
-
-  ---Create a ship unit with sensible defaults
-  ---@param overrides? table
-  ---@return table
-  local function buildUnit(overrides)
+    local pos = LaneGeometry.buildPoint(frame, -22000, 0)
     local unit = {
-      guid = "SHIP-001",
-      name = "TestShip",
-      type = "Ship",
-      latitude = 25.0,
-      longitude = 121.0,
-      course = {},
-      manualSpeed = 0,
-      IsDestroyed = false,
-      inArea = function() return false end,
-      cargo = {
-        [1] = {
-          cargo = {},
-        },
-      },
-      deleteUnitCargo = function() return true end,
+      guid = guid, name = name, type = "Ship", latitude = pos.latitude, longitude = pos.longitude,
+      course = {}, manualSpeed = 10, holdposition = false, IsDestroyed = false,
+      inDeployLine = true,
+      cargo = { [1] = { cargo = cargo } },
+      rtbCount = 0,
     }
-    if overrides then
-      for k, v in pairs(overrides) do unit[k] = v end
+    unit.inArea = function(self) return self.inDeployLine end
+    unit.deleteUnitCargo = function(self, cargoGuid)
+      for i, item in ipairs(self.cargo[1].cargo) do
+        if item.guid == cargoGuid then table.remove(self.cargo[1].cargo, i) end
+      end
     end
+    unit.RTB = function(self) self.rtbCount = self.rtbCount + 1 end
+    units[guid] = unit
     return unit
   end
 
-  ---Create a cargo item for offloading
-  ---@param overrides? table
-  ---@return table
-  local function buildCargoItem(overrides)
-    local item = {
-      guid = "CARGO-001",
-      dbid = 3001,
-      name = "Vehicle-1",
-      Type = 1,
-    }
-    if overrides then
-      for k, v in pairs(overrides) do item[k] = v end
-    end
-    return item
+  ---@param unit table
+  ---@param point table
+  local function placeAt(unit, point)
+    unit.latitude, unit.longitude = point.latitude, point.longitude
   end
 
-  ---Create a side unit entry (as returned in filteredUnits)
-  ---@param overrides? table
-  ---@return table
-  local function buildSideUnit(overrides)
-    local su = {
-      guid = "SHIP-001",
-    }
-    if overrides then
-      for k, v in pairs(overrides) do su[k] = v end
-    end
-    return su
+  ---@return table[]
+  local function buildShips()
+    local ships = {}
+    for guid in pairs(units) do table.insert(ships, { guid = guid }) end
+    table.sort(ships, function(a, b) return a.guid < b.guid end)
+    return ships
   end
 
-  ---Create vehicle offload params
-  ---@param overrides? table
-  ---@return table
-  local function buildOffloadParams(overrides)
-    local params = {
-      ship = buildUnit({
-        cargo = {
-          [1] = {
-            cargo = {
-              buildCargoItem({ guid = "C-1", name = "Vehicle-1" }),
-              buildCargoItem({ guid = "C-2", name = "Vehicle-2" }),
-              buildCargoItem({ guid = "C-3", name = "Vehicle-3" }),
-            },
-          },
-        },
-      }),
-      num = 2,
-      bearing = 90,
-      distance = 0.5,
-      firstDistance = 0.3,
-    }
-    if overrides then
-      for k, v in pairs(overrides) do params[k] = v end
-    end
-    return params
+  ---@param amphibOps table
+  ---@param zoneState table
+  ---@return boolean
+  local function tick(amphibOps, zoneState)
+    return AdminOffloading.update(amphibOps, zone, zoneState, { ships = buildShips(), currentTime = clock })
   end
 
-  describe("startAdminOffloading", function()
-    local stubGetUnit, stubGetRefPoints, stubToolRange, stubToolBearing
-    local stubGetPointFromBearing
+  ---@param zoneState table
+  ---@param index? integer
+  ---@return table
+  local function group(zoneState, index)
+    return zoneState.adminOffloading.groups[index or 1]
+  end
 
-    before_each(function()
-      stubGetUnit = stub(GameApi, "ScenEdit_GetUnit")
-      stubGetRefPoints = stub(GameApi, "ScenEdit_GetReferencePoints")
-      stubToolRange = stub(GameApi, "Tool_Range")
-      stubToolBearing = stub(GameApi, "Tool_Bearing")
-      stubGetPointFromBearing = stub(GameApi, "World_GetPointFromBearing")
+  ---Park the barge of group 1 at its park point and tick so the bridge is built
+  ---@param amphibOps table
+  ---@param zoneState table
+  local function parkBarge(amphibOps, zoneState)
+    local g = group(zoneState)
+    local lane = beachLane(amphibOps, 1, tonumber(g.bargeLaneId:match("B(%d+)$")))
+    local _, lateral = project(lane.shorePoint)
+    placeAt(units[g.bargeGuid], LaneGeometry.buildPoint(frame, -500, lateral))
+    tick(amphibOps, zoneState)
+  end
+
+  before_each(function()
+    units = {}
+    addedUnits = {}
+    clock = 1000
+    stub(Logger, "log")
+    stub(Logger, "warn")
+    stub(Logger, "error")
+    stub(GameApi, "ScenEdit_GetUnit", function(guid) return units[guid] end)
+    stub(GameApi, "Tool_Range", function(a, b)
+      local from = type(a) == "string" and units[a] or a
+      local to = type(b) == "string" and units[b] or b
+      return LaneGeometry.calculateDistanceM(from, to) / constants.METERS_PER_NM
     end)
-
-    it("should set barge course and speed toward offload area", function()
-      local zone = buildZone()
-      local barges = {}
-
-      local bargeUnit = buildUnit({
-        guid = "BARGE-001",
-        name = "Barge",
-        type = "Ship",
-        latitude = 24.5,
-        longitude = 120.5,
-        inArea = function(_, area) return area == zone.movement.holdingAreas.deployLine end,
-      })
-
-      stubGetUnit.invokes(function(guid)
-        if guid == "BARGE-001" then return bargeUnit end
-        return nil
-      end)
-
-      stubGetRefPoints.returns({
-        { latitude = 25.1, longitude = 121.1 },
-        { latitude = 25.1, longitude = 120.9 },
-        { latitude = 24.9, longitude = 120.9 },
-        { latitude = 24.9, longitude = 121.1 },
-      })
-      stubToolRange.returns(5.0)
-      stubToolBearing.returns(300)
-      local destination = { latitude = 24.8, longitude = 120.8 }
-      stubGetPointFromBearing.returns(destination)
-
-      local filteredUnits = { buildSideUnit({ guid = "BARGE-001" }) }
-      local result = AdminOffloading.startAdminOffloading(zone, barges, filteredUnits)
-
-      assert.is_true(result)
-      assert.are.same({ destination }, bargeUnit.course)
-      assert.are.equal(zone.landing.lst.speed, bargeUnit.manualSpeed)
-      assert.stub(logStub).was.called(1)
-    end)
-
-    it("should register barge in the barge registry with empty roros array", function()
-      local zone = buildZone()
-      local barges = {}
-
-      local bargeUnit = buildUnit({
-        guid = "BARGE-001",
-        name = "Barge",
-        type = "Ship",
-        latitude = 24.5,
-        longitude = 120.5,
-        inArea = function(_, area) return area == zone.movement.holdingAreas.deployLine end,
-      })
-
-      stubGetUnit.returns(bargeUnit)
-      stubGetRefPoints.returns({
-        { latitude = 25.1, longitude = 121.1 },
-        { latitude = 25.1, longitude = 120.9 },
-        { latitude = 24.9, longitude = 120.9 },
-        { latitude = 24.9, longitude = 121.1 },
-      })
-      stubToolRange.returns(5.0)
-      stubToolBearing.returns(300)
-      stubGetPointFromBearing.returns({ latitude = 24.8, longitude = 120.8 })
-
-      AdminOffloading.startAdminOffloading(
-        zone, barges, { buildSideUnit({ guid = "BARGE-001" }) }
-      )
-
-      assert.is_not_nil(barges["BARGE-001"])
-      assert.are.equal("BARGE-001", barges["BARGE-001"].guid)
-      assert.are.same({}, barges["BARGE-001"].roros)
-      assert.stub(logStub).was.called(1)
-    end)
-
-    it("should pair RORO with barge and set RORO course", function()
-      local zone = buildZone()
-      local barges = {}
-
-      local bargeUnit = buildUnit({
-        guid = "BARGE-001",
-        name = "Barge",
-        type = "Ship",
-        latitude = 24.5,
-        longitude = 120.5,
-        inArea = function(_, area) return area == zone.movement.holdingAreas.deployLine end,
-      })
-
-      local roroUnit = buildUnit({
-        guid = "RORO-001",
-        name = "RORO",
-        type = "Ship",
-        latitude = 24.6,
-        longitude = 120.6,
-        inArea = function(_, area) return area == zone.movement.holdingAreas.deployLine end,
-      })
-
-      stubGetUnit.invokes(function(guid)
-        if guid == "BARGE-001" then return bargeUnit end
-        if guid == "RORO-001" then return roroUnit end
-        return nil
-      end)
-
-      local bargeDest = { latitude = 24.8, longitude = 120.8 }
-      local roroDest = { latitude = 24.7, longitude = 120.7 }
-
-      stubGetRefPoints.returns({
-        { latitude = 25.1, longitude = 121.1 },
-        { latitude = 25.1, longitude = 120.9 },
-        { latitude = 24.9, longitude = 120.9 },
-        { latitude = 24.9, longitude = 121.1 },
-      })
-      stubToolRange.returns(5.0)
-      stubToolBearing.returns(300)
-
-      -- First call for barge, second call for RORO
-      stubGetPointFromBearing.invokes(function(params)
-        if params.latitude == bargeUnit.latitude then
-          return bargeDest
-        end
-        if params.latitude == roroUnit.latitude then
-          return roroDest
-        end
-        return nil
-      end)
-
-      local filteredUnits = {
-        buildSideUnit({ guid = "BARGE-001" }),
-        buildSideUnit({ guid = "RORO-001" }),
-      }
-
-      AdminOffloading.startAdminOffloading(zone, barges, filteredUnits)
-
-      -- RORO should be registered under the barge's roros list
-      assert.are.same({ "RORO-001" }, barges["BARGE-001"].roros)
-      -- RORO course: first waypoint is approach, second is barge destination
-      assert.are.same({ roroDest, bargeDest }, roroUnit.course)
-      assert.are.equal(zone.landing.lst.speed, roroUnit.manualSpeed)
-      assert.stub(logStub).was.called(1)
-    end)
-
-    it("should skip units when ScenEdit_GetUnit returns nil", function()
-      local zone = buildZone()
-      local barges = {}
-
-      stubGetUnit.returns(nil)
-
-      local filteredUnits = { buildSideUnit({ guid = "MISSING-001" }) }
-      local result = AdminOffloading.startAdminOffloading(zone, barges, filteredUnits)
-
-      assert.is_true(result)
-      assert.are.same({}, barges)
-      assert.stub(logStub).was_not.called()
-    end)
-
-    it("should skip barge when offload area reference points return nil", function()
-      local zone = buildZone()
-      local barges = {}
-
-      local bargeUnit = buildUnit({
-        guid = "BARGE-001",
-        name = "Barge",
-        type = "Ship",
-        inArea = function(_, area) return area == zone.movement.holdingAreas.deployLine end,
-      })
-
-      stubGetUnit.returns(bargeUnit)
-      stubGetRefPoints.returns(nil)
-
-      local result = AdminOffloading.startAdminOffloading(
-        zone, barges, { buildSideUnit({ guid = "BARGE-001" }) }
-      )
-
-      assert.is_true(result)
-      assert.are.same({}, barges)
-      assert.stub(logStub).was.called(1)
-    end)
-
-    it("should skip barge when center point calculation returns nil", function()
-      local zone = buildZone()
-      local barges = {}
-
-      local bargeUnit = buildUnit({
-        guid = "BARGE-001",
-        name = "Barge",
-        type = "Ship",
-        inArea = function(_, area) return area == zone.movement.holdingAreas.deployLine end,
-      })
-
-      stubGetUnit.returns(bargeUnit)
-      stubGetRefPoints.returns({
-        { latitude = 25.1, longitude = 121.1 },
-        { latitude = 25.1, longitude = 120.9 },
-        { latitude = 24.9, longitude = 120.9 },
-        { latitude = 24.9, longitude = 121.1 },
-      })
-      stubGetRefPoints.returns({})
-
-      AdminOffloading.startAdminOffloading(
-        zone, barges, { buildSideUnit({ guid = "BARGE-001" }) }
-      )
-
-      assert.are.same({}, barges)
-      assert.stub(logStub).was.called(1)
-    end)
-
-    it("should skip barge when Tool_Range returns nil", function()
-      local zone = buildZone()
-      local barges = {}
-
-      local bargeUnit = buildUnit({
-        guid = "BARGE-001",
-        name = "Barge",
-        type = "Ship",
-        inArea = function(_, area) return area == zone.movement.holdingAreas.deployLine end,
-      })
-
-      stubGetUnit.returns(bargeUnit)
-      stubGetRefPoints.returns({
-        { latitude = 25.1, longitude = 121.1 },
-        { latitude = 25.1, longitude = 120.9 },
-        { latitude = 24.9, longitude = 120.9 },
-        { latitude = 24.9, longitude = 121.1 },
-      })
-      stubToolRange.returns(nil)
-
-      AdminOffloading.startAdminOffloading(
-        zone, barges, { buildSideUnit({ guid = "BARGE-001" }) }
-      )
-
-      assert.are.same({}, barges)
-      assert.stub(logStub).was.called(1)
-    end)
-
-    it("should skip barge when Tool_Bearing returns nil", function()
-      local zone = buildZone()
-      local barges = {}
-
-      local bargeUnit = buildUnit({
-        guid = "BARGE-001",
-        name = "Barge",
-        type = "Ship",
-        inArea = function(_, area) return area == zone.movement.holdingAreas.deployLine end,
-      })
-
-      stubGetUnit.returns(bargeUnit)
-      stubGetRefPoints.returns({
-        { latitude = 25.1, longitude = 121.1 },
-        { latitude = 25.1, longitude = 120.9 },
-        { latitude = 24.9, longitude = 120.9 },
-        { latitude = 24.9, longitude = 121.1 },
-      })
-      stubToolRange.returns(5.0)
-      stubToolBearing.returns(nil)
-
-      AdminOffloading.startAdminOffloading(
-        zone, barges, { buildSideUnit({ guid = "BARGE-001" }) }
-      )
-
-      assert.are.same({}, barges)
-      assert.stub(logStub).was.called(1)
-    end)
-
-    it("should skip barge when destination calculation returns nil", function()
-      local zone = buildZone()
-      local barges = {}
-
-      local bargeUnit = buildUnit({
-        guid = "BARGE-001",
-        name = "Barge",
-        type = "Ship",
-        inArea = function(_, area) return area == zone.movement.holdingAreas.deployLine end,
-      })
-
-      stubGetUnit.returns(bargeUnit)
-      stubGetRefPoints.returns({
-        { latitude = 25.1, longitude = 121.1 },
-        { latitude = 25.1, longitude = 120.9 },
-        { latitude = 24.9, longitude = 120.9 },
-        { latitude = 24.9, longitude = 121.1 },
-      })
-      stubToolRange.returns(5.0)
-      stubToolBearing.returns(300)
-      stubGetPointFromBearing.returns(nil)
-
-      AdminOffloading.startAdminOffloading(
-        zone, barges, { buildSideUnit({ guid = "BARGE-001" }) }
-      )
-
-      assert.are.same({}, barges)
-      assert.stub(logStub).was.called(1)
-    end)
-
-    it("should not set RORO course when World_GetPointFromBearing fails for RORO", function()
-      local zone = buildZone()
-      local barges = {}
-
-      local bargeUnit = buildUnit({
-        guid = "BARGE-001",
-        name = "Barge",
-        type = "Ship",
-        latitude = 24.5,
-        longitude = 120.5,
-        inArea = function(_, area) return area == zone.movement.holdingAreas.deployLine end,
-      })
-
-      local roroUnit = buildUnit({
-        guid = "RORO-001",
-        name = "RORO",
-        type = "Ship",
-        latitude = 24.6,
-        longitude = 120.6,
-        inArea = function(_, area) return area == zone.movement.holdingAreas.deployLine end,
-      })
-
-      stubGetUnit.invokes(function(guid)
-        if guid == "BARGE-001" then return bargeUnit end
-        if guid == "RORO-001" then return roroUnit end
-        return nil
-      end)
-
-      local bargeDest = { latitude = 24.8, longitude = 120.8 }
-      stubGetRefPoints.returns({
-        { latitude = 25.1, longitude = 121.1 },
-        { latitude = 25.1, longitude = 120.9 },
-        { latitude = 24.9, longitude = 120.9 },
-        { latitude = 24.9, longitude = 121.1 },
-      })
-      stubToolRange.returns(5.0)
-      stubToolBearing.returns(300)
-
-      -- Barge gets valid destination, RORO gets nil
-      stubGetPointFromBearing.invokes(function(params)
-        if params.latitude == bargeUnit.latitude then
-          return bargeDest
-        end
-        return nil
-      end)
-
-      AdminOffloading.startAdminOffloading(
-        zone, barges,
-        { buildSideUnit({ guid = "BARGE-001" }), buildSideUnit({ guid = "RORO-001" }) }
-      )
-
-      -- RORO still registered under barge, but course not updated
-      assert.are.same({ "RORO-001" }, barges["BARGE-001"].roros)
-      assert.are.same({}, roroUnit.course)
-      assert.are.equal(0, roroUnit.manualSpeed)
-      assert.stub(logStub).was.called(1)
-    end)
-
-    it("should ignore units that are not Barge or RORO", function()
-      local zone = buildZone()
-      local barges = {}
-
-      local otherUnit = buildUnit({
-        guid = "LST-001",
-        name = "LST",
-        type = "Ship",
-        inArea = function(_, area) return area == zone.movement.holdingAreas.deployLine end,
-      })
-
-      stubGetUnit.returns(otherUnit)
-
-      AdminOffloading.startAdminOffloading(
-        zone, barges, { buildSideUnit({ guid = "LST-001" }) }
-      )
-
-      assert.are.same({}, barges)
-      assert.stub(logStub).was_not.called()
-    end)
-
-    it("should ignore barge that is not in holdingAreas.deployLine", function()
-      local zone = buildZone()
-      local barges = {}
-
-      local bargeUnit = buildUnit({
-        guid = "BARGE-001",
-        name = "Barge",
-        type = "Ship",
-        inArea = function() return false end,
-      })
-
-      stubGetUnit.returns(bargeUnit)
-
-      AdminOffloading.startAdminOffloading(
-        zone, barges, { buildSideUnit({ guid = "BARGE-001" }) }
-      )
-
-      assert.are.same({}, barges)
-      assert.stub(logStub).was_not.called()
-    end)
-
-    it("should return true when filteredUnits is empty", function()
-      local zone = buildZone()
-      local barges = {}
-
-      local result = AdminOffloading.startAdminOffloading(zone, barges, {})
-
-      assert.is_true(result)
-      assert.are.same({}, barges)
-      assert.stub(logStub).was_not.called()
-    end)
-
-    -- Caller invokes once per zone; each call processes its own barges
-    it("should process barges for each zone when called separately per zone", function()
-      local zone1 = buildZone({ name = "Zone1", movement = { holdingAreas = { deployLine = { "AREA-Z1" } } } })
-      local zone2 = buildZone({ name = "Zone2", movement = { holdingAreas = { deployLine = { "AREA-Z2" } } } })
-      local barges = {}
-
-      local barge1 = buildUnit({
-        guid = "BARGE-Z1",
-        name = "Barge",
-        type = "Ship",
-        latitude = 24.5,
-        longitude = 120.5,
-        inArea = function(_, area) return area == zone1.movement.holdingAreas.deployLine end,
-      })
-
-      local barge2 = buildUnit({
-        guid = "BARGE-Z2",
-        name = "Barge",
-        type = "Ship",
-        latitude = 23.5,
-        longitude = 119.5,
-        inArea = function(_, area) return area == zone2.movement.holdingAreas.deployLine end,
-      })
-
-      stubGetUnit.invokes(function(guid)
-        if guid == "BARGE-Z1" then return barge1 end
-        if guid == "BARGE-Z2" then return barge2 end
-        return nil
-      end)
-
-      stubGetRefPoints.returns({
-        { latitude = 25.1, longitude = 121.1 },
-        { latitude = 25.1, longitude = 120.9 },
-        { latitude = 24.9, longitude = 120.9 },
-        { latitude = 24.9, longitude = 121.1 },
-      })
-      stubToolRange.returns(5.0)
-      stubToolBearing.returns(300)
-      stubGetPointFromBearing.returns({ latitude = 24.8, longitude = 120.8 })
-
-      local allUnits = {
-        buildSideUnit({ guid = "BARGE-Z1" }),
-        buildSideUnit({ guid = "BARGE-Z2" }),
-      }
-
-      AdminOffloading.startAdminOffloading(zone1, barges, allUnits)
-      AdminOffloading.startAdminOffloading(zone2, barges, allUnits)
-
-      assert.is_not_nil(barges["BARGE-Z1"])
-      assert.is_not_nil(barges["BARGE-Z2"])
-      assert.stub(logStub).was.called(2)
+    addUnitStub = stub(GameApi, "ScenEdit_AddUnit", function(params)
+      local unit = { guid = "NEW-" .. (#addedUnits + 1), params = params }
+      table.insert(addedUnits, unit)
+      units[unit.guid] = unit
+      return unit
     end)
   end)
 
-  describe("handleShipArrival", function()
-    it("should stop the barge and extend a bridge when no bridge exists", function()
-      local barge = buildUnit({ guid = "BARGE-001", name = "Barge", course = { { latitude = 25.1, longitude = 121.1 } } })
-      local barges = { [barge.guid] = { guid = barge.guid, roros = {} } }
-      local stubAddUnit = stub(GameApi, "ScenEdit_AddUnit").returns({ guid = "BRIDGE-001" })
-      stub(GameApi, "ScenEdit_GetUnit").returns({ guid = "BRIDGE-001" })
+  ---@return table[] # Added units that are not the bridge
+  local function findVehicles()
+    local vehicles = {}
+    for _, unit in ipairs(addedUnits) do
+      if unit.params.dbid ~= constants.PLATFORMS.BRIDGE then table.insert(vehicles, unit) end
+    end
+    return vehicles
+  end
 
-      local result = AdminOffloading.handleShipArrival(buildAmphibOpsConfig(), barges, barge)
+  describe("barge groups", function()
+    it("should put the barge on the middle lane of the window nearest the water lane center", function()
+      local amphibOps = buildAmphibOps(1)
+      local zoneState = buildZoneState(amphibOps)
+      addShip("BARGE-1", "Barge", 0)
 
-      assert.is_true(result)
-      assert.is_nil(barge.course)
-      assert.are.equal(0, barge.manualSpeed)
+      tick(amphibOps, zoneState)
+
+      local g = group(zoneState)
+      assert.are.equal("W1", g.waterLaneId)
+      assert.are.equal("W1-B2", g.bargeLaneId)
+      assert.are.same({ "W1-B1", "W1-B3" }, { g.berths[1].beachLaneId, g.berths[2].beachLaneId })
+    end)
+
+    it("should choose the window closest to the water lane center over the first open one", function()
+      local amphibOps = buildAmphibOps(1, { -300, -180, -60, 60, 180, 300 })
+      openLanes(amphibOps, { "open", "open", "open", "open", "open", "blocked" })
+      local zoneState = buildZoneState(amphibOps)
+      addShip("BARGE-1", "Barge", 0)
+
+      tick(amphibOps, zoneState)
+
+      assert.are.equal("W1-B3", group(zoneState).bargeLaneId)
+    end)
+
+    it("should break a tie toward the lower index", function()
+      local amphibOps = buildAmphibOps(1, { -300, -180, -60, 60, 180, 300 })
+      local zoneState = buildZoneState(amphibOps)
+      addShip("BARGE-1", "Barge", 0)
+
+      tick(amphibOps, zoneState)
+
+      assert.are.equal("W1-B3", group(zoneState).bargeLaneId)
+      assert.are.equal("W1-B2", group(zoneState).berths[1].beachLaneId)
+    end)
+
+    it("should skip a window with a lane that is not open", function()
+      local amphibOps = buildAmphibOps(1)
+      openLanes(amphibOps, { "blocked", "open", "open", "open" })
+      local zoneState = buildZoneState(amphibOps)
+      addShip("BARGE-1", "Barge", 0)
+
+      tick(amphibOps, zoneState)
+
+      assert.are.equal("W1-B3", group(zoneState).bargeLaneId)
+    end)
+
+    it("should form no group while no window of three lanes is open", function()
+      local amphibOps = buildAmphibOps(1)
+      openLanes(amphibOps, { "open", "sealed", "open", "open" })
+      local zoneState = buildZoneState(amphibOps)
+      local barge = addShip("BARGE-1", "Barge", 0)
+
+      tick(amphibOps, zoneState)
+
+      assert.are.same({}, zoneState.adminOffloading.groups)
+      assert.are.same({}, barge.course)
+    end)
+
+    it("should form one group per water lane at most", function()
+      local amphibOps = buildAmphibOps(2)
+      local zoneState = buildZoneState(amphibOps)
+      addShip("BARGE-1", "Barge", 0)
+      addShip("BARGE-2", "Barge", 0)
+      addShip("BARGE-3", "Barge", 0)
+
+      tick(amphibOps, zoneState)
+
+      assert.are.equal(2, #zoneState.adminOffloading.groups)
+      assert.are.equal("W1", group(zoneState, 1).waterLaneId)
+      assert.are.equal("W2", group(zoneState, 2).waterLaneId)
+      assert.is_nil(units["BARGE-3"].course[1])
+    end)
+
+    it("should ignore a barge outside the deploy line", function()
+      local amphibOps = buildAmphibOps(1)
+      local zoneState = buildZoneState(amphibOps)
+      addShip("BARGE-1", "Barge", 0).inDeployLine = false
+
+      tick(amphibOps, zoneState)
+
+      assert.are.equal(0, #zoneState.adminOffloading.groups)
+    end)
+
+    it("should sail the barge through the swept water lane and park it 500 m off the lane center", function()
+      local amphibOps = buildAmphibOps(1)
+      local zoneState = buildZoneState(amphibOps)
+      local barge = addShip("BARGE-1", "Barge", 0)
+
+      tick(amphibOps, zoneState)
+
+      local waterLane = amphibOps.lanes.waterLanes[1]
+      local lane = beachLane(amphibOps, 1, 2)
+      local course = barge.course
+      assert.are.equal(5, #course)
+      assert.are.same({ waterLane.deployPoint, waterLane.launchPoint, waterLane.assaultPoint, lane.assaultPoint },
+        { course[1], course[2], course[3], course[4] })
+      local along, lateral = project(course[5])
+      local _, laneLateral = project(lane.shorePoint)
+      assert.is.near(-500, along, 0.5)
+      assert.is.near(laneLateral, lateral, 0.5)
+      assert.are.equal(LST_SPEED, barge.manualSpeed)
+    end)
+
+    it("should hold the barge on arrival and build the bridge 250 m off the lane center once", function()
+      local amphibOps = buildAmphibOps(1)
+      local zoneState = buildZoneState(amphibOps)
+      local barge = addShip("BARGE-1", "Barge", 0)
+      tick(amphibOps, zoneState)
+      assert.are.equal(0, #addedUnits)
+
+      parkBarge(amphibOps, zoneState)
+      tick(amphibOps, zoneState)
+
       assert.is_true(barge.holdposition)
-      assert.are.equal("BRIDGE-001", barges[barge.guid].bridgeGUID)
-      assert.stub(stubAddUnit).was.called(1)
+      assert.are.equal(0, barge.manualSpeed)
+      assert.is_true(group(zoneState).bargeParked)
+      assert.are.equal(1, #addedUnits)
+      local bridge = addedUnits[1].params
+      assert.are.equal(constants.PLATFORMS.BRIDGE, bridge.dbid)
+      local along, lateral = project(bridge)
+      local _, laneLateral = project(beachLane(amphibOps, 1, 2).shorePoint)
+      assert.is.near(-250, along, 0.5)
+      assert.is.near(laneLateral, lateral, 0.5)
+      assert.are.equal(addedUnits[1].guid, group(zoneState).bridgeGuid)
     end)
 
-    it("should return false and create no bridge for a barge missing from the registry", function()
-      local barge = buildUnit({ guid = "BARGE-UNKNOWN", name = "Barge" })
-      local stubAddUnit = stub(GameApi, "ScenEdit_AddUnit").returns({ guid = "BRIDGE-001" })
+    it("should not hold a barge that is still en route", function()
+      local amphibOps = buildAmphibOps(1)
+      local zoneState = buildZoneState(amphibOps)
+      local barge = addShip("BARGE-1", "Barge", 0)
 
-      local result = AdminOffloading.handleShipArrival(buildAmphibOpsConfig(), {}, barge)
+      tick(amphibOps, zoneState)
+      tick(amphibOps, zoneState)
 
-      assert.is_false(result)
-      assert.stub(stubAddUnit).was_not.called()
+      assert.is_false(barge.holdposition)
+      assert.is_nil(group(zoneState).bargeParked)
     end)
 
-    it("should return false when the bridge cannot be created", function()
-      local barge = buildUnit({ guid = "BARGE-001", name = "Barge" })
-      local barges = { [barge.guid] = { guid = barge.guid, roros = {} } }
+    it("should retry the bridge on the next tick when it cannot be built", function()
+      local amphibOps = buildAmphibOps(1)
+      local zoneState = buildZoneState(amphibOps)
+      addShip("BARGE-1", "Barge", 0)
+      tick(amphibOps, zoneState)
+      addUnitStub:revert()
       stub(GameApi, "ScenEdit_AddUnit").returns(nil)
 
-      local result = AdminOffloading.handleShipArrival(buildAmphibOpsConfig(), barges, barge)
+      parkBarge(amphibOps, zoneState)
 
-      assert.is_false(result)
-      assert.is_nil(barges[barge.guid].bridgeGUID)
+      assert.is_nil(group(zoneState).bridgeGuid)
+      assert.is_true(group(zoneState).bargeParked)
+    end)
+  end)
+
+  describe("RORO queues", function()
+    ---@return table amphibOps
+    ---@return table zoneState
+    local function setUpGroup()
+      local amphibOps = buildAmphibOps(1)
+      local zoneState = buildZoneState(amphibOps)
+      addShip("BARGE-1", "Barge", 0)
+      tick(amphibOps, zoneState)
+      return amphibOps, zoneState
+    end
+
+    it("should send ROROs to the shorter queue, ties to the first group then the left berth", function()
+      local amphibOps, zoneState = setUpGroup()
+      addShip("RORO-1", "RORO", 2)
+      addShip("RORO-2", "RORO", 2)
+      addShip("RORO-3", "RORO", 2)
+
+      tick(amphibOps, zoneState)
+
+      local g = group(zoneState)
+      assert.are.same({ "RORO-1", "RORO-3" }, g.berths[1].queue)
+      assert.are.same({ "RORO-2" }, g.berths[2].queue)
     end)
 
-    it("should not create a second bridge when the barge already has one", function()
-      local barge = buildUnit({ guid = "BARGE-001", name = "Barge" })
-      local barges = { [barge.guid] = { guid = barge.guid, bridgeGUID = "BRIDGE-001", roros = {} } }
-      local stubAddUnit = stub(GameApi, "ScenEdit_AddUnit")
-      stub(GameApi, "ScenEdit_GetUnit").returns({ guid = "BRIDGE-001" })
+    it("should spread ROROs over the groups of every water lane", function()
+      local amphibOps = buildAmphibOps(2)
+      local zoneState = buildZoneState(amphibOps)
+      addShip("BARGE-1", "Barge", 0)
+      addShip("BARGE-2", "Barge", 0)
+      for i = 1, 5 do addShip("RORO-" .. i, "RORO", 1) end
 
-      local result = AdminOffloading.handleShipArrival(buildAmphibOpsConfig(), barges, barge)
+      tick(amphibOps, zoneState)
 
-      assert.is_true(result)
-      assert.stub(stubAddUnit).was_not.called()
+      local queues = {}
+      for _, g in ipairs(zoneState.adminOffloading.groups) do
+        for _, berth in ipairs(g.berths) do table.insert(queues, #berth.queue) end
+      end
+      assert.are.same({ 2, 1, 1, 1 }, queues)
     end)
 
-    it("should stop a RORO ship in place", function()
-      local roro = buildUnit({ name = "RORO", course = { { latitude = 25.1, longitude = 121.1 } }, manualSpeed = 12 })
+    it("should route a RORO through the swept lane and park it at its queue slot", function()
+      local amphibOps, zoneState = setUpGroup()
+      addShip("RORO-1", "RORO", 2)
+      addShip("RORO-2", "RORO", 2)
+      addShip("RORO-3", "RORO", 2)
 
-      local result = AdminOffloading.handleShipArrival(buildAmphibOpsConfig(), {}, roro)
+      tick(amphibOps, zoneState)
 
-      assert.is_true(result)
-      assert.is_nil(roro.course)
-      assert.are.equal(0, roro.manualSpeed)
+      local waterLane = amphibOps.lanes.waterLanes[1]
+      local roro3 = units["RORO-3"]
+      local lane = beachLane(amphibOps, 1, 1)
+      assert.are.equal(5, #roro3.course)
+      assert.are.same({ waterLane.deployPoint, waterLane.launchPoint, waterLane.assaultPoint, lane.assaultPoint },
+        { roro3.course[1], roro3.course[2], roro3.course[3], roro3.course[4] })
+      local along, lateral = project(roro3.course[5])
+      local _, laneLateral = project(lane.shorePoint)
+      assert.is.near(-800, along, 0.5)
+      assert.is.near(laneLateral, lateral, 0.5)
+      local frontAlong = project(units["RORO-1"].course[5])
+      assert.is.near(-500, frontAlong, 0.5)
+      assert.are.equal(LST_SPEED, roro3.manualSpeed)
+    end)
+
+    it("should never assign a RORO with empty cargo or one outside the deploy line", function()
+      local amphibOps, zoneState = setUpGroup()
+      addShip("RORO-EMPTY", "RORO", 0)
+      addShip("RORO-FAR", "RORO", 2).inDeployLine = false
+
+      tick(amphibOps, zoneState)
+
+      assert.are.same({}, group(zoneState).berths[1].queue)
+      assert.are.same({}, group(zoneState).berths[2].queue)
+    end)
+
+    it("should assign no RORO while there is no group", function()
+      local amphibOps = buildAmphibOps(1)
+      local zoneState = buildZoneState(amphibOps)
+      local roro = addShip("RORO-1", "RORO", 2)
+
+      tick(amphibOps, zoneState)
+
+      assert.are.same({}, roro.course)
+    end)
+
+    it("should hold a RORO that reaches its slot and stamp the front RORO parked with the sim time", function()
+      local amphibOps, zoneState = setUpGroup()
+      local roro = addShip("RORO-1", "RORO", 2)
+      tick(amphibOps, zoneState)
+      assert.is_nil(group(zoneState).berths[1].parkedAt)
+
+      placeAt(roro, roro.course[5])
+      clock = 1234
+      tick(amphibOps, zoneState)
+      clock = 1300
+      tick(amphibOps, zoneState)
+
       assert.is_true(roro.holdposition)
+      assert.are.equal(1234, group(zoneState).berths[1].parkedAt)
     end)
 
-    describe("with a paired RORO", function()
-      local zone, config, barge, roro, barges
-      local stubGetPoint, stubAddUnit, stubToolRange, roroLookup, bridgeLookup
-
-      ---Put the barge and RORO inside the zone's ACV area
-      local function placeInAcvArea()
-        local inAcv = function(_, area) return area == zone.landing.acv.area end
-        barge.inArea = inAcv
-        roro.inArea = inAcv
-      end
-
-      ---Make successive placement requests resolve to the given locations
-      ---@param locations table[]
-      local function placeAt(locations)
-        local calls = 0
-        stubGetPoint.invokes(function()
-          calls = calls + 1
-          return locations[calls]
-        end)
-      end
+    describe("when the front RORO is empty", function()
+      local amphibOps, zoneState, front, second
 
       before_each(function()
-        zone = buildZone()
-        config = buildAmphibOpsConfig({ zones = { zone }, adminOffloading = { roroBatchSize = 2, bargeRoroPairingRangeNm = 1 } })
-        barge = buildUnit({ guid = "BARGE-001", name = "Barge" })
-        roro = buildUnit({
-          guid = "RORO-001",
-          name = "RORO",
-          cargo = {
-            [1] = {
-              cargo = {
-                buildCargoItem({ guid = "C-1", name = "Vehicle-1" }),
-                buildCargoItem({ guid = "C-2", name = "Vehicle-2" }),
-                buildCargoItem({ guid = "C-3", name = "Vehicle-3" }),
-              },
-            },
-          },
-        })
-        barges = { [barge.guid] = { guid = barge.guid, bridgeGUID = "BRIDGE-001", roros = { roro.guid } } }
-        placeInAcvArea()
-
-        roroLookup = roro
-        bridgeLookup = { guid = "BRIDGE-001" }
-        stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
-          if guid == "BRIDGE-001" then return bridgeLookup end
-          if guid == "RORO-001" then return roroLookup end
-        end)
-        stubToolRange = stub(GameApi, "Tool_Range").returns(0.5)
-        stubGetPoint = stub(GameApi, "World_GetPointFromBearing")
-        stubAddUnit = stub(GameApi, "ScenEdit_AddUnit").returns({ guid = "CREATED-001" })
-        stub(roro, "deleteUnitCargo")
-        placeAt({
-          { latitude = 25.1, longitude = 121.1 },
-          { latitude = 25.2, longitude = 121.2 },
-        })
+        amphibOps, zoneState = setUpGroup()
+        front = addShip("RORO-1", "RORO", 2)
+        addShip("RORO-2", "RORO", 2)
+        second = addShip("RORO-3", "RORO", 2)
+        tick(amphibOps, zoneState)
+        placeAt(front, front.course[5])
+        tick(amphibOps, zoneState)
       end)
 
-      it("should offload one batch of vehicles from the RORO", function()
-        local result = AdminOffloading.handleShipArrival(config, barges, barge)
+      it("should recall it and take it off the queue", function()
+        front.cargo[1].cargo = {}
 
-        assert.is_true(result)
-        assert.stub(roro.deleteUnitCargo).was.called(2)
-        assert.stub(stubAddUnit).was.called(2)
-        assert.stub(logStub).was.called(1)
+        tick(amphibOps, zoneState)
+
+        assert.are.equal(1, front.rtbCount)
+        assert.are.same({ "RORO-3" }, group(zoneState).berths[1].queue)
+        assert.is_nil(group(zoneState).berths[1].parkedAt)
       end)
 
-      it("should create a Ground unit when the cargo item type is 2", function()
-        roro.cargo[1].cargo = { buildCargoItem({ guid = "C-1", name = "GroundUnit-1", Type = 2 }) }
+      it("should replace only the final waypoint of a RORO still under way", function()
+        local before = { table.unpack(second.course) }
+        front.cargo[1].cargo = {}
 
-        AdminOffloading.handleShipArrival(config, barges, barge)
+        tick(amphibOps, zoneState)
 
-        assert.stub(stubAddUnit).was.called_with({
-          side = "China",
-          type = "Ground unit",
-          latitude = 25.1,
-          longitude = 121.1,
-          dbid = 3001,
-          unitname = "GroundUnit-1",
-        })
+        assert.are.equal(5, #second.course)
+        for i = 1, 4 do assert.are.equal(before[i], second.course[i]) end
+        local along = project(second.course[5])
+        assert.is.near(-500, along, 0.5)
       end)
 
-      it("should create a Facility when the cargo item type is not 2", function()
-        roro.cargo[1].cargo = { buildCargoItem({ guid = "C-1", name = "Facility-1", Type = 1 }) }
+      it("should clear the hold and set a one-waypoint course for a parked RORO", function()
+        placeAt(second, second.course[5])
+        tick(amphibOps, zoneState)
+        assert.is_true(second.holdposition)
+        front.cargo[1].cargo = {}
 
-        AdminOffloading.handleShipArrival(config, barges, barge)
+        tick(amphibOps, zoneState)
 
-        assert.stub(stubAddUnit).was.called_with({
-          side = "China",
-          type = "Facility",
-          latitude = 25.1,
-          longitude = 121.1,
-          dbid = 3001,
-          unitname = "Facility-1",
-        })
+        assert.is_false(second.holdposition)
+        assert.are.equal(1, #second.course)
+        assert.is.near(-500, (project(second.course[1])), 0.5)
+        assert.are.equal(LST_SPEED, second.manualSpeed)
       end)
 
-      it("should place vehicles along the zone heading starting 1 nm from the RORO", function()
-        AdminOffloading.handleShipArrival(config, barges, barge)
+      it("should not assign the recalled RORO again", function()
+        front.cargo[1].cargo = {}
+        tick(amphibOps, zoneState)
+        tick(amphibOps, zoneState)
 
-        assert.are.same({
-          latitude = roro.latitude,
-          longitude = roro.longitude,
-          bearing = zone.heading,
-          distance = 1,
-        }, stubGetPoint.calls[1].vals[1])
-        assert.are.same({
-          latitude = 25.1,
-          longitude = 121.1,
-          bearing = zone.heading,
-          distance = config.formation.acvSpacingNm,
-        }, stubGetPoint.calls[2].vals[1])
-      end)
-
-      it("should offload no more than the batch size", function()
-        config.adminOffloading.roroBatchSize = 1
-
-        AdminOffloading.handleShipArrival(config, barges, barge)
-
-        assert.stub(stubAddUnit).was.called(1)
-      end)
-
-      it("should log the failure and still handle the arrival when unit creation fails", function()
-        stubAddUnit.invokes(function(unitParams)
-          if unitParams.unitname == "Vehicle-1" then
-            return { guid = "CREATED-001" }
-          end
-          return nil
-        end)
-
-        local result = AdminOffloading.handleShipArrival(config, barges, barge)
-
-        assert.is_true(result)
-        assert.stub(logStub).was.called(1)
-        assert.stub(errorStub).was.called(1)
-        assert.truthy(string.find(errorStub.calls[1].vals[1], "reason=add_unit_failed"))
-      end)
-
-      it("should offload nothing when the RORO is missing", function()
-        roroLookup = nil
-
-        AdminOffloading.handleShipArrival(config, barges, barge)
-
-        assert.stub(stubAddUnit).was_not.called()
-        assert.stub(logStub).was_not.called()
-      end)
-
-      it("should offload nothing when the RORO is destroyed", function()
-        roro.IsDestroyed = true
-
-        AdminOffloading.handleShipArrival(config, barges, barge)
-
-        assert.stub(stubGetPoint).was_not.called()
-        assert.stub(logStub).was_not.called()
-      end)
-
-      it("should offload nothing when the barge bridge is destroyed", function()
-        bridgeLookup = nil
-
-        local result = AdminOffloading.handleShipArrival(config, barges, barge)
-
-        assert.is_true(result)
-        assert.stub(stubAddUnit).was_not.called()
-      end)
-
-      it("should offload nothing when the units are as far apart as the pairing range", function()
-        stubToolRange.returns(config.adminOffloading.bargeRoroPairingRangeNm)
-
-        AdminOffloading.handleShipArrival(config, barges, barge)
-
-        assert.stub(stubAddUnit).was_not.called()
-      end)
-
-      it("should offload nothing when the range is unknown", function()
-        stubToolRange.returns(nil)
-
-        AdminOffloading.handleShipArrival(config, barges, barge)
-
-        assert.stub(stubAddUnit).was_not.called()
-      end)
-
-      it("should offload nothing when the RORO is not in the ACV area", function()
-        roro.inArea = function() return false end
-
-        AdminOffloading.handleShipArrival(config, barges, barge)
-
-        assert.stub(stubAddUnit).was_not.called()
-      end)
-
-      it("should offload nothing when the barge is not in the ACV area", function()
-        barge.inArea = function() return false end
-
-        AdminOffloading.handleShipArrival(config, barges, barge)
-
-        assert.stub(stubAddUnit).was_not.called()
-      end)
-
-      it("should use the first zone whose ACV area holds both units", function()
-        local zone1 = buildZone({ name = "Zone1", heading = 90, landing = { acv = { area = { "AREA-1" } } } })
-        local zone2 = buildZone({ name = "Zone2", heading = 180, landing = { acv = { area = { "AREA-2" } } } })
-        config.zones = { zone1, zone2 }
-        local inZone2 = function(_, area) return area == zone2.landing.acv.area end
-        barge.inArea = inZone2
-        roro.inArea = inZone2
-
-        AdminOffloading.handleShipArrival(config, barges, barge)
-
-        assert.are.equal(180, stubGetPoint.calls[1].vals[1].bearing)
-      end)
-
-      it("should offload nothing when there are no zones", function()
-        config.zones = {}
-
-        AdminOffloading.handleShipArrival(config, barges, barge)
-
-        assert.stub(stubAddUnit).was_not.called()
+        assert.are.equal(1, front.rtbCount)
+        assert.are.same({ "RORO-3" }, group(zoneState).berths[1].queue)
       end)
     end)
   end)
 
-  describe("course geometry", function()
-    local stubGetUnit, stubGetRefPoints, stubToolRange, stubToolBearing, stubGetPoint
+  describe("offloading", function()
+    local amphibOps, zoneState, roro, parkPoint
 
-    before_each(function()
-      stubGetUnit = stub(GameApi, "ScenEdit_GetUnit")
-      stubGetRefPoints = stub(GameApi, "ScenEdit_GetReferencePoints").returns({
-        { latitude = 25.1, longitude = 121.1 },
-        { latitude = 25.1, longitude = 120.9 },
-        { latitude = 24.9, longitude = 120.9 },
-        { latitude = 24.9, longitude = 121.1 },
-      })
-      stubToolRange = stub(GameApi, "Tool_Range").returns(10)
-      stubToolBearing = stub(GameApi, "Tool_Bearing")
-      stubGetPoint = stub(GameApi, "World_GetPointFromBearing").returns({ latitude = 24.8, longitude = 120.8 })
-    end)
-
-    ---@param zone table
-    ---@return table barge
-    local function addBarge(zone)
-      local barge = buildUnit({
-        guid = "BARGE-001",
-        name = "Barge",
-        latitude = 24.5,
-        longitude = 120.5,
-        inArea = function(_, area) return area == zone.movement.holdingAreas.deployLine end,
-      })
-      stubGetUnit.invokes(function(guid) if guid == "BARGE-001" then return barge end end)
-      return barge
+    ---@param cargoCount integer
+    local function setUpBerth(cargoCount)
+      amphibOps = buildAmphibOps(1)
+      zoneState = buildZoneState(amphibOps)
+      addShip("BARGE-1", "Barge", 0)
+      tick(amphibOps, zoneState)
+      roro = addShip("RORO-1", "RORO", cargoCount)
+      tick(amphibOps, zoneState)
+      parkPoint = roro.course[5]
     end
 
-    it("should send a barge straight along the zone heading for the part of the way toward the offload area", function()
-      local zone = buildZone()
-      local barge = addBarge(zone)
+    local function parkRoro()
+      placeAt(roro, parkPoint)
+      tick(amphibOps, zoneState)
+    end
 
-      -- The offload area is 10 nm away, 60 degrees off the zone heading on either side: 5 nm along the heading
-      for _, offset in ipairs({ 60, -60 }) do
-        stubToolBearing.returns(zone.heading + offset)
-        stubGetPoint:clear()
+    it("should not offload before the barge is parked and the bridge stands", function()
+      setUpBerth(3)
 
-        AdminOffloading.startAdminOffloading(zone, {}, { buildSideUnit({ guid = "BARGE-001" }) })
+      parkRoro()
+      parkRoro()
 
-        local request = stubGetPoint.calls[1].vals[1]
-        assert.is_near(5, request.distance, 1e-9)
-        assert.are.equal(zone.heading, request.bearing)
-        assert.are.equal(barge.latitude, request.latitude)
-        assert.are.equal(barge.longitude, request.longitude)
-      end
+      assert.are.equal(0, #findVehicles())
+      assert.are.equal(3, #roro.cargo[1].cargo)
     end)
 
-    it("should send a RORO along the zone heading by the landing ship distance before it heads for its barge", function()
-      local zone = buildZone()
-      local barge = addBarge(zone)
-      local roro = buildUnit({
-        guid = "RORO-001",
-        name = "RORO",
-        latitude = 24.6,
-        longitude = 120.6,
-        inArea = function(_, area) return area == zone.movement.holdingAreas.deployLine end,
-      })
-      stubGetUnit.invokes(function(guid)
-        if guid == "BARGE-001" then return barge end
-        if guid == "RORO-001" then return roro end
+    it("should not offload while the front RORO is not parked", function()
+      setUpBerth(3)
+
+      parkBarge(amphibOps, zoneState)
+      tick(amphibOps, zoneState)
+
+      assert.are.equal(0, #findVehicles())
+    end)
+
+    it("should spawn every vehicle at the barge lane exit point and send it to its own lane rally row", function()
+      setUpBerth(3)
+      parkBarge(amphibOps, zoneState)
+
+      parkRoro()
+
+      local vehicles = findVehicles()
+      local exit = beachLane(amphibOps, 1, 2).exitPoint
+      assert.are.equal(3, #vehicles)
+      for _, vehicle in ipairs(vehicles) do
+        assert.are.equal(exit.latitude, vehicle.params.latitude)
+        assert.are.equal(exit.longitude, vehicle.params.longitude)
+        assert.are.equal(2, #vehicle.course)
+      end
+      assert.are.equal(0, #roro.cargo[1].cargo)
+    end)
+
+    it("should spread vehicles round-robin over left, barge and right lane rally rows", function()
+      setUpBerth(7)
+      parkBarge(amphibOps, zoneState)
+
+      parkRoro()
+
+      local expectedLane = { 1, 2, 3, 1, 2, 3, 1 }
+      local expectedSlot = { 1, 1, 1, 2, 2, 2, 3 }
+      for n, vehicle in ipairs(findVehicles()) do
+        local lane = beachLane(amphibOps, 1, expectedLane[n])
+        assert.are.equal(lane.exitPoint, vehicle.course[1])
+        local rallyAlong, rallyLateral = project(lane.rallyPoint)
+        local along, lateral = project(vehicle.course[2])
+        assert.is.near(rallyAlong + expectedSlot[n] * amphibOps.route.queueSpacingM, along, 0.5)
+        assert.is.near(rallyLateral, lateral, 0.5)
+      end
+      assert.are.same({ 3, 2, 2 }, group(zoneState).rallyCounts)
+    end)
+
+    it("should offload no more than the batch size per tick and continue the rally rows next tick", function()
+      setUpBerth(5)
+      amphibOps.adminOffloading.roroBatchSize = 2
+      parkBarge(amphibOps, zoneState)
+
+      parkRoro()
+      assert.are.equal(2, #findVehicles())
+      tick(amphibOps, zoneState)
+      tick(amphibOps, zoneState)
+
+      local vehicles = findVehicles()
+      assert.are.equal(5, #vehicles)
+      local seen = {}
+      for _, vehicle in ipairs(vehicles) do
+        local key = string.format("%.7f/%.7f", vehicle.course[2].latitude, vehicle.course[2].longitude)
+        assert.is_nil(seen[key])
+        seen[key] = true
+      end
+      assert.are.same({ 2, 2, 1 }, group(zoneState).rallyCounts)
+    end)
+
+    it("should create a Ground unit for cargo type 2 and a Facility otherwise", function()
+      setUpBerth(2)
+      roro.cargo[1].cargo[1].Type = 2
+      parkBarge(amphibOps, zoneState)
+
+      parkRoro()
+
+      local vehicles = findVehicles()
+      assert.are.equal("Ground unit", vehicles[1].params.type)
+      assert.are.equal("Facility", vehicles[2].params.type)
+      assert.are.equal(constants.SIDES.RED, vehicles[1].params.side)
+    end)
+
+    it("should keep the cargo and report the failure when a vehicle cannot be created", function()
+      setUpBerth(2)
+      parkBarge(amphibOps, zoneState)
+      addUnitStub:revert()
+      stub(GameApi, "ScenEdit_AddUnit").returns(nil)
+
+      parkRoro()
+
+      assert.are.equal(2, #roro.cargo[1].cargo)
+      assert.are.same({ 0, 0, 0 }, group(zoneState).rallyCounts)
+      assert.stub(Logger.error).was.called()
+    end)
+
+    it("should recall the RORO the tick after its last vehicle left", function()
+      setUpBerth(2)
+      parkBarge(amphibOps, zoneState)
+      parkRoro()
+
+      tick(amphibOps, zoneState)
+
+      assert.are.equal(1, roro.rtbCount)
+      assert.are.same({}, group(zoneState).berths[1].queue)
+    end)
+
+    describe("with a RORO on each berth", function()
+      local right
+
+      ---@param leftCargo integer
+      ---@param rightCargo integer
+      local function setUpTwoBerths(leftCargo, rightCargo)
+        setUpBerth(leftCargo)
+        right = addShip("RORO-2", "RORO", rightCargo)
+        tick(amphibOps, zoneState)
+      end
+
+      local function parkBoth()
+        placeAt(roro, roro.course[5])
+        placeAt(right, right.course[5])
+        tick(amphibOps, zoneState)
+      end
+
+      it("should offload only one RORO per tick while both fronts are parked", function()
+        setUpTwoBerths(3, 3)
+        amphibOps.adminOffloading.roroBatchSize = 2
+        parkBoth()
+        parkBarge(amphibOps, zoneState)
+
+        assert.are.equal(2, #findVehicles())
+        assert.are.equal(1, #roro.cargo[1].cargo)
+        assert.are.equal(3, #right.cargo[1].cargo)
       end)
-      stubToolBearing.returns(zone.heading)
 
-      AdminOffloading.startAdminOffloading(zone, {},
-        { buildSideUnit({ guid = "BARGE-001" }), buildSideUnit({ guid = "RORO-001" }) })
+      it("should let the berth that parked first go first", function()
+        setUpTwoBerths(2, 2)
+        placeAt(right, right.course[5])
+        clock = 1000
+        tick(amphibOps, zoneState)
+        placeAt(roro, roro.course[5])
+        clock = 1100
+        tick(amphibOps, zoneState)
+        clock = 1200
+        parkBarge(amphibOps, zoneState)
 
-      local roroRequest
-      for _, call in ipairs(stubGetPoint.calls) do
-        if call.vals[1].latitude == roro.latitude then roroRequest = call.vals[1] end
-      end
-      assert.are.equal(zone.landing.lst.distance, roroRequest.distance)
-      assert.are.equal(zone.heading, roroRequest.bearing)
+        assert.are.equal(0, #right.cargo[1].cargo)
+        assert.are.equal(2, #roro.cargo[1].cargo)
+        assert.are.equal(2, group(zoneState).activeBerth)
+      end)
+
+      it("should give a tie to berth 1", function()
+        setUpTwoBerths(2, 2)
+        parkBoth()
+        parkBarge(amphibOps, zoneState)
+
+        assert.are.equal(0, #roro.cargo[1].cargo)
+        assert.are.equal(2, #right.cargo[1].cargo)
+        assert.are.equal(1, group(zoneState).activeBerth)
+      end)
+
+      it("should keep offloading the active RORO over several ticks until it is empty", function()
+        setUpTwoBerths(5, 3)
+        amphibOps.adminOffloading.roroBatchSize = 2
+        parkBoth()
+        parkBarge(amphibOps, zoneState)
+        tick(amphibOps, zoneState)
+        tick(amphibOps, zoneState)
+
+        assert.are.equal(0, #roro.cargo[1].cargo)
+        assert.are.equal(3, #right.cargo[1].cargo)
+        assert.are.equal(5, #findVehicles())
+      end)
+
+      it("should recall the empty active RORO and start the other berth in the same tick", function()
+        setUpTwoBerths(2, 3)
+        parkBoth()
+        parkBarge(amphibOps, zoneState)
+        assert.are.equal(2, #findVehicles())
+
+        tick(amphibOps, zoneState)
+
+        assert.are.equal(1, roro.rtbCount)
+        assert.are.same({}, group(zoneState).berths[1].queue)
+        assert.are.equal(2, group(zoneState).activeBerth)
+        assert.are.equal(0, #right.cargo[1].cargo)
+        assert.are.equal(5, #findVehicles())
+      end)
+
+      it("should free the deck when the other berth has nothing ready", function()
+        setUpTwoBerths(2, 3)
+        placeAt(roro, roro.course[5])
+        tick(amphibOps, zoneState)
+        parkBarge(amphibOps, zoneState)
+
+        tick(amphibOps, zoneState)
+
+        assert.are.equal(1, roro.rtbCount)
+        assert.is_nil(group(zoneState).activeBerth)
+        assert.are.equal(3, #right.cargo[1].cargo)
+      end)
+
+      it("should recall an empty front RORO of the waiting berth and shift its queue", function()
+        setUpTwoBerths(2, 5)
+        amphibOps.adminOffloading.roroBatchSize = 2
+        addShip("RORO-3", "RORO", 2)
+        tick(amphibOps, zoneState)
+        placeAt(right, right.course[5])
+        clock = 1000
+        tick(amphibOps, zoneState)
+        placeAt(roro, roro.course[5])
+        clock = 1100
+        tick(amphibOps, zoneState)
+        parkBarge(amphibOps, zoneState)
+        assert.are.equal(2, group(zoneState).activeBerth)
+        roro.cargo[1].cargo = {}
+
+        tick(amphibOps, zoneState)
+
+        assert.are.equal(1, roro.rtbCount)
+        assert.are.same({ "RORO-3" }, group(zoneState).berths[1].queue)
+        assert.are.equal(2, group(zoneState).activeBerth)
+        assert.is_nil(group(zoneState).berths[1].parkedAt)
+      end)
+    end)
+  end)
+
+  describe("absolute safety", function()
+    local amphibOps, zoneState, barge, front, behind
+
+    before_each(function()
+      amphibOps = buildAmphibOps(1)
+      zoneState = buildZoneState(amphibOps)
+      barge = addShip("BARGE-1", "Barge", 0)
+      tick(amphibOps, zoneState)
+      front = addShip("RORO-1", "RORO", 5)
+      behind = addShip("RORO-2", "RORO", 5)
+      addShip("RORO-3", "RORO", 5)
+      tick(amphibOps, zoneState)
+      parkBarge(amphibOps, zoneState)
+      units["BARGE-1"].course = { { latitude = 1, longitude = 1 } }
     end)
 
-    it("should leave a ship that is neither a barge nor a RORO untouched and report it handled", function()
-      local other = buildUnit({ name = "Frigate", course = { { latitude = 25.1, longitude = 121.1 } }, manualSpeed = 12 })
+    ---@param lostGuid string
+    local function expectHalt(lostGuid)
+      local halted = tick(amphibOps, zoneState)
 
-      local result = AdminOffloading.handleShipArrival(buildAmphibOpsConfig(), {}, other)
+      assert.is_true(halted)
+      assert.is_true(zoneState.adminOffloading.halted)
+      for _, guid in ipairs({ "BARGE-1", "RORO-1", "RORO-2", "RORO-3" }) do
+        if guid ~= lostGuid and units[guid] then
+          assert.is_true(units[guid].holdposition)
+          assert.are.equal(0, units[guid].manualSpeed)
+        end
+      end
+      assert.are.equal(0, #findVehicles())
+    end
 
-      assert.is_true(result)
-      assert.is_not_nil(other.course)
-      assert.are.equal(12, other.manualSpeed)
+    it("should halt and hold everything when the barge is destroyed", function()
+      barge.IsDestroyed = true
+      expectHalt("BARGE-1")
+    end)
+
+    it("should halt when a queued RORO is destroyed", function()
+      behind.IsDestroyed = true
+      expectHalt("RORO-2")
+    end)
+
+    it("should halt when a queued RORO is missing", function()
+      units["RORO-3"] = nil
+      expectHalt("RORO-3")
+    end)
+
+    it("should halt when the bridge is destroyed", function()
+      units[group(zoneState).bridgeGuid].IsDestroyed = true
+      expectHalt(group(zoneState).bridgeGuid)
+    end)
+
+    it("should halt when the bridge is missing", function()
+      units[group(zoneState).bridgeGuid] = nil
+      expectHalt(group(zoneState).bridgeGuid)
+    end)
+
+    it("should halt before any offload even when the front RORO is parked", function()
+      placeAt(front, front.course[5])
+      behind.IsDestroyed = true
+      expectHalt("RORO-2")
+    end)
+
+    it("should stay halted and do nothing on later ticks", function()
+      barge.IsDestroyed = true
+      tick(amphibOps, zoneState)
+      barge.IsDestroyed = false
+      addShip("BARGE-2", "Barge", 0)
+      local unitCount = #addedUnits
+
+      assert.is_true(tick(amphibOps, zoneState))
+
+      assert.are.equal(1, #zoneState.adminOffloading.groups)
+      assert.are.equal(unitCount, #addedUnits)
+    end)
+
+    it("should not count a RORO that already went home", function()
+      front.cargo[1].cargo = {}
+      tick(amphibOps, zoneState)
+      assert.are.equal(1, front.rtbCount)
+
+      front.IsDestroyed = true
+
+      assert.is_false(tick(amphibOps, zoneState))
+      assert.is_nil(zoneState.adminOffloading.halted)
+    end)
+  end)
+
+  describe("repeated ticks", function()
+    it("should converge: later ticks add no group, bridge, queue entry or vehicle", function()
+      local amphibOps = buildAmphibOps(1)
+      local zoneState = buildZoneState(amphibOps)
+      addShip("BARGE-1", "Barge", 0)
+      local roro = addShip("RORO-1", "RORO", 2)
+      tick(amphibOps, zoneState)
+      parkBarge(amphibOps, zoneState)
+      placeAt(roro, roro.course[5])
+      tick(amphibOps, zoneState)
+      tick(amphibOps, zoneState)
+      local snapshot = Utils.deepCopy(zoneState.adminOffloading)
+      local unitCount = #addedUnits
+
+      for _ = 1, 3 do tick(amphibOps, zoneState) end
+
+      assert.are.equal(unitCount, #addedUnits)
+      assert.are.equal(1, #zoneState.adminOffloading.groups)
+      assert.are.equal(1, roro.rtbCount)
+      snapshot.groups[1].berths[1].queue = {}
+      snapshot.groups[1].berths[1].parkedAt = nil
+      snapshot.groups[1].activeBerth = nil
+      assert.are.same(snapshot, zoneState.adminOffloading)
+    end)
+
+    it("should resume from a saved and reloaded state", function()
+      local amphibOps = buildAmphibOps(1)
+      local zoneState = buildZoneState(amphibOps)
+      addShip("BARGE-1", "Barge", 0)
+      local roro = addShip("RORO-1", "RORO", 2)
+      tick(amphibOps, zoneState)
+      parkBarge(amphibOps, zoneState)
+      placeAt(roro, roro.course[5])
+      tick(amphibOps, zoneState)
+
+      zoneState.adminOffloading = Utils.deepCopy(zoneState.adminOffloading)
+      tick(amphibOps, zoneState)
+
+      assert.are.equal(1, #zoneState.adminOffloading.groups)
+      assert.are.equal(2, #findVehicles())
+      assert.are.same({ 1, 1, 0 }, group(zoneState).rallyCounts)
+    end)
+
+    it("should return false and create no state when the zone has no lanes", function()
+      local amphibOps = buildAmphibOps(1)
+      local zoneState = {}
+
+      assert.is_false(tick(amphibOps, zoneState))
+      assert.is_nil(zoneState.adminOffloading)
+    end)
+  end)
+
+  describe("fast-forward", function()
+    it("should teleport the barge and a RORO to their park points and offload the RORO", function()
+      local amphibOps = buildAmphibOps(1)
+      amphibOps.debug = { enabled = true }
+      local zoneState = buildZoneState(amphibOps)
+      zoneState.phase = constants.AMPHIBIOUS_PHASES.WAITING_ADMIN_OFFLOADING
+      stub(GameApi, "ScenEdit_SetUnit", function(params)
+        placeAt(units[params.guid], params)
+      end)
+      addShip("BARGE-1", "Barge", 0)
+      addShip("RORO-1", "RORO", 2)
+
+      tick(amphibOps, zoneState)
+      tick(amphibOps, zoneState)
+
+      assert.are.equal(2, #findVehicles())
     end)
   end)
 end)

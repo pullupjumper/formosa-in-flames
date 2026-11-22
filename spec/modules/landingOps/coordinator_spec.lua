@@ -210,7 +210,7 @@ describe("LandingOps Coordinator", function()
     local stubScheduleHeliWave, stubUpdateHeliWave
     local stubMoveToLaunchStations
     local stubCountUnitsInEachArea
-    local stubStartAdminOffloading
+    local stubUpdateAdminOffloading
     local stubTransferRemainingCargos
     local stubAddReconEntry
     local stubStartMineClearing
@@ -254,7 +254,7 @@ describe("LandingOps Coordinator", function()
       stubUpdateHeliWave = stub(HeliWave, "update")
       stubMoveToLaunchStations = stub(AmphibiousAssault, "moveToLaunchStations").returns(true)
       stubCountUnitsInEachArea = stub(AmphibiousAssault, "countUnitsInEachArea").returns({})
-      stubStartAdminOffloading = stub(AdminOffloading, "startAdminOffloading").returns(true)
+      stubUpdateAdminOffloading = stub(AdminOffloading, "update").returns(false)
       stubTransferRemainingCargos = stub(AmphibiousLogistics, "transferRemainingCargos").returns(true)
       stubAddReconEntry = stub(StrikePlanner, "addReconEntry")
     end)
@@ -375,6 +375,7 @@ describe("LandingOps Coordinator", function()
 
     it("should advance MINE_CLEARING through ASSAULT_LANDING as each step completes", function()
       local config = buildConfig()
+      stubHasUnreleasedACV.returns(true)
       local landingState = buildLandingState()
       local zoneState = landingState.amphibOps.zoneStates.Taoyuan
       zoneState.phase = constants.AMPHIBIOUS_PHASES.MINE_CLEARING
@@ -409,6 +410,7 @@ describe("LandingOps Coordinator", function()
 
     it("should log one phase line per hop when a tick crosses several phases", function()
       local config = buildConfig()
+      stubHasUnreleasedACV.returns(true)
       local landingState = buildLandingState()
       local zoneState = landingState.amphibOps.zoneStates.Taoyuan
       zoneState.phase = constants.AMPHIBIOUS_PHASES.MINE_CLEARING
@@ -531,6 +533,7 @@ describe("LandingOps Coordinator", function()
 
     it("should hold OBSTACLE_CLEARING until one lane is through its obstacles", function()
       local landingState = buildLandingState()
+      stubHasUnreleasedACV.returns(true)
       local zoneState = landingState.amphibOps.zoneStates.Taoyuan
       zoneState.phase = constants.AMPHIBIOUS_PHASES.OBSTACLE_CLEARING
 
@@ -557,10 +560,10 @@ describe("LandingOps Coordinator", function()
       assert.stub(stubLaunchBoats).was.called(1)
     end)
 
-    it("should move ASSAULT_LANDING to COMPLETED via WAITING_ADMIN_OFFLOADING when beachhead exists", function()
+    it("should move ASSAULT_LANDING to WAITING_ADMIN_OFFLOADING and run admin offloading when beachhead exists", function()
       local config = buildConfig()
       local landingState = buildLandingState()
-      landingState.amphibOps.barges = { ["BARGE-001"] = { guid = "BARGE-001", roros = {} } }
+      local filteredShips = buildFilteredShips()
 
       landingState.amphibOps.zoneStates.Taoyuan.phase = constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING
       stubCountUnitsInEachArea.returns({
@@ -571,12 +574,41 @@ describe("LandingOps Coordinator", function()
       })
 
       Coordinator.process(config, landingState,
+        { contacts = buildContacts(), currentTime = 1000, filteredShips = filteredShips })
+
+      assert.are.equal(constants.AMPHIBIOUS_PHASES.WAITING_ADMIN_OFFLOADING,
+        landingState.amphibOps.zoneStates.Taoyuan.phase)
+      local args = stubUpdateAdminOffloading.calls[1].vals
+      assert.are.same(config.red.amphibOps, args[1])
+      assert.are.same(config.red.amphibOps.zones[1], args[2])
+      assert.are.equal(constants.AMPHIBIOUS_PHASES.WAITING_ADMIN_OFFLOADING, args[3].phase)
+      assert.are.same({ ships = filteredShips, currentTime = 1000 }, args[4])
+      assert.stub(stubUpdateHovercraft).was.called(1)
+    end)
+
+    it("should keep running admin offloading every tick until it halts", function()
+      local landingState = buildLandingState()
+      landingState.amphibOps.zoneStates.Taoyuan.phase = constants.AMPHIBIOUS_PHASES.WAITING_ADMIN_OFFLOADING
+
+      for _ = 1, 3 do
+        Coordinator.process(buildConfig(), landingState,
+          { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
+      end
+
+      assert.are.equal(constants.AMPHIBIOUS_PHASES.WAITING_ADMIN_OFFLOADING,
+        landingState.amphibOps.zoneStates.Taoyuan.phase)
+      assert.stub(stubUpdateAdminOffloading).was.called(3)
+    end)
+
+    it("should move WAITING_ADMIN_OFFLOADING to COMPLETED when admin offloading halts", function()
+      local landingState = buildLandingState()
+      landingState.amphibOps.zoneStates.Taoyuan.phase = constants.AMPHIBIOUS_PHASES.WAITING_ADMIN_OFFLOADING
+      stubUpdateAdminOffloading.returns(true)
+
+      Coordinator.process(buildConfig(), landingState,
         { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
 
       assert.are.equal(constants.AMPHIBIOUS_PHASES.COMPLETED, landingState.amphibOps.zoneStates.Taoyuan.phase)
-      assert.stub(stubStartAdminOffloading).was.called(1)
-      assert.are.same(landingState.amphibOps.barges, stubStartAdminOffloading.calls[1].vals[2])
-      assert.stub(stubUpdateHovercraft).was.called(1)
     end)
 
     for name, getStub in pairs({
@@ -595,7 +627,7 @@ describe("LandingOps Coordinator", function()
 
         assert.are.equal(constants.AMPHIBIOUS_PHASES.WAITING_ADMIN_OFFLOADING,
           landingState.amphibOps.zoneStates.Taoyuan.phase)
-        assert.stub(stubStartAdminOffloading).was_not.called()
+        assert.stub(stubUpdateAdminOffloading).was_not.called()
       end)
     end
 
@@ -609,7 +641,7 @@ describe("LandingOps Coordinator", function()
       Coordinator.process(config, landingState,
         { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
 
-      assert.are.equal(constants.AMPHIBIOUS_PHASES.COMPLETED, landingState.amphibOps.zoneStates.Taoyuan.phase)
+      assert.are.equal(constants.AMPHIBIOUS_PHASES.WAITING_ADMIN_OFFLOADING, landingState.amphibOps.zoneStates.Taoyuan.phase)
     end)
 
     it("should stay in ASSAULT_LANDING below the zone's beachhead size", function()
@@ -617,12 +649,27 @@ describe("LandingOps Coordinator", function()
       local landingState = buildLandingState()
       landingState.amphibOps.zoneStates.Taoyuan.phase = constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING
       stubCountUnitsInEachArea.returns({ Taoyuan = { ["ZBD-05"] = 6, ["ZTD-05"] = 3 } })
+      stubHasUnreleasedACV.returns(true)
 
       Coordinator.process(config, landingState,
         { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
 
       assert.are.equal(constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING, landingState.amphibOps.zoneStates.Taoyuan.phase)
-      assert.stub(stubStartAdminOffloading).was_not.called()
+      assert.stub(stubUpdateAdminOffloading).was_not.called()
+    end)
+
+    it("should move ASSAULT_LANDING to WAITING_ADMIN_OFFLOADING below the beachhead size once no ship holds ACVs", function()
+      local config = buildConfig()
+      local landingState = buildLandingState()
+      landingState.amphibOps.zoneStates.Taoyuan.phase = constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING
+      stubCountUnitsInEachArea.returns({ Taoyuan = { ["ZBD-05"] = 2, ["ZTD-05"] = 1 } })
+      stubHasUnreleasedACV.returns(false)
+
+      Coordinator.process(config, landingState,
+        { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
+
+      assert.are.equal(constants.AMPHIBIOUS_PHASES.WAITING_ADMIN_OFFLOADING,
+        landingState.amphibOps.zoneStates.Taoyuan.phase)
     end)
 
     it("should count no landed vehicles when the zone has no unit statistics", function()
@@ -630,6 +677,7 @@ describe("LandingOps Coordinator", function()
       local landingState = buildLandingState()
       landingState.amphibOps.zoneStates.Taoyuan.phase = constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING
       stubCountUnitsInEachArea.returns({})
+      stubHasUnreleasedACV.returns(true)
 
       Coordinator.process(config, landingState,
         { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
@@ -642,6 +690,7 @@ describe("LandingOps Coordinator", function()
       local landingState = buildLandingState()
       landingState.amphibOps.zoneStates.Taoyuan.phase = constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING
       stubCountUnitsInEachArea.returns({ Sishu = { ["ZBD-05"] = 50, ["ZTD-05"] = 50 } })
+      stubHasUnreleasedACV.returns(true)
 
       Coordinator.process(config, landingState,
         { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })

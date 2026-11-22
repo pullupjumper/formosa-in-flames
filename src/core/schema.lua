@@ -643,11 +643,44 @@ function ScenEdit_DeleteMine(params) end
 -- ============================================================================
 -- Amphibious operations types for amphibiousAssault and landingOps modules
 
----Barge state for tracking barge operations and associated units
----@class SBJ__BargeState: table
----@field guid string Barge unit GUID
----@field bridgeGUID? string Bridge unit GUID for barge connection
----@field roros string[] Array of RORO ship GUIDs transported by this barge
+---One RORO berth: a beach lane beside the barge lane, with its queue of ROROs
+---@class SBJ__RoroBerth: table
+---@field beachLaneId string Beach lane the berth parks on
+---@field queue string[] RORO GUIDs, front first; the front one offloads
+---@field parkedAt? number Sim time (seconds) the front RORO reached its park point; nil while it is not parked
+
+---One barge and two RORO berths on three adjacent open beach lanes of one water lane
+---@class SBJ__OffloadGroup: table
+---@field waterLaneId string
+---@field bargeLaneId string Middle beach lane of the window
+---@field bargeGuid string
+---@field bargeParked? boolean True once the barge reached its park point
+---@field bridgeGuid? string Bridge unit spawned after the barge parked
+---@field berths SBJ__RoroBerth[] Exactly 2: left lane then right lane of the barge lane
+---@field activeBerth? integer Index of the berth whose front RORO holds the barge deck; nil while the deck is free
+---@field rallyCounts integer[] Vehicles sent to the rally row of each lane: left berth lane, barge lane, right berth lane
+
+---Administrative offloading state of one zone
+---@class SBJ__AdminOffloadState: table
+---@field halted? boolean Latched when any group ship or bridge is lost
+---@field groups SBJ__OffloadGroup[]
+
+---Per-tick inputs shared by the admin offloading steps
+---@class SBJ__AdminOffloadContext: table
+---@field adminConfig SBJ__AdminOffloadingConfig
+---@field routeConfig SBJ__RouteConfig
+---@field zone SBJ__OperationalZoneDescriptor
+---@field zoneState SBJ__ZoneState
+---@field state SBJ__AdminOffloadState
+---@field currentTime number Seconds since scenario start
+---@field isFastForward boolean True if barges and ROROs teleport to their park points (config.red.amphibOps.debug)
+---@field frame SBJ__LaneFrame
+---@field report SBJ__LogReport
+
+---Per-tick inputs of AdminOffloading.update
+---@class SBJ__AdminOffloadUpdateParams: table
+---@field ships CMO__SideUnit[]
+---@field currentTime number Seconds since scenario start
 
 ---One cargo item extracted from a ship for offloading
 ---@class SBJ__CargoItem: table
@@ -655,12 +688,6 @@ function ScenEdit_DeleteMine(params) end
 ---@field dbid number Cargo platform DBID
 ---@field name string Cargo unit name
 ---@field type number CMO cargo type code
-
----Barge to pair a RORO ship with, plus the course it sails
----@class SBJ__BargeEntry: table
----@field unit CMO__Unit Barge unit
----@field zone SBJ__OperationalZoneDescriptor Zone the barge serves
----@field dest CMO__Waypoint[] Course to the barge
 
 ---One cargo transfer from a manifest onto a platform
 ---@class SBJ__ShipTransferEntry: table
@@ -713,6 +740,7 @@ function ScenEdit_DeleteMine(params) end
 ---@field breachers? table<string, SBJ__BreacherState> Launched breachers indexed by GUID
 ---@field hovercraft? table<string, SBJ__HovercraftState> Routed hovercraft indexed by GUID
 ---@field heliWave? SBJ__HeliWaveState Transport and escort helicopter waves, set when the boat assault begins
+---@field adminOffloading? SBJ__AdminOffloadState Barge groups and RORO queues, set when admin offloading starts
 
 ---Local flat frame for lane geometry
 ---@class SBJ__LaneFrame: table
@@ -880,7 +908,6 @@ function ScenEdit_DeleteMine(params) end
 ---@class SBJ__AmphibOpsState: table
 ---@field zoneStates table<string, SBJ__ZoneState> Per-zone state indexed by zone name
 ---@field calculationResult table<string, SBJ__OperationZoneCalculationState> Operation zone calculation results indexed by zone name
----@field barges table<string, SBJ__BargeState> Barge states indexed by barge GUID
 ---@field fireSupportOnHold? boolean Whether SRBM fire-support strikes are on hold for ammo conservation; set true when ammo low and not all zones arrived, cleared once all zones reach staging
 
 ---ACV deployment parameters for launching amphibious combat vehicles
@@ -954,15 +981,6 @@ function ScenEdit_DeleteMine(params) end
 ---@field boatGuid string
 ---@field shipGuid string
 ---@field lateral number Meters along the shore
-
----Vehicle offload parameters for offloading vehicles from landing ships
----Input table for AdminOffloading.offloadVehicles
----@class SBJ__VehicleOffloadParams: table
----@field ship CMO__Unit Landing ship to offload from
----@field num integer Number of vehicles to offload
----@field bearing number Offload direction (degrees)
----@field distance number Distance between vehicles (nautical miles)
----@field firstDistance? number Distance for first vehicle (nautical miles); falls back to distance
 
 ---Landing mission descriptor for amphibious operations
 ---@class SBJ__LandingMissionDescriptor: table
@@ -1054,7 +1072,6 @@ function ScenEdit_DeleteMine(params) end
 ---@field obstacleArea string[] Beach obstacle polygon reference point names (BLUE side)
 ---@field landMinefieldArea string[] Land minefield polygon behind the obstacle area, reference point names (BLUE side)
 ---@field minefield SBJ__MinefieldDescriptor BLUE offshore minefield the zone's sweepers clear
----@field offloadArea string[] Vehicle offload area reference points
 ---@field sweeper SBJ__SweeperDescriptor
 
 ---Formation settings for amphibious operation layouts
@@ -1142,8 +1159,11 @@ function ScenEdit_DeleteMine(params) end
 ---@field heliWave SBJ__HeliWaveConfig Helicopter waves and airlift batches
 
 ---@class SBJ__AdminOffloadingConfig: table
----@field roroBatchSize integer Vehicles a RORO unloads per call
----@field bargeRoroPairingRangeNm number A barge and a RORO pair when they are closer than this (nm)
+---@field roroBatchSize integer Vehicles a RORO unloads per tick
+---@field bargeStandoffM number Barge park distance offshore on its beach lane, also the first RORO berth slot (m)
+---@field bridgeStandoffM number Bridge distance offshore on the barge beach lane (m)
+---@field roroQueueSpacingM number Spacing between queued ROROs on one berth lane (m)
+---@field shipArrivalNm number A ship counts as parked when closer than this to its park point (nm)
 
 ---@class SBJ__AmphibFireSupportConfig: table
 ---@field srbmHoldAmmoPct number SRBM total-ammo % below which recon-driven SRBM strikes (consumesSRBM mappings) are held until all zones reach staging waters

@@ -17,7 +17,7 @@
 | 反水雷 | [mineClearing](mineClearing.md) | 算通道、派 Type 082 掃雷 |
 | 空降 | [heliWave](heliWave.md) | 運輸直升機機波與攻擊直升機護航 |
 | 突擊 | [assaultBoat](assaultBoat.md)、[obstacleClearing](obstacleClearing.md)、[amphibiousAssault](amphibiousAssault.md)、[acvWave](acvWave.md)、[hovercraft](hovercraft.md) | 衝鋒舟破障，之後兩棲車分波、氣墊船走通道 |
-| 卸載 | [adminOffloading](adminOffloading.md) | 駁船與 RORO 後勤鏈 |
+| 卸載 | [adminOffloading](adminOffloading.md) | 駁船與 RORO 泊位下卸 |
 
 階段機的轉換條件與每個 tick 的執行順序見 [coordinator](coordinator.md)。階段設計的來源與取捨見 [assaultTimeline](assaultTimeline.md)。
 
@@ -34,7 +34,7 @@
 | [amphibiousLogistics](amphibiousLogistics.md) | `amphibiousLogistics.lua` | 貨物轉移 |
 | [amphibiousAssault](amphibiousAssault.md) | `amphibiousAssault.lua` | LST 就位、ACV 釋放 |
 | [heliWave](heliWave.md) | `heliWave.lua` | 直升機機波：放飛、左右翼航線、卸貨、返航 |
-| [adminOffloading](adminOffloading.md) | `adminOffloading.lua` | 駁船-RORO 後勤鏈、下卸車輛 |
+| [adminOffloading](adminOffloading.md) | `adminOffloading.lua` | 駁船與 RORO 泊位、下卸車輛 |
 | [laneGeometry](laneGeometry.md) | `laneGeometry.lua` | 通道幾何（純函式） |
 | [routePlanner](routePlanner.md) | `routePlanner.lua` | 走通道的航線與停車位 |
 | [mineClearing](mineClearing.md) | `mineClearing.lua` | 佈雷（除錯用）、Type 082 掃雷 |
@@ -65,7 +65,7 @@ flowchart TB
     COORD --> EXT
 ```
 
-- **事件腳本**：`landingCheck.lua`（每 5 分鐘）呼叫 `process`；`launchACV.lua`、`offloadVehicles.lua`、`attackAirlandingZone.lua` 由單位進入區域觸發。
+- **事件腳本**：`landingCheck.lua`（每 5 分鐘）呼叫 `process`；`launchACV.lua`、`attackAirlandingZone.lua` 由單位進入區域觸發。
 - **階段模組**：shipMovement、amphibiousLogistics、mineClearing、assaultBoat、obstacleClearing、amphibiousAssault、acvWave、hovercraft、adminOffloading、directFirePrep。
 - **通道模組**：[laneGeometry](laneGeometry.md) 與 [routePlanner](routePlanner.md)，被 mineClearing、assaultBoat、obstacleClearing、hovercraft 和 acvWave 共用；它們不碰遊戲 API。
 - **外部模組**：coordinator 把 `missileSystem` 的 SRBM 庫存查詢交給 fireSupportGate；directFirePrep 用 `strikePlanner` 排 GJ-11 偵察、用 `attackManager` 指揮 SAG 射擊。
@@ -80,7 +80,6 @@ flowchart TB
 | `init(config, saveData)` | 開局預算各區艦隊等待位置，結果寫入 `calculationResult` | `src/core/init.lua` |
 | `process(config, saveData)` | 取得接觸與艦船清單後轉交 `Coordinator.process`，並記錄耗時 | `landingCheck.lua` |
 | `launchACV(config, saveData, ship)` | 轉交 [amphibiousAssault](amphibiousAssault.md) 的 `launchACV`，在 `ASSAULT_LANDING` 起釋放 ACV | `launchACV.lua` |
-| `offloadVehicles(config, saveData, ship)` | 轉交 [adminOffloading](adminOffloading.md) 的 `handleShipArrival`：駁船架橋、RORO 下卸 | `offloadVehicles.lua` |
 | `attackAirlandingZone(config, saveData, ship)` | 轉交 directFirePrep：052D 所屬 SAG 在突擊階段壓制空/機降區的可移動設施 | `attackAirlandingZone.lua` |
 | `countUnitsInEachArea(config)` | 各區已登陸單位統計 | `unitStatusUI.lua` |
 
@@ -95,7 +94,7 @@ flowchart TB
 | 型別 | 用途 |
 |---|---|
 | `SBJ__LandingOpsState` | persistent state 切片：`amphibOps`、recon、ground |
-| `SBJ__AmphibOpsState` | `zoneStates`、`calculationResult`、`barges`、`fireSupportOnHold` |
+| `SBJ__AmphibOpsState` | `zoneStates`、`calculationResult`、`fireSupportOnHold` |
 | `SBJ__ZoneState` | 單一作戰區的階段與通道、衝鋒舟、ACV、氣墊船狀態 |
 | `SBJ__LanePlanState` | 水際／灘際通道 |
 | `SBJ__LandingTickContext`、`SBJ__PhaseStep` | coordinator 每 tick 的上下文與階段函式簽名 |
