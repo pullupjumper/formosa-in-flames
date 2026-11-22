@@ -550,7 +550,7 @@ end
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
----@param params SBJ__AdminOffloadUpdateParams
+---@param params SBJ__ZoneTickParams
 ---@return boolean # True once the zone is halted, so the caller completes the phase
 function AdminOffloading.update(amphibOps, zone, zoneState, params)
   if not zoneState.lanes then

@@ -90,7 +90,7 @@ flowchart TD
 
 | 函式 | 說明 |
 |---|---|
-| `update(amphibOps, zone, zoneState, params)` | `params` 為 `{ ships, currentTime }`（`currentTime` 用來蓋 `parkedAt`）。執行一個 tick；回 `true` 表示已停擺。沒有通道規劃（`zoneState.lanes`）時回 `false` 且不建狀態 |
+| `update(amphibOps, zone, zoneState, params)` | `params` 為 `{ ships, currentTime }`（`currentTime` 用來蓋 `parkedAt`）。執行一個 tick；回 `true` 表示已停擺。沒有通道規劃（`zoneState.lanes`）時回 `false`，不組任何群組 |
 
 編組、窗口、停泊點與下卸都是私有函式，行為經 `update` 驗證。
 

@@ -177,9 +177,9 @@ describe("HeliWave", function()
   local SHIPS = { { guid = "SHIP-1" } }
 
   ---@param currentTime number
-  ---@return SBJ__LandingTickContext
-  local function buildCtx(currentTime)
-    return { config = { red = { amphibOps = buildAmphibOps() } }, filteredShips = SHIPS, currentTime = currentTime }
+  ---@return SBJ__ZoneTickParams
+  local function buildParams(currentTime)
+    return { ships = SHIPS, currentTime = currentTime }
   end
 
   ---Count the launched helicopters by role and wing, read from the courses they were given
@@ -201,8 +201,8 @@ describe("HeliWave", function()
   ---@return SBJ__ZoneState
   local function buildLaunchedZoneState()
     local zoneState = buildZoneState()
-    HeliWave.schedule(buildCtx(1000), buildZone(), zoneState)
-    HeliWave.update(buildCtx(1000), buildZone(), zoneState)
+    HeliWave.schedule(buildAmphibOps(), buildZone(), zoneState, buildParams(1000))
+    HeliWave.update(buildAmphibOps(), buildZone(), zoneState, buildParams(1000))
     return zoneState
   end
 
@@ -210,8 +210,8 @@ describe("HeliWave", function()
   ---@return SBJ__ZoneState
   local function buildLaunchedAirliftZoneState()
     local zoneState = buildZoneState()
-    HeliWave.schedule(buildCtx(1000), buildAirliftZone(), zoneState)
-    HeliWave.update(buildCtx(1000), buildAirliftZone(), zoneState)
+    HeliWave.schedule(buildAmphibOps(), buildAirliftZone(), zoneState, buildParams(1000))
+    HeliWave.update(buildAmphibOps(), buildAirliftZone(), zoneState, buildParams(1000))
     return zoneState
   end
 
@@ -248,7 +248,7 @@ describe("HeliWave", function()
       stubBoatArrival.invokes(function() return 5588 end)
       local zoneState = buildZoneState()
 
-      HeliWave.schedule(buildCtx(1000), buildZone(), zoneState)
+      HeliWave.schedule(buildAmphibOps(), buildZone(), zoneState, buildParams(1000))
 
       -- The boats reach the shore at 5588 s. The helicopters must leave after now and before that.
       local launchAt = zoneState.heliWave.transport.launchAt
@@ -260,7 +260,7 @@ describe("HeliWave", function()
       addFleet(8, 4)
       stubBoatArrival.invokes(function() return 5588.6 end)
 
-      HeliWave.schedule(buildCtx(1000), buildZone(), buildZoneState())
+      HeliWave.schedule(buildAmphibOps(), buildZone(), buildZoneState(), buildParams(1000))
 
       local text = stubLog.calls[#stubLog.calls].vals[2]
       assert.truthy(text:find("boatArrivalIn=4589", 1, true))
@@ -271,7 +271,7 @@ describe("HeliWave", function()
     it("should create one CAS mission over the zone's CAS area", function()
       addFleet(8, 4)
 
-      HeliWave.schedule(buildCtx(1000), buildZone(), buildZoneState())
+      HeliWave.schedule(buildAmphibOps(), buildZone(), buildZoneState(), buildParams(1000))
 
       assert.stub(stubAddMission).was.called(1)
       assert.stub(stubAddMission).was.called_with(
@@ -282,7 +282,7 @@ describe("HeliWave", function()
       addFleet(8, 4)
       local zoneState = buildZoneState()
 
-      HeliWave.schedule(buildCtx(1000), buildZone(), zoneState)
+      HeliWave.schedule(buildAmphibOps(), buildZone(), zoneState, buildParams(1000))
 
       assert.are.equal(1000, zoneState.heliWave.transport.launchAt)
     end)
@@ -293,7 +293,7 @@ describe("HeliWave", function()
       addFleet(8, 4)
       local zoneState = buildZoneState()
 
-      HeliWave.update(buildCtx(1000), buildZone(), zoneState)
+      HeliWave.update(buildAmphibOps(), buildZone(), zoneState, buildParams(1000))
 
       assert.is_nil(zoneState.heliWave)
       assert.spy(units.T1.Launch).was_not.called()
@@ -302,14 +302,14 @@ describe("HeliWave", function()
     it("should not launch before the planned launch time, then launch once it is reached", function()
       addFleet(8, 4)
       local zoneState = buildZoneState()
-      HeliWave.schedule(buildCtx(1000), buildZone(), zoneState)
+      HeliWave.schedule(buildAmphibOps(), buildZone(), zoneState, buildParams(1000))
       stubCurrentTime.returns(BEFORE_LAUNCH)
 
-      HeliWave.update(buildCtx(1000), buildZone(), zoneState)
+      HeliWave.update(buildAmphibOps(), buildZone(), zoneState, buildParams(1000))
       assert.spy(units.T1.Launch).was_not.called()
 
       stubCurrentTime.returns(AFTER_LAUNCH)
-      HeliWave.update(buildCtx(1010), buildZone(), zoneState)
+      HeliWave.update(buildAmphibOps(), buildZone(), zoneState, buildParams(1010))
       assert.spy(units.T1.Launch).was.called(1)
     end)
 
@@ -382,7 +382,7 @@ describe("HeliWave", function()
       local zoneState = buildLaunchedZoneState()
       ranges.T1 = ARRIVED
 
-      HeliWave.update(buildCtx(1010), buildZone(), zoneState)
+      HeliWave.update(buildAmphibOps(), buildZone(), zoneState, buildParams(1010))
 
       assert.stub(stubUnload).was.called(1)
       assert.stub(stubUnload).was.called_with("T1")
@@ -393,15 +393,15 @@ describe("HeliWave", function()
       addFleet(2, 0)
       local zoneState = buildLaunchedZoneState()
       ranges.T1 = ARRIVED
-      HeliWave.update(buildCtx(1010), buildZone(), zoneState)
+      HeliWave.update(buildAmphibOps(), buildZone(), zoneState, buildParams(1010))
 
       units.T1.condition = constants.UNIT_CONDITIONS.TRANSFERRING_CARGO
-      HeliWave.update(buildCtx(1020), buildZone(), zoneState)
+      HeliWave.update(buildAmphibOps(), buildZone(), zoneState, buildParams(1020))
       assert.spy(units.T1.RTB).was_not.called()
 
       units.T1.condition = constants.UNIT_CONDITIONS.UNDERWAY
       units.T1.cargo = nil
-      HeliWave.update(buildCtx(1030), buildZone(), zoneState)
+      HeliWave.update(buildAmphibOps(), buildZone(), zoneState, buildParams(1030))
       assert.spy(units.T1.RTB).was.called(1)
       assert.spy(units.T1.RTB).was.called_with(match.is_table(), true)
     end)
@@ -411,14 +411,14 @@ describe("HeliWave", function()
       local zoneState = buildLaunchedZoneState()
       ranges.A1 = 3.5
 
-      HeliWave.update(buildCtx(1010), buildZone(), zoneState)
+      HeliWave.update(buildAmphibOps(), buildZone(), zoneState, buildParams(1010))
       assert.stub(stubAssign).was_not.called()
 
       ranges.A1 = 2.5
-      HeliWave.update(buildCtx(1020), buildZone(), zoneState)
+      HeliWave.update(buildAmphibOps(), buildZone(), zoneState, buildParams(1020))
       assert.stub(stubAssign).was.called(1)
       assert.stub(stubAssign).was.called_with("A1", "CAS/HELI/TAOYUAN")
-      HeliWave.update(buildCtx(1030), buildZone(), zoneState)
+      HeliWave.update(buildAmphibOps(), buildZone(), zoneState, buildParams(1030))
       assert.stub(stubAssign).was.called(1)
     end)
 
@@ -426,11 +426,11 @@ describe("HeliWave", function()
       addFleet(1, 1)
       local zoneState = buildLaunchedZoneState()
       ranges.A1, ranges.T1 = 2, ARRIVED
-      HeliWave.update(buildCtx(1010), buildZone(), zoneState)
+      HeliWave.update(buildAmphibOps(), buildZone(), zoneState, buildParams(1010))
 
       units.T1.condition = constants.UNIT_CONDITIONS.UNDERWAY
       units.T1.cargo = nil
-      HeliWave.update(buildCtx(1020), buildZone(), zoneState)
+      HeliWave.update(buildAmphibOps(), buildZone(), zoneState, buildParams(1020))
 
       assert.spy(units.T1.RTB).was.called(1)
       assert.spy(units.A1.RTB).was_not.called()
@@ -440,10 +440,10 @@ describe("HeliWave", function()
       addFleet(1, 1)
       local zoneState = buildLaunchedZoneState()
       destroyAll({ "T1" })
-      HeliWave.update(buildCtx(1010), buildZone(), zoneState)
+      HeliWave.update(buildAmphibOps(), buildZone(), zoneState, buildParams(1010))
       ranges.A1 = 2
 
-      HeliWave.update(buildCtx(1020), buildZone(), zoneState)
+      HeliWave.update(buildAmphibOps(), buildZone(), zoneState, buildParams(1020))
 
       assert.spy(units.A1.RTB).was_not.called()
       assert.stub(stubAssign).was.called_with("A1", "CAS/HELI/TAOYUAN")
@@ -455,7 +455,7 @@ describe("HeliWave", function()
       addFleet(1, 0, "R")
       destroyAll({ "T1" })
 
-      HeliWave.update(buildCtx(1010), buildZone(), zoneState)
+      HeliWave.update(buildAmphibOps(), buildZone(), zoneState, buildParams(1010))
 
       assert.spy(units.RT1.Launch).was.called(1)
     end)
@@ -466,8 +466,8 @@ describe("HeliWave", function()
       destroyAll({ "T1", "A1" })
       stubGetUnit:clear()
 
-      HeliWave.update(buildCtx(1010), buildZone(), zoneState)
-      HeliWave.update(buildCtx(1020), buildZone(), zoneState)
+      HeliWave.update(buildAmphibOps(), buildZone(), zoneState, buildParams(1010))
+      HeliWave.update(buildAmphibOps(), buildZone(), zoneState, buildParams(1020))
 
       assert.stub(stubGetUnit).was.called_with("T1")
       assert.stub(stubGetUnit).was.called_with("A1")
@@ -487,7 +487,7 @@ describe("HeliWave", function()
       addFleet(2, 0, "R")
       destroyAll({ firstWave[1] })
 
-      HeliWave.update(buildCtx(1500), buildZone(), zoneState)
+      HeliWave.update(buildAmphibOps(), buildZone(), zoneState, buildParams(1500))
 
       assert.spy(units.RT1.Launch).was_not.called()
     end)
@@ -498,7 +498,7 @@ describe("HeliWave", function()
       addFleet(2, 0, "R")
       destroyAll(firstWave)
 
-      HeliWave.update(buildCtx(1500), buildZone(), zoneState)
+      HeliWave.update(buildAmphibOps(), buildZone(), zoneState, buildParams(1500))
 
       assert.spy(units.RT1.Launch).was.called(1)
     end)
@@ -509,10 +509,10 @@ describe("HeliWave", function()
       local firstWave = { units.T1, units.T2 }
       addFleet(1, 0, "R")
 
-      HeliWave.update(buildCtx(1000 + 1799), buildZone(), zoneState)
+      HeliWave.update(buildAmphibOps(), buildZone(), zoneState, buildParams(1000 + 1799))
       assert.spy(firstWave[1].RTB).was_not.called()
 
-      HeliWave.update(buildCtx(1000 + 1800), buildZone(), zoneState)
+      HeliWave.update(buildAmphibOps(), buildZone(), zoneState, buildParams(1000 + 1800))
       for _, heli in ipairs(firstWave) do
         assert.spy(heli.RTB).was.called(1)
       end
@@ -525,7 +525,7 @@ describe("HeliWave", function()
       addFleet(1, 0, "R")
       destroyAll({ "T1", "T2" })
 
-      HeliWave.update(buildCtx(1500), buildZone(), zoneState)
+      HeliWave.update(buildAmphibOps(), buildZone(), zoneState, buildParams(1500))
 
       assert.spy(units.RT1.Launch).was.called(1)
     end)
@@ -539,7 +539,7 @@ describe("HeliWave", function()
       TrackedUnits.remove(zoneState, "A1")
       addFleet(2, 5, "R")
 
-      HeliWave.update(buildCtx(1500), buildZone(), zoneState)
+      HeliWave.update(buildAmphibOps(), buildZone(), zoneState, buildParams(1500))
 
       -- 2 attackers still alive, so only 2 more are launched
       local launched = 0
@@ -555,7 +555,7 @@ describe("HeliWave", function()
       destroyAll({ "T1", "T2" })
       addFleet(2, 4, "R")
 
-      HeliWave.update(buildCtx(1500), buildZone(), zoneState)
+      HeliWave.update(buildAmphibOps(), buildZone(), zoneState, buildParams(1500))
 
       assert.spy(units.RT1.Launch).was.called(1)
       assert.spy(units.RA1.Launch).was_not.called()
@@ -586,7 +586,7 @@ describe("HeliWave", function()
       assert.is_nil(zoneState.heliWave.transport.currentWave.T1)
       ---@diagnostic disable-next-line: undefined-field
       stubGetUnit:clear()
-      HeliWave.update(buildCtx(1500), buildZone(), zoneState)
+      HeliWave.update(buildAmphibOps(), buildZone(), zoneState, buildParams(1500))
 
       assert.spy(units.RT1.Launch).was.called(1)
       assert.spy(stubGetUnit).was_not.called_with("T1")
@@ -604,7 +604,7 @@ describe("HeliWave", function()
       assert.is_not_nil(zoneState.heliWave.transport.currentWave.T1)
       ---@diagnostic disable-next-line: undefined-field
       stubGetUnit:clear()
-      HeliWave.update(buildCtx(1500), buildAirliftZone(), zoneState)
+      HeliWave.update(buildAmphibOps(), buildAirliftZone(), zoneState, buildParams(1500))
 
       assert.spy(units.B2AIRLIFT1.Launch).was.called(1)
       assert.spy(stubGetUnit).was_not.called_with("AIRLIFT1")
@@ -632,7 +632,7 @@ describe("HeliWave", function()
         addTransportBase(3)
         local zoneState = buildZoneState()
 
-        HeliWave.schedule(buildCtx(1000), buildAirliftZone(), zoneState)
+        HeliWave.schedule(buildAmphibOps(), buildAirliftZone(), zoneState, buildParams(1000))
 
         -- By hand, no boat pending: T = 1000. Left wing: 103310 m to the turn point (3000 m inland, 8000 m left),
         -- then 7906 m to the landing point (5500 m, 500 m left) = 111216 m = 60.05 nm = 540 s at 400 kt.
@@ -644,10 +644,10 @@ describe("HeliWave", function()
       it("should launch at once when the flight is longer than the delay", function()
         addTransportBase(3)
         local zoneState = buildZoneState()
-        local ctx = buildCtx(1000)
-        ctx.config.red.amphibOps.heliWave.airlift.delaySec = 0
+        local amphibOps = buildAmphibOps()
+        amphibOps.heliWave.airlift.delaySec = 0
 
-        HeliWave.schedule(ctx, buildAirliftZone(), zoneState)
+        HeliWave.schedule(amphibOps, buildAirliftZone(), zoneState, buildParams(1000))
 
         assert.are.equal(1000, zoneState.heliWave.airlift.launchAt)
       end)
@@ -656,7 +656,7 @@ describe("HeliWave", function()
         addTransportBase(3)
         local zoneState = buildZoneState()
 
-        HeliWave.schedule(buildCtx(1000), buildZone(), zoneState)
+        HeliWave.schedule(buildAmphibOps(), buildZone(), zoneState, buildParams(1000))
 
         assert.is_nil(zoneState.heliWave.airlift)
       end)
@@ -666,14 +666,14 @@ describe("HeliWave", function()
       it("should wait for its launch time", function()
         local aircraft = addTransportBase(3)
         local zoneState = buildZoneState()
-        HeliWave.schedule(buildCtx(1000), buildAirliftZone(), zoneState)
+        HeliWave.schedule(buildAmphibOps(), buildAirliftZone(), zoneState, buildParams(1000))
         stubCurrentTime.returns(BEFORE_LAUNCH)
 
-        HeliWave.update(buildCtx(1000), buildAirliftZone(), zoneState)
+        HeliWave.update(buildAmphibOps(), buildAirliftZone(), zoneState, buildParams(1000))
         assert.spy(units[aircraft[1]].Launch).was_not.called()
 
         stubCurrentTime.returns(AFTER_LAUNCH)
-        HeliWave.update(buildCtx(1010), buildAirliftZone(), zoneState)
+        HeliWave.update(buildAmphibOps(), buildAirliftZone(), zoneState, buildParams(1010))
         assert.spy(units[aircraft[1]].Launch).was.called(1)
       end)
 
@@ -734,7 +734,7 @@ describe("HeliWave", function()
         assert.are.equal(0, zoneState.heliWave.airlift.waveIndex)
 
         units[aircraft[1]].cargo = { { cargo = { { dbid = 1 } } } }
-        HeliWave.update(buildCtx(1010), buildAirliftZone(), zoneState)
+        HeliWave.update(buildAmphibOps(), buildAirliftZone(), zoneState, buildParams(1010))
 
         assert.are.equal(1, zoneState.heliWave.airlift.waveIndex)
         assert.spy(units[aircraft[1]].Launch).was.called(1)
@@ -750,13 +750,13 @@ describe("HeliWave", function()
         -- The helicopters finish while the airlift is still out: the next helicopter wave goes
         addFleet(1, 0, "R")
         destroyAll(firstHelis)
-        HeliWave.update(buildCtx(1500), buildAirliftZone(), zoneState)
+        HeliWave.update(buildAmphibOps(), buildAirliftZone(), zoneState, buildParams(1500))
         assert.spy(units.RT1.Launch).was.called(1)
 
         -- The airlift finishes while the next helicopters are still out: the next batch goes
         addTransportBase(1, "B2")
         destroyAll({ "AIRLIFT1" })
-        HeliWave.update(buildCtx(1600), buildAirliftZone(), zoneState)
+        HeliWave.update(buildAmphibOps(), buildAirliftZone(), zoneState, buildParams(1600))
         assert.spy(units.B2AIRLIFT1.Launch).was.called(1)
         assert.spy(units.RT1.RTB).was_not.called()
       end)
@@ -768,17 +768,17 @@ describe("HeliWave", function()
         local zoneState = buildLaunchedAirliftZoneState()
         ranges.AIRLIFT1 = ARRIVED
 
-        HeliWave.update(buildCtx(1010), buildAirliftZone(), zoneState)
+        HeliWave.update(buildAmphibOps(), buildAirliftZone(), zoneState, buildParams(1010))
         assert.stub(stubUnload).was.called(1)
         assert.stub(stubUnload).was.called_with("AIRLIFT1")
 
         units.AIRLIFT1.condition = constants.UNIT_CONDITIONS.TRANSFERRING_CARGO
-        HeliWave.update(buildCtx(1020), buildAirliftZone(), zoneState)
+        HeliWave.update(buildAmphibOps(), buildAirliftZone(), zoneState, buildParams(1020))
         assert.spy(units.AIRLIFT1.RTB).was_not.called()
 
         units.AIRLIFT1.condition = constants.UNIT_CONDITIONS.UNDERWAY
         units.AIRLIFT1.cargo = nil
-        HeliWave.update(buildCtx(1030), buildAirliftZone(), zoneState)
+        HeliWave.update(buildAmphibOps(), buildAirliftZone(), zoneState, buildParams(1030))
         assert.spy(units.AIRLIFT1.RTB).was.called(1)
         assert.spy(units.AIRLIFT2.RTB).was_not.called()
       end)
@@ -788,7 +788,7 @@ describe("HeliWave", function()
         local zoneState = buildLaunchedAirliftZoneState()
         ranges.AIRLIFT1 = 0.8
 
-        HeliWave.update(buildCtx(1010), buildAirliftZone(), zoneState)
+        HeliWave.update(buildAmphibOps(), buildAirliftZone(), zoneState, buildParams(1010))
 
         assert.stub(stubUnload).was.called_with("AIRLIFT1")
       end)
@@ -801,7 +801,7 @@ describe("HeliWave", function()
         addTransportBase(1, "B2")
         destroyAll({ "AIRLIFT1" })
 
-        HeliWave.update(buildCtx(1500), buildAirliftZone(), zoneState)
+        HeliWave.update(buildAmphibOps(), buildAirliftZone(), zoneState, buildParams(1500))
 
         assert.spy(units.B2AIRLIFT1.Launch).was_not.called()
       end)
@@ -810,14 +810,14 @@ describe("HeliWave", function()
         addTransportBase(2)
         local zoneState = buildLaunchedAirliftZoneState()
         ranges.AIRLIFT1 = ARRIVED
-        HeliWave.update(buildCtx(1010), buildAirliftZone(), zoneState)
+        HeliWave.update(buildAmphibOps(), buildAirliftZone(), zoneState, buildParams(1010))
         units.AIRLIFT1.condition = constants.UNIT_CONDITIONS.UNDERWAY
         units.AIRLIFT1.cargo = nil
-        HeliWave.update(buildCtx(1020), buildAirliftZone(), zoneState)
+        HeliWave.update(buildAmphibOps(), buildAirliftZone(), zoneState, buildParams(1020))
         addTransportBase(1, "B2")
         destroyAll({ "AIRLIFT2" })
 
-        HeliWave.update(buildCtx(1030), buildAirliftZone(), zoneState)
+        HeliWave.update(buildAmphibOps(), buildAirliftZone(), zoneState, buildParams(1030))
 
         assert.spy(units.B2AIRLIFT1.Launch).was.called(1)
         assert.are.equal(2, zoneState.heliWave.airlift.waveIndex)
@@ -829,10 +829,10 @@ describe("HeliWave", function()
         local first = { units.AIRLIFT1, units.AIRLIFT2 }
         addTransportBase(1, "B2")
 
-        HeliWave.update(buildCtx(1000 + 1799), buildAirliftZone(), zoneState)
+        HeliWave.update(buildAmphibOps(), buildAirliftZone(), zoneState, buildParams(1000 + 1799))
         assert.spy(first[1].RTB).was_not.called()
 
-        HeliWave.update(buildCtx(1000 + 1800), buildAirliftZone(), zoneState)
+        HeliWave.update(buildAmphibOps(), buildAirliftZone(), zoneState, buildParams(1000 + 1800))
         for _, aircraft in ipairs(first) do
           assert.spy(aircraft.RTB).was.called(1)
         end
@@ -861,7 +861,7 @@ describe("HeliWave", function()
       stubBoatArrival.invokes(function() return 5588 end)
       local zoneState = buildZoneState()
 
-      HeliWave.schedule(buildCtx(1000), buildZone(), zoneState)
+      HeliWave.schedule(buildAmphibOps(), buildZone(), zoneState, buildParams(1000))
 
       -- By hand: 8000 m sideways, 23000 m to the inland entry, then 7906 m to the landing point
       -- = 38906 m = 21.01 nm = 581.8 s at 130 kt. Launch = 5588 - 581.8 = 5006.
@@ -872,7 +872,7 @@ describe("HeliWave", function()
       stubBoatArrival.invokes(function() return 5588 end)
       local zoneState = buildZoneState()
 
-      HeliWave.schedule(buildCtx(1000), buildZone(), zoneState)
+      HeliWave.schedule(buildAmphibOps(), buildZone(), zoneState, buildParams(1000))
 
       assert.are.equal(5588, zoneState.heliWave.transport.launchAt)
     end)
@@ -883,7 +883,7 @@ describe("HeliWave", function()
       stubBoatArrival.invokes(function() return 5588 end)
       local zoneState = buildZoneState({ lanes = false })
 
-      assert.is_true(HeliWave.schedule(buildCtx(1000), buildAirliftZone(), zoneState))
+      assert.is_true(HeliWave.schedule(buildAmphibOps(), buildAirliftZone(), zoneState, buildParams(1000)))
 
       assert.are.equal(5588, zoneState.heliWave.transport.launchAt)
       assert.are.equal(5588 + 600, zoneState.heliWave.airlift.launchAt)
@@ -893,7 +893,7 @@ describe("HeliWave", function()
       stubBoatArrival.invokes(function() return 5588 end)
       local zoneState = buildZoneState()
 
-      HeliWave.schedule(buildCtx(1000), buildAirliftZone(), zoneState)
+      HeliWave.schedule(buildAmphibOps(), buildAirliftZone(), zoneState, buildParams(1000))
 
       assert.are.equal(5588 + 600, zoneState.heliWave.airlift.launchAt)
     end)
@@ -942,24 +942,24 @@ describe("HeliWave", function()
     it("should report success from update, whether or not a wave launched", function()
       addFleet(1, 0)
       local zoneState = buildZoneState()
-      assert.is_true(HeliWave.update(buildCtx(1000), buildZone(), zoneState))
+      assert.is_true(HeliWave.update(buildAmphibOps(), buildZone(), zoneState, buildParams(1000)))
 
-      HeliWave.schedule(buildCtx(1000), buildZone(), zoneState)
+      HeliWave.schedule(buildAmphibOps(), buildZone(), zoneState, buildParams(1000))
       stubCurrentTime.returns(BEFORE_LAUNCH)
-      assert.is_true(HeliWave.update(buildCtx(1000), buildZone(), zoneState))
+      assert.is_true(HeliWave.update(buildAmphibOps(), buildZone(), zoneState, buildParams(1000)))
 
       stubCurrentTime.returns(AFTER_LAUNCH)
-      assert.is_true(HeliWave.update(buildCtx(1010), buildZone(), zoneState))
+      assert.is_true(HeliWave.update(buildAmphibOps(), buildZone(), zoneState, buildParams(1010)))
       assert.spy(units.T1.Launch).was.called(1)
     end)
 
     it("should fail and log an error when the lanes are missing at launch time", function()
       addFleet(2, 1)
       local zoneState = buildZoneState()
-      HeliWave.schedule(buildCtx(1000), buildZone(), zoneState)
+      HeliWave.schedule(buildAmphibOps(), buildZone(), zoneState, buildParams(1000))
       zoneState.lanes = nil
 
-      local result = HeliWave.update(buildCtx(1010), buildZone(), zoneState)
+      local result = HeliWave.update(buildAmphibOps(), buildZone(), zoneState, buildParams(1010))
 
       assert.is_false(result)
       assert.spy(units.T1.Launch).was_not.called()
@@ -973,7 +973,7 @@ describe("HeliWave", function()
       destroyAll(firstWave)
       stubCurrentTime.returns(BEFORE_LAUNCH)
 
-      HeliWave.update(buildCtx(1500), buildZone(), zoneState)
+      HeliWave.update(buildAmphibOps(), buildZone(), zoneState, buildParams(1500))
 
       assert.spy(units.RT1.Launch).was.called(1)
     end)
@@ -985,7 +985,7 @@ describe("HeliWave", function()
 
       addFleet(2, 0, "R")
       destroyAll(firstWave)
-      HeliWave.update(buildCtx(1500), buildZone(), zoneState)
+      HeliWave.update(buildAmphibOps(), buildZone(), zoneState, buildParams(1500))
 
       assert.are.equal(2, zoneState.heliWave.transport.waveIndex)
     end)
@@ -996,7 +996,7 @@ describe("HeliWave", function()
       assert.is_not_nil(units.A1.course)
       ranges.A1 = 2
 
-      HeliWave.update(buildCtx(1010), buildZone(), zoneState)
+      HeliWave.update(buildAmphibOps(), buildZone(), zoneState, buildParams(1010))
 
       assert.is_nil(units.A1.course)
     end)
@@ -1006,20 +1006,20 @@ describe("HeliWave", function()
       units.T1.cargo = { { cargo = {} } }
       units.T2.cargo = { { cargo = {} } }
       local zoneState = buildZoneState()
-      HeliWave.schedule(buildCtx(1000), buildZone(), zoneState)
+      HeliWave.schedule(buildAmphibOps(), buildZone(), zoneState, buildParams(1000))
 
-      HeliWave.update(buildCtx(1000), buildZone(), zoneState)
-      HeliWave.update(buildCtx(1010), buildZone(), zoneState)
+      HeliWave.update(buildAmphibOps(), buildZone(), zoneState, buildParams(1000))
+      HeliWave.update(buildAmphibOps(), buildZone(), zoneState, buildParams(1010))
       assert.are.equal(1, countLogLines("no_loaded_transport"))
 
       units.T1.cargo = { { cargo = { { dbid = 1 } } } }
-      HeliWave.update(buildCtx(1020), buildZone(), zoneState)
+      HeliWave.update(buildAmphibOps(), buildZone(), zoneState, buildParams(1020))
       assert.spy(units.T1.Launch).was.called(1)
 
       destroyAll({ "T1" })
       addFleet(1, 0, "R")
       units.RT1.cargo = { { cargo = {} } }
-      HeliWave.update(buildCtx(1030), buildZone(), zoneState)
+      HeliWave.update(buildAmphibOps(), buildZone(), zoneState, buildParams(1030))
       assert.are.equal(2, countLogLines("no_loaded_transport"))
     end)
 
@@ -1027,28 +1027,28 @@ describe("HeliWave", function()
       local guids = addTransportBase(2)
       for _, guid in ipairs(guids) do units[guid].cargo = { { cargo = {} } } end
       local zoneState = buildZoneState()
-      HeliWave.schedule(buildCtx(1000), buildAirliftZone(), zoneState)
+      HeliWave.schedule(buildAmphibOps(), buildAirliftZone(), zoneState, buildParams(1000))
 
-      HeliWave.update(buildCtx(1000), buildAirliftZone(), zoneState)
-      HeliWave.update(buildCtx(1010), buildAirliftZone(), zoneState)
+      HeliWave.update(buildAmphibOps(), buildAirliftZone(), zoneState, buildParams(1000))
+      HeliWave.update(buildAmphibOps(), buildAirliftZone(), zoneState, buildParams(1010))
       assert.are.equal(1, countLogLines("no_loaded_airlifter"))
 
       for _, guid in ipairs(guids) do units[guid].cargo = { { cargo = { { dbid = 1 } } } } end
-      HeliWave.update(buildCtx(1020), buildAirliftZone(), zoneState)
+      HeliWave.update(buildAmphibOps(), buildAirliftZone(), zoneState, buildParams(1020))
       assert.spy(units[guids[1]].Launch).was.called(1)
 
       destroyAll(guids)
       local next = addTransportBase(1, "N")
       units[next[1]].cargo = { { cargo = {} } }
-      HeliWave.update(buildCtx(1030), buildAirliftZone(), zoneState)
+      HeliWave.update(buildAmphibOps(), buildAirliftZone(), zoneState, buildParams(1030))
       assert.are.equal(2, countLogLines("no_loaded_airlifter"))
     end)
 
     it("should wait quietly when the airfield cannot be found", function()
       local zoneState = buildZoneState()
-      HeliWave.schedule(buildCtx(1000), buildAirliftZone(), zoneState)
+      HeliWave.schedule(buildAmphibOps(), buildAirliftZone(), zoneState, buildParams(1000))
 
-      assert.is_true(HeliWave.update(buildCtx(1000), buildAirliftZone(), zoneState))
+      assert.is_true(HeliWave.update(buildAmphibOps(), buildAirliftZone(), zoneState, buildParams(1000)))
     end)
   end)
 end)

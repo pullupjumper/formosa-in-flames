@@ -120,8 +120,8 @@ airlift 數值暫定，待遊戲內驗證（大型機轉彎半徑大，若轉不
 
 | 函式 | 說明 |
 |---|---|
-| `schedule(tickCtx, zone, zoneState)` | `BOAT_ASSAULT` 開始時建立 CAS 任務與 `zoneState.heliWave`，算 `launchAt` |
-| `update(tickCtx, zone, zoneState)` | 每 tick 推進；計畫尚未建立時什麼都不做 |
+| `schedule(amphibOps, zone, zoneState, params)` | `BOAT_ASSAULT` 開始時建立 CAS 任務與 `zoneState.heliWave`，算 `launchAt` |
+| `update(amphibOps, zone, zoneState, params)` | 每 tick 推進；計畫尚未建立時什麼都不做。`params` 為 `{ ships, currentTime }`，與 [adminOffloading](adminOffloading.md) 共用 `SBJ__ZoneTickParams` |
 
 ---
 

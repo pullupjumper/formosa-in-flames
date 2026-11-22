@@ -25,6 +25,12 @@ local Coordinator = {}
 -- Helpers
 -- ============================================================================
 
+---@param tickCtx SBJ__LandingTickContext
+---@return SBJ__ZoneTickParams
+local function buildZoneTickParams(tickCtx)
+  return { ships = tickCtx.filteredShips, currentTime = tickCtx.currentTime }
+end
+
 ---@param config SBJ__Config
 ---@param landingState SBJ__LandingOpsState
 ---@param zone SBJ__OperationalZoneDescriptor
@@ -123,7 +129,7 @@ local function stepMineClearing(tickCtx, zone, zoneState)
 
   if done then
     zoneState.phase = constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT
-    HeliWave.schedule(tickCtx, zone, zoneState)
+    HeliWave.schedule(tickCtx.config.red.amphibOps, zone, zoneState, buildZoneTickParams(tickCtx))
   end
 end
 
@@ -168,9 +174,7 @@ local function stepWaitingAdminOffloading(tickCtx, zone, zoneState)
     return
   end
 
-  local isHalted = AdminOffloading.update(tickCtx.config.red.amphibOps, zone, zoneState, {
-    ships = tickCtx.filteredShips, currentTime = tickCtx.currentTime
-  })
+  local isHalted = AdminOffloading.update(tickCtx.config.red.amphibOps, zone, zoneState, buildZoneTickParams(tickCtx))
 
   if isHalted then
     zoneState.phase = constants.AMPHIBIOUS_PHASES.COMPLETED
@@ -237,7 +241,7 @@ local function processZones(tickCtx, zones)
       end
     end
 
-    HeliWave.update(tickCtx, zone, zoneState)
+    HeliWave.update(tickCtx.config.red.amphibOps, zone, zoneState, buildZoneTickParams(tickCtx))
 
     local phaseOrder = constants.AMPHIBIOUS_PHASE_ORDER
     if phaseOrder[zoneState.phase] >= phaseOrder[constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT] then

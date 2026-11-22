@@ -677,8 +677,8 @@ function ScenEdit_DeleteMine(params) end
 ---@field frame SBJ__LaneFrame
 ---@field report SBJ__LogReport
 
----Per-tick inputs of AdminOffloading.update
----@class SBJ__AdminOffloadUpdateParams: table
+---Per-tick inputs of a zone step that needs the side's ships and the time
+---@class SBJ__ZoneTickParams: table
 ---@field ships CMO__SideUnit[]
 ---@field currentTime number Seconds since scenario start
 
@@ -893,6 +893,12 @@ function ScenEdit_DeleteMine(params) end
 ---@field waveLaunchedAt? number Time the current wave launched; drives the timeout
 ---@field currentWave table<string, SBJ__WaveAircraftState> Transports of the current wave indexed by GUID
 ---@field isWaitingLogged? boolean Latched after logging that no loaded transport is available
+
+---Inputs of one heliWave tick
+---@class SBJ__HeliWaveTick: table
+---@field heliConfig SBJ__HeliWaveConfig
+---@field ships CMO__SideUnit[]
+---@field currentTime number Seconds since scenario start
 
 ---Geometry shared by every course of one air wave (helicopter or airlift)
 ---@class SBJ__AirWaveFlightContext: table

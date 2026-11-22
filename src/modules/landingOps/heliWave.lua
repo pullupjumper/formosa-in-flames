@@ -271,14 +271,14 @@ local function launchGroup(group, role, unitMap, courseOf)
   end
 end
 
----@param tickCtx SBJ__LandingTickContext
+---@param tick SBJ__HeliWaveTick
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param heliWave SBJ__HeliWaveState
 ---@param flightCtx SBJ__AirWaveFlightContext
 ---@return SBJ__LogResult|nil # nil when there is nothing new to report
-local function launchHeliWave(tickCtx, zone, heliWave, flightCtx)
+local function launchHeliWave(tick, zone, heliWave, flightCtx)
   local transport = heliWave.transport
-  local transportHelis, attackHelis = findReadyHelis(zone, findMotherships(zone, tickCtx.filteredShips))
+  local transportHelis, attackHelis = findReadyHelis(zone, findMotherships(zone, tick.ships))
   if #transportHelis == 0 then
     if transport.isWaitingLogged then
       return nil
@@ -302,7 +302,7 @@ local function launchHeliWave(tickCtx, zone, heliWave, flightCtx)
 
   transport.currentWave = unitMap
   transport.waveIndex = transport.waveIndex + 1
-  transport.waveLaunchedAt = tickCtx.currentTime
+  transport.waveLaunchedAt = tick.currentTime
   transport.isWaitingLogged = false
 
   return {
@@ -316,12 +316,12 @@ local function launchHeliWave(tickCtx, zone, heliWave, flightCtx)
   }
 end
 
----@param tickCtx SBJ__LandingTickContext
+---@param tick SBJ__HeliWaveTick
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param airlift SBJ__AirWaveState
 ---@param flightCtx SBJ__AirWaveFlightContext
 ---@return SBJ__LogResult|nil # nil when there is nothing new to report
-local function launchAirliftWave(tickCtx, zone, airlift, flightCtx)
+local function launchAirliftWave(tick, zone, airlift, flightCtx)
   local airlifters = findReadyAirlifters(zone.air.transportAircraft)
   if #airlifters == 0 then
     if airlift.isWaitingLogged then
@@ -343,7 +343,7 @@ local function launchAirliftWave(tickCtx, zone, airlift, flightCtx)
 
   airlift.currentWave = unitMap
   airlift.waveIndex = airlift.waveIndex + 1
-  airlift.waveLaunchedAt = tickCtx.currentTime
+  airlift.waveLaunchedAt = tick.currentTime
   airlift.isWaitingLogged = false
 
   return { tag = "OK", fields = { zone = zone.name, wave = airlift.waveIndex, aircraft = Utils.getCount(unitMap) } }
@@ -365,12 +365,6 @@ local function findFlyingTransports(zoneState, unitMap)
     end
   end
   return helis
-end
-
----@param tickCtx SBJ__LandingTickContext
----@return SBJ__HeliWaveConfig
-local function getHeliConfig(tickCtx)
-  return tickCtx.config.red.amphibOps.heliWave
 end
 
 ---@param zoneState SBJ__ZoneState
@@ -426,15 +420,15 @@ local function updateAttackHelis(zoneState, attackHeliMap, casAssignNm, missionN
   end
 end
 
----@param tickCtx SBJ__LandingTickContext
+---@param tick SBJ__HeliWaveTick
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
 ---@param airWaveKey SBJ__AirWaveKey
 ---@return SBJ__LogResult|nil # nil when nothing timed out
-local function recallTimedOutWave(tickCtx, zone, zoneState, airWaveKey)
+local function recallTimedOutWave(tick, zone, zoneState, airWaveKey)
   local airWave = zoneState.heliWave[airWaveKey]
   local isTimedOut = airWave.waveLaunchedAt ~= nil
-      and tickCtx.currentTime - airWave.waveLaunchedAt >= getHeliConfig(tickCtx).waveTimeoutSec
+      and tick.currentTime - airWave.waveLaunchedAt >= tick.heliConfig.waveTimeoutSec
   -- A transport stuck unloading is recalled too, so it cannot block the next wave
   if not isTimedOut or isWaveDone(zoneState, airWave.currentWave) then
     return nil
@@ -445,19 +439,19 @@ local function recallTimedOutWave(tickCtx, zone, zoneState, airWaveKey)
 end
 
 ---Advance an air wave: update its transports and recall them if the wave timed out. Do nothing if the zone has no such air wave
----@param tickCtx SBJ__LandingTickContext
+---@param tick SBJ__HeliWaveTick
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
 ---@param airWaveKey SBJ__AirWaveKey
 ---@return SBJ__LogResult|nil # nil when nothing timed out
-local function advanceAirWave(tickCtx, zone, zoneState, airWaveKey)
+local function advanceAirWave(tick, zone, zoneState, airWaveKey)
   local airWave = zoneState.heliWave[airWaveKey]
   if not airWave then
     return nil
   end
 
-  updateTransports(zoneState, airWave.currentWave, getHeliConfig(tickCtx)[airWaveKey].arrivalNm)
-  return recallTimedOutWave(tickCtx, zone, zoneState, airWaveKey)
+  updateTransports(zoneState, airWave.currentWave, tick.heliConfig[airWaveKey].arrivalNm)
+  return recallTimedOutWave(tick, zone, zoneState, airWaveKey)
 end
 
 ---@param zoneState SBJ__ZoneState
@@ -468,30 +462,30 @@ local function canLaunchNextWave(zoneState, airWave)
       and (airWave.waveIndex > 0 or GameUtils.isAfterStartTime(airWave.launchAt))
 end
 
----@param tickCtx SBJ__LandingTickContext
+---@param tick SBJ__HeliWaveTick
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
 ---@param heliWave SBJ__HeliWaveState
 ---@return SBJ__LogResult[]|nil # nil when the lanes or the landing zone are missing
-local function launchNextWaves(tickCtx, zone, zoneState, heliWave)
+local function launchNextWaves(tick, zone, zoneState, heliWave)
   local canLaunchHeli = canLaunchNextWave(zoneState, heliWave.transport)
   local canLaunchAirlift = canLaunchNextWave(zoneState, heliWave.airlift)
   if not (canLaunchHeli or canLaunchAirlift) then
     return {}
   end
 
-  local flightCtx = buildFlightContext(zone, zoneState, getHeliConfig(tickCtx))
+  local flightCtx = buildFlightContext(zone, zoneState, tick.heliConfig)
   if not flightCtx then
     return nil
   end
 
   local results = {}
   if canLaunchHeli then
-    results[#results + 1] = launchHeliWave(tickCtx, zone, heliWave, flightCtx)
+    results[#results + 1] = launchHeliWave(tick, zone, heliWave, flightCtx)
   end
 
   if canLaunchAirlift then
-    results[#results + 1] = launchAirliftWave(tickCtx, zone, heliWave.airlift, flightCtx)
+    results[#results + 1] = launchAirliftWave(tick, zone, heliWave.airlift, flightCtx)
   end
   return results
 end
@@ -500,17 +494,25 @@ end
 -- Public API
 -- ============================================================================
 
+---@param amphibOps SBJ__AmphibOpsConfig
+---@param params SBJ__ZoneTickParams
+---@return SBJ__HeliWaveTick
+local function buildTick(amphibOps, params)
+  return { heliConfig = amphibOps.heliWave, ships = params.ships, currentTime = params.currentTime }
+end
+
 ---Schedule the first wave when the boat assault begins, and create the zone's CAS mission.
 ---The wave launches early enough to reach the landing points when the boats reach the shore.
----@param tickCtx SBJ__LandingTickContext
+---@param amphibOps SBJ__AmphibOpsConfig
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
+---@param params SBJ__ZoneTickParams
 ---@return boolean # Always true
-function HeliWave.schedule(tickCtx, zone, zoneState)
-  local amphibOps, currentTime = tickCtx.config.red.amphibOps, tickCtx.currentTime
-  local flightCtx = buildFlightContext(zone, zoneState, getHeliConfig(tickCtx))
+function HeliWave.schedule(amphibOps, zone, zoneState, params)
+  local tick, currentTime = buildTick(amphibOps, params), params.currentTime
+  local flightCtx = buildFlightContext(zone, zoneState, tick.heliConfig)
   local boatArrivalAt = AssaultBoat.estimateShoreArrival(amphibOps, zone, zoneState, currentTime)
-  local flightSec = calculateHeliFlightSec(flightCtx, findMotherships(zone, tickCtx.filteredShips))
+  local flightSec = calculateHeliFlightSec(flightCtx, findMotherships(zone, tick.ships))
 
   zoneState.heliWave = {
     transport = {
@@ -522,7 +524,7 @@ function HeliWave.schedule(tickCtx, zone, zoneState)
   }
 
   if zone.air.transportAircraft then
-    local airliftConfig = getHeliConfig(tickCtx).airlift
+    local airliftConfig = tick.heliConfig.airlift
     local airfield = GameApi.ScenEdit_GetUnit(zone.air.transportAircraft.guid)
     local airliftFlightSec = calculateAirliftFlightSec(flightCtx, airfield)
     zoneState.heliWave.airlift = {
@@ -551,24 +553,26 @@ function HeliWave.schedule(tickCtx, zone, zoneState)
 end
 
 ---Run the helicopter waves of a zone for one tick. Do nothing before the wave plan exists
----@param tickCtx SBJ__LandingTickContext
+---@param amphibOps SBJ__AmphibOpsConfig
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
+---@param params SBJ__ZoneTickParams
 ---@return boolean # False if the wave could not launch because the lanes or the landing zone are missing
-function HeliWave.update(tickCtx, zone, zoneState)
+function HeliWave.update(amphibOps, zone, zoneState, params)
   local heliWave = zoneState.heliWave
   if not heliWave then
     return true
   end
 
-  local heliConfig = getHeliConfig(tickCtx)
+  local tick = buildTick(amphibOps, params)
+  local heliConfig = tick.heliConfig
   local report = LogFormat.report(constants.TAGS.AMPHIBIOUS_ASSAULT, "heliWave", "launchWave")
 
   updateAttackHelis(zoneState, heliWave.attackHelis, heliConfig.attack.casAssignNm, getCasMissionName(zone))
-  report.addAll({ advanceAirWave(tickCtx, zone, zoneState, "transport") })
-  report.addAll({ advanceAirWave(tickCtx, zone, zoneState, "airlift") })
+  report.addAll({ advanceAirWave(tick, zone, zoneState, "transport") })
+  report.addAll({ advanceAirWave(tick, zone, zoneState, "airlift") })
 
-  local launchResults = launchNextWaves(tickCtx, zone, zoneState, heliWave)
+  local launchResults = launchNextWaves(tick, zone, zoneState, heliWave)
   if not launchResults then
     report.emit()
     Logger.error(LogFormat.line("ERROR", { scope = "heliWave", zone = zone.name, reason = "landing_geometry_missing" }))
