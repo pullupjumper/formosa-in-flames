@@ -32,19 +32,20 @@
 
 ## 哪艘船可以放
 
-事件腳本 `launchACV.lua` 經門面 `LandingOps.launchACV` 呼叫 `launchFromShip(amphibOps, zoneStates, ship)`：
+[coordinator](coordinator.md) 在區域進入 `ASSAULT_LANDING` 之後（含行政下卸與完成），每 tick 呼叫 `update(amphibOps, zone, zoneState, params)`，在 `stepHovercraft` 之前：
 
-- 只處理渡輪或 LST（071／072／073 或名稱為 Ferry，`isFerryOrLST`），且船所在作戰區（以 `landing.acv.area` 判斷，`getShipZone`）已到 `ASSAULT_LANDING` 之後
+- `findLaunchShips` 只挑渡輪或 LST（071／072／073 或名稱為 Ferry，`isFerryOrLST`），且在 `zoneState.launchStations` 有泛水站位的船。站位由 [shipMovement](shipMovement.md) 的 `moveToLaunchStations` 記錄
+- 跟 RORO 一樣，船要走完自己的航線、離站位小於 `acvWave.shipArrivalNm` 才算到達。到達後原地停住（清航線、速度 0、`holdposition`），再放一批。還在路上的船不放車
 - `release` 回 `isEmpty`（艙內沒有 ZBD/ZTD，如 071）：船掛回基地並 RTB
-- `release` 回 `isPaused`（額度為 0）：船留在泛水出發線等下一波，不 RTB
+- `release` 回 `isPaused`（額度為 0）：船停在站位等下一波，不 RTB
 
-`hasUnreleasedACV` 用同一個 `isFerryOrLST` 判斷哪些船算數，再用 `hasCargo` 看船上還有沒有 ACV。[coordinator](coordinator.md) 用它決定灘頭與行政下卸能不能開始。
+`hasUnreleasedACV` 用同一個 `findLaunchShips` 判斷哪些船算數（還在路上的也算），再用 `hasCargo` 看船上還有沒有 ACV。[coordinator](coordinator.md) 用它決定灘頭與行政下卸能不能開始。
 
 ---
 
 ## 放出兩棲車
 
-`launchFromShip` 通過檢查後呼叫 `release(amphibOps, zone, zoneState, ship)`。一次最多放 `acvWave.launchBatchSize` 輛，額度由 `getQuota` 算出，不離開本模組。
+`update` 對每艘船呼叫 `release(amphibOps, zone, zoneState, { ship, currentTime })`。一次最多放 `acvWave.launchBatchSize` 輛，額度由 `getQuota` 算出，不離開本模組。
 
 ### 生成
 
@@ -62,7 +63,7 @@ flowchart TD
 
 回傳 `SBJ__LaunchACVResult`（`count`、`isEmpty`、`isPaused`）；船不存在或已被摧毀時回 `nil`。
 
-- `isEmpty`：由 `launchFromShip` 讓船掛回基地並 RTB
+- `isEmpty`：由 `update` 讓船掛回基地並 RTB
 - `isPaused`：船留在泛水出發線，等 [acvWave](acvWave.md) 補下一波
 - 一般情況：`removeCargoByPriority` 依 `ACV_TYPES` 的順序（ZBD-05、ZTD-05）分配，每型最多取自己剩餘額度，再逐輛 `createSingleACV`，遇到第一個失敗即停
 
@@ -95,23 +96,20 @@ ACV 的航線要走已掃出的通道：`buildACVRouter` 對每輛新生成的�
 
 | 函式 | 說明 |
 |---|---|
-| `launchFromShip(amphibOps, zoneStates, ship)` | 船觸發時判斷能不能放，放一批 ACV；空船回港 |
-| `hasUnreleasedACV(zone, ships)` | ACV 區內是否還有渡輪或 LST 載著 ACV |
-| `release(amphibOps, zone, zoneState, ship)` | 在額度內從船上放一批兩棲車並排航線 |
-| `hasCargo(ship)` | 船上是否還有 ZBD/ZTD |
+| `update(amphibOps, zone, zoneState, params)` | 每 tick 從到站的渡輪或 LST 各放一批 ACV；空船回港 |
+| `hasUnreleasedACV(zoneState, ships)` | 有泛水站位的渡輪或 LST 是否還載著 ACV |
+| `isFirstWaveFull(amphibOps, zone, zoneState, currentTime)` | 氣墊船是否可放行 |
 | `ACV_TYPES` | 車種清單（名稱、DBID、額度 key） |
-| `getQuota(zoneState, config, currentTime)` | 各車種剩餘額度（key 為 `zbd05`、`ztd05`） |
-| `isFirstWaveFull(zoneState, config, currentTime)` | 氣墊船是否可放行 |
-| `buildZoneWaveConfig(waveConfig, zone)` | 共用參數加上該區的 `capacity` |
-| `addACV(zoneState, key, guid)` | 登記新放出的車 |
+
+其餘函式（`release`、`getQuota`、`addACV`、`hasCargo`、`buildZoneWaveConfig`）都是模組內部函式，測試經由 `update` 驅動。
 
 ---
 
 ## 設定
 
-`zones[i].landing.acv.area` 判斷船屬於哪一區，`zones[i].movement.baseGUID` 是空船掛回的基地。
+`zoneState.launchStations` 判斷船屬於哪一區，`zones[i].movement.baseGUID` 是空船掛回的基地。
 
-上限依作戰區規模各自設定：`zones[i].landing.acv.capacity`（Taoyuan、Sishu 各 112，Penghu 營級 28）。呼叫端用 `buildZoneWaveConfig(waveConfig, zone)` 把它併入共用參數。
+上限依作戰區規模各自設定：`zones[i].landing.acv.capacity`（Taoyuan、Sishu 各 112，Penghu 營級 28）。模組內部用 `buildZoneWaveConfig` 把它併入共用參數。
 
 `config.red.amphibOps.acvWave`（各區共用）：
 
@@ -120,6 +118,7 @@ ACV 的航線要走已掃出的通道：`buildACVRouter` 對每輛新生成的�
 | `lossRatio` | 戰損比例，觸發補波 |
 | `holdSec` | 暫停逾時補波 |
 | `hovercraftWaitSec` | 氣墊船等第一波放滿的上限 |
+| `shipArrivalNm` | 登陸艦離泛水站位多近才算到達、開始放車 |
 
 ---
 

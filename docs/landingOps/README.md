@@ -65,7 +65,7 @@ flowchart TB
     COORD --> EXT
 ```
 
-- **事件腳本**：`landingCheck.lua`（每 5 分鐘）呼叫 `process`；`launchACV.lua`、`attackAirlandingZone.lua` 由單位進入區域觸發。
+- **事件腳本**：`landingCheck.lua`（每 5 分鐘）呼叫 `process`；`attackAirlandingZone.lua` 由單位進入區域觸發。兩棲車由 coordinator 每 tick 放出，沒有獨立事件。
 - **階段模組**：shipMovement、amphibiousLogistics、mineClearing、assaultBoat、obstacleClearing、acvWave、hovercraft、adminOffloading、directFirePrep。
 - **通道模組**：[laneGeometry](laneGeometry.md) 與 [routePlanner](routePlanner.md)，被 mineClearing、assaultBoat、obstacleClearing、hovercraft 和 acvWave 共用；它們不碰遊戲 API。
 - **外部模組**：coordinator 把 `missileSystem` 的 SRBM 庫存查詢交給 fireSupportGate；directFirePrep 用 `strikePlanner` 排 GJ-11 偵察、用 `attackManager` 指揮 SAG 射擊。
@@ -79,7 +79,6 @@ flowchart TB
 |---|---|---|
 | `init(config, saveData)` | 開局預算各區艦隊等待位置，結果寫入 `calculationResult` | `src/core/init.lua` |
 | `process(config, saveData)` | 取得接觸與艦船清單後轉交 `Coordinator.process`，並記錄耗時 | `landingCheck.lua` |
-| `launchACV(config, saveData, ship)` | 轉交 [acvWave](acvWave.md) 的 `launchFromShip`，在 `ASSAULT_LANDING` 起釋放 ACV | `launchACV.lua` |
 | `attackAirlandingZone(config, saveData, ship)` | 轉交 directFirePrep：052D 所屬 SAG 在突擊階段壓制空/機降區的可移動設施 | `attackAirlandingZone.lua` |
 | `countUnitsInEachArea(config)` | 各區已登陸單位統計 | `unitStatusUI.lua` |
 

@@ -52,7 +52,7 @@ local function removeSlotHolder(laneSlots, guid)
 end
 
 ---Remove a destroyed unit from every record of the zone. One unit can sit in two records,
----for example an assault boat and the parking slot it holds. A sunk ship takes its breacher seats with it
+---for example an assault boat and the parking slot it holds. A sunk ship takes its breacher seats and launch station with it
 ---@param zoneState SBJ__ZoneState
 ---@param guid string
 ---@return boolean # True if a record held the unit and it is now removed
@@ -64,6 +64,7 @@ function TrackedUnits.remove(zoneState, guid)
     zoneState.minesweepers,
     zoneState.breachers,
     zoneState.breacherSeats,
+    zoneState.launchStations,
     heliWave.transport and heliWave.transport.currentWave or {},
     heliWave.attackHelis or {},
     heliWave.airlift and heliWave.airlift.currentWave or {},

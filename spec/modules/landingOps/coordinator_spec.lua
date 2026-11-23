@@ -231,11 +231,13 @@ describe("LandingOps Coordinator", function()
     local stubGetUnit
     local stubUpdateHovercraft
     local stubHasUnreleasedACV
+    local stubUpdateAcvWave
     local stubHasUnlaunchedHovercraft
     local stubHasPendingBoats
 
     before_each(function()
       stubHasUnreleasedACV = stub(AcvWave, "hasUnreleasedACV").returns(false)
+      stubUpdateAcvWave = stub(AcvWave, "update")
       stubHasUnlaunchedHovercraft = stub(Hovercraft, "hasUnlaunchedHovercraft").returns(false)
       stubHasPendingBoats = stub(AssaultBoat, "hasPendingBoats").returns(false)
       stubStartMineClearing = stub(MineClearing, "startMineClearing").returns(true)
@@ -457,6 +459,29 @@ describe("LandingOps Coordinator", function()
         { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
 
       assert.stub(stubUpdateHeliWave).was.called(#config.red.amphibOps.zones)
+    end)
+
+    it("should release ACVs with the zone tick params once the zone reaches ASSAULT_LANDING", function()
+      local config = buildConfig()
+      local landingState = buildLandingState()
+      local zoneState = landingState.amphibOps.zoneStates.Taoyuan
+      zoneState.phase = constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING
+      local ships = buildFilteredShips()
+
+      Coordinator.process(config, landingState, { contacts = buildContacts(), currentTime = 1000, filteredShips = ships })
+
+      assert.stub(stubUpdateAcvWave).was.called_with(match.is_ref(config.red.amphibOps),
+        match.is_ref(config.red.amphibOps.zones[1]), match.is_ref(zoneState), { ships = ships, currentTime = 1000 })
+    end)
+
+    it("should not release ACVs before the zone reaches ASSAULT_LANDING", function()
+      local landingState = buildLandingState()
+      landingState.amphibOps.zoneStates.Taoyuan.phase = constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT
+
+      Coordinator.process(buildConfig(), landingState,
+        { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
+
+      assert.stub(stubUpdateAcvWave).was_not.called()
     end)
 
     -- Hovercraft wait for the first ACV wave, but are still updated

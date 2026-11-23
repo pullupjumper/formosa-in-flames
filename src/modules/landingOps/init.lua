@@ -3,7 +3,6 @@ local PersistentState = require("src.core.persistentState")
 local GameApi = require("src.utils.gameApi")
 local LogFormat = require("src.utils.logFormat")
 local Logger = require("src.utils.logger")
-local AcvWave = require("src.modules.landingOps.acvWave")
 local Coordinator = require("src.modules.landingOps.coordinator")
 local DirectFirePrep = require("src.modules.landingOps.directFirePrep")
 local ShipMovement = require("src.modules.landingOps.shipMovement")
@@ -53,16 +52,6 @@ function LandingOps.process(config, saveData)
     time = os.date(constants.UTC_DATE_FORMAT, currentTime),
     elapsedSec = string.format("%.4f", endTime - startTime)
   }))
-end
-
----Launch amphibious combat vehicles for a ship after its zone reaches the assault landing
----@param config SBJ__Config
----@param saveData SBJ__SaveData
----@param ship CMO__Unit
----@return boolean # True if the launch workflow was handled
-function LandingOps.launchACV(config, saveData, ship)
-  return AcvWave.launchFromShip(
-    config.red.amphibOps, PersistentState.landingOps(saveData).amphibOps.zoneStates, ship)
 end
 
 ---Attack airlanding zone contacts with SAG surface fire support

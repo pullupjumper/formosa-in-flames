@@ -731,6 +731,7 @@ function ScenEdit_DeleteMine(params) end
 ---@field minesweepers table<string, SBJ__MinesweeperState> Type 082 progress indexed by GUID
 ---@field boats table<string, SBJ__AssaultBoatState> Assault boat pairing and progress indexed by boat GUID
 ---@field breacherSeats table<string, SBJ__BreacherSeat[]> Breacher seats still aboard, indexed by ship GUID
+---@field launchStations table<string, CMO__Location> LST launch stations indexed by ship GUID, set when the LSTs leave the deploy line
 ---@field breachers table<string, SBJ__BreacherState> Launched breachers indexed by GUID
 ---@field hovercraft table<string, SBJ__HovercraftState> Routed hovercraft indexed by GUID
 ---@field acv SBJ__AcvState Launched ACVs and the wave quota
@@ -959,6 +960,7 @@ function ScenEdit_DeleteMine(params) end
 ---@class SBJ__MoveLSTToLaunchStationParams: table
 ---@field frame SBJ__LaneFrame
 ---@field shiftM number Meters toward shore applied to the whole formation
+---@field stations table<string, CMO__Location> Launch station per LST GUID, filled as each LST is moved
 
 ---Inputs for LaneGeometry isStepRangeValid
 ---@class SBJ__IsStepRangeValidParams: table
@@ -1254,8 +1256,9 @@ function ScenEdit_DeleteMine(params) end
 ---@field lossRatio number Resume when alive drops below capacity * (1 - lossRatio)
 ---@field holdSec number Resume when paused longer than this
 ---@field hovercraftWaitSec number Hovercraft stop waiting for the first ACV wave after this many seconds
+---@field shipArrivalNm number A ship releases ACVs only when closer than this to its launch station (nm)
 
----Shared wave settings plus one zone's alive cap (built by AcvWave.buildZoneWaveConfig)
+---Shared wave settings plus one zone's alive cap (built by acvWave buildZoneWaveConfig)
 ---@class SBJ__AcvZoneWaveConfig: table
 ---@field lossRatio number Resume when alive drops below capacity * (1 - lossRatio)
 ---@field holdSec number Resume when paused longer than this

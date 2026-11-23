@@ -12,566 +12,361 @@ local ZoneStateFixture = require("spec.support.zoneStateFixture")
 describe("AcvWave", function()
   autoRevert(before_each, after_each)
 
-  ---@type table<string, true>
-  local aliveSet
+  local ZBD_DBID, ZTD_DBID = constants.PLATFORMS.ZBD05, constants.PLATFORMS.ZTD05
+  local STATION = { latitude = 24.9, longitude = 121.0 }
+  local DESTINATION = { { latitude = 25.0, longitude = 121.0 } }
+  local ARRIVAL_NM = 0.15
+
+  ---Units the game knows, by GUID: ships, spawned ACVs and pre-launched ACVs
+  ---@type table<string, table>
+  local units
+  ---Range from each ship to its launch station, by GUID
+  ---@type table<string, number>
+  local rangeNm
+  local logStub, errorStub, stubGetPoint, stubAddUnit, stubSetDoctrine, stubReserveCourse, stubHasEnterableLane
+  local stubHost
 
   before_each(function()
-    aliveSet = {}
-    stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
-      return aliveSet[guid] and { guid = guid } or nil
+    units, rangeNm = {}, {}
+    logStub = stub(Logger, "log")
+    errorStub = stub(Logger, "error")
+    stub(Logger, "warn")
+    stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid) return units[guid] end)
+    stub(GameApi, "Tool_Range").invokes(function(guid) return rangeNm[guid] end)
+    stubGetPoint = stub(GameApi, "World_GetPointFromBearing").returns({ latitude = 25.1, longitude = 121.1 })
+    local spawned = 0
+    stubAddUnit = stub(GameApi, "ScenEdit_AddUnit").invokes(function(spec)
+      spawned = spawned + 1
+      local unit = { guid = "ACV-" .. spawned, name = spec.name, latitude = spec.latitude, longitude = spec.longitude }
+      units[unit.guid] = unit
+      return unit
     end)
+    stubSetDoctrine = stub(GameApi, "ScenEdit_SetDoctrine").returns(true)
+    stubHost = stub(GameApi, "ScenEdit_HostUnitToParent").returns(true)
+    stubReserveCourse = stub(RoutePlanner, "reserveCourse")
+    stubHasEnterableLane = stub(RoutePlanner, "hasEnterableLane").returns(true)
   end)
 
-  local CONFIG = { capacity = { zbd05 = 4, ztd05 = 4 }, lossRatio = 0.5, holdSec = 600, hovercraftWaitSec = 1000 }
+  ---@param overrides? table
+  ---@return table
+  local function buildZone(overrides)
+    local zone = {
+      name = "ZoneAlpha",
+      heading = 90,
+      movement = { baseGUID = "BASE-001" },
+      landing = { acv = { capacity = { zbd05 = 99, ztd05 = 99 }, destination = DESTINATION } },
+    }
+    for k, v in pairs(overrides or {}) do zone[k] = v end
+    return zone
+  end
 
+  ---@param capacity table<string, number>
+  ---@return table
+  local function buildZoneWithCapacity(capacity)
+    return buildZone({ landing = { acv = { capacity = capacity, destination = DESTINATION } } })
+  end
+
+  ---@param acvWave? table Overrides of the shared ACV wave settings
+  ---@param debug? table
+  ---@return table
+  local function buildAmphibOps(acvWave, debug)
+    local waveConfig = { launchBatchSize = 99, lossRatio = 0.5, holdSec = 600, hovercraftWaitSec = 1000, shipArrivalNm = ARRIVAL_NM }
+    for k, v in pairs(acvWave or {}) do waveConfig[k] = v end
+    return { acvWave = waveConfig, route = {}, formation = { acvSpacingNm = 0.5 }, debug = debug }
+  end
+
+  ---Create a Type 072A carrying the given number of ZBD and ZTD vehicles
+  ---@param zbd integer
+  ---@param ztd integer
+  ---@param overrides? table
+  ---@return table ship
+  ---@return string[] deleted GUIDs removed from the ship cargo
+  local function buildCargoShip(zbd, ztd, overrides)
+    local cargo, deleted = {}, {}
+    for i = 1, zbd do table.insert(cargo, { guid = "CARGO-ZBD-" .. i, dbid = ZBD_DBID }) end
+    for i = 1, ztd do table.insert(cargo, { guid = "CARGO-ZTD-" .. i, dbid = ZTD_DBID }) end
+    local ship = {
+      guid = "SHIP-001",
+      name = "Type 072A",
+      dbid = constants.PLATFORMS.TYPE_072A,
+      latitude = 25.0,
+      longitude = 121.0,
+      IsDestroyed = false,
+      cargo = { [1] = { cargo = cargo } },
+      RTB = function() end,
+    }
+    ship.deleteUnitCargo = function(_, guid)
+      for i, item in ipairs(cargo) do
+        if item.guid == guid then
+          table.remove(cargo, i)
+          break
+        end
+      end
+      table.insert(deleted, guid)
+      return true
+    end
+    for k, v in pairs(overrides or {}) do ship[k] = v end
+    return ship, deleted
+  end
+
+  ---Record ACVs of a type launched earlier and still alive
   ---@param zoneState table
   ---@param key string
   ---@param count integer
-  local function launch(zoneState, key, count)
-    for i = 1, count do
-      local guid = key .. "-" .. i .. "-" .. #(zoneState.acv.guids[key] or {})
-      aliveSet[guid] = true
-      AcvWave.addACV(zoneState, key, guid)
+  local function prelaunch(zoneState, key, count)
+    zoneState.acv.guids[key] = zoneState.acv.guids[key] or {}
+    for _ = 1, count do
+      local guid = "OLD-" .. key .. "-" .. #zoneState.acv.guids[key] + 1
+      units[guid] = { guid = guid }
+      table.insert(zoneState.acv.guids[key], guid)
     end
   end
 
-  it("should give each ACV type its own full capacity at first", function()
-    local zoneState = ZoneStateFixture({})
+  ---Remove pre-launched ACVs of a type from the game
+  ---@param zoneState table
+  ---@param key string
+  ---@param count integer
+  local function kill(zoneState, key, count)
+    for i = 1, count do
+      units[zoneState.acv.guids[key][i]] = nil
+    end
+  end
 
-    assert.are.same({ zbd05 = 4, ztd05 = 4 }, AcvWave.getQuota(zoneState, CONFIG, 0))
-  end)
+  ---@return table
+  local function newZoneState()
+    return ZoneStateFixture({ phase = constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING })
+  end
 
-  it("should round a fractional capacity down to a whole quota", function()
-    local zoneState = ZoneStateFixture({})
-    local config = { capacity = { zbd05 = 112 / 3 }, lossRatio = 0.5, holdSec = 600, hovercraftWaitSec = 1000 }
-    launch(zoneState, "zbd05", 3)
-
-    assert.are.same({ zbd05 = 34 }, AcvWave.getQuota(zoneState, config, 0))
-  end)
-
-  it("should reduce the quota by ACVs already launched this tick", function()
-    local zoneState = ZoneStateFixture({})
-    launch(zoneState, "zbd05", 3)
-
-    assert.are.same({ zbd05 = 1, ztd05 = 4 }, AcvWave.getQuota(zoneState, CONFIG, 0))
-  end)
-
-  it("should pause a type that reached capacity and keep the other open", function()
-    local zoneState = ZoneStateFixture({})
-    launch(zoneState, "zbd05", 4)
-
-    local quota = AcvWave.getQuota(zoneState, CONFIG, 100)
-
-    assert.are.equal(0, quota.zbd05)
-    assert.are.equal(4, quota.ztd05)
-    assert.are.equal(100, zoneState.acv.pausedAt.zbd05)
-  end)
-
-  it("should stay paused when losses are below lossRatio and hold time has not passed", function()
-    local zoneState = ZoneStateFixture({})
-    launch(zoneState, "zbd05", 4)
-    AcvWave.getQuota(zoneState, CONFIG, 100)
-    aliveSet[zoneState.acv.guids.zbd05[1]] = nil -- 3 of 4 alive, threshold is 2
-
-    assert.are.equal(0, AcvWave.getQuota(zoneState, CONFIG, 200).zbd05)
-  end)
-
-  it("should resume and refill to capacity when alive drops below (1 - lossRatio)", function()
-    local zoneState = ZoneStateFixture({})
-    launch(zoneState, "zbd05", 4)
-    AcvWave.getQuota(zoneState, CONFIG, 100)
-    aliveSet[zoneState.acv.guids.zbd05[1]] = nil
-    aliveSet[zoneState.acv.guids.zbd05[2]] = nil
-    aliveSet[zoneState.acv.guids.zbd05[3]] = nil -- 1 of 4 alive
-
-    local quota = AcvWave.getQuota(zoneState, CONFIG, 200)
-
-    assert.are.equal(3, quota.zbd05)
-    assert.is_nil(zoneState.acv.pausedAt.zbd05)
-    assert.are.equal(1, #zoneState.acv.guids.zbd05)
-  end)
-
-  it("should resume after holdSec even without heavy losses", function()
-    local zoneState = ZoneStateFixture({})
-    launch(zoneState, "zbd05", 4)
-    AcvWave.getQuota(zoneState, CONFIG, 100)
-    aliveSet[zoneState.acv.guids.zbd05[1]] = nil
-
-    assert.are.equal(1, AcvWave.getQuota(zoneState, CONFIG, 700).zbd05)
-  end)
-
-  it("should resume exactly when holdSec has passed, not one second earlier", function()
-    local zoneState = ZoneStateFixture({})
-    launch(zoneState, "zbd05", 4)
-    AcvWave.getQuota(zoneState, CONFIG, 100)
-    aliveSet[zoneState.acv.guids.zbd05[1]] = nil
-
-    assert.are.equal(0, AcvWave.getQuota(zoneState, CONFIG, 699).zbd05)
-    assert.are.equal(1, AcvWave.getQuota(zoneState, CONFIG, 700).zbd05)
-  end)
-
-  it("should free the parking slot of an ACV that is no longer found", function()
-    local zoneState = ZoneStateFixture({ laneSlots = { ["W1-B1"] = { "ACV-DEAD" } } })
-    AcvWave.addACV(zoneState, "zbd05", "ACV-DEAD")
-
-    AcvWave.getQuota(zoneState, CONFIG, 0)
-
-    assert.are.same({ false }, zoneState.laneSlots["W1-B1"])
-  end)
-
-  describe("buildZoneWaveConfig", function()
-    it("should take the cap from the zone and keep the shared settings", function()
-      local waveConfig = { lossRatio = 0.5, holdSec = 600 }
-      local zone = { landing = { acv = { capacity = { zbd05 = 28, ztd05 = 28 } } } }
-
-      local config = AcvWave.buildZoneWaveConfig(waveConfig, zone)
-
-      assert.are.same({ zbd05 = 28, ztd05 = 28 }, config.capacity)
-      assert.are.equal(0.5, config.lossRatio)
-      assert.is_nil(waveConfig.capacity)
-    end)
-  end)
-
-  describe("isFirstWaveFull", function()
-    it("should be false until every type reaches capacity", function()
-      local zoneState = ZoneStateFixture({})
-      launch(zoneState, "zbd05", 4)
-      launch(zoneState, "ztd05", 3)
-
-      assert.is_false(AcvWave.isFirstWaveFull(zoneState, CONFIG, 0))
-    end)
-
-    it("should release after the wait times out", function()
-      local zoneState = ZoneStateFixture({})
-      launch(zoneState, "zbd05", 1)
-
-      assert.is_false(AcvWave.isFirstWaveFull(zoneState, CONFIG, 0))
-      assert.is_false(AcvWave.isFirstWaveFull(zoneState, CONFIG, 999))
-      assert.is_true(AcvWave.isFirstWaveFull(zoneState, CONFIG, 1000))
-    end)
-
-    it("should record that the first wave is full once the wait times out", function()
-      local zoneState = ZoneStateFixture({})
-      launch(zoneState, "zbd05", 1)
-      AcvWave.isFirstWaveFull(zoneState, CONFIG, 0)
-
-      AcvWave.isFirstWaveFull(zoneState, CONFIG, 1000)
-
-      assert.is_true(zoneState.acv.isFirstWaveFull)
-    end)
-
-    it("should latch true even after losses", function()
-      local zoneState = ZoneStateFixture({})
-      launch(zoneState, "zbd05", 4)
-      launch(zoneState, "ztd05", 4)
-      assert.is_true(AcvWave.isFirstWaveFull(zoneState, CONFIG, 0))
-
-      aliveSet[zoneState.acv.guids.zbd05[1]] = nil
-      assert.is_true(AcvWave.isFirstWaveFull(zoneState, CONFIG, 0))
-    end)
-  end)
-
-  describe("release", function()
-    local DESTINATION = { { latitude = 25.0, longitude = 121.0 } }
-    local logStub, errorStub, stubGetPoint, stubAddUnit, stubSetDoctrine, stubReserveCourse, stubHasEnterableLane
-
-    before_each(function()
-      logStub = stub(Logger, "log")
-      errorStub = stub(Logger, "error")
-      stub(Logger, "warn")
-      stub(GameApi, "ScenEdit_CurrentTime").returns(1000)
-      stubReserveCourse = stub(RoutePlanner, "reserveCourse")
-      stubHasEnterableLane = stub(RoutePlanner, "hasEnterableLane").returns(true)
-      stubGetPoint = stub(GameApi, "World_GetPointFromBearing")
-      stubAddUnit = stub(GameApi, "ScenEdit_AddUnit")
-      stubSetDoctrine = stub(GameApi, "ScenEdit_SetDoctrine")
-    end)
-
-    ---Create a ship carrying the given number of ZBD and ZTD vehicles
-    ---@param zbd integer
-    ---@param ztd integer
-    ---@return table ship
-    ---@return string[] deleted GUIDs removed from the ship cargo
-    local function buildCargoShip(zbd, ztd)
-      local cargo, deleted = {}, {}
-      for i = 1, zbd do table.insert(cargo, { guid = "CARGO-ZBD-" .. i, dbid = 241 }) end
-      for i = 1, ztd do table.insert(cargo, { guid = "CARGO-ZTD-" .. i, dbid = 240 }) end
-      local ship = { guid = "SHIP-001", name = "TestShip", latitude = 25.0, longitude = 121.0, IsDestroyed = false,
-        cargo = { [1] = { cargo = cargo } } }
-      ship.deleteUnitCargo = function(_, guid)
-        table.insert(deleted, guid)
-        return true
+  ---Run one zone tick. Each ship sits on its launch station unless unstationed lists it or rangeNm moved it
+  ---@param params {ships: table[], zone?: table, zoneState?: table, amphibOps?: table, currentTime?: number, unstationed?: table<string, true>}
+  ---@return table zoneState
+  local function update(params)
+    local zoneState = params.zoneState or newZoneState()
+    local shipList = {}
+    for _, ship in ipairs(params.ships) do
+      units[ship.guid] = ship
+      if not (params.unstationed or {})[ship.guid] then
+        zoneState.launchStations[ship.guid] = STATION
       end
-      return ship, deleted
+      rangeNm[ship.guid] = rangeNm[ship.guid] or 0
+      table.insert(shipList, { guid = ship.guid })
     end
+    AcvWave.update(params.amphibOps or buildAmphibOps(), params.zone or buildZone(), zoneState,
+      { ships = shipList, currentTime = params.currentTime or 0 })
+    return zoneState
+  end
 
-    ---Release a batch from a ship in a zone whose cap per type equals quota.
-    ---Every lane course request returns course; no course means no lane has room
-    ---@param params {ship: table|nil, quota: table<string, integer>, num: integer, course?: table, beachLaneId?: string, slot?: integer, debug?: table, zoneState?: table}
-    ---@return table|nil result
-    ---@return table zoneState
-    local function release(params)
-      stubReserveCourse.returns(params.course and
-        { course = params.course, beachLaneId = params.beachLaneId, slot = params.slot } or nil)
-      local zone = {
-        name = "ZoneAlpha",
-        heading = 90,
-        landing = { acv = { capacity = params.quota, destination = DESTINATION } },
-      }
-      local zoneState = params.zoneState or ZoneStateFixture()
-      local amphibOps = {
-        acvWave = { launchBatchSize = params.num, lossRatio = 0.5, holdSec = 600 },
-        route = {},
-        formation = { acvSpacingNm = 0.5 },
-        debug = params.debug,
-      }
-      return AcvWave.release(amphibOps, zone, zoneState, params.ship), zoneState
-    end
+  ---@param plan {course: table, beachLaneId?: string, slot?: integer}
+  local function planCourse(plan)
+    stubReserveCourse.returns(plan)
+  end
 
-    ---Make successive placement requests resolve to the given locations
-    ---@param locations table[]
-    local function placeAt(locations)
-      local calls = 0
-      stubGetPoint.invokes(function()
-        calls = calls + 1
-        return locations[calls]
-      end)
-    end
+  describe("update quota", function()
+    it("should give each ACV type its own full capacity at first", function()
+      update({ ships = { (buildCargoShip(9, 9)) }, zone = buildZoneWithCapacity({ zbd05 = 4, ztd05 = 4 }) })
 
-    it("should hold the ship's ACVs aboard while no lane takes them before its breachers", function()
-      stubHasEnterableLane.returns(false)
-
-      local result = release({ ship = buildCargoShip(2, 2), quota = { zbd05 = 99, ztd05 = 99 }, num = 4 })
-
-      assert.is_true(result.isPaused)
-      assert.is_false(result.isEmpty)
-      assert.stub(stubAddUnit).was_not.called()
+      assert.stub(stubAddUnit).was.called(8)
     end)
 
-    it("should launch both ZBD and ZTD vehicles and return total count", function()
-      local locations = {
-        { latitude = 25.1, longitude = 121.1 },
-        { latitude = 25.2, longitude = 121.2 },
-        { latitude = 25.3, longitude = 121.3 },
-        { latitude = 25.4, longitude = 121.4 },
-      }
-      placeAt(locations)
-      stubAddUnit.returns({ guid = "NEW-UNIT" })
-      stubSetDoctrine.returns(true)
+    it("should round a fractional capacity down to a whole quota", function()
+      update({ ships = { (buildCargoShip(9, 0)) }, zone = buildZoneWithCapacity({ zbd05 = 2.5 }) })
 
-      local ship = buildCargoShip(2, 2)
-      local params = {
-        ship = ship,
-        quota = { zbd05 = 99, ztd05 = 99 },
-        course = { { latitude = 25.0, longitude = 121.0 } },
-        num = 4,
-      }
+      assert.stub(stubAddUnit).was.called(2)
+    end)
 
-      local count = release(params).count
+    it("should count living ACVs launched earlier against the quota", function()
+      local zoneState = newZoneState()
+      prelaunch(zoneState, "zbd05", 3)
 
-      assert.are.equal(4, count)
+      update({ ships = { (buildCargoShip(9, 9)) }, zone = buildZoneWithCapacity({ zbd05 = 4, ztd05 = 4 }), zoneState = zoneState })
+
+      assert.stub(stubAddUnit).was.called(5)
+    end)
+
+    it("should share the quota between ships released in the same tick", function()
+      update({
+        ships = { buildCargoShip(2, 0, { guid = "SHIP-001" }), (buildCargoShip(2, 0, { guid = "SHIP-002" })) },
+        zone = buildZoneWithCapacity({ zbd05 = 3 }),
+      })
+
+      assert.stub(stubAddUnit).was.called(3)
+    end)
+
+    it("should pause a type that reached capacity and keep the other open", function()
+      local zoneState = newZoneState()
+      prelaunch(zoneState, "zbd05", 2)
+      local ship, deleted = buildCargoShip(5, 5)
+
+      update({ ships = { ship }, zone = buildZoneWithCapacity({ zbd05 = 2, ztd05 = 2 }), zoneState = zoneState })
+
+      assert.are.same({ "CARGO-ZTD-1", "CARGO-ZTD-2" }, deleted)
+    end)
+
+    ---Fill the zone at t=100 so the wave pauses, then apply losses and tick again
+    ---@param losses integer ZBD-05 lost after the pause
+    ---@param currentTime number Time of the second tick
+    ---@return integer # ACVs released by the second tick
+    local function releaseAfterPause(losses, currentTime)
+      local zoneState = newZoneState()
+      local zone = buildZoneWithCapacity({ zbd05 = 4 })
+      prelaunch(zoneState, "zbd05", 4)
+      update({ ships = { (buildCargoShip(9, 0)) }, zone = zone, zoneState = zoneState, currentTime = 100 })
+      kill(zoneState, "zbd05", losses)
+      local before = #stubAddUnit.calls
+
+      update({ ships = { (buildCargoShip(9, 0)) }, zone = zone, zoneState = zoneState, currentTime = currentTime })
+
+      return #stubAddUnit.calls - before
+    end
+
+    it("should stay paused when losses are below lossRatio and hold time has not passed", function()
+      assert.are.equal(0, releaseAfterPause(1, 200))
+    end)
+
+    it("should resume and refill to capacity when alive drops below (1 - lossRatio)", function()
+      assert.are.equal(3, releaseAfterPause(3, 200))
+    end)
+
+    it("should resume after holdSec even without heavy losses", function()
+      assert.are.equal(1, releaseAfterPause(1, 700))
+    end)
+
+    it("should resume exactly when holdSec has passed, not one second earlier", function()
+      assert.are.equal(0, releaseAfterPause(1, 699))
+      assert.are.equal(1, releaseAfterPause(1, 700))
+    end)
+
+    it("should free the parking slot of an ACV that is no longer found", function()
+      local zoneState = ZoneStateFixture({
+        phase = constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING,
+        laneSlots = { ["W1-B1"] = { "ACV-DEAD" } },
+      })
+      zoneState.acv.guids.zbd05 = { "ACV-DEAD" }
+
+      update({ ships = { (buildCargoShip(1, 0)) }, zoneState = zoneState })
+
+      assert.are.same({ false }, zoneState.laneSlots["W1-B1"])
+    end)
+  end)
+
+  describe("update spawning", function()
+    it("should hold the ship's ACVs aboard while no lane takes them", function()
+      stubHasEnterableLane.returns(false)
+      local wasRTB = false
+      local ship, deleted = buildCargoShip(2, 2, { RTB = function() wasRTB = true end })
+
+      update({ ships = { ship } })
+
+      assert.stub(stubAddUnit).was_not.called()
+      assert.are.same({}, deleted)
+      assert.is_false(wasRTB)
+    end)
+
+    it("should launch both ZBD and ZTD vehicles", function()
+      update({ ships = { (buildCargoShip(2, 2)) } })
+
       assert.stub(stubAddUnit).was.called(4)
       assert.stub(stubSetDoctrine).was.called(4)
-      assert.stub(logStub).was.called()
+    end)
+
+    it("should launch the carried type when the other one is not aboard", function()
+      update({ ships = { (buildCargoShip(0, 2)) } })
+
+      assert.stub(stubAddUnit).was.called(2)
+      assert.are.equal("ZTD-05", stubAddUnit.calls[1].vals[1].name)
     end)
 
     it("should log the zone, guid, beach lane and slot of each launched ACV without coordinates", function()
-      placeAt({ { latitude = 25.1, longitude = 121.1 } })
-      stubAddUnit.returns({ guid = "NEW-UNIT" })
-      stubSetDoctrine.returns(true)
+      planCourse({ course = DESTINATION, beachLaneId = "B2", slot = 3 })
 
-      release({
-        ship = buildCargoShip(1, 0),
-        quota = { zbd05 = 99, ztd05 = 99 },
-        course = { { latitude = 25.0, longitude = 121.0 } },
-        beachLaneId = "B2",
-        slot = 3,
-        num = 1,
-      })
+      update({ ships = { (buildCargoShip(1, 0)) } })
 
       local text = logStub.calls[1].vals[2]
       assert.truthy(text:find("zone=ZoneAlpha", 1, true))
-      assert.truthy(text:find("guid=NEW-UNIT", 1, true))
+      assert.truthy(text:find("guid=ACV-1", 1, true))
       assert.truthy(text:find("beachLane=B2", 1, true))
       assert.truthy(text:find("slot=3", 1, true))
       assert.is_nil(text:find("lat=", 1, true))
       assert.is_nil(text:find("lon=", 1, true))
     end)
 
-    it("should launch only ZTD vehicles when ZBD cargo is zero", function()
-      local locations = {
-        { latitude = 25.1, longitude = 121.1 },
-        { latitude = 25.2, longitude = 121.2 },
-      }
-      placeAt(locations)
-      stubAddUnit.returns({ guid = "NEW-UNIT" })
-      stubSetDoctrine.returns(true)
+    it("should set throttle to Full and assign the planned lane course", function()
+      local course = { { latitude = 25.5, longitude = 121.5 } }
+      planCourse({ course = course })
 
-      local ship = buildCargoShip(0, 2)
-      local params = {
-        ship = ship,
-        quota = { zbd05 = 99, ztd05 = 99 },
-        course = { { latitude = 25.0, longitude = 121.0 } },
-        num = 2,
-      }
+      update({ ships = { (buildCargoShip(0, 1)) } })
 
-      local count = release(params).count
-
-      assert.are.equal(2, count)
+      assert.are.equal("Full", units["ACV-1"].throttle)
+      assert.are.same(course, units["ACV-1"].course)
     end)
 
-    it("should launch only ZBD vehicles when ZTD cargo request is zero", function()
-      local locations = {
-        { latitude = 25.1, longitude = 121.1 },
-        { latitude = 25.2, longitude = 121.2 },
-      }
-      placeAt(locations)
-      stubAddUnit.returns({ guid = "NEW-UNIT" })
-      stubSetDoctrine.returns(true)
+    it("should plan each spawned ACV's lane course from where it spawned", function()
+      planCourse({ course = DESTINATION })
 
-      local ship = buildCargoShip(2, 0)
-      local params = {
-        ship = ship,
-        quota = { zbd05 = 99, ztd05 = 99 },
-        course = { { latitude = 25.0, longitude = 121.0 } },
-        num = 2,
-      }
+      local zoneState = update({ ships = { (buildCargoShip(1, 0)) } })
 
-      local count = release(params).count
-
-      assert.are.equal(2, count)
+      assert.stub(stubReserveCourse).was.called_with(zoneState, {
+        guid = "ACV-1",
+        launchPos = { latitude = 25.1, longitude = 121.1 },
+        routeConfig = {},
+      })
+      assert.are.same({ "ACV-1" }, zoneState.acv.guids.zbd05)
     end)
 
-    it("should set throttle to Full and assign destination course", function()
-      local locations = { { latitude = 25.1, longitude = 121.1 } }
-      placeAt(locations)
-      local addedUnit = { guid = "NEW-UNIT", throttle = nil, course = nil }
-      stubAddUnit.returns(addedUnit)
-      stubSetDoctrine.returns(true)
+    it("should fall back to the zone destination when no lane has room", function()
+      local zoneState = update({ ships = { (buildCargoShip(1, 0)) } })
 
-      local destination = { { latitude = 25.0, longitude = 121.0 } }
-      local ship = buildCargoShip(0, 1)
-      local params = {
-        ship = ship,
-        quota = { zbd05 = 99, ztd05 = 99 },
-        course = destination,
-        num = 1,
-      }
-
-      release(params)
-
-      assert.are.equal("Full", addedUnit.throttle)
-      assert.are.same(destination, addedUnit.course)
+      assert.are.same(DESTINATION, units["ACV-1"].course)
+      assert.are.same({ "ACV-1" }, zoneState.acv.guids.zbd05)
     end)
 
-    it("should return nil when ship is nil", function()
-      local params = {
-        ship = nil,
-        quota = { zbd05 = 99, ztd05 = 99 },
-        num = 2,
-      }
+    it("should not release from a destroyed ship", function()
+      update({ ships = { (buildCargoShip(2, 2, { IsDestroyed = true })) } })
 
-      local result = release(params)
-
-      assert.is_nil(result)
-    end)
-
-    it("should return nil when ship is destroyed", function()
-      local ship = buildCargoShip(2, 2)
-      ship.IsDestroyed = true
-      local params = {
-        ship = ship,
-        quota = { zbd05 = 99, ztd05 = 99 },
-        num = 2,
-      }
-
-      local result = release(params)
-
-      assert.is_nil(result)
-    end)
-
-    it("should return nil when adding ZTD unit fails", function()
-      local locations = { { latitude = 25.1, longitude = 121.1 } }
-      placeAt(locations)
-      stubAddUnit.returns(nil)
-
-      local ship = buildCargoShip(0, 1)
-      local params = {
-        ship = ship,
-        quota = { zbd05 = 99, ztd05 = 99 },
-        course = { { latitude = 25.0, longitude = 121.0 } },
-        num = 1,
-      }
-
-      local result = release(params)
-
-      assert.is_nil(result.count)
-      assert.stub(errorStub).was.called(1)
-      assert.truthy(string.find(errorStub.calls[1].vals[1], "unit=ZTD%-05 reason=add_unit_failed"))
-    end)
-
-    it("should return nil when setting doctrine fails for ZTD unit", function()
-      local locations = { { latitude = 25.1, longitude = 121.1 } }
-      placeAt(locations)
-      stubAddUnit.returns({ guid = "NEW-UNIT" })
-      stubSetDoctrine.returns(nil)
-
-      local ship = buildCargoShip(0, 1)
-      local params = {
-        ship = ship,
-        quota = { zbd05 = 99, ztd05 = 99 },
-        course = { { latitude = 25.0, longitude = 121.0 } },
-        num = 1,
-      }
-
-      local result = release(params)
-
-      assert.is_nil(result.count)
-      assert.stub(errorStub).was.called(1)
-      assert.truthy(string.find(errorStub.calls[1].vals[1], "unit=ZTD%-05 reason=set_doctrine_failed"))
-    end)
-
-    it("should return nil when adding ZBD unit fails", function()
-      local locations = {
-        { latitude = 25.1, longitude = 121.1 },
-        { latitude = 25.2, longitude = 121.2 },
-      }
-      placeAt(locations)
-      -- Only ZBD is carried; AddUnit fails for it
-      stubAddUnit.returns(nil)
-
-      local ship = buildCargoShip(1, 0)
-      local params = {
-        ship = ship,
-        quota = { zbd05 = 99, ztd05 = 99 },
-        course = { { latitude = 25.0, longitude = 121.0 } },
-        num = 1,
-      }
-
-      local result = release(params)
-
-      assert.is_nil(result.count)
-      assert.stub(errorStub).was.called(1)
-      assert.truthy(string.find(errorStub.calls[1].vals[1], "unit=ZBD%-05 reason=add_unit_failed"))
-    end)
-
-    it("should return nil when setting doctrine fails for ZBD unit", function()
-      local locations = {
-        { latitude = 25.1, longitude = 121.1 },
-        { latitude = 25.2, longitude = 121.2 },
-      }
-      placeAt(locations)
-      stubAddUnit.returns({ guid = "NEW-UNIT" })
-      stubSetDoctrine.returns(nil)
-
-      local ship = buildCargoShip(1, 0)
-      local params = {
-        ship = ship,
-        quota = { zbd05 = 99, ztd05 = 99 },
-        course = { { latitude = 25.0, longitude = 121.0 } },
-        num = 1,
-      }
-
-      local result = release(params)
-
-      assert.is_nil(result.count)
-      assert.stub(errorStub).was.called(1)
-      assert.truthy(string.find(errorStub.calls[1].vals[1], "unit=ZBD%-05 reason=set_doctrine_failed"))
-    end)
-
-    it("should return zero when no cargo is available for deletion", function()
-      local locations = {}
-      placeAt(locations)
-
-      local ship = buildCargoShip(0, 0)
-      local params = {
-        ship = ship,
-        quota = { zbd05 = 99, ztd05 = 99 },
-        course = { { latitude = 25.0, longitude = 121.0 } },
-        num = 2,
-      }
-
-      local count = release(params).count
-
-      assert.are.equal(0, count)
       assert.stub(stubAddUnit).was_not.called()
     end)
 
-    -- An empty ship reports isEmpty so the caller can send it home
-    it("should report isEmpty when the ship carries no ZBD or ZTD", function()
-      local ship, deleted = buildCargoShip(0, 0)
-      table.insert(ship.cargo[1].cargo, { guid = "MC-1", dbid = constants.PLATFORMS.MC })
+    local FAILURE_CASES = {
+      { label = "adding a ZTD unit",            zbd = 0, ztd = 2, failAdd = true,  message = "unit=ZTD%-05 reason=add_unit_failed" },
+      { label = "setting doctrine for a ZTD",   zbd = 0, ztd = 2, failAdd = false, message = "unit=ZTD%-05 reason=set_doctrine_failed" },
+      { label = "adding a ZBD unit",            zbd = 2, ztd = 0, failAdd = true,  message = "unit=ZBD%-05 reason=add_unit_failed" },
+      { label = "setting doctrine for a ZBD",   zbd = 2, ztd = 0, failAdd = false, message = "unit=ZBD%-05 reason=set_doctrine_failed" },
+    }
 
-      local result = release({
-        ship = ship,
-        num = 5,
-        quota = { zbd05 = 99, ztd05 = 99 },
-        course = {},
-      })
+    for _, case in ipairs(FAILURE_CASES) do
+      it("should log the failure and stop the batch when " .. case.label .. " fails", function()
+        if case.failAdd then
+          stubAddUnit.returns(nil)
+        else
+          stubSetDoctrine.returns(nil)
+        end
 
-      assert.are.same({ count = 0, isEmpty = true, isPaused = false }, result)
-      assert.are.same({}, deleted)
-    end)
+        update({ ships = { (buildCargoShip(case.zbd, case.ztd)) } })
 
-    it("should report isPaused and keep cargo when the quota allows none of it", function()
+        assert.stub(stubAddUnit).was.called(1)
+        assert.stub(errorStub).was.called(1)
+        assert.truthy(string.find(errorStub.calls[1].vals[1], case.message))
+      end)
+    end
+
+    it("should take at most each type's quota from cargo", function()
       local ship, deleted = buildCargoShip(2, 2)
 
-      local result = release({
-        ship = ship,
-        num = 5,
-        quota = { zbd05 = 0, ztd05 = 0 },
-        course = {},
-      })
+      update({ ships = { ship }, zone = buildZoneWithCapacity({ zbd05 = 1, ztd05 = 1 }) })
 
-      assert.are.same({ count = 0, isEmpty = false, isPaused = true }, result)
-      assert.are.same({}, deleted)
-    end)
-
-    it("should request at most each type's quota from cargo", function()
-      placeAt({ { latitude = 25.1, longitude = 121.1 }, { latitude = 25.2, longitude = 121.2 } })
-      stubAddUnit.returns({ guid = "NEW-UNIT" })
-      stubSetDoctrine.returns(true)
-      local ship, deleted = buildCargoShip(2, 2)
-
-      local result = release({
-        ship = ship,
-        num = 5,
-        quota = { zbd05 = 1, ztd05 = 1 },
-        course = {},
-      })
-
-      assert.are.equal(2, result.count)
       assert.are.same({ "CARGO-ZBD-1", "CARGO-ZTD-1" }, deleted)
     end)
 
-    it("should report a successful release as neither empty nor paused", function()
-      placeAt({ { latitude = 25.1, longitude = 121.1 } })
-      stubAddUnit.returns({ guid = "NEW-UNIT" })
-      stubSetDoctrine.returns(true)
-
-      local result = release({ ship = buildCargoShip(1, 0), num = 1, quota = { zbd05 = 5, ztd05 = 5 }, course = {} })
-
-      assert.are.same({ count = 1, isEmpty = false, isPaused = false }, result)
-    end)
-
     it("should not take more cargo than the batch size when the first type already fills it", function()
-      placeAt({ { latitude = 25.1, longitude = 121.1 }, { latitude = 25.2, longitude = 121.2 } })
-      stubAddUnit.returns({ guid = "NEW-UNIT" })
-      stubSetDoctrine.returns(true)
       local ship, deleted = buildCargoShip(2, 2)
 
-      local result = release({ ship = ship, num = 2, quota = { zbd05 = 99, ztd05 = 99 }, course = {} })
+      update({ ships = { ship }, amphibOps = buildAmphibOps({ launchBatchSize = 2 }) })
 
-      assert.are.equal(2, result.count)
       assert.are.same({ "CARGO-ZBD-1", "CARGO-ZBD-2" }, deleted)
     end)
 
     it("should space the ACVs along the zone heading by the configured spacing", function()
-      placeAt({ { latitude = 25.1, longitude = 121.1 }, { latitude = 25.2, longitude = 121.2 } })
-      stubAddUnit.returns({ guid = "NEW-UNIT" })
-      stubSetDoctrine.returns(true)
-
-      release({ ship = buildCargoShip(2, 0), num = 2, quota = { zbd05 = 5, ztd05 = 5 }, course = {} })
+      update({ ships = { (buildCargoShip(2, 0)) } })
 
       -- The first ACV starts at the ship, the next one a spacing further along the heading
       local request = stubGetPoint.calls[2].vals[1]
@@ -580,249 +375,78 @@ describe("AcvWave", function()
     end)
 
     it("should teleport a new ACV to the end of its lane course instead of giving it the course", function()
-      placeAt({ { latitude = 25.1, longitude = 121.1 } })
-      local addedUnit = { guid = "NEW-UNIT" }
-      stubAddUnit.returns(addedUnit)
-      stubSetDoctrine.returns(true)
       local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
-      local course = { { latitude = 25.5, longitude = 121.5 }, { latitude = 25.6, longitude = 121.6 } }
+      planCourse({ course = { { latitude = 25.5, longitude = 121.5 }, { latitude = 25.6, longitude = 121.6 } } })
 
-      release({
-        ship = buildCargoShip(1, 0),
-        num = 1,
-        quota = { zbd05 = 5, ztd05 = 5 },
-        course = course,
-        debug = { enabled = true, teleportLanding = true },
+      update({
+        ships = { (buildCargoShip(1, 0)) },
+        amphibOps = buildAmphibOps(nil, { enabled = true, teleportLanding = true }),
       })
 
-      assert.stub(stubSetUnit).was.called_with({ guid = "NEW-UNIT", latitude = 25.6, longitude = 121.6 })
-      assert.is_nil(addedUnit.course)
-    end)
-
-    it("should say whether a ship still carries ACV cargo, even a single vehicle", function()
-      assert.is_true(AcvWave.hasCargo(buildCargoShip(1, 0)))
-      assert.is_true(AcvWave.hasCargo(buildCargoShip(0, 1)))
-      assert.is_false(AcvWave.hasCargo(buildCargoShip(0, 0)))
-    end)
-
-    it("should plan each spawned ACV's lane course and count it against its type", function()
-      placeAt({ { latitude = 25.1, longitude = 121.1 } })
-      local addedUnit = { guid = "NEW-UNIT", latitude = 25.1, longitude = 121.1 }
-      stubAddUnit.returns(addedUnit)
-      stubSetDoctrine.returns(true)
-      local route = { { latitude = 25.5, longitude = 121.5 } }
-
-      local _, zoneState = release({ ship = buildCargoShip(1, 0), num = 1, quota = { zbd05 = 5, ztd05 = 5 }, course = route })
-
-      assert.stub(stubReserveCourse).was.called_with(zoneState, {
-        guid = "NEW-UNIT",
-        launchPos = { latitude = 25.1, longitude = 121.1 },
-        routeConfig = {},
-      })
-      assert.are.same({ "NEW-UNIT" }, zoneState.acv.guids.zbd05)
-      assert.are.same(route, addedUnit.course)
-    end)
-
-    it("should fall back to the zone destination when no lane has room", function()
-      placeAt({ { latitude = 25.1, longitude = 121.1 } })
-      local addedUnit = { guid = "NEW-UNIT" }
-      stubAddUnit.returns(addedUnit)
-      stubSetDoctrine.returns(true)
-
-      local _, zoneState = release({ ship = buildCargoShip(1, 0), num = 1, quota = { zbd05 = 5, ztd05 = 5 } })
-
-      assert.are.same(DESTINATION, addedUnit.course)
-      assert.are.same({ "NEW-UNIT" }, zoneState.acv.guids.zbd05)
+      assert.stub(stubSetUnit).was.called_with({ guid = "ACV-1", latitude = 25.6, longitude = 121.6 })
+      assert.is_nil(units["ACV-1"].course)
     end)
 
     it("should launch the ship's marked breachers first, even when the wave quota is spent", function()
-      placeAt({ { latitude = 25.1, longitude = 121.1 }, { latitude = 25.2, longitude = 121.2 } })
-      local added = 0
-      stubAddUnit.invokes(function()
-        added = added + 1
-        return { guid = "BR-" .. added }
-      end)
-      stubSetDoctrine.returns(true)
-      local breacherCourse = { { latitude = 25.5, longitude = 121.5 } }
-      local stubLaunch = stub(Breacher, "launch").returns(breacherCourse)
-      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid) return { guid = guid } end)
+      local stubLaunch = stub(Breacher, "launch").returns({ { latitude = 25.5, longitude = 121.5 } })
       local ship, deleted = buildCargoShip(3, 0)
       local seats = { { beachLaneId = "W1-B1", slot = 1 }, { beachLaneId = "W1-B1", slot = 2 } }
-
-      local result, zoneState = release({
-        ship = ship, num = 5, quota = { zbd05 = 0, ztd05 = 0 },
-        zoneState = ZoneStateFixture({ breacherSeats = { ["SHIP-001"] = seats } }),
+      local zoneState = ZoneStateFixture({
+        phase = constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING,
+        breacherSeats = { ["SHIP-001"] = seats },
       })
 
-      assert.is_true(result.isPaused)
+      update({ ships = { ship }, zone = buildZoneWithCapacity({ zbd05 = 0, ztd05 = 0 }), zoneState = zoneState })
+
       assert.are.equal(2, #deleted)
       assert.are.equal("ZBD-05-BREACH", stubAddUnit.calls[1].vals[1].name)
       assert.stub(stubLaunch).was.called(2)
-      assert.are.same({ "BR-1", "BR-2" }, zoneState.acv.guids.zbd05)
+      assert.are.same({ "ACV-1", "ACV-2" }, zoneState.acv.guids.zbd05)
       assert.is_nil(zoneState.breacherSeats["SHIP-001"])
     end)
   end)
-end)
 
-describe("AcvWave ship release", function()
-  autoRevert(before_each, after_each)
+  describe("update ships", function()
+    it("should hold a ship in place once it reaches its launch station", function()
+      local ship = buildCargoShip(1, 0, { course = { STATION }, manualSpeed = 10 })
 
-  before_each(function()
-    stub(Logger, "log")
-    stub(Logger, "warn")
-    stub(Logger, "error")
-  end)
+      update({ ships = { ship } })
 
-  ---Create a landing mission descriptor
-  ---@param overrides? table
-  ---@return table
-  local function buildMission(overrides)
-    local mission = {
-      name = "TestMission",
-      startTime = 3600,
-    }
-    if overrides then
-      for k, v in pairs(overrides) do mission[k] = v end
-    end
-    return mission
-  end
-
-  ---Create an operational zone descriptor
-  ---@param overrides? table
-  ---@return table
-  local function buildZone(overrides)
-    local zone = {
-      name = "ZoneAlpha",
-      sags = {},
-      heading = 270,
-      movement = {
-        holdingAreas = {
-          deployLine = { "RP-LST-1", "RP-LST-2" },
-          mothership = { "RP-ANC-1", "RP-ANC-2" },
-        },
-      },
-      air = {
-      },
-      landing = {
-        laneCenter = { "RP-CENTER" },
-        boat = { missions = { buildMission({ name = "BoatMission1" }) } },
-        lst = {
-          speed = 10,
-          distance = 5,
-        },
-        acv = {
-          area = { "RP-ACV-1", "RP-ACV-2" },
-          destination = { { latitude = 25.0, longitude = 121.0 } },
-        },
-      },
-    }
-    if overrides then
-      for k, v in pairs(overrides) do
-        if type(zone[k]) == "table" and (k == "movement" or k == "air" or k == "landing" or k == "fleet") then
-          for groupKey, groupValue in pairs(v) do zone[k][groupKey] = groupValue end
-        else
-          zone[k] = v
-        end
-      end
-    end
-    return zone
-  end
-
-  ---Create an amphibOpsConfig
-  ---@param overrides? table
-  ---@return table
-  local function buildAmphibOpsConfig(overrides)
-    local config = {
-      zones = { buildZone() },
-    }
-    if overrides then
-      for k, v in pairs(overrides) do config[k] = v end
-    end
-    return config
-  end
-
-  ---Create a ship unit with sensible defaults
-  ---@param overrides? table
-  ---@return table
-  local function buildUnit(overrides)
-    local unit = {
-      guid = "SHIP-001",
-      name = "TestShip",
-      dbid = constants.PLATFORMS.TYPE_071,
-      type = "Ship",
-      latitude = 25.0,
-      longitude = 121.0,
-      course = {},
-      manualSpeed = 0,
-      IsDestroyed = false,
-      inArea = function() return false end,
-      cargo = {
-        [1] = {
-          cargo = {
-            { guid = "CARGO-ZBD-1", dbid = 241 },
-            { guid = "CARGO-ZBD-2", dbid = 241 },
-            { guid = "CARGO-ZTD-1", dbid = 240 },
-            { guid = "CARGO-ZTD-2", dbid = 240 },
-          },
-        },
-      },
-      deleteUnitCargo = function() return true end,
-    }
-    if overrides then
-      for k, v in pairs(overrides) do unit[k] = v end
-    end
-    return unit
-  end
-
-  describe("launchFromShip", function()
-    ---@param phase string
-    ---@return table zoneStates
-    ---@return table zoneState
-    local function buildZoneStates(phase)
-      local zoneState = ZoneStateFixture({ phase = phase })
-      return { ZoneAlpha = zoneState }, zoneState
-    end
-
-    ---Create a loaded LST inside the ACV area of ZoneAlpha
-    ---@param overrides? table
-    ---@return table
-    local function buildLaunchShip(overrides)
-      local ship = buildUnit({ inArea = function() return true end, RTB = function() end })
-      for k, v in pairs(overrides or {}) do ship[k] = v end
-      return ship
-    end
-
-    it("should release ACVs once the ship's zone reaches ASSAULT_LANDING", function()
-      local ship = buildLaunchShip()
-      local amphibOps = buildAmphibOpsConfig()
-      local zoneStates, zoneState = buildZoneStates(constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING)
-      local stubRelease = stub(AcvWave, "release").returns({ count = 2, isEmpty = false, isPaused = false })
-
-      local result = AcvWave.launchFromShip(amphibOps, zoneStates, ship)
-
-      assert.is_true(result)
-      assert.stub(stubRelease).was.called_with(amphibOps, amphibOps.zones[1], zoneState, ship)
+      assert.is_nil(ship.course)
+      assert.are.equal(0, ship.manualSpeed)
+      assert.is_true(ship.holdposition)
     end)
 
-    it("should not release before the zone reaches ASSAULT_LANDING", function()
-      local zoneStates = buildZoneStates(constants.AMPHIBIOUS_PHASES.OBSTACLE_CLEARING)
-      local stubRelease = stub(AcvWave, "release")
+    it("should keep the ACVs aboard while the ship is still sailing to its station", function()
+      local course = { STATION }
+      local ship = buildCargoShip(2, 2, { course = course })
+      rangeNm[ship.guid] = ARRIVAL_NM
 
-      local result = AcvWave.launchFromShip(buildAmphibOpsConfig(), zoneStates, buildLaunchShip())
+      update({ ships = { ship } })
 
-      assert.is_false(result)
-      assert.stub(stubRelease).was_not.called()
+      assert.stub(stubAddUnit).was_not.called()
+      assert.are.equal(course, ship.course)
     end)
 
-    it("should return false when the ship is in no zone's ACV area", function()
-      local zoneStates = buildZoneStates(constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING)
-      local stubRelease = stub(AcvWave, "release")
+    it("should release from every ship on its station", function()
+      update({ ships = { buildCargoShip(1, 0, { guid = "SHIP-001" }), (buildCargoShip(1, 0, { guid = "SHIP-002" })) } })
 
-      local result = AcvWave.launchFromShip(buildAmphibOpsConfig(), zoneStates,
-        buildLaunchShip({ inArea = function() return false end }))
+      assert.stub(stubAddUnit).was.called(2)
+    end)
 
-      assert.is_false(result)
-      assert.stub(stubRelease).was_not.called()
+    it("should skip a ship that was never sent to a launch station of the zone", function()
+      update({ ships = { (buildCargoShip(2, 2)) }, unstationed = { ["SHIP-001"] = true } })
+
+      assert.stub(stubAddUnit).was_not.called()
+    end)
+
+    it("should skip a unit that no longer exists", function()
+      local zoneState = newZoneState()
+      zoneState.launchStations["SHIP-001"] = STATION
+
+      AcvWave.update(buildAmphibOps(), buildZone(), zoneState, { ships = { { guid = "SHIP-001" } }, currentTime = 0 })
+
+      assert.stub(stubAddUnit).was_not.called()
     end)
 
     local SHIP_CASES = {
@@ -838,132 +462,144 @@ describe("AcvWave ship release", function()
 
     for _, case in ipairs(SHIP_CASES) do
       it("should " .. (case.isReleased and "" or "not ") .. "release ACVs from " .. case.label, function()
-        local zoneStates = buildZoneStates(constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING)
-        local stubRelease = stub(AcvWave, "release").returns({ count = 1, isEmpty = false, isPaused = false })
+        update({ ships = { (buildCargoShip(1, 0, case.overrides)) } })
 
-        local result = AcvWave.launchFromShip(buildAmphibOpsConfig(), zoneStates, buildLaunchShip(case.overrides))
-
-        assert.are.equal(case.isReleased, result)
-        assert.stub(stubRelease).was.called(case.isReleased and 1 or 0)
+        assert.stub(stubAddUnit).was.called(case.isReleased and 1 or 0)
       end)
     end
 
-    it("should release into the zone whose ACV area holds the ship", function()
-      local zone1 = buildZone({ name = "ZoneAlpha" })
-      local zone2 = buildZone({ name = "ZoneBravo" })
-      local amphibOps = buildAmphibOpsConfig({ zones = { zone1, zone2 } })
-      local zoneStates = {
-        ZoneAlpha = { phase = constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING },
-        ZoneBravo = { phase = constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING },
-      }
-      local ship = buildLaunchShip({ inArea = function(_, area) return area == zone2.landing.acv.area end })
-      local stubRelease = stub(AcvWave, "release").returns({ count = 1, isEmpty = false, isPaused = false })
-
-      AcvWave.launchFromShip(amphibOps, zoneStates, ship)
-
-      assert.stub(stubRelease).was.called_with(amphibOps, zone2, zoneStates.ZoneBravo, ship)
-    end)
-
-    it("should release into the first zone when several ACV areas hold the ship", function()
-      local zone1 = buildZone({ name = "ZoneAlpha" })
-      local amphibOps = buildAmphibOpsConfig({ zones = { zone1, buildZone({ name = "ZoneBravo" }) } })
-      local zoneStates = {
-        ZoneAlpha = { phase = constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING },
-        ZoneBravo = { phase = constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING },
-      }
-      local ship = buildLaunchShip()
-      local stubRelease = stub(AcvWave, "release").returns({ count = 1, isEmpty = false, isPaused = false })
-
-      AcvWave.launchFromShip(amphibOps, zoneStates, ship)
-
-      assert.stub(stubRelease).was.called_with(amphibOps, zone1, zoneStates.ZoneAlpha, ship)
-    end)
-
-    it("should return false when there are no operational zones", function()
-      local stubRelease = stub(AcvWave, "release")
-
-      local result = AcvWave.launchFromShip(buildAmphibOpsConfig({ zones = {} }), {}, buildLaunchShip())
-
-      assert.is_false(result)
-      assert.stub(stubRelease).was_not.called()
-    end)
-
-    it("should host the ship back to base and RTB when the ship is empty", function()
+    it("should host an empty ship back to base and RTB it", function()
       local wasRTB = false
-      local ship = buildLaunchShip({ RTB = function(_, force) wasRTB = force end })
-      local amphibOps = buildAmphibOpsConfig({ zones = { buildZone({ movement = { baseGUID = "BASE-001" } }) } })
-      local zoneStates = buildZoneStates(constants.AMPHIBIOUS_PHASES.COMPLETED)
-      stub(AcvWave, "release").returns({ count = 0, isEmpty = true, isPaused = false })
-      local stubHost = stub(GameApi, "ScenEdit_HostUnitToParent").returns(true)
+      local ship, deleted = buildCargoShip(0, 0, { RTB = function(self, force) wasRTB = force and not self.holdposition end })
+      table.insert(ship.cargo[1].cargo, { guid = "MC-1", dbid = constants.PLATFORMS.MC })
 
-      local result = AcvWave.launchFromShip(amphibOps, zoneStates, ship)
+      update({ ships = { ship } })
 
-      assert.is_true(result)
       assert.is_true(wasRTB)
+      assert.are.same({}, deleted)
       assert.stub(stubHost).was.called_with({ HostedUnitNameOrID = ship.guid, SelectedBaseNameOrID = "BASE-001" })
     end)
 
-    it("should not RTB the ship when the wave is paused", function()
+    it("should not RTB an empty ship that could not be hosted to its base", function()
       local wasRTB = false
-      local ship = buildLaunchShip({ RTB = function() wasRTB = true end })
-      local zoneStates = buildZoneStates(constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING)
-      stub(AcvWave, "release").returns({ count = 0, isEmpty = false, isPaused = true })
-      local stubHost = stub(GameApi, "ScenEdit_HostUnitToParent")
+      stubHost.returns(false)
 
-      local result = AcvWave.launchFromShip(buildAmphibOpsConfig(), zoneStates, ship)
+      update({ ships = { (buildCargoShip(0, 0, { RTB = function() wasRTB = true end })) } })
 
-      assert.is_true(result)
       assert.is_false(wasRTB)
+    end)
+
+    it("should keep the ship and its cargo on station when the wave is paused", function()
+      local wasRTB = false
+      local ship, deleted = buildCargoShip(2, 2, { RTB = function() wasRTB = true end })
+
+      update({ ships = { ship }, zone = buildZoneWithCapacity({ zbd05 = 0, ztd05 = 0 }) })
+
+      assert.are.same({}, deleted)
+      assert.is_false(wasRTB)
+      assert.is_true(ship.holdposition)
       assert.stub(stubHost).was_not.called()
     end)
   end)
 
+  describe("isFirstWaveFull", function()
+    local zone = buildZoneWithCapacity({ zbd05 = 4, ztd05 = 4 })
+
+    ---@param zoneState table
+    ---@param currentTime number
+    ---@return boolean
+    local function isFirstWaveFull(zoneState, currentTime)
+      return AcvWave.isFirstWaveFull(buildAmphibOps(), zone, zoneState, currentTime)
+    end
+
+    it("should be false until every type reaches capacity", function()
+      local zoneState = newZoneState()
+      prelaunch(zoneState, "zbd05", 4)
+      prelaunch(zoneState, "ztd05", 3)
+
+      assert.is_false(isFirstWaveFull(zoneState, 0))
+    end)
+
+    it("should release after the wait times out", function()
+      local zoneState = newZoneState()
+      prelaunch(zoneState, "zbd05", 1)
+
+      assert.is_false(isFirstWaveFull(zoneState, 0))
+      assert.is_false(isFirstWaveFull(zoneState, 999))
+      assert.is_true(isFirstWaveFull(zoneState, 1000))
+    end)
+
+    it("should record that the first wave is full once the wait times out", function()
+      local zoneState = newZoneState()
+      prelaunch(zoneState, "zbd05", 1)
+      isFirstWaveFull(zoneState, 0)
+
+      isFirstWaveFull(zoneState, 1000)
+
+      assert.is_true(zoneState.acv.isFirstWaveFull)
+    end)
+
+    it("should latch true even after losses", function()
+      local zoneState = newZoneState()
+      prelaunch(zoneState, "zbd05", 4)
+      prelaunch(zoneState, "ztd05", 4)
+      assert.is_true(isFirstWaveFull(zoneState, 0))
+
+      kill(zoneState, "zbd05", 1)
+
+      assert.is_true(isFirstWaveFull(zoneState, 0))
+    end)
+  end)
 
   describe("hasUnreleasedACV", function()
     local ships = { { guid = "SHIP-001" } }
 
-    ---@param units table<string, table>
-    local function stubUnits(units)
-      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid) return units[guid] end)
+    ---@param ship table
+    ---@param isStationed boolean
+    ---@return boolean
+    local function hasUnreleasedACV(ship, isStationed)
+      units[ship.guid] = ship
+      local zoneState = newZoneState()
+      if isStationed then
+        zoneState.launchStations[ship.guid] = STATION
+      end
+      return AcvWave.hasUnreleasedACV(zoneState, ships)
     end
 
-    it("should return true when a ship in the ACV area still carries ACVs", function()
-      local zone = buildZone()
-      stubUnits({ ["SHIP-001"] = buildUnit({ inArea = function() return true end }) })
+    it("should return true when a stationed ship still carries a single ZBD", function()
+      assert.is_true(hasUnreleasedACV(buildCargoShip(1, 0), true))
+    end)
 
-      assert.is_true(AcvWave.hasUnreleasedACV(zone, ships))
+    it("should return true when a stationed ship still carries a single ZTD", function()
+      assert.is_true(hasUnreleasedACV(buildCargoShip(0, 1), true))
+    end)
+
+    it("should count a loaded ship still sailing to its station", function()
+      rangeNm["SHIP-001"] = 5
+
+      assert.is_true(hasUnreleasedACV(buildCargoShip(1, 1, { course = { STATION } }), true))
     end)
 
     it("should return false when the ship carries no ZBD or ZTD", function()
-      local zone = buildZone()
-      local ship = buildUnit({
-        inArea = function() return true end,
-        cargo = { [1] = { cargo = { { guid = "C-1", dbid = constants.PLATFORMS.PLL05 } } } },
-      })
-      stubUnits({ ["SHIP-001"] = ship })
+      local ship = buildCargoShip(0, 0)
+      table.insert(ship.cargo[1].cargo, { guid = "C-1", dbid = constants.PLATFORMS.PLL05 })
 
-      assert.is_false(AcvWave.hasUnreleasedACV(zone, ships))
+      assert.is_false(hasUnreleasedACV(ship, true))
     end)
 
-    it("should ignore a loaded ship outside the ACV area", function()
-      local zone = buildZone()
-      stubUnits({ ["SHIP-001"] = buildUnit({ inArea = function() return false end }) })
-
-      assert.is_false(AcvWave.hasUnreleasedACV(zone, ships))
+    it("should ignore a loaded ship with no launch station in the zone", function()
+      assert.is_false(hasUnreleasedACV(buildCargoShip(1, 1), false))
     end)
 
     it("should ignore a loaded ship that is not an LST or ferry", function()
-      local zone = buildZone()
-      stubUnits({ ["SHIP-001"] = buildUnit({ dbid = 1, inArea = function() return true end }) })
-
-      assert.is_false(AcvWave.hasUnreleasedACV(zone, ships))
+      assert.is_false(hasUnreleasedACV(buildCargoShip(1, 1, { dbid = 1, name = "Destroyer" }), true))
     end)
 
     it("should skip a unit that no longer exists", function()
-      local zone = buildZone()
-      stubUnits({})
+      local zoneState = newZoneState()
+      zoneState.launchStations["SHIP-001"] = STATION
 
-      assert.is_false(AcvWave.hasUnreleasedACV(zone, ships))
+      assert.is_false(AcvWave.hasUnreleasedACV(zoneState, ships))
     end)
   end)
 end)

@@ -1863,6 +1863,7 @@ config.red.amphibOps.acvWave = {
   lossRatio = 0.3,            -- 存活降到上限的 (1 - lossRatio) 以下就補下一波
   holdSec = 30 * 60,          -- 暫停超過此秒數就補下一波
   hovercraftWaitSec = 60 * 60, -- 氣墊船等第一波車波放滿的上限秒數，逾時直接放行
+  shipArrivalNm = 0.15,        -- 登陸艦離泛水站位多近才算到達、開始放車（海浬）
 }
 -- Helicopter waves and fixed-wing airlift batches into the airlanding zones
 config.red.amphibOps.heliWave = {

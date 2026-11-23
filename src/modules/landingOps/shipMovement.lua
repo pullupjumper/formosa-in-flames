@@ -350,6 +350,7 @@ local function moveLSTToLaunchStation(amphibOps, zone, entry, params)
   local unit = entry.unit
   local alongM = entry.alongM + params.shiftM
   local station = LaneGeometry.buildPoint(params.frame, alongM, entry.lateralM)
+  params.stations[unit.guid] = station
 
   if DebugFlow.isFastForward(amphibOps, constants.AMPHIBIOUS_PHASES.MINE_CLEARING) then
     DebugFlow.teleport(unit.guid, station)
@@ -411,14 +412,15 @@ local function findDeployLineLSTs(zone, frame, units)
   return entries
 end
 
----Move every LST anchored in a zone to its launch station.
+---Move every LST anchored in a zone to its launch station and record the station by ship GUID.
 ---The formation keeps its shape. Shift it along the landing bearing to the middle of the offshore band.
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@param zone SBJ__OperationalZoneDescriptor
+---@param zoneState SBJ__ZoneState
 ---@param units CMO__SideUnit[]
 ---@return boolean success True when the formation fits the band
 ---@return SBJ__LogResult[] results Deferred log results in emission order
-local function moveZoneLSTsToLaunchStations(amphibOps, zone, units)
+local function moveZoneLSTsToLaunchStations(amphibOps, zone, zoneState, units)
   local center = GameUtils.findAreaLocations(constants.SIDES.RED, zone.landing.laneCenter)[1]
   if not center then
     return false, { { tag = "FAIL", fields = { reason = "lane_center_not_set" } } }
@@ -450,10 +452,12 @@ local function moveZoneLSTsToLaunchStations(amphibOps, zone, units)
   end
 
   local shiftM = -(nearM + farM) / 2 - (seawardM + shoreM) / 2
+  local params = { frame = frame, shiftM = shiftM, stations = {} }
   local results = {}
   for _, entry in ipairs(entries) do
-    table.insert(results, moveLSTToLaunchStation(amphibOps, zone, entry, { frame = frame, shiftM = shiftM }))
+    table.insert(results, moveLSTToLaunchStation(amphibOps, zone, entry, params))
   end
+  zoneState.launchStations = params.stations
 
   return true, results
 end
@@ -574,12 +578,13 @@ end
 ---RORO ships, barges and Type 082s stay put.
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@param zone SBJ__OperationalZoneDescriptor
+---@param zoneState SBJ__ZoneState
 ---@param units CMO__SideUnit[]
 ---@return boolean # True if all LST courses were set
-function ShipMovement.moveToLaunchStations(amphibOps, zone, units)
+function ShipMovement.moveToLaunchStations(amphibOps, zone, zoneState, units)
   local report = LogFormat.report(constants.TAGS.AMPHIBIOUS_ASSAULT, "zone=" .. zone.name, "Move to launch stations")
 
-  local success, results = moveZoneLSTsToLaunchStations(amphibOps, zone, units)
+  local success, results = moveZoneLSTsToLaunchStations(amphibOps, zone, zoneState, units)
   report.addAll(results)
 
   if success then

@@ -47,7 +47,7 @@ end
 ---@param zoneState SBJ__ZoneState
 ---@return boolean # True if no ACV, hovercraft or boat is left on the deploy line
 local function isDeployLineReleased(tickCtx, zone, zoneState)
-  return not AcvWave.hasUnreleasedACV(zone, tickCtx.filteredShips) and
+  return not AcvWave.hasUnreleasedACV(zoneState, tickCtx.filteredShips) and
       not Hovercraft.hasUnlaunchedHovercraft(zone, zoneState, tickCtx.filteredShips) and
       not AssaultBoat.hasPendingBoats(zoneState)
 end
@@ -125,7 +125,7 @@ local function stepMineClearing(tickCtx, zone, zoneState)
   local done = AssaultBoat.pairBoats(zone, zoneState, tickCtx.filteredShips) and
       Breacher.assignSeats(amphibOps, zone, zoneState, tickCtx.filteredShips) and
       ObstacleClearing.buildCells(amphibOps, zone, zoneState) and
-      ShipMovement.moveToLaunchStations(amphibOps, zone, tickCtx.filteredShips)
+      ShipMovement.moveToLaunchStations(amphibOps, zone, zoneState, tickCtx.filteredShips)
 
   if done then
     zoneState.phase = constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT
@@ -153,7 +153,6 @@ end
 ---can leave the zone short of beachheadVehicles for good
 ---@type SBJ__PhaseStep
 local function stepAssaultLanding(tickCtx, zone, zoneState)
-  local amphibOps = tickCtx.config.red.amphibOps
   local counts = ZoneCount.countLandedUnits(zone)
   local landedVehicles = 0
 
@@ -163,7 +162,7 @@ local function stepAssaultLanding(tickCtx, zone, zoneState)
 
   local hasBeachhead = landedVehicles >= zone.landing.beachheadVehicles
 
-  if hasBeachhead or not AcvWave.hasUnreleasedACV(zone, tickCtx.filteredShips) then
+  if hasBeachhead or not AcvWave.hasUnreleasedACV(zoneState, tickCtx.filteredShips) then
     zoneState.phase = constants.AMPHIBIOUS_PHASES.WAITING_ADMIN_OFFLOADING
   end
 end
@@ -185,7 +184,7 @@ end
 local function stepHovercraft(tickCtx, zone, zoneState)
   local amphibOps = tickCtx.config.red.amphibOps
 
-  if AcvWave.isFirstWaveFull(zoneState, AcvWave.buildZoneWaveConfig(amphibOps.acvWave, zone), tickCtx.currentTime) then
+  if AcvWave.isFirstWaveFull(amphibOps, zone, zoneState, tickCtx.currentTime) then
     Hovercraft.launchHovercraft(amphibOps, zone, zoneState, tickCtx.filteredShips)
   end
 
@@ -247,7 +246,9 @@ local function processZones(tickCtx, zones)
     if phaseOrder[zoneState.phase] >= phaseOrder[constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT] then
       stepBeachLanes(tickCtx, zone, zoneState)
     end
+
     if constants.AMPHIBIOUS_LANDING_PHASES[zoneState.phase] then
+      AcvWave.update(tickCtx.config.red.amphibOps, zone, zoneState, buildZoneTickParams(tickCtx))
       stepHovercraft(tickCtx, zone, zoneState)
     end
   end

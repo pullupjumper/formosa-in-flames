@@ -84,7 +84,7 @@ end
 ---@param waveConfig SBJ__AcvWaveConfig
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@return SBJ__AcvZoneWaveConfig
-function AcvWave.buildZoneWaveConfig(waveConfig, zone)
+local function buildZoneWaveConfig(waveConfig, zone)
   return {
     capacity = zone.landing.acv.capacity,
     lossRatio = waveConfig.lossRatio,
@@ -97,7 +97,7 @@ end
 ---@param config SBJ__AcvZoneWaveConfig
 ---@param currentTime number
 ---@return table<string, integer> # Quota keyed by ACV type key
-function AcvWave.getQuota(zoneState, config, currentTime)
+local function getQuota(zoneState, config, currentTime)
   local quota = {}
   for key in pairs(config.capacity) do
     quota[key] = calculateTypeQuota(zoneState, key, config, currentTime)
@@ -105,38 +105,10 @@ function AcvWave.getQuota(zoneState, config, currentTime)
   return quota
 end
 
----Check if the first ACV wave is full. This lets hovercraft go.
----The wait starts at the first call. The result stays true after it becomes true.
----@param zoneState SBJ__ZoneState
----@param config SBJ__AcvZoneWaveConfig
----@param currentTime number
----@return boolean # True once the first wave filled every type or the wait timed out
-function AcvWave.isFirstWaveFull(zoneState, config, currentTime)
-  local acv = zoneState.acv
-  if acv.isFirstWaveFull then
-    return true
-  end
-
-  acv.waitStartedAt = acv.waitStartedAt or currentTime
-  if currentTime - acv.waitStartedAt >= config.hovercraftWaitSec then
-    acv.isFirstWaveFull = true
-    return true
-  end
-
-  for key, capacity in pairs(config.capacity) do
-    if removeMissingACVs(zoneState, getTypeGuids(acv, key)) < capacity then
-      return false
-    end
-  end
-
-  acv.isFirstWaveFull = true
-  return true
-end
-
 ---@param zoneState SBJ__ZoneState
 ---@param key string ACV type key
 ---@param guid string
-function AcvWave.addACV(zoneState, key, guid)
+local function addACV(zoneState, key, guid)
   table.insert(getTypeGuids(zoneState.acv, key), guid)
 end
 
@@ -148,7 +120,7 @@ end
 ---@return fun(unit: CMO__Unit, acvKey: string): CMO__Location[]|nil, SBJ__RoutePlanResult|nil
 local function buildACVRouter(amphibOps, zone, zoneState)
   return function(unit, acvKey)
-    AcvWave.addACV(zoneState, acvKey, unit.guid)
+    addACV(zoneState, acvKey, unit.guid)
 
     local plan = RoutePlanner.reserveCourse(zoneState, {
       guid = unit.guid,
@@ -181,7 +153,8 @@ local function removeCargoByPriority(ship, totalNum, quota)
   for _, acvType in ipairs(ACV_TYPES) do
     if remaining <= 0 then break end
     local num = math.min(remaining, quota[acvType.key] or 0)
-    local deleted = AmphibiousLogistics.removeCargo(ship, { type = constants.CARGO_TYPES.GROUND_UNIT, num = num, dbid = acvType.dbid })
+    local deleted = AmphibiousLogistics.removeCargo(ship,
+      { type = constants.CARGO_TYPES.GROUND_UNIT, num = num, dbid = acvType.dbid })
     if deleted > 0 then
       table.insert(allocations, { acvType = acvType, count = deleted })
       remaining = remaining - deleted
@@ -257,20 +230,19 @@ local function createAllocatedACVs(allocations, locations, routeACV)
 end
 
 ---@param params SBJ__ACVDeploymentParams
----@return SBJ__LaunchACVResult|nil # nil when the ship is missing or destroyed
+---@return SBJ__LaunchACVResult
 local function spawnACVs(params)
   local ship = params.ship
-  if not ship or ship.IsDestroyed then return end
 
-  local hasCargo, hasQuotaForCargo = false, false
+  local isLoaded, hasQuotaForCargo = false, false
   for _, acvType in ipairs(ACV_TYPES) do
     if AmphibiousLogistics.countCargo(ship, acvType.dbid) > 0 then
-      hasCargo = true
+      isLoaded = true
       hasQuotaForCargo = hasQuotaForCargo or (params.quota[acvType.key] or 0) > 0
     end
   end
 
-  if not hasCargo then
+  if not isLoaded then
     return { count = 0, isEmpty = true, isPaused = false }
   end
   if not hasQuotaForCargo or not params.hasEnterableLane then
@@ -311,7 +283,8 @@ local function releaseBreachers(amphibOps, zone, zoneState, ship)
 
   local zbd05 = ACV_TYPES[1]
   local breacherType = { name = zbd05.name .. BREACHER_NAME_SUFFIX, dbid = zbd05.dbid, key = zbd05.key }
-  local deleted = AmphibiousLogistics.removeCargo(ship, { type = constants.CARGO_TYPES.GROUND_UNIT, num = #seats, dbid = zbd05.dbid })
+  local deleted = AmphibiousLogistics.removeCargo(ship,
+    { type = constants.CARGO_TYPES.GROUND_UNIT, num = #seats, dbid = zbd05.dbid })
   local locations = GameUtils.buildLocations({
     initialLocation = { latitude = ship.latitude, longitude = ship.longitude },
     num = deleted,
@@ -326,7 +299,7 @@ local function releaseBreachers(amphibOps, zone, zoneState, ship)
   for i = 1, deleted do
     local seat = seats[i]
     report.addAll({ createSingleACV(breacherType, locations[i], function(unit, acvKey)
-      AcvWave.addACV(zoneState, acvKey, unit.guid)
+      addACV(zoneState, acvKey, unit.guid)
       return Breacher.launch(amphibOps, zoneState, unit, seat), { beachLaneId = seat.beachLaneId, slot = seat.slot }
     end) })
   end
@@ -338,7 +311,7 @@ end
 
 ---@param ship CMO__Unit
 ---@return boolean # True if some ACV cargo is left aboard
-function AcvWave.hasCargo(ship)
+local function hasCargo(ship)
   for _, acvType in ipairs(ACV_TYPES) do
     if AmphibiousLogistics.countCargo(ship, acvType.dbid) > 0 then
       return true
@@ -352,9 +325,10 @@ end
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
----@param ship CMO__Unit
+---@param launch {ship: CMO__Unit, currentTime: number} Ship to release from and the tick time
 ---@return SBJ__LaunchACVResult|nil # nil when the ship is missing or destroyed
-function AcvWave.release(amphibOps, zone, zoneState, ship)
+local function release(amphibOps, zone, zoneState, launch)
+  local ship = launch.ship
   if not ship or ship.IsDestroyed then return end
 
   releaseBreachers(amphibOps, zone, zoneState, ship)
@@ -365,10 +339,10 @@ function AcvWave.release(amphibOps, zone, zoneState, ship)
     num = amphibOps.acvWave.launchBatchSize,
     bearing = zone.heading,
     distance = amphibOps.formation.acvSpacingNm,
-    quota = AcvWave.getQuota(
+    quota = getQuota(
       zoneState,
-      AcvWave.buildZoneWaveConfig(amphibOps.acvWave, zone),
-      GameApi.ScenEdit_CurrentTime()
+      buildZoneWaveConfig(amphibOps.acvWave, zone),
+      launch.currentTime
     ),
     routeACV = buildACVRouter(amphibOps, zone, zoneState),
   })
@@ -380,72 +354,101 @@ local function isFerryOrLST(ship)
   return FERRY_OR_LST_DBIDS[ship.dbid] == true or ship.name == constants.LANDING_SHIP_NAMES.FERRY
 end
 
----@param zones SBJ__OperationalZoneDescriptor[]
----@param ship CMO__Unit
----@return SBJ__OperationalZoneDescriptor|nil # Zone descriptor, or nil if the ship is not in any zone
-local function getShipZone(zones, ship)
-  for _, zone in ipairs(zones) do
-    if ship:inArea(zone.landing.acv.area) then
-      return zone
+---@param zoneState SBJ__ZoneState
+---@param ships CMO__SideUnit[]
+---@return CMO__Unit[] # Ferries and LSTs sent to a launch station of the zone
+local function findLaunchShips(zoneState, ships)
+  local launchShips = {}
+  for _, u in ipairs(ships) do
+    local ship = zoneState.launchStations[u.guid] and GameApi.ScenEdit_GetUnit(u.guid)
+    if ship and isFerryOrLST(ship) then
+      table.insert(launchShips, ship)
     end
   end
-
-  return nil
+  return launchShips
 end
 
----Launch amphibious combat vehicles for a ship after its zone reaches the assault landing.
----A paused wave leaves the ship waiting at the launch line. An empty ship returns to base.
----@param amphibOps SBJ__AmphibOpsConfig
----@param zoneStates table<string, SBJ__ZoneState> Zone states indexed by zone name
 ---@param ship CMO__Unit
----@return boolean # True if the launch workflow was handled
-function AcvWave.launchFromShip(amphibOps, zoneStates, ship)
-  if not isFerryOrLST(ship) then
-    return false
-  end
-
-  local zone = getShipZone(amphibOps.zones, ship)
-  if not zone then
-    return false
-  end
-
-  local zoneState = zoneStates[zone.name]
-  if not zoneState or not constants.AMPHIBIOUS_LANDING_PHASES[zoneState.phase] then
-    return false
-  end
-
-  local result = AcvWave.release(amphibOps, zone, zoneState, ship)
-
-  if result and result.isEmpty then
-    local hosted = GameApi.ScenEdit_HostUnitToParent({
-      HostedUnitNameOrID = ship.guid,
-      SelectedBaseNameOrID = zone.movement.baseGUID
-    })
-
-    if not hosted then
-      return false
-    end
-
-    ship:RTB(true)
-  end
-
-  return true
+local function holdInPlace(ship)
+  ship.course = nil
+  ship.manualSpeed = 0
+  ship.holdposition = true
 end
 
 ---@param zone SBJ__OperationalZoneDescriptor
----@param ships CMO__SideUnit[]
----@return boolean # True if some ship in the ACV area still holds ZBD/ZTD cargo
-function AcvWave.hasUnreleasedACV(zone, ships)
-  for _, u in ipairs(ships) do
-    local ship = GameApi.ScenEdit_GetUnit(u.guid)
-    if ship and isFerryOrLST(ship) and ship:inArea(zone.landing.acv.area) then
-      if AcvWave.hasCargo(ship) then
-        return true
-      end
+---@param ship CMO__Unit
+local function returnToBase(zone, ship)
+  local hosted = GameApi.ScenEdit_HostUnitToParent({
+    HostedUnitNameOrID = ship.guid,
+    SelectedBaseNameOrID = zone.movement.baseGUID
+  })
+
+  if hosted then
+    ship.holdposition = false
+    ship:RTB(true)
+  end
+end
+
+---Check if the first ACV wave is full. This lets hovercraft go.
+---The wait starts at the first call. The result stays true after it becomes true.
+---@param amphibOps SBJ__AmphibOpsConfig
+---@param zone SBJ__OperationalZoneDescriptor
+---@param zoneState SBJ__ZoneState
+---@param currentTime number
+---@return boolean # True once the first wave filled every type or the wait timed out
+function AcvWave.isFirstWaveFull(amphibOps, zone, zoneState, currentTime)
+  local config = buildZoneWaveConfig(amphibOps.acvWave, zone)
+  local acv = zoneState.acv
+  if acv.isFirstWaveFull then
+    return true
+  end
+
+  acv.waitStartedAt = acv.waitStartedAt or currentTime
+  if currentTime - acv.waitStartedAt >= config.hovercraftWaitSec then
+    acv.isFirstWaveFull = true
+    return true
+  end
+
+  for key, capacity in pairs(config.capacity) do
+    if removeMissingACVs(zoneState, getTypeGuids(acv, key)) < capacity then
+      return false
     end
   end
 
+  acv.isFirstWaveFull = true
+  return true
+end
+
+---@param zoneState SBJ__ZoneState
+---@param ships CMO__SideUnit[]
+---@return boolean # True if a ferry or LST sent to a launch station still holds ZBD/ZTD cargo
+function AcvWave.hasUnreleasedACV(zoneState, ships)
+  for _, ship in ipairs(findLaunchShips(zoneState, ships)) do
+    if hasCargo(ship) then return true end
+  end
   return false
+end
+
+---Release one batch from every ferry and LST that reached its launch station, and hold it there.
+---A ship still sailing to its station keeps its ACVs. Arrival is read from the range alone, like the ROROs.
+---A paused wave leaves the ship waiting at its station. An empty ship returns to base.
+---@param amphibOps SBJ__AmphibOpsConfig
+---@param zone SBJ__OperationalZoneDescriptor
+---@param zoneState SBJ__ZoneState
+---@param params SBJ__ZoneTickParams
+function AcvWave.update(amphibOps, zone, zoneState, params)
+  local arrivalNm = amphibOps.acvWave.shipArrivalNm
+
+  for _, ship in ipairs(findLaunchShips(zoneState, params.ships)) do
+    if GameUtils.isWithinNm(ship.guid, zoneState.launchStations[ship.guid], arrivalNm) then
+      holdInPlace(ship)
+      local result = release(amphibOps, zone, zoneState, { ship = ship, currentTime = params.currentTime })
+
+      if result and result.isEmpty then
+        returnToBase(zone, ship)
+      end
+    end
+  end
 end
 
 return AcvWave
