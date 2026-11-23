@@ -21,7 +21,6 @@ end
 local function initEventActions()
   local actionNames = {
     "scripts\\red\\amphibiousOps\\landingCheck.lua",
-    "scripts\\red\\amphibiousOps\\attackAirlandingZone.lua",
     "scripts\\red\\ew\\commsJamming.lua",
     "scripts\\red\\aircraftLanding.lua",
     "scripts\\red\\csgEnterArea.lua",

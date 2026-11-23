@@ -1188,6 +1188,7 @@ function ScenEdit_DeleteMine(params) end
 ---@class SBJ__AmphibFireSupportConfig: table
 ---@field srbmHoldAmmoPct number SRBM total-ammo % below which recon-driven SRBM strikes (consumesSRBM mappings) are held until all zones reach staging waters
 ---@field airlandingShotQty number Total shots a SAG fires at the airlanding zone contacts, split among them
+---@field sagStationNm number A Type 052D fires once closer than this to the last waypoint of its SAG's staging route (nm)
 
 ---Lane layout and routing settings (distances measured from the lane center on the shore)
 ---@class SBJ__RouteConfig: table

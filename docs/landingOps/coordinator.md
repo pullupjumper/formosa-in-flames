@@ -57,6 +57,8 @@ flowchart TD
 
 `HeliWave.update` 每區每 tick 執行（計畫建立後），不隨階段結束而停，見 [heliWave](heliWave.md)。
 
+`DirectFirePrep.attackAirlandingZone` 每區每 tick 執行，在 `BOAT_ASSAULT` 到 `ASSAULT_LANDING` 讓到位的 052D 壓制空/機降區，見 [directFirePrep](directFirePrep.md)。
+
 從 `BOAT_ASSAULT` 起，每 tick 在階段 step 之後跑灘際通道：`launchBoats`、`updateBoats`、`Breacher.update`（每條通道各自破障、排雷）、`InlandAdvance.update`。換階段只看條件，不等每艘舟。`ASSAULT_LANDING`、`WAITING_ADMIN_OFFLOADING`、`COMPLETED`（`constants.AMPHIBIOUS_LANDING_PHASES`）每 tick 另跑氣墊船，見 [hovercraft](hovercraft.md)。
 
 ### 為什麼一個 tick 能跨好幾個階段？

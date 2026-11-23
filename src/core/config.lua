@@ -1699,6 +1699,7 @@ config.red.amphibOps.adminOffloading = {
 config.red.amphibOps.fireSupport = {
   srbmHoldAmmoPct = 50,    -- SRBM 總彈量 % 低於此值時，偵察驅動的 SRBM 打擊暫停，直到所有區抵達集結水域
   airlandingShotQty = 440, -- SAG 壓制空/機降區時，全部目標合計的射擊彈數
+  sagStationNm = 2,        -- 052D 離 SAG 開火站（兩棲車集結區航線終點）多近才開火（海浬），涵蓋編隊尾隨距離
 }
 config.red.amphibOps.cargo = {
   type075 = {

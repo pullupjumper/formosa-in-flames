@@ -11,18 +11,17 @@
 
 ## 艦砲：attackAirlandingZone
 
-事件腳本 `attackAirlandingZone.lua` 經門面 `LandingOps.attackAirlandingZone` 呼叫 `DirectFirePrep.attackAirlandingZone(amphibOps, zoneStates, ship)`。門面只解析設定與狀態再轉交。
+[coordinator](coordinator.md) 每個 tick（`landingCheck.lua`，每 5 分鐘）對每個作戰區呼叫 `attackAirlandingZone(amphibOps, zone, zoneState, contacts)`，`contacts` 是這個 tick 已取得的紅方接觸。沒有獨立的 CMO 事件。
 
-流程（任一步不成立就回 `false`，不開火）：
+只在 `BOAT_ASSAULT`、`OBSTACLE_CLEARING`、`ASSAULT_LANDING` 開火。SAG 要等 `MINE_CLEARING` 結束、`moveToLaunchStations` 送出後才開往開火站，之前的階段沒有船在射程內。
 
-1. `ship` 要有編組，且 `dbid` 是 `TYPE_052D`
-2. 用編組名稱在所有作戰區的 `sags` 裡找 SAG 描述與所屬作戰區（私有函式 `findSAG`）
-3. 該區階段要在 `WAITING_ASSAULT` 到 `ASSAULT_LANDING` 之間（含掃雷、衝鋒舟、破障）
-4. 取紅方 `ScenEdit_GetContacts`，留下在 SAG `area` 內、`typed` 為 `FACILITY_MOBILE` 的接觸
-5. 沒有符合的接觸就結束
-6. 把該編組的對地武器管制設為 `TIGHT`，再用 `AttackManager.attackContacts` 以 `HPJ_38` 射擊
+每個 `zone.sags` 各自判斷，任一步不成立就跳過這個 SAG：
 
-每個目標的射擊彈數是 `fireSupport.airlandingShotQty` 除以目標數（無條件捨去），也就是全部目標合計的彈數。目標數多於彈數時，每個目標分到 0 發。
+1. 在 SAG `area` 內、`typed` 為 `FACILITY_MOBILE` 的接觸當目標
+2. SAG 編組裡的 `TYPE_052D`，離 `to.amphibiousVehicleStagingArea` 最後一點小於 `fireSupport.sagStationNm` 才算到位（`GameUtils.isWithinNm`）
+3. 有目標也有到位的 052D，就把編組對地武器管制設為 `TIGHT`，再用 `AttackManager.attackContacts` 讓到位的 052D 以 `HPJ_38` 射擊
+
+每個目標的射擊彈數是 `fireSupport.airlandingShotQty` 除以目標數（無條件捨去），也就是一個 SAG 每次全部目標合計的彈數。目標數多於彈數時，每個目標分到 0 發。每個 tick 都會再打一輪，直到區內沒有目標或階段結束。
 
 ## 戰機：scheduleAirRecon
 
@@ -34,7 +33,7 @@
 
 | 函式 | 說明 |
 |---|---|
-| `attackAirlandingZone(amphibOps, zoneStates, ship)` | 開火回 `true`；不符條件、階段不對或無目標回 `false` |
+| `attackAirlandingZone(amphibOps, zone, zoneState, contacts)` | 回傳這個 tick 開火的 SAG 數；階段不對、無目標或 052D 未到位的 SAG 不開火 |
 | `scheduleAirRecon(config, reconState, zone)` | 該區有 `reconTemplate` 就排入偵察 |
 
 ---
@@ -43,6 +42,7 @@
 
 | 設定 | 說明 |
 |---|---|
-| `config.red.amphibOps.fireSupport.airlandingShotQty` | 全部目標合計的射擊彈數 |
-| `zone.sags[]` | SAG 描述：`groupName`、`area` |
+| `config.red.amphibOps.fireSupport.airlandingShotQty` | 一個 SAG 每次全部目標合計的射擊彈數 |
+| `config.red.amphibOps.fireSupport.sagStationNm` | 052D 離開火站多近才開火（海浬） |
+| `zone.sags[]` | SAG 描述：`groupName`、`area`（目標區）、`to.amphibiousVehicleStagingArea`（最後一點是開火站） |
 | `zone.air.reconTemplate` | `config.red.recon.templates` 的鍵 |

@@ -10,19 +10,7 @@ local autoRevert = require("spec.support.autoRevert")
 describe("DirectFirePrep", function()
   autoRevert(before_each, after_each)
 
-  ---Create a SAG ship unit with sensible defaults
-  ---@param overrides? table
-  ---@return table
-  local function buildShip(overrides)
-    local ship = {
-      guid = "SHIP-001",
-      side = constants.SIDES.RED,
-      dbid = constants.PLATFORMS.TYPE_052D,
-      group = { name = "SAG Alpha" },
-    }
-    for k, v in pairs(overrides or {}) do ship[k] = v end
-    return ship
-  end
+  local STATION = { latitude = 25.1, longitude = 121.1 }
 
   ---Create a mock contact with sensible defaults
   ---@param overrides? table
@@ -37,124 +25,135 @@ describe("DirectFirePrep", function()
     return contact
   end
 
-  ---Create an amphibious config with one zone holding SAG Alpha
   ---@return table
   local function buildAmphibOps()
+    return { fireSupport = { airlandingShotQty = 440, sagStationNm = 2 } }
+  end
+
+  ---Zone A with SAG Alpha, whose staging route ends at STATION
+  ---@return table
+  local function buildZone()
     return {
-      fireSupport = { airlandingShotQty = 440 },
-      zones = {
+      name = "A",
+      sags = {
         {
-          name = "A",
-          sags = {
-            { groupName = "SAG Alpha", area = { "RP-SAG-1", "RP-SAG-2" } },
-          },
+          groupName = "SAG Alpha",
+          area = { "RP-SAG-1", "RP-SAG-2" },
+          to = { amphibiousVehicleStagingArea = { { latitude = 25.0, longitude = 121.0 }, STATION } },
         },
       },
     }
   end
 
-  ---Create zone states with zone A at the given phase
+  ---Stub the SAG Alpha group: ships by GUID, with their range to STATION in nm
+  ---@param ships { guid: string, dbid: number, rangeNm: number }[]
+  local function stubSag(ships)
+    local units = { ["SAG Alpha"] = { group = { unitlist = {} } } }
+    local ranges = {}
+    for _, ship in ipairs(ships) do
+      table.insert(units["SAG Alpha"].group.unitlist, ship.guid)
+      units[ship.guid] = { guid = ship.guid, name = ship.guid, dbid = ship.dbid }
+      ranges[ship.guid] = ship.rangeNm
+    end
+    stub(GameApi, "ScenEdit_GetUnit").invokes(function(id) return units[id] end)
+    stub(GameApi, "Tool_Range").invokes(function(guid, point)
+      assert.are.same(STATION, point)
+      return ranges[guid]
+    end)
+    return units
+  end
+
   ---@param phase string
   ---@return table
-  local function buildZoneStates(phase)
-    return { A = { phase = phase } }
+  local function buildZoneState(phase)
+    return { phase = phase }
   end
 
   describe("attackAirlandingZone", function()
-    it("should attack filtered mobile ground contacts for a valid Type 052D SAG ship", function()
-      local ship = buildShip()
+    it("fires the SAG's on-station Type 052Ds at the mobile facilities in its area", function()
+      local units = stubSag({
+        { guid = "D-ON", dbid = constants.PLATFORMS.TYPE_052D, rangeNm = 1.5 },
+        { guid = "D-FAR", dbid = constants.PLATFORMS.TYPE_052D, rangeNm = 5 },
+        { guid = "F-ON", dbid = constants.PLATFORMS.TYPE_054A, rangeNm = 1 },
+      })
       local contacts = {
         buildContact({ guid = "C-1" }),
         buildContact({ guid = "C-2" }),
-        buildContact({
-          guid = "C-3",
-          typed = constants.CONTACT_TYPES.AIR,
-        }),
+        buildContact({ guid = "C-3", typed = constants.CONTACT_TYPES.AIR }),
+        buildContact({ guid = "C-4", inArea = function() return false end }),
       }
       local stubSetDoctrine = stub(GameApi, "ScenEdit_SetDoctrine")
       local stubAttackContacts = stub(AttackManager, "attackContacts")
-      stub(GameApi, "ScenEdit_GetContacts").returns(contacts)
 
-      local result = DirectFirePrep.attackAirlandingZone(
-        buildAmphibOps(),
-        buildZoneStates(constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT),
-        ship
+      local firedCount = DirectFirePrep.attackAirlandingZone(
+        buildAmphibOps(), buildZone(), buildZoneState(constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT), contacts
       )
 
-      assert.is_true(result)
+      assert.are.equal(1, firedCount)
       assert.stub(stubSetDoctrine).was.called_with(
-        { side = ship.side, unitname = ship.group.name },
+        { side = constants.SIDES.RED, unitname = "SAG Alpha" },
         { weapon_control_status_land = constants.WCS.TIGHT }
       )
       assert.stub(stubAttackContacts).was.called_with({
         contacts = { "C-1", "C-2" },
         qty = 220,
-        attackingUnits = { ship },
+        attackingUnits = { units["D-ON"] },
         weaponDBID = constants.WEAPONS.HPJ_38,
       })
     end)
 
-    it("should return false for ships outside the supported SAG destroyer context", function()
-      local ship = buildShip({ dbid = constants.PLATFORMS.TYPE_054A })
-
+    it("holds fire while no Type 052D has reached the fire station", function()
+      stubSag({ { guid = "D-FAR", dbid = constants.PLATFORMS.TYPE_052D, rangeNm = 5 } })
       local stubAttackContacts = stub(AttackManager, "attackContacts")
 
-      local result = DirectFirePrep.attackAirlandingZone({ zones = {} }, {}, ship)
+      local firedCount = DirectFirePrep.attackAirlandingZone(
+        buildAmphibOps(), buildZone(), buildZoneState(constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT), { buildContact() }
+      )
 
-      assert.is_false(result)
+      assert.are.equal(0, firedCount)
       assert.stub(stubAttackContacts).was_not.called()
     end)
 
-    for _, phase in ipairs({ "WAITING_ARRIVAL", "MOVING" }) do
-      it("should hold fire in " .. phase .. " before the zone reaches WAITING_ASSAULT", function()
-        local stubGetContacts = stub(GameApi, "ScenEdit_GetContacts").returns({ buildContact() })
+    it("holds fire when no mobile facility is in the SAG area", function()
+      stubSag({ { guid = "D-ON", dbid = constants.PLATFORMS.TYPE_052D, rangeNm = 1 } })
+      local stubSetDoctrine = stub(GameApi, "ScenEdit_SetDoctrine")
+      local contacts = { buildContact({ inArea = function() return false end }) }
+
+      local firedCount = DirectFirePrep.attackAirlandingZone(
+        buildAmphibOps(), buildZone(), buildZoneState(constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT), contacts
+      )
+
+      assert.are.equal(0, firedCount)
+      assert.stub(stubSetDoctrine).was_not.called()
+    end)
+
+    for _, phase in ipairs({ "MOVING", "WAITING_ARRIVAL", "WAITING_ASSAULT", "MINE_CLEARING", "WAITING_ADMIN_OFFLOADING" }) do
+      it("holds fire in " .. phase, function()
+        stubSag({ { guid = "D-ON", dbid = constants.PLATFORMS.TYPE_052D, rangeNm = 1 } })
         local stubAttackContacts = stub(AttackManager, "attackContacts")
 
-        local result = DirectFirePrep.attackAirlandingZone(
-          buildAmphibOps(),
-          buildZoneStates(constants.AMPHIBIOUS_PHASES[phase]),
-          buildShip()
+        local firedCount = DirectFirePrep.attackAirlandingZone(
+          buildAmphibOps(), buildZone(), buildZoneState(constants.AMPHIBIOUS_PHASES[phase]), { buildContact() }
         )
 
-        assert.is_false(result)
-        assert.stub(stubGetContacts).was_not.called()
+        assert.are.equal(0, firedCount)
         assert.stub(stubAttackContacts).was_not.called()
       end)
     end
 
-    it("should hold fire once the zone moves on to administrative offloading", function()
-      stub(GameApi, "ScenEdit_GetContacts").returns({ buildContact() })
-      local stubAttackContacts = stub(AttackManager, "attackContacts")
+    for _, phase in ipairs({ "BOAT_ASSAULT", "OBSTACLE_CLEARING", "ASSAULT_LANDING" }) do
+      it("fires in " .. phase, function()
+        stubSag({ { guid = "D-ON", dbid = constants.PLATFORMS.TYPE_052D, rangeNm = 1 } })
+        stub(GameApi, "ScenEdit_SetDoctrine")
+        local stubAttackContacts = stub(AttackManager, "attackContacts")
 
-      local result = DirectFirePrep.attackAirlandingZone(
-        buildAmphibOps(),
-        buildZoneStates(constants.AMPHIBIOUS_PHASES.WAITING_ADMIN_OFFLOADING),
-        buildShip()
-      )
+        DirectFirePrep.attackAirlandingZone(
+          buildAmphibOps(), buildZone(), buildZoneState(constants.AMPHIBIOUS_PHASES[phase]), { buildContact() }
+        )
 
-      assert.is_false(result)
-      assert.stub(stubAttackContacts).was_not.called()
-    end)
-
-    it("should return false when no mobile ground contacts remain after filtering", function()
-      local contacts = {
-        buildContact({
-          guid = "C-1",
-          inArea = function() return false end,
-        }),
-      }
-      local stubSetDoctrine = stub(GameApi, "ScenEdit_SetDoctrine")
-      stub(GameApi, "ScenEdit_GetContacts").returns(contacts)
-
-      local result = DirectFirePrep.attackAirlandingZone(
-        buildAmphibOps(),
-        buildZoneStates(constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT),
-        buildShip()
-      )
-
-      assert.is_false(result)
-      assert.stub(stubSetDoctrine).was_not.called()
-    end)
+        assert.stub(stubAttackContacts).was.called(1)
+      end)
+    end
   end)
 
   describe("scheduleAirRecon", function()

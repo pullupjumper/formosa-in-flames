@@ -4,7 +4,6 @@ local GameApi = require("src.utils.gameApi")
 local LogFormat = require("src.utils.logFormat")
 local Logger = require("src.utils.logger")
 local Coordinator = require("src.modules.landingOps.coordinator")
-local DirectFirePrep = require("src.modules.landingOps.directFirePrep")
 local ShipMovement = require("src.modules.landingOps.shipMovement")
 local TrackedUnits = require("src.modules.landingOps.trackedUnits")
 local ZoneCount = require("src.modules.landingOps.zoneCount")
@@ -52,19 +51,6 @@ function LandingOps.process(config, saveData)
     time = os.date(constants.UTC_DATE_FORMAT, currentTime),
     elapsedSec = string.format("%.4f", endTime - startTime)
   }))
-end
-
----Attack airlanding zone contacts with SAG surface fire support
----@param config SBJ__Config
----@param saveData SBJ__SaveData
----@param ship CMO__Unit
----@return boolean # True if the attack workflow was handled
-function LandingOps.attackAirlandingZone(config, saveData, ship)
-  return DirectFirePrep.attackAirlandingZone(
-    config.red.amphibOps,
-    PersistentState.landingOps(saveData).amphibOps.zoneStates,
-    ship
-  )
 end
 
 ---Remove a destroyed unit from the landing records of every zone. Units that landingOps does not record are ignored

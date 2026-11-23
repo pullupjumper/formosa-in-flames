@@ -245,6 +245,7 @@ local function processZones(tickCtx, zones)
     end
 
     HeliWave.update(tickCtx.config.red.amphibOps, zone, zoneState, buildZoneTickParams(tickCtx))
+    DirectFirePrep.attackAirlandingZone(tickCtx.config.red.amphibOps, zone, zoneState, tickCtx.contacts)
 
     local phaseOrder = constants.AMPHIBIOUS_PHASE_ORDER
     if phaseOrder[zoneState.phase] >= phaseOrder[constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT] then
