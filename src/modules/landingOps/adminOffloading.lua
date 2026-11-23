@@ -69,7 +69,7 @@ local function buildParkPoint(frame, beachLane, offshoreM)
   return LaneGeometry.buildPoint(frame, -offshoreM, lateral)
 end
 
----@param offloadCtx SBJ__AdminOffloadContext
+---@param offloadCtx SBJ__AdminOffloadingContext
 ---@param beachLane SBJ__BeachLaneEntry
 ---@param slot integer Queue slot, 1 = front
 ---@return CMO__Location
@@ -80,7 +80,7 @@ local function buildBerthPoint(offloadCtx, beachLane, slot)
 end
 
 ---Rally point past the ACV rally row, one queue spacing further inland for each vehicle already sent
----@param offloadCtx SBJ__AdminOffloadContext
+---@param offloadCtx SBJ__AdminOffloadingContext
 ---@param beachLane SBJ__BeachLaneEntry
 ---@param sentCount integer Admin vehicles sent to the lane, this one included
 ---@return CMO__Location
@@ -133,7 +133,7 @@ local function findCargoItems(ship, maxCount)
 end
 
 ---@param ship CMO__Unit
----@param offloadCtx SBJ__AdminOffloadContext
+---@param offloadCtx SBJ__AdminOffloadingContext
 ---@param course CMO__Location[]
 local function setShipCourse(ship, offloadCtx, course)
   ship.holdposition = false
@@ -143,7 +143,7 @@ end
 
 ---Replace only the last waypoint of a sailing ship. A parked ship has no course left, so it gets a new one.
 ---@param ship CMO__Unit
----@param offloadCtx SBJ__AdminOffloadContext
+---@param offloadCtx SBJ__AdminOffloadingContext
 ---@param point CMO__Location
 local function moveFinalWaypoint(ship, offloadCtx, point)
   local course = ship.course
@@ -161,7 +161,7 @@ end
 -- Group Lookup
 -- ============================================================================
 
----@param state SBJ__AdminOffloadState
+---@param state SBJ__AdminOffloadingState
 ---@param guid string
 ---@return boolean # True if a group holds the barge or a berth queues the RORO
 local function isAssigned(state, guid)
@@ -180,7 +180,7 @@ local function isAssigned(state, guid)
   return false
 end
 
----@param state SBJ__AdminOffloadState
+---@param state SBJ__AdminOffloadingState
 ---@return SBJ__RoroBerth|nil berth Shortest queue; ties go to the first group, then the left berth
 ---@return SBJ__OffloadGroup|nil group
 local function findShortestBerth(state)
@@ -195,7 +195,7 @@ local function findShortestBerth(state)
   return bestBerth, bestGroup
 end
 
----@param state SBJ__AdminOffloadState
+---@param state SBJ__AdminOffloadingState
 ---@param waterLaneId string
 ---@return boolean
 local function hasGroup(state, waterLaneId)
@@ -207,7 +207,7 @@ local function hasGroup(state, waterLaneId)
   return false
 end
 
----@param offloadCtx SBJ__AdminOffloadContext
+---@param offloadCtx SBJ__AdminOffloadingContext
 ---@return SBJ__WaterLaneEntry|nil waterLane First water lane without a group that has an all-open window
 ---@return SBJ__BeachLaneEntry[]|nil window
 local function findFreeWindow(offloadCtx)
@@ -223,7 +223,7 @@ local function findFreeWindow(offloadCtx)
 end
 
 ---Look up a lane of this zone's own plan, so the id always exists
----@param offloadCtx SBJ__AdminOffloadContext
+---@param offloadCtx SBJ__AdminOffloadingContext
 ---@param beachLaneId string
 ---@return SBJ__WaterLaneEntry
 ---@return SBJ__BeachLaneEntry
@@ -243,7 +243,7 @@ local function getUnit(guid)
   return unit
 end
 
----@param offloadCtx SBJ__AdminOffloadContext
+---@param offloadCtx SBJ__AdminOffloadingContext
 ---@param name string constants.LANDING_SHIP_NAMES value
 ---@param ships CMO__SideUnit[]
 ---@return CMO__Unit[] # Ships of this name on the deploy line that no group holds yet
@@ -278,7 +278,7 @@ local function findGroupShipGuids(group)
   return guids
 end
 
----@param state SBJ__AdminOffloadState
+---@param state SBJ__AdminOffloadingState
 ---@return string|nil # GUID of the first lost group ship or bridge
 local function findLostGuid(state)
   for _, group in ipairs(state.groups) do
@@ -294,7 +294,7 @@ local function findLostGuid(state)
   return nil
 end
 
----@param offloadCtx SBJ__AdminOffloadContext
+---@param offloadCtx SBJ__AdminOffloadingContext
 ---@param lostGuid string
 local function abort(offloadCtx, lostGuid)
   offloadCtx.state.halted = true
@@ -315,7 +315,7 @@ end
 -- Group Steps
 -- ============================================================================
 
----@param offloadCtx SBJ__AdminOffloadContext
+---@param offloadCtx SBJ__AdminOffloadingContext
 ---@param ships CMO__SideUnit[]
 local function assignBarges(offloadCtx, ships)
   for _, barge in ipairs(findUnassignedShips(offloadCtx, constants.LANDING_SHIP_NAMES.BARGE, ships)) do
@@ -349,7 +349,7 @@ local function assignBarges(offloadCtx, ships)
   end
 end
 
----@param offloadCtx SBJ__AdminOffloadContext
+---@param offloadCtx SBJ__AdminOffloadingContext
 ---@param ships CMO__SideUnit[]
 local function assignROROs(offloadCtx, ships)
   for _, roro in ipairs(findUnassignedShips(offloadCtx, constants.LANDING_SHIP_NAMES.RORO, ships)) do
@@ -377,7 +377,7 @@ local function assignROROs(offloadCtx, ships)
   end
 end
 
----@param offloadCtx SBJ__AdminOffloadContext
+---@param offloadCtx SBJ__AdminOffloadingContext
 ---@param group SBJ__OffloadGroup
 local function stepBarge(offloadCtx, group)
   local barge = getUnit(group.bargeGuid)
@@ -418,7 +418,7 @@ end
 
 ---Hold each queued RORO that reached its slot. The front one also stamps the berth as parked.
 ---Arrival is read from the range alone: a fast-forwarded RORO is already held when it lands on its slot.
----@param offloadCtx SBJ__AdminOffloadContext
+---@param offloadCtx SBJ__AdminOffloadingContext
 ---@param berth SBJ__RoroBerth
 local function holdArrivedROROs(offloadCtx, berth)
   local _, beachLane = getLane(offloadCtx, berth.beachLaneId)
@@ -436,7 +436,7 @@ local function holdArrivedROROs(offloadCtx, berth)
 end
 
 ---Send the empty front RORO home and move every RORO behind it up one slot
----@param offloadCtx SBJ__AdminOffloadContext
+---@param offloadCtx SBJ__AdminOffloadingContext
 ---@param berth SBJ__RoroBerth
 local function recallFrontRORO(offloadCtx, berth)
   local _, beachLane = getLane(offloadCtx, berth.beachLaneId)
@@ -461,7 +461,7 @@ end
 
 ---Offload the next vehicles of one RORO. Vehicles of both berths spawn past the land minefield on the barge lane,
 ---because the bridge spans the obstacle belt, then drive to rally rows spread round-robin over the group lanes.
----@param offloadCtx SBJ__AdminOffloadContext
+---@param offloadCtx SBJ__AdminOffloadingContext
 ---@param roro CMO__Unit
 ---@param group SBJ__OffloadGroup
 local function offloadBatch(offloadCtx, roro, group)
@@ -514,7 +514,7 @@ local function selectBerth(group)
 end
 
 ---The barge deck passes one vehicle width, so one RORO offloads at a time and keeps the deck until its cargo is empty.
----@param offloadCtx SBJ__AdminOffloadContext
+---@param offloadCtx SBJ__AdminOffloadingContext
 ---@param group SBJ__OffloadGroup
 local function stepGroupBerths(offloadCtx, group)
   for _, berth in ipairs(group.berths) do
@@ -562,7 +562,7 @@ function AdminOffloading.update(amphibOps, zone, zoneState, params)
     return true
   end
 
-  ---@type SBJ__AdminOffloadContext
+  ---@type SBJ__AdminOffloadingContext
   local offloadCtx = {
     adminConfig = amphibOps.adminOffloading,
     routeConfig = amphibOps.route,

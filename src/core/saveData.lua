@@ -90,17 +90,17 @@ saveData.red.air.airTaskingOrder = {}
 local function newZoneState()
   return {
     phase = constants.AMPHIBIOUS_PHASES.MOVING,
-    minesweepers = {},
-    boats = {},
-    breacherSeats = {},
     holdingStations = {},
     launchStations = {},
+    waterLaneLoads = {},
+    parkingSlots = {},
+    rallySlots = {},
+    minesweepers = {},
+    assaultBoats = {},
+    breacherSeats = {},
     breachers = {},
     hovercraft = {},
-    acv = { guids = {}, pausedAt = {}, isFirstWaveFull = false },
-    queueCounters = {},
-    laneSlots = {},
-    rallySlots = {},
+    acvWave = { guids = {}, pausedAt = {}, isFirstWaveFull = false },
     adminOffloading = { groups = {}, halted = false },
   }
 end

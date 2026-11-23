@@ -152,15 +152,15 @@ describe("Hovercraft", function()
       local calls = {}
       stubFleet(buildCraft(calls))
       local zoneState = buildZoneState(true)
-      zoneState.acv.guids = { zbd05 = { "ACV-DEAD" } }
-      zoneState.laneSlots = {}
+      zoneState.acvWave.guids = { zbd05 = { "ACV-DEAD" } }
+      zoneState.parkingSlots = {}
       for _, beachLane in ipairs(zoneState.lanes.waterLanes[1].beachLanes) do
-        zoneState.laneSlots[beachLane.id] = { "ACV-DEAD" }
+        zoneState.parkingSlots[beachLane.id] = { "ACV-DEAD" }
       end
 
       Hovercraft.launchHovercraft(CONFIG, zone, zoneState, { { guid = "LHD-1" } })
 
-      assert.are.same({}, zoneState.acv.guids.zbd05)
+      assert.are.same({}, zoneState.acvWave.guids.zbd05)
     end)
 
     it("should not launch when no beach lane is cleared", function()
@@ -335,11 +335,11 @@ describe("Hovercraft", function()
     it("should free the parking slot of a hovercraft that is no longer found", function()
       stub(GameApi, "ScenEdit_GetUnit").returns(nil)
       local zoneState = buildState("enroute")
-      zoneState.laneSlots = { ["W1-B1"] = { "LCAC-1" } }
+      zoneState.parkingSlots = { ["W1-B1"] = { "LCAC-1" } }
 
       Hovercraft.updateHovercraft(CONFIG, zoneState)
 
-      assert.are.same({ false }, zoneState.laneSlots["W1-B1"])
+      assert.are.same({ false }, zoneState.parkingSlots["W1-B1"])
     end)
   end)
 

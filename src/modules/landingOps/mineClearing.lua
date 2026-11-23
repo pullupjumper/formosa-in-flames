@@ -82,7 +82,7 @@ local function removeMinesOnLanes(amphibOps, zone, lanes)
   end
 
   local frame = LaneGeometry.buildFrame(lanes)
-  local corridors = LaneGeometry.buildMineCorridors(lanes, amphibOps.mineClearing.cellSizeM)
+  local corridors = LaneGeometry.buildMineCorridors(lanes, amphibOps.seaMine.cellSizeM)
   local deleted = 0
   local mines = GameApi.ScenEdit_GetMinefield({ side = constants.SIDES.BLUE, area = area })
   for _, mine in pairs(mines or {}) do
@@ -175,7 +175,7 @@ function MineClearing.startMineClearing(amphibOps, zone, zoneState, ships)
     inlandDepthM = minefieldNearM - landMine.frontStandoffM,
     exitDepthM = exitDepthM,
     rallyDepthM = exitDepthM + calculateRallyLengthM(amphibOps.route, zone, #sweepers),
-    areaMarginM = amphibOps.mineClearing.areaMarginM,
+    areaMarginM = amphibOps.seaMine.areaMarginM,
     routeConfig = amphibOps.route,
   })
 
@@ -200,7 +200,7 @@ function MineClearing.startMineClearing(amphibOps, zone, zoneState, ships)
   for i, sweeper in ipairs(sweepers) do
     local waterLane = lanes.waterLanes[i]
     local slowPoint = waterLane.sweepCourse[2]
-    local sweepSpeedKt = amphibOps.mineClearing.sweepSpeedKt
+    local sweepSpeedKt = amphibOps.seaMine.sweepSpeedKt
     waterLane.sweepCourse[2] = { latitude = slowPoint.latitude, longitude = slowPoint.longitude, desiredSpeed = sweepSpeedKt }
     sweeper.course = waterLane.sweepCourse
 
@@ -215,7 +215,7 @@ function MineClearing.startMineClearing(amphibOps, zone, zoneState, ships)
       isDone = false,
     }
     sweeper.mission = zone.landing.sweeper.missionName
-    sweeper.manualSpeed = amphibOps.mineClearing.transitSpeedKt
+    sweeper.manualSpeed = amphibOps.seaMine.transitSpeedKt
     sweeper.obeyEMCON = false
     GameApi.ScenEdit_SetDoctrine({ guid = sweeper.guid }, { automatic_evasion = false, navigation_surface = 2 })
     GameApi.ScenEdit_SetEMCON("Unit", sweeper.guid, "Sonar=Active")

@@ -89,7 +89,7 @@ local function stepWaitingArrival(tickCtx, zone, zoneState)
 
   if done then
     zoneState.phase = constants.AMPHIBIOUS_PHASES.WAITING_ASSAULT
-    zoneState.amphibiousAssaultStartTime = tickCtx.currentTime
+    zoneState.assaultStartedAt = tickCtx.currentTime
     startZoneAirSetup(tickCtx.config, tickCtx.landingState, zone)
   end
 end
@@ -98,7 +98,7 @@ end
 local function stepWaitingAssault(tickCtx, zone, zoneState)
   local amphibOps = tickCtx.config.red.amphibOps
   local contactCount = ZoneCount.countContactsInArea(tickCtx.contacts, zone.air.transportHelicopter.zone)
-  local elapsed = tickCtx.currentTime - (zoneState.amphibiousAssaultStartTime or tickCtx.currentTime)
+  local elapsed = tickCtx.currentTime - (zoneState.assaultStartedAt or tickCtx.currentTime)
   local shouldLaunch = contactCount < zone.air.contactThreshold or
       elapsed >= amphibOps.periodSec or
       DebugFlow.isFastForward(amphibOps, constants.AMPHIBIOUS_PHASES.WAITING_ASSAULT)

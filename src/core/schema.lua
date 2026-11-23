@@ -514,7 +514,7 @@ function ScenEdit_DeleteMine(params) end
 ---@field sideName string Side name (e.g., 'China', 'Taiwan')
 ---@field shipTypes SBJ__ShipFormationEntry[] Array of ship configurations to create
 
----@alias SBJ__AmphibiousShipType
+---@alias SBJ__AmphibShipType
 ---| '"type075"'
 ---| '"type071"'
 ---| '"type076"'
@@ -661,17 +661,17 @@ function ScenEdit_DeleteMine(params) end
 ---@field rallyCounts integer[] Vehicles sent to the rally row of each lane: left berth lane, barge lane, right berth lane
 
 ---Administrative offloading state of one zone
----@class SBJ__AdminOffloadState: table
+---@class SBJ__AdminOffloadingState: table
 ---@field halted boolean Latched when any group ship or bridge is lost
 ---@field groups SBJ__OffloadGroup[]
 
 ---Per-tick inputs shared by the admin offloading steps
----@class SBJ__AdminOffloadContext: table
+---@class SBJ__AdminOffloadingContext: table
 ---@field adminConfig SBJ__AdminOffloadingConfig
 ---@field routeConfig SBJ__RouteConfig
 ---@field zone SBJ__OperationalZoneDescriptor
 ---@field zoneState SBJ__ZoneState
----@field state SBJ__AdminOffloadState
+---@field state SBJ__AdminOffloadingState
 ---@field currentTime number Seconds since scenario start
 ---@field isFastForward boolean True if barges and ROROs teleport to their park points (config.red.amphibOps.debug)
 ---@field frame SBJ__LaneFrame
@@ -718,32 +718,32 @@ function ScenEdit_DeleteMine(params) end
 ---@field startingPointMap table<string, CMO__Location>
 ---@field shipCounts SBJ__FleetCompositionConfig
 ---@field frame SBJ__LaneFrame Lane center and zone heading; ships of one type line up perpendicular to the heading
----@field formation SBJ__AmphibiousFormationConfig
+---@field formation SBJ__AmphibFormationConfig
 
 ---Per-zone state for amphibious operation phase tracking
 ---@class SBJ__ZoneState: table
 ---@field phase string Current phase (constants.AMPHIBIOUS_PHASES value)
----@field amphibiousAssaultStartTime? number Amphibious assault start timestamp
----@field lastCargoLoadAt? number Time of the last remaining-cargo load, set when the assault begins
----@field lanes? SBJ__LanePlanState Water and beach lanes, built when mine clearing starts
----@field obstacle? SBJ__ObstacleState Beach obstacle cells, built when the boat assault begins
----@field heliWave? SBJ__HeliWaveState Transport and escort helicopter waves, set when the boat assault begins
----@field minesweepers table<string, SBJ__MinesweeperState> Type 082 progress indexed by GUID
----@field boats table<string, SBJ__AssaultBoatState> Assault boat pairing and progress indexed by boat GUID
----@field breacherSeats table<string, SBJ__BreacherSeat[]> Breacher seats still aboard, indexed by ship GUID
 ---@field holdingStations table<string, CMO__Location> Fleet holding positions indexed by ship GUID, set when the fleet is sent from the staging area
 ---@field firstHoldingArrivalAt? number Time the first ship reached its holding position
 ---@field launchStations table<string, CMO__Location> LST launch stations indexed by ship GUID, set when the LSTs leave the deploy line
+---@field lanes? SBJ__LanePlanState Water and beach lanes, built when mine clearing starts
+---@field waterLaneLoads table<string, integer> Units routed per water lane id
+---@field parkingSlots SBJ__LaneSlotsState Parking slot holders per beach lane
+---@field rallySlots SBJ__LaneSlotsState Rally slot holders past the land minefield per beach lane
+---@field minesweepers table<string, SBJ__MinesweeperState> Type 082 progress indexed by GUID
+---@field assaultStartedAt? number Amphibious assault start timestamp
+---@field assaultBoats table<string, SBJ__AssaultBoatState> Assault boat pairing and progress indexed by boat GUID
+---@field obstacle? SBJ__ObstacleState Beach obstacle cells, built when the boat assault begins
+---@field breacherSeats table<string, SBJ__BreacherSeat[]> Breacher seats still aboard, indexed by ship GUID
 ---@field breachers table<string, SBJ__BreacherState> Launched breachers indexed by GUID
 ---@field hovercraft table<string, SBJ__HovercraftState> Routed hovercraft indexed by GUID
----@field acv SBJ__AcvState Launched ACVs and the wave quota
----@field queueCounters table<string, integer> Units routed per water lane id
----@field laneSlots SBJ__LaneSlotsState Parking slot holders per beach lane
----@field rallySlots SBJ__LaneSlotsState Rally slot holders past the land minefield per beach lane
----@field adminOffloading SBJ__AdminOffloadState Barge groups and RORO queues
+---@field acvWave SBJ__ACVWaveState Launched ACVs and the wave quota
+---@field heliWave? SBJ__HeliWaveState Transport and escort helicopter waves, set when the boat assault begins
+---@field lastCargoLoadAt? number Time of the last remaining-cargo load, set when the assault begins
+---@field adminOffloading SBJ__AdminOffloadingState Barge groups and RORO queues
 
 ---ACVs of one zone and their wave quota
----@class SBJ__AcvState: table
+---@class SBJ__ACVWaveState: table
 ---@field guids table<string, string[]> Launched ACV GUIDs per type key (zbd05, ztd05)
 ---@field pausedAt table<string, number> Pause start per ACV type key; nil while releasing
 ---@field isFirstWaveFull boolean Latched once the first ACV wave is full or the wait timed out; hovercraft wait for it
@@ -835,17 +835,17 @@ function ScenEdit_DeleteMine(params) end
 ---@field lanes SBJ__LanePlanState
 ---@field launchPos CMO__Location Where the unit starts
 ---@field routeConfig SBJ__RouteConfig
----@field queueCounters table<string, integer> Also used as water lane load
+---@field waterLaneLoads table<string, integer> Also used as water lane load
 
 ---@class SBJ__AssignShoreSlotParams: table
 ---@field lanes SBJ__LanePlanState
 ---@field routeConfig SBJ__RouteConfig
----@field laneSlots SBJ__LaneSlotsState
+---@field parkingSlots SBJ__LaneSlotsState
 ---@field guid string Unit holding the slot
 
 ---@class SBJ__BuildRouteParams: SBJ__SideApproachParams
 ---@field guid string Unit taking the slot
----@field laneSlots SBJ__LaneSlotsState Slot holders per beach lane id (shared by every unit kind)
+---@field parkingSlots SBJ__LaneSlotsState Slot holders per beach lane id (shared by every unit kind)
 ---@field cells SBJ__ObstacleCellEntry[]|nil
 ---@field lanesAwaitingBreachers? table<string, true> Beach lanes closed to other units until their breachers leave the ships
 ---@field removeMissing fun(guid: string): boolean Remove a slot holder that no longer exists; true if it was removed
@@ -941,14 +941,14 @@ function ScenEdit_DeleteMine(params) end
 ---@field isPaused boolean Cargo remains but the wave quota allows none of it
 
 ---ACV type picked for a zone
----@class SBJ__AcvType: table
+---@class SBJ__ACVType: table
 ---@field name string Unit name
 ---@field dbid number Database ID
 ---@field key string Key in the ACV config
 
 ---Number of ACVs to launch of one type
----@class SBJ__AcvAllocation: table
----@field acvType SBJ__AcvType
+---@class SBJ__ACVAllocation: table
+---@field acvType SBJ__ACVType
 ---@field count number ACVs to launch
 
 ---Inputs for MineClearing buildLaterals
@@ -979,7 +979,7 @@ function ScenEdit_DeleteMine(params) end
 ---@field cellSizeM number
 
 ---Station of an LST in the lane frame
----@class SBJ__LstStation: table
+---@class SBJ__LSTStation: table
 ---@field unit CMO__Unit
 ---@field alongM number Meters along the shore-normal axis
 ---@field lateralM number Meters along the shore
@@ -1089,7 +1089,7 @@ function ScenEdit_DeleteMine(params) end
 ---Formation settings for amphibious operation layouts
 ---Defines spacing and movement parameters for amphibious assault ship formations
 ---Used internally for calculating ship positions during landing operations
----@class SBJ__AmphibiousFormationConfig: table
+---@class SBJ__AmphibFormationConfig: table
 ---@field deployLineSetbackNm number Nautical miles from the mothership area to the deploy line
 ---@field horizontalDistanceNm number Horizontal spacing between ships in formation
 ---@field verticalDistanceNm number Vertical spacing between ships in formation
@@ -1160,23 +1160,23 @@ function ScenEdit_DeleteMine(params) end
 ---Comprehensive configuration for amphibious assault operations including
 ---cargo manifests, ship layouts, operational zones, and mission timing
 ---@class SBJ__AmphibOpsConfig: table
+---@field debug SBJ__AmphibDebugConfig Live-test shortcuts
 ---@field periodSec number Check interval in seconds
+---@field formation SBJ__AmphibFormationConfig Ship formation layout configuration
+---@field route SBJ__RouteConfig Lane layout and routing through swept lanes
+---@field seaMine SBJ__SeaMineConfig Offshore minefield clearing by Type 082
+---@field obstacle SBJ__ObstacleConfig Beach obstacle settings
+---@field landMine SBJ__LandMineConfig Land minefield and breacher settings
+---@field assaultBoat SBJ__AssaultBoatConfig Assault boat speeds and landing check
+---@field hovercraft SBJ__HovercraftConfig Hovercraft settings
+---@field acvWave SBJ__ACVWaveConfig ACV wave limits
+---@field heliWave SBJ__HeliWaveConfig Helicopter waves and airlift batches
 ---@field adminOffloading SBJ__AdminOffloadingConfig RORO and barge offloading
 ---@field fireSupport SBJ__AmphibFireSupportConfig SRBM hold and SAG airlanding fire
 ---@field cargo table<string, SBJ__CargoDescriptor[]> Cargo manifest by ship type
+---@field ships table<SBJ__AmphibShipType, SBJ__AmphibShipDescriptor> Ship definitions by ship type
 ---@field transferCargo table<string, SBJ__CargoDescriptor[]> Transfer cargo groups
----@field ships table<SBJ__AmphibiousShipType, SBJ__AmphibShipDescriptor> Ship definitions by ship type
----@field formation SBJ__AmphibiousFormationConfig Ship formation layout configuration
 ---@field zones SBJ__OperationalZoneDescriptor[] Operation zone descriptors (fleet, SAGs and landing setup per zone)
----@field debug SBJ__AmphibDebugConfig Live-test shortcuts
----@field route SBJ__RouteConfig Lane layout and routing through swept lanes
----@field mineClearing SBJ__MineClearingConfig Type 082 mine clearing settings
----@field assaultBoat SBJ__AssaultBoatConfig Assault boat speeds and landing check
----@field hovercraft SBJ__HovercraftConfig Hovercraft settings
----@field obstacle SBJ__ObstacleConfig Beach obstacle settings
----@field landMine SBJ__LandMineConfig Land minefield and breacher settings
----@field acvWave SBJ__AcvWaveConfig ACV wave limits
----@field heliWave SBJ__HeliWaveConfig Helicopter waves and airlift batches
 
 ---@class SBJ__AdminOffloadingConfig: table
 ---@field roroBatchSize integer Vehicles a RORO unloads per tick
@@ -1208,7 +1208,7 @@ function ScenEdit_DeleteMine(params) end
 ---@field laneTieM number Sideways distance treated as a tie when a unit released beside the lanes picks a water lane
 ---@field arrivalNm number Distance to the final waypoint that counts as arrived
 
----@class SBJ__MineClearingConfig: table
+---@class SBJ__SeaMineConfig: table
 ---@field areaMarginM number Extra width of the sweep mission area beyond the outermost beach lane
 ---@field cellSizeM number Fast-forward mine cell edge length
 ---@field sweepSpeedKt number Sweeper speed from the second point of the serpentine sweep course, in knots
@@ -1260,7 +1260,7 @@ function ScenEdit_DeleteMine(params) end
 ---@field frontStandoffM number Distance from E_lane to the minefield front
 ---@field exitMarginM number Distance from the minefield back edge to the rally row
 
----@class SBJ__AcvWaveConfig: table
+---@class SBJ__ACVWaveConfig: table
 ---@field launchBatchSize integer ACVs released per launch call
 ---@field spacingNm number Lateral spacing between ACVs released from a ship or offloaded from a RORO
 ---@field lossRatio number Resume when alive drops below capacity * (1 - lossRatio)
@@ -1269,7 +1269,7 @@ function ScenEdit_DeleteMine(params) end
 ---@field shipArrivalNm number A ship releases ACVs only when closer than this to its launch station (nm)
 
 ---Shared wave settings plus one zone's alive cap (built by acvWave buildZoneWaveConfig)
----@class SBJ__AcvZoneWaveConfig: table
+---@class SBJ__ACVZoneWaveConfig: table
 ---@field lossRatio number Resume when alive drops below capacity * (1 - lossRatio)
 ---@field holdSec number Resume when paused longer than this
 ---@field hovercraftWaitSec number Hovercraft stop waiting for the first ACV wave after this many seconds
@@ -2619,8 +2619,8 @@ function ScenEdit_DeleteMine(params) end
 ---@class SBJ__ShipFormationContext: table
 ---@field group SBJ__FleetGroup Group configuration
 ---@field fleet SBJ__FleetDescriptor Fleet configuration of the zone
----@field shipSettings SBJ__AmphibiousFormationConfig Amphibious layout configuration
----@field ships table<SBJ__AmphibiousShipType, SBJ__AmphibShipDescriptor> Ship definitions
+---@field shipSettings SBJ__AmphibFormationConfig Amphibious layout configuration
+---@field ships table<SBJ__AmphibShipType, SBJ__AmphibShipDescriptor> Ship definitions
 
 ---Position emitter describing one opArea field and where to find its AREAS const
 ---@class SBJ__OpAreaPositionEmitter

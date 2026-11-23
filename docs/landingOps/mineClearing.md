@@ -65,9 +65,9 @@ CMO 的掃雷由內建任務完成。程式只把 082 指派到 `zone.landing.sw
 |---|---|
 | `zones[].landing.laneCenter`、`obstacleArea` | 通道原點與障礙範圍參考點（`constants.AREAS`） |
 | `zones[].landing.sweeper` | 掃雷任務名稱與速度 |
-| `mineClearing.areaMarginM` | 掃雷任務區域比最外側灘際通道多出的寬度 |
-| `mineClearing.cellSizeM` | 快轉掃雷的方塊邊長 |
-| `mineClearing.sweepSpeedKt` | 掃雷艦從蛇形航線第 2 個點起的航速（節） |
+| `seaMine.areaMarginM` | 掃雷任務區域比最外側灘際通道多出的寬度 |
+| `seaMine.cellSizeM` | 快轉掃雷的方塊邊長 |
+| `seaMine.sweepSpeedKt` | 掃雷艦從蛇形航線第 2 個點起的航速（節） |
 | `landMine.*`、`route.arrivalNm` | E_lane、雷區出口與停車列的位置，到達判斷 |
 | `zones[].landing.minefield` | 雷區：`area`、`number`、`delay` |
 

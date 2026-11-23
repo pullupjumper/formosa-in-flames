@@ -48,8 +48,8 @@ describe("InlandAdvance", function()
     end
     return ZoneStateFixture({
       lanes = lanes,
-      laneSlots = { ["W1-B1"] = { "BR-1", "BR-2", "ACV-3", "HC-4" } },
-      acv = { guids = { zbd05 = { "BR-1", "BR-2" }, ztd05 = { "ACV-3" } }, pausedAt = {}, isFirstWaveFull = false },
+      parkingSlots = { ["W1-B1"] = { "BR-1", "BR-2", "ACV-3", "HC-4" } },
+      acvWave = { guids = { zbd05 = { "BR-1", "BR-2" }, ztd05 = { "ACV-3" } }, pausedAt = {}, isFirstWaveFull = false },
     })
   end
 
@@ -69,7 +69,7 @@ describe("InlandAdvance", function()
 
       InlandAdvance.update(amphibOps, zone, zoneState)
 
-      assert.are.same({ false, false, false, "HC-4" }, zoneState.laneSlots["W1-B1"])
+      assert.are.same({ false, false, false, "HC-4" }, zoneState.parkingSlots["W1-B1"])
       assert.are.same({ "BR-1", "BR-2", "ACV-3" }, zoneState.rallySlots["W1-B1"])
       assert.are.same({ lane.endPoint, lane.rallyPoint }, units["BR-1"].course)
       assert.are.same(RoutePlanner.buildRallySlotPoint(lane, 3, buildRouteConfig()), units["ACV-3"].course[2])
@@ -114,7 +114,7 @@ describe("InlandAdvance", function()
     ranges["ACV-3"] = 2
 
     InlandAdvance.update(amphibOps, zone, zoneState)
-    assert.are.equal("ACV-3", zoneState.laneSlots["W1-B1"][3])
+    assert.are.equal("ACV-3", zoneState.parkingSlots["W1-B1"][3])
 
     ranges["ACV-3"] = 0
     InlandAdvance.update(amphibOps, zone, zoneState)
@@ -127,7 +127,7 @@ describe("InlandAdvance", function()
 
       InlandAdvance.update(amphibOps, zone, zoneState)
 
-      assert.are.same({ "BR-1", "BR-2", "ACV-3", "HC-4" }, zoneState.laneSlots["W1-B1"])
+      assert.are.same({ "BR-1", "BR-2", "ACV-3", "HC-4" }, zoneState.parkingSlots["W1-B1"])
       assert.is_nil(units["BR-1"].course)
     end
   end)

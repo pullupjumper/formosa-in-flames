@@ -164,22 +164,22 @@ describe("LandingOps", function()
     end)
 
     it("should remove a destroyed ACV so it no longer counts against the wave quota", function()
-      local zoneState = ZoneStateFixture({ acv = { guids = { zbd05 = { "ACV-1", "ACV-2" } }, pausedAt = {}, isFirstWaveFull = false } })
+      local zoneState = ZoneStateFixture({ acvWave = { guids = { zbd05 = { "ACV-1", "ACV-2" } }, pausedAt = {}, isFirstWaveFull = false } })
       local saveData = buildSaveData({ zoneStates = { A = zoneState } })
 
       assert.is_true(LandingOps.removeDestroyedUnit(saveData, "ACV-1"))
 
-      assert.are.same({ "ACV-2" }, zoneState.acv.guids.zbd05)
+      assert.are.same({ "ACV-2" }, zoneState.acvWave.guids.zbd05)
     end)
 
     it("should remove a destroyed assault boat", function()
-      local zoneState = ZoneStateFixture({ boats = { ["BOAT-1"] = { status = "launched" }, ["BOAT-2"] = { status = "launched" } } })
+      local zoneState = ZoneStateFixture({ assaultBoats = { ["BOAT-1"] = { status = "launched" }, ["BOAT-2"] = { status = "launched" } } })
       local saveData = buildSaveData({ zoneStates = { A = zoneState } })
 
       assert.is_true(LandingOps.removeDestroyedUnit(saveData, "BOAT-1"))
 
-      assert.is_nil(zoneState.boats["BOAT-1"])
-      assert.is_not_nil(zoneState.boats["BOAT-2"])
+      assert.is_nil(zoneState.assaultBoats["BOAT-1"])
+      assert.is_not_nil(zoneState.assaultBoats["BOAT-2"])
     end)
 
     it("should remove a destroyed hovercraft", function()
@@ -201,25 +201,25 @@ describe("LandingOps", function()
     end)
 
     it("should free the parking slot of a destroyed unit at once and keep the slots a dense array", function()
-      local zoneState = ZoneStateFixture({ laneSlots = { ["W1-B1"] = { "ACV-1", "ACV-2" } } })
+      local zoneState = ZoneStateFixture({ parkingSlots = { ["W1-B1"] = { "ACV-1", "ACV-2" } } })
       local saveData = buildSaveData({ zoneStates = { A = zoneState } })
 
       assert.is_true(LandingOps.removeDestroyedUnit(saveData, "ACV-1"))
 
-      assert.are.same({ false, "ACV-2" }, zoneState.laneSlots["W1-B1"])
+      assert.are.same({ false, "ACV-2" }, zoneState.parkingSlots["W1-B1"])
     end)
 
     it("should remove a unit from every record that holds it", function()
       local zoneState = ZoneStateFixture({
-        boats = { ["BOAT-1"] = { status = "arrived" } },
-        laneSlots = { ["W1-B1"] = { false, "BOAT-1" } },
+        assaultBoats = { ["BOAT-1"] = { status = "arrived" } },
+        parkingSlots = { ["W1-B1"] = { false, "BOAT-1" } },
       })
       local saveData = buildSaveData({ zoneStates = { A = zoneState } })
 
       assert.is_true(LandingOps.removeDestroyedUnit(saveData, "BOAT-1"))
 
-      assert.is_nil(zoneState.boats["BOAT-1"])
-      assert.are.same({ false, false }, zoneState.laneSlots["W1-B1"])
+      assert.is_nil(zoneState.assaultBoats["BOAT-1"])
+      assert.are.same({ false, false }, zoneState.parkingSlots["W1-B1"])
     end)
   end)
 end)

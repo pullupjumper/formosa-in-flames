@@ -16,7 +16,7 @@
 | 兩棲車 | 展開線艦艇的側邊 | `reserveCourse(zoneState, request)` |
 | 衝鋒舟 | LST 側邊，走配對好的灘際通道 | `reserveBoatCourse(zoneState, beachLaneId, request)` |
 
-呼叫端只給 `request`（`guid`、`launchPos`、`routeConfig`）。`reserve*` 自己管 `zoneState` 裡的 `queueCounters`、`laneSlots`、障礙格，也自己清掉已不存在的車位持有者（經 `TrackedUnits`）。其餘函式是純的，不碰遊戲 API。通道結構見 [laneGeometry](laneGeometry.md)。
+呼叫端只給 `request`（`guid`、`launchPos`、`routeConfig`）。`reserve*` 自己管 `zoneState` 裡的 `waterLaneLoads`、`parkingSlots`、障礙格，也自己清掉已不存在的車位持有者（經 `TrackedUnits`）。其餘函式是純的，不碰遊戲 API。通道結構見 [laneGeometry](laneGeometry.md)。
 
 ---
 
@@ -25,20 +25,20 @@
 1. **選水際通道**：只考慮至少有一條 `cleared` 灘際通道的水際通道。
    - 氣墊船（`sortWaterLanes`）用離放出位置的距離；差在 `laneTieNm` 內視為平手，改選負載少的
    - 兩棲車與衝鋒舟（`sortWaterLanesByLateral`）用**橫向**距離；差在 `laneTieM` 內才平手
-2. **排隊入口點**：每條水際通道一個計數器 `k`（`zoneState.queueCounters`），每呼叫一次加 1。入口往外海退 `(k mod queueDepth) × columnSpacingM`，讓同時放出的單位不疊在同一點。
+2. **排隊入口點**：每條水際通道一個計數器 `k`（`zoneState.waterLaneLoads`），每呼叫一次加 1。入口往外海退 `(k mod queueDepth) × columnSpacingM`，讓同時放出的單位不疊在同一點。
 3. **選灘際通道**：只選 `cleared` 的，從 `k` 開始輪流。衝鋒舟例外，直接用配對的那條。
 4. **停車位**：灘際通道從 E_lane 往 A_lane 每 `queueSpacingM` 一格，拿第一個空格（前 `breacherSlots` 格留給該通道的破障車）。只走 `obstacleCleared` 或 `open` 的通道，`blocked` 與 `sealed` 都不進。空格的定義：沒人、是自己，或佔位單位已被擊殺。擊殺事件當下就由 [trackedUnits](trackedUnits.md) 把該格寫成 `false`；事件沒趕上時，排路線時 `removeMissing` 回 `true` 也當空格（呼叫端傳 `TrackedUnits.removeMissing`，查不到的佔位者會從所有登記表刪掉）。格子滿換下一條灘際通道，再滿換下一條水際通道。
 5. **航線**：`[入口點, (L_i), (A_i), A_lane, (S_lane), 停車位]`；括號內的點在特定條件下省略。氣墊船最前面多加展開線點。
 6. **安全檢查**：航線碰到任何非 `cleared` 的方塊就換下一條，全部失敗回 `nil`。
 
-兩棲車、氣墊船與衝鋒舟共用一張停車位表（`zoneState.laneSlots`），同一格只會被一個單位預約。衝鋒舟登陸後停在 S_lane，`assignShoreSlot` 在它出發時就預約該處最近的一格，後到的單位排在它後面；船被擊殺後該格立刻空出。
+兩棲車、氣墊船與衝鋒舟共用一張停車位表（`zoneState.parkingSlots`），同一格只會被一個單位預約。衝鋒舟登陸後停在 S_lane，`assignShoreSlot` 在它出發時就預約該處最近的一格，後到的單位排在它後面；船被擊殺後該格立刻空出。
 
 ### 停車位表的資料格式
 
-`zoneState.laneSlots`（型別 `SBJ__LaneSlotsState`）：每條灘際通道一個陣列，第 N 格存佔住那格的單位 GUID。
+`zoneState.parkingSlots`（型別 `SBJ__LaneSlotsState`）：每條灘際通道一個陣列，第 N 格存佔住那格的單位 GUID。
 
 ```lua
-zoneState.laneSlots = {
+zoneState.parkingSlots = {
   ["W1-B2"] = { "guid-ZBD", "guid-ZBD", false, false, "guid-BOAT", "guid-HOV" },
   ["W2-B1"] = { "guid-ZTD" },
 }

@@ -150,7 +150,7 @@ describe("Breacher", function()
 
       assert.are.same(beachLane(zoneState, 1).shorePoint, course[#course])
       assert.are.equal("toShore", zoneState.breachers["BR-1"].status)
-      assert.are.equal("BR-1", zoneState.laneSlots["W1-B1"][1])
+      assert.are.equal("BR-1", zoneState.parkingSlots["W1-B1"][1])
     end)
 
     it("should drive a breacher to its front slot when the lane's obstacles are cleared", function()
@@ -163,7 +163,7 @@ describe("Breacher", function()
       local slotPoint = RoutePlanner.buildSlotPoint(beachLane(zoneState, 1), 2, buildRouteConfig())
       assert.are.same(slotPoint, course[#course])
       assert.are.equal("toFront", zoneState.breachers["BR-2"].status)
-      assert.are.same({ false, "BR-2" }, zoneState.laneSlots["W1-B1"])
+      assert.are.same({ false, "BR-2" }, zoneState.parkingSlots["W1-B1"])
     end)
   end)
 
@@ -238,7 +238,7 @@ describe("Breacher", function()
       addShip("LST-1", 0, 4)
       zoneState.breacherSeats = { ["LST-1"] = { { beachLaneId = "W1-B1", slot = 1 }, { beachLaneId = "W1-B2", slot = 1 } } }
       zoneState.breachers = {}
-      zoneState.boats = {
+      zoneState.assaultBoats = {
         ["BOAT-1"] = { beachLaneId = "W1-B1", status = "arrived" },
         ["BOAT-2"] = { beachLaneId = "W1-B2", status = "launched" },
       }

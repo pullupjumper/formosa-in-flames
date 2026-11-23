@@ -1596,6 +1596,99 @@ config.red.amphibOps.debug = {
   teleportLanding = true,                                     -- hovercraft and ACVs jump to their parking slot
 }
 config.red.amphibOps.periodSec = 5 * 60
+-- Fleet layout, transit speed and holding-area arrival shared by every zone (docs/landingOps/shipMovement.md)
+config.red.amphibOps.formation = {
+  deployLineSetbackNm = 13,
+  horizontalDistanceNm = 0.4,
+  verticalDistanceNm = 0.4,
+  rowBearingOffset = 90, -- ship rows run this many degrees off the zone heading
+  shipSpeedKt = 14,
+  holding = {
+    arrivalNm = 0.15,     -- 船離待命點多近算到達（海浬）
+    timeoutSec = 30 * 60, -- 第一艘船到待命點後最多再等幾秒，逾時就不等落後的船
+  },
+}
+-- Lane layout and routing shared by Type 082, assault boats, ACVs and hovercraft (docs/landingOps/assaultTimeline.md)
+config.red.amphibOps.route = {
+  deployLineNm = 12,                          -- 登陸艦艇展開線，距岸
+  launchLineNm = 3,                           -- 泛水出發線，距岸
+  assaultLineNm = 2,                          -- 衝擊發起線，距岸
+  launchStationNearNm = 2,                    -- 登陸艦就位帶近岸界，距岸
+  launchStationFarNm = 4,                     -- 登陸艦就位帶外海界，距岸
+  waterLaneSpacingM = 750,                    -- 相鄰水際通道間距（備援；艦間空隙排不出通道時用，教範 500–1000 m）
+  waterLaneMinSpacingM = 500,                 -- 水際通道最小間距，也是可放通道的最小艦間空隙（教範 500–1000 m）
+  waterLaneMaxSpacingM = 1000,                -- 水際通道最大間距（教範 500–1000 m）
+  beachLaneOffsetsM = { -180, -60, 60, 180 }, -- 灘際通道相對水際通道的橫向偏移
+  shoreStandoffM = 100,                       -- S_lane 離岸距離
+  columnSpacingM = 100,                       -- 排隊入口點間距（往外海退）
+  queueDepth = 5,                             -- 排隊入口點數量
+  queueSpacingM = 50,                         -- 通道內停車位間距
+  laneTieNm = 0.5,                            -- 距離差在此內視為平手，改選負載少的通道
+  laneTieM = 100,                             -- 側邊釋放的單位選通道時，橫向距離差在此內視為平手
+  arrivalNm = 0.1,                            -- 離最後航點多近算到達
+}
+config.red.amphibOps.seaMine = {
+  areaMarginM = 60,    -- 掃雷任務區域比最外側灘際通道再寬多少
+  cellSizeM = 300,     -- 快轉掃雷時判斷水雷在不在通道內的方塊邊長
+  sweepSpeedKt = 5,    -- 掃雷艦從蛇形掃雷航線第 2 個點起的航速（節）
+  transitSpeedKt = 25, -- 掃雷艦開往掃雷航線起點的航速（節）
+}
+config.red.amphibOps.obstacle = {
+  cellSizeM = 50,
+  clearSec = 20 * 60,
+}
+-- Land minefield behind the obstacle area, cleared by breacher ZBD-05s (docs/landingOps/breacher.md)
+config.red.amphibOps.landMine = {
+  breachersPerLane = 2, -- 每條灘際通道的破障車數量，在船上就標記
+  clearSec = 10 * 60,   -- 雷區前緣有破障車在場，排雷所需秒數
+  frontStandoffM = 50,  -- E_lane（停車位 1）離雷區前緣的距離
+  exitMarginM = 100,    -- 越過雷區後，雷區後緣到雷區後停車列的距離（停車列長度由 landing.beachheadVehicles 推算）
+}
+-- Assault boats launched from Type 072A / 072III toward S_lane (docs/landingOps/assaultBoat.md)
+config.red.amphibOps.assaultBoat = {
+  speedKt = 30,
+  brakeSpeedKt = 20,   -- 衝鋒舟接近 S_lane 時的減速航速（節）
+  brakeFraction = 0.7, -- 減速點在 A_lane 到 S_lane 這段的位置（0 = A_lane，1 = S_lane）
+  arrivalNm = 0.3,     -- 衝鋒舟離 S_lane 多近算到岸（舟停得較遠，比 route.arrivalNm 寬）
+}
+config.red.amphibOps.hovercraft = {
+  speedKt = 40,
+}
+config.red.amphibOps.acvWave = {
+  launchBatchSize = 5,        -- 每次放行的兩棲車數量
+  spacingNm = 0.05,           -- 兩棲車放行、RORO 卸車時的橫向間距（海浬）
+  lossRatio = 0.3,            -- 存活降到上限的 (1 - lossRatio) 以下就補下一波
+  holdSec = 30 * 60,          -- 暫停超過此秒數就補下一波
+  hovercraftWaitSec = 60 * 60, -- 氣墊船等第一波車波放滿的上限秒數，逾時直接放行
+  shipArrivalNm = 0.15,        -- 登陸艦離泛水站位多近才算到達、開始放車（海浬）
+}
+-- Helicopter waves and fixed-wing airlift batches into the airlanding zones
+config.red.amphibOps.heliWave = {
+  waveTimeoutSec = 30 * 60,  -- 一波（批）放飛後超過此秒數，還在空中的視為結束
+  cargoReloadSec = 2 * 3600, -- 空/機降任務開始後，每隔多久補運一次尚未運完的貨物
+  flightPath = {             -- 左右翼航線，直升機與 airlift 共用
+    wingOffsetM = 8000,      -- 左右翼離通道中心線的橫向距離
+    inlandEntryM = 3000,     -- 進內陸多深後轉向降落點
+    landingSpreadM = 500,    -- 左右翼降落點離降落區中心的橫向偏移
+  },
+  transport = {              -- 運輸直升機（Z-18）
+    waveSize = 8,            -- 每波架數（左右翼各半）
+    cruiseSpeedKt = 130,     -- 倒推放飛時間用的巡航速度
+    cruiseAltitudeM = 304,   -- 放飛後的巡航高度（公尺）
+    arrivalNm = 0.5,         -- 離降落點多近算到達
+  },
+  attack = {                 -- 攻擊直升機（Z-10）
+    count = 4,               -- 每區總數（已進 CAS 的加飛往中的），下一波補到此數
+    casAssignNm = 3,         -- 離降落點多近就指派進 CAS 任務
+  },
+  airlift = {                -- 固定翼運輸機（IL-76），數值暫定，待遊戲內驗證
+    batchSize = 3,           -- 每批架數
+    delaySec = 5 * 60,       -- 比衝鋒舟到岸晚多久到降落點
+    cruiseSpeedKt = 400,     -- 倒推放飛時間用的巡航速度
+    cruiseAltitudeM = 1500,  -- 放飛後的巡航高度（公尺）
+    arrivalNm = 3,           -- 離降落點多近算到達
+  },
+}
 config.red.amphibOps.adminOffloading = {
   roroBatchSize = 20,      -- RORO 每次最多卸下的車輛數
   bargeStandoffM = 500,    -- 駁船停在灘際通道離岸這麼遠（公尺），也是 RORO 第 1 個泊位
@@ -1805,99 +1898,6 @@ config.red.amphibOps.transferCargo = {
   },
   airAssaultGroup3 = {
     { type = 2, num = 3, dbid = constants.PLATFORMS.ZBD03 }, -- II-76 ZBD-03
-  },
-}
--- Fleet layout, transit speed and holding-area arrival shared by every zone (docs/landingOps/shipMovement.md)
-config.red.amphibOps.formation = {
-  deployLineSetbackNm = 13,
-  horizontalDistanceNm = 0.4,
-  verticalDistanceNm = 0.4,
-  rowBearingOffset = 90, -- ship rows run this many degrees off the zone heading
-  shipSpeedKt = 14,
-  holding = {
-    arrivalNm = 0.15,     -- 船離待命點多近算到達（海浬）
-    timeoutSec = 30 * 60, -- 第一艘船到待命點後最多再等幾秒，逾時就不等落後的船
-  },
-}
--- Lane layout and routing shared by Type 082, assault boats, ACVs and hovercraft (docs/landingOps/assaultTimeline.md)
-config.red.amphibOps.route = {
-  deployLineNm = 12,                          -- 登陸艦艇展開線，距岸
-  launchLineNm = 3,                           -- 泛水出發線，距岸
-  assaultLineNm = 2,                          -- 衝擊發起線，距岸
-  launchStationNearNm = 2,                    -- 登陸艦就位帶近岸界，距岸
-  launchStationFarNm = 4,                     -- 登陸艦就位帶外海界，距岸
-  waterLaneSpacingM = 750,                    -- 相鄰水際通道間距（備援；艦間空隙排不出通道時用，教範 500–1000 m）
-  waterLaneMinSpacingM = 500,                 -- 水際通道最小間距，也是可放通道的最小艦間空隙（教範 500–1000 m）
-  waterLaneMaxSpacingM = 1000,                -- 水際通道最大間距（教範 500–1000 m）
-  beachLaneOffsetsM = { -180, -60, 60, 180 }, -- 灘際通道相對水際通道的橫向偏移
-  shoreStandoffM = 100,                       -- S_lane 離岸距離
-  columnSpacingM = 100,                       -- 排隊入口點間距（往外海退）
-  queueDepth = 5,                             -- 排隊入口點數量
-  queueSpacingM = 50,                         -- 通道內停車位間距
-  laneTieNm = 0.5,                            -- 距離差在此內視為平手，改選負載少的通道
-  laneTieM = 100,                             -- 側邊釋放的單位選通道時，橫向距離差在此內視為平手
-  arrivalNm = 0.1,                            -- 離最後航點多近算到達
-}
-config.red.amphibOps.mineClearing = {
-  areaMarginM = 60,    -- 掃雷任務區域比最外側灘際通道再寬多少
-  cellSizeM = 300,     -- 快轉掃雷時判斷水雷在不在通道內的方塊邊長
-  sweepSpeedKt = 5,    -- 掃雷艦從蛇形掃雷航線第 2 個點起的航速（節）
-  transitSpeedKt = 25, -- 掃雷艦開往掃雷航線起點的航速（節）
-}
--- Assault boats launched from Type 072A / 072III toward S_lane (docs/landingOps/assaultBoat.md)
-config.red.amphibOps.assaultBoat = {
-  speedKt = 30,
-  brakeSpeedKt = 20,   -- 衝鋒舟接近 S_lane 時的減速航速（節）
-  brakeFraction = 0.7, -- 減速點在 A_lane 到 S_lane 這段的位置（0 = A_lane，1 = S_lane）
-  arrivalNm = 0.3,     -- 衝鋒舟離 S_lane 多近算到岸（舟停得較遠，比 route.arrivalNm 寬）
-}
-config.red.amphibOps.hovercraft = {
-  speedKt = 40,
-}
-config.red.amphibOps.obstacle = {
-  cellSizeM = 50,
-  clearSec = 20 * 60,
-}
--- Land minefield behind the obstacle area, cleared by breacher ZBD-05s (docs/landingOps/breacher.md)
-config.red.amphibOps.landMine = {
-  breachersPerLane = 2, -- 每條灘際通道的破障車數量，在船上就標記
-  clearSec = 10 * 60,   -- 雷區前緣有破障車在場，排雷所需秒數
-  frontStandoffM = 50,  -- E_lane（停車位 1）離雷區前緣的距離
-  exitMarginM = 100,    -- 越過雷區後，雷區後緣到雷區後停車列的距離（停車列長度由 landing.beachheadVehicles 推算）
-}
-config.red.amphibOps.acvWave = {
-  launchBatchSize = 5,        -- 每次放行的兩棲車數量
-  spacingNm = 0.05,           -- 兩棲車放行、RORO 卸車時的橫向間距（海浬）
-  lossRatio = 0.3,            -- 存活降到上限的 (1 - lossRatio) 以下就補下一波
-  holdSec = 30 * 60,          -- 暫停超過此秒數就補下一波
-  hovercraftWaitSec = 60 * 60, -- 氣墊船等第一波車波放滿的上限秒數，逾時直接放行
-  shipArrivalNm = 0.15,        -- 登陸艦離泛水站位多近才算到達、開始放車（海浬）
-}
--- Helicopter waves and fixed-wing airlift batches into the airlanding zones
-config.red.amphibOps.heliWave = {
-  waveTimeoutSec = 30 * 60,  -- 一波（批）放飛後超過此秒數，還在空中的視為結束
-  cargoReloadSec = 2 * 3600, -- 空/機降任務開始後，每隔多久補運一次尚未運完的貨物
-  flightPath = {             -- 左右翼航線，直升機與 airlift 共用
-    wingOffsetM = 8000,      -- 左右翼離通道中心線的橫向距離
-    inlandEntryM = 3000,     -- 進內陸多深後轉向降落點
-    landingSpreadM = 500,    -- 左右翼降落點離降落區中心的橫向偏移
-  },
-  transport = {              -- 運輸直升機（Z-18）
-    waveSize = 8,            -- 每波架數（左右翼各半）
-    cruiseSpeedKt = 130,     -- 倒推放飛時間用的巡航速度
-    cruiseAltitudeM = 304,   -- 放飛後的巡航高度（公尺）
-    arrivalNm = 0.5,         -- 離降落點多近算到達
-  },
-  attack = {                 -- 攻擊直升機（Z-10）
-    count = 4,               -- 每區總數（已進 CAS 的加飛往中的），下一波補到此數
-    casAssignNm = 3,         -- 離降落點多近就指派進 CAS 任務
-  },
-  airlift = {                -- 固定翼運輸機（IL-76），數值暫定，待遊戲內驗證
-    batchSize = 3,           -- 每批架數
-    delaySec = 5 * 60,       -- 比衝鋒舟到岸晚多久到降落點
-    cruiseSpeedKt = 400,     -- 倒推放飛時間用的巡航速度
-    cruiseAltitudeM = 1500,  -- 放飛後的巡航高度（公尺）
-    arrivalNm = 3,           -- 離降落點多近算到達
   },
 }
 config.red.amphibOps.zones = {

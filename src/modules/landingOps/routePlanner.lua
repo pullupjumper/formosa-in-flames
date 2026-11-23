@@ -66,7 +66,7 @@ end
 function RoutePlanner.sortWaterLanesByLateral(waterLanes, params)
   local frame = LaneGeometry.buildFrame(params.lanes)
   local _, launchLateral = LaneGeometry.projectPoint(frame, params.launchPos)
-  return sortByMeasure(waterLanes, params.queueCounters, params.routeConfig.laneTieM, function(waterLane)
+  return sortByMeasure(waterLanes, params.waterLaneLoads, params.routeConfig.laneTieM, function(waterLane)
     local _, lateral = LaneGeometry.projectPoint(frame, waterLane.launchPoint)
     return math.abs(lateral - launchLateral)
   end)
@@ -103,11 +103,11 @@ end
 ---Update the queue counter of a water lane and return its previous value
 ---Each call moves the counter, so units released together get staggered entry points.
 ---@param waterLane SBJ__WaterLaneEntry
----@param queueCounters table<string, integer>
+---@param waterLaneLoads table<string, integer>
 ---@return integer # Queue index of the unit, counted from 0
-local function updateQueueIndex(waterLane, queueCounters)
-  local k = queueCounters[waterLane.id] or 0
-  queueCounters[waterLane.id] = k + 1
+local function updateQueueIndex(waterLane, waterLaneLoads)
+  local k = waterLaneLoads[waterLane.id] or 0
+  waterLaneLoads[waterLane.id] = k + 1
   return k
 end
 
@@ -259,9 +259,9 @@ function RoutePlanner.assignShoreSlot(beachLaneId, params)
   local slot = math.min(
     math.floor(shoreToEndM / params.routeConfig.queueSpacingM + 0.5) + 1,
     countSlots(beachLane, params.routeConfig))
-  local slotMap = params.laneSlots[beachLaneId] or {}
+  local slotMap = params.parkingSlots[beachLaneId] or {}
   RoutePlanner.setSlotHolder(slotMap, slot, params.guid)
-  params.laneSlots[beachLaneId] = slotMap
+  params.parkingSlots[beachLaneId] = slotMap
   return true
 end
 
@@ -331,7 +331,7 @@ end
 ---@param opts SBJ__BuildRouteOpts|nil
 ---@return SBJ__RoutePlanResult|nil
 local function buildInWaterLane(waterLane, params, opts)
-  local k = updateQueueIndex(waterLane, params.queueCounters)
+  local k = updateQueueIndex(waterLane, params.waterLaneLoads)
   local isFromDeployLine = opts and opts.isFromDeployLine
   local approach
   if isFromDeployLine then
@@ -341,7 +341,7 @@ local function buildInWaterLane(waterLane, params, opts)
   end
 
   for _, beachLane in ipairs(buildRotatedClearedBeachLanes(waterLane, k, params.lanesAwaitingBreachers)) do
-    local slotMap = params.laneSlots[beachLane.id] or {}
+    local slotMap = params.parkingSlots[beachLane.id] or {}
     local slot = RoutePlanner.findFreeSlot(beachLane, slotMap, params)
 
     if slot then
@@ -353,7 +353,7 @@ local function buildInWaterLane(waterLane, params, opts)
 
       if LaneGeometry.isRouteClear(course, params.cells) then
         slotMap[slot] = params.guid
-        params.laneSlots[beachLane.id] = slotMap
+        params.parkingSlots[beachLane.id] = slotMap
         return { course = course, waterLaneId = waterLane.id, beachLaneId = beachLane.id, slot = slot }
       end
     end
@@ -378,7 +378,7 @@ function RoutePlanner.buildRoute(params, opts)
   local sorted
   if opts and opts.isFromDeployLine then
     sorted = RoutePlanner.sortWaterLanes(
-      params.launchPos, candidates, params.queueCounters, params.routeConfig.laneTieNm)
+      params.launchPos, candidates, params.waterLaneLoads, params.routeConfig.laneTieNm)
   else
     sorted = RoutePlanner.sortWaterLanesByLateral(candidates, params)
   end
@@ -404,7 +404,7 @@ function RoutePlanner.buildBoatRoute(beachLaneId, params)
     return nil
   end
 
-  local k = updateQueueIndex(waterLane, params.queueCounters)
+  local k = updateQueueIndex(waterLane, params.waterLaneLoads)
   local course = buildSideApproach(waterLane, k, params)
   table.insert(course, beachLane.assaultPoint)
   table.insert(course, beachLane.shorePoint)
@@ -462,8 +462,8 @@ function RoutePlanner.reserveCourse(zoneState, request, opts)
     launchPos = request.launchPos,
     guid = request.guid,
     routeConfig = request.routeConfig,
-    queueCounters = zoneState.queueCounters,
-    laneSlots = zoneState.laneSlots,
+    waterLaneLoads = zoneState.waterLaneLoads,
+    parkingSlots = zoneState.parkingSlots,
     cells = zoneState.obstacle and zoneState.obstacle.cells,
     lanesAwaitingBreachers = RoutePlanner.findLanesAwaitingBreachers(zoneState),
     removeMissing = function(guid) return TrackedUnits.removeMissing(zoneState, guid) end,
@@ -486,7 +486,7 @@ function RoutePlanner.reserveBreacherCourse(zoneState, seat, request)
     lanes = zoneState.lanes,
     launchPos = request.launchPos,
     routeConfig = request.routeConfig,
-    queueCounters = zoneState.queueCounters,
+    waterLaneLoads = zoneState.waterLaneLoads,
   })
   if not beachLane or not course then
     return nil
@@ -495,9 +495,9 @@ function RoutePlanner.reserveBreacherCourse(zoneState, seat, request)
   if beachLane.stage ~= constants.BEACH_LANE_STAGES.BLOCKED then
     table.insert(course, (RoutePlanner.buildSlotPoint(beachLane, seat.slot, request.routeConfig)))
   end
-  local slotMap = zoneState.laneSlots[seat.beachLaneId] or {}
+  local slotMap = zoneState.parkingSlots[seat.beachLaneId] or {}
   RoutePlanner.setSlotHolder(slotMap, seat.slot, request.guid)
-  zoneState.laneSlots[seat.beachLaneId] = slotMap
+  zoneState.parkingSlots[seat.beachLaneId] = slotMap
   return course
 end
 
@@ -516,13 +516,13 @@ function RoutePlanner.reserveBoatCourse(zoneState, beachLaneId, request)
     lanes = zoneState.lanes,
     launchPos = request.launchPos,
     routeConfig = request.routeConfig,
-    queueCounters = zoneState.queueCounters,
+    waterLaneLoads = zoneState.waterLaneLoads,
   })
   if course then
     RoutePlanner.assignShoreSlot(beachLaneId, {
       lanes = zoneState.lanes,
       routeConfig = request.routeConfig,
-      laneSlots = zoneState.laneSlots,
+      parkingSlots = zoneState.parkingSlots,
       guid = request.guid,
     })
   end

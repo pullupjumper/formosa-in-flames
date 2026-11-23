@@ -13,8 +13,8 @@ describe("TrackedUnits", function()
   ---@return SBJ__ZoneState
   local function buildZoneStateHolding(guid)
     return ZoneStateFixture({
-      acv = { guids = { zbd05 = { "ACV-KEEP", guid } }, pausedAt = {}, isFirstWaveFull = false },
-      boats = { [guid] = { status = "arrived" }, ["BOAT-KEEP"] = { status = "arrived" } },
+      acvWave = { guids = { zbd05 = { "ACV-KEEP", guid } }, pausedAt = {}, isFirstWaveFull = false },
+      assaultBoats = { [guid] = { status = "arrived" }, ["BOAT-KEEP"] = { status = "arrived" } },
       hovercraft = { [guid] = { phase = "enroute" } },
       minesweepers = { [guid] = { isDone = false } },
       heliWave = {
@@ -22,22 +22,22 @@ describe("TrackedUnits", function()
         attackHelis = { [guid] = {} },
         airlift = { currentWave = { [guid] = {} } },
       },
-      laneSlots = { ["W1-B1"] = { guid, "ACV-KEEP" } },
+      parkingSlots = { ["W1-B1"] = { guid, "ACV-KEEP" } },
     })
   end
 
   ---@param zoneState SBJ__ZoneState
   ---@param guid string
   local function assertRemovedEverywhere(zoneState, guid)
-    assert.are.same({ "ACV-KEEP" }, zoneState.acv.guids.zbd05)
-    assert.is_nil(zoneState.boats[guid])
-    assert.is_not_nil(zoneState.boats["BOAT-KEEP"])
+    assert.are.same({ "ACV-KEEP" }, zoneState.acvWave.guids.zbd05)
+    assert.is_nil(zoneState.assaultBoats[guid])
+    assert.is_not_nil(zoneState.assaultBoats["BOAT-KEEP"])
     assert.is_nil(zoneState.hovercraft[guid])
     assert.is_nil(zoneState.minesweepers[guid])
     assert.is_nil(zoneState.heliWave.transport.currentWave[guid])
     assert.is_nil(zoneState.heliWave.attackHelis[guid])
     assert.is_nil(zoneState.heliWave.airlift.currentWave[guid])
-    assert.are.same({ false, "ACV-KEEP" }, zoneState.laneSlots["W1-B1"])
+    assert.are.same({ false, "ACV-KEEP" }, zoneState.parkingSlots["W1-B1"])
   end
 
   describe("remove", function()
@@ -61,20 +61,20 @@ describe("TrackedUnits", function()
     ---@type table<string, fun(zoneState: SBJ__ZoneState, guid: string)>
     local PUT_IN_RECORD = {
       minesweepers = function(zoneState, guid) zoneState.minesweepers[guid] = { isDone = false } end,
-      boats = function(zoneState, guid) zoneState.boats[guid] = { status = "arrived" } end,
+      assaultBoats = function(zoneState, guid) zoneState.assaultBoats[guid] = { status = "arrived" } end,
       breacherSeats = function(zoneState, guid) zoneState.breacherSeats[guid] = { { beachLaneId = "W1-B1", slot = 1 } } end,
       holdingStations = function(zoneState, guid) zoneState.holdingStations[guid] = { latitude = 25, longitude = 121 } end,
       launchStations = function(zoneState, guid) zoneState.launchStations[guid] = { latitude = 25, longitude = 121 } end,
       breachers = function(zoneState, guid) zoneState.breachers[guid] = { beachLaneId = "W1-B1", slot = 1 } end,
       hovercraft = function(zoneState, guid) zoneState.hovercraft[guid] = { phase = "enroute" } end,
-      acv = function(zoneState, guid) zoneState.acv.guids.zbd05 = { guid } end,
-      laneSlots = function(zoneState, guid) zoneState.laneSlots["W1-B1"] = { guid } end,
+      acvWave = function(zoneState, guid) zoneState.acvWave.guids.zbd05 = { guid } end,
+      parkingSlots = function(zoneState, guid) zoneState.parkingSlots["W1-B1"] = { guid } end,
       rallySlots = function(zoneState, guid) zoneState.rallySlots["W1-B1"] = { guid } end,
     }
 
     ---Records of a fresh zone state that hold no unit GUID TrackedUnits should clear
     local NOT_UNIT_RECORDS = {
-      queueCounters = true,
+      waterLaneLoads = true,
       -- A lost barge or RORO halts the zone, so its GUID stays in the group to be found missing
       adminOffloading = true,
     }
@@ -106,7 +106,7 @@ describe("TrackedUnits", function()
       local zoneState = buildZoneStateHolding("X-1")
 
       assert.are.equal(unit, TrackedUnits.findUnit(zoneState, "X-1"))
-      assert.is_not_nil(zoneState.boats["X-1"])
+      assert.is_not_nil(zoneState.assaultBoats["X-1"])
     end)
 
     it("should remove a unit that is no longer found from every record, so it is looked up only once", function()
@@ -126,7 +126,7 @@ describe("TrackedUnits", function()
       local zoneState = buildZoneStateHolding("X-1")
 
       assert.is_false(TrackedUnits.removeMissing(zoneState, "X-1"))
-      assert.is_not_nil(zoneState.boats["X-1"])
+      assert.is_not_nil(zoneState.assaultBoats["X-1"])
     end)
 
     it("should remove a unit that is no longer found and return true", function()

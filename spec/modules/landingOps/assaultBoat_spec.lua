@@ -114,14 +114,14 @@ describe("AssaultBoat", function()
       AssaultBoat.pairBoats(zone, zoneState, ships)
 
       local count = 0
-      for boatGuid, entry in pairs(zoneState.boats) do
+      for boatGuid, entry in pairs(zoneState.assaultBoats) do
         count = count + 1
         assert.truthy(boatGuid:match("%-1$"))
         assert.are.equal("pending", entry.status)
       end
       assert.are.equal(4, count)
-      assert.are.equal("W1-B1", zoneState.boats["BOAT-1-1"].beachLaneId)
-      assert.are.equal("W1-B4", zoneState.boats["BOAT-4-1"].beachLaneId)
+      assert.are.equal("W1-B1", zoneState.assaultBoats["BOAT-1-1"].beachLaneId)
+      assert.are.equal("W1-B4", zoneState.assaultBoats["BOAT-4-1"].beachLaneId)
     end)
 
     -- Sishu has 12 boats for 16 lanes and drops the 4 outermost lanes on one side
@@ -132,7 +132,7 @@ describe("AssaultBoat", function()
 
       AssaultBoat.pairBoats(zone, zoneState, ships)
 
-      local laneIdSet = collectLaneIds(zoneState.boats)
+      local laneIdSet = collectLaneIds(zoneState.assaultBoats)
       local usedLeft = laneIdSet["W1-B1"] and laneIdSet["W1-B4"]
       local usedRight = laneIdSet["W4-B1"] and laneIdSet["W4-B4"]
       local count = 0
@@ -150,10 +150,10 @@ describe("AssaultBoat", function()
       AssaultBoat.pairBoats(zone, zoneState, ships)
 
       local count = 0
-      for _ in pairs(zoneState.boats) do count = count + 1 end
+      for _ in pairs(zoneState.assaultBoats) do count = count + 1 end
       assert.are.equal(4, count)
-      assert.is_not_nil(zoneState.boats["BOAT-1-1"])
-      assert.is_not_nil(zoneState.boats["BOAT-3-1"])
+      assert.is_not_nil(zoneState.assaultBoats["BOAT-1-1"])
+      assert.is_not_nil(zoneState.assaultBoats["BOAT-3-1"])
     end)
 
     it("should return false and pair nothing when the zone has no lanes", function()
@@ -162,7 +162,7 @@ describe("AssaultBoat", function()
       local zoneState = ZoneStateFixture({})
 
       assert.is_false(AssaultBoat.pairBoats(zone, zoneState, ships))
-      assert.are.same({}, zoneState.boats)
+      assert.are.same({}, zoneState.assaultBoats)
     end)
 
     it("should report success once the boats are paired", function()
@@ -182,8 +182,8 @@ describe("AssaultBoat", function()
 
       AssaultBoat.pairBoats(zone, zoneState, ships)
 
-      assert.is_not_nil(zoneState.boats["BOAT-1-1"])
-      assert.is_not_nil(zoneState.boats["BOAT-2-1"])
+      assert.is_not_nil(zoneState.assaultBoats["BOAT-1-1"])
+      assert.is_not_nil(zoneState.assaultBoats["BOAT-2-1"])
     end)
 
     it("should ignore a carrier outside the deploy line, a ship of another type and a non-assault boat", function()
@@ -198,7 +198,7 @@ describe("AssaultBoat", function()
 
       assert.same({ "BOAT-4-1" }, (function()
         local guids = {}
-        for guid in pairs(zoneState.boats) do table.insert(guids, guid) end
+        for guid in pairs(zoneState.assaultBoats) do table.insert(guids, guid) end
         return guids
       end)())
     end)
@@ -213,10 +213,10 @@ describe("AssaultBoat", function()
       AssaultBoat.pairBoats(zone, zoneState, reversed)
 
       -- 8 carriers for 4 lanes: every second carrier, leftmost lane for the leftmost chosen carrier
-      assert.are.equal("W1-B1", zoneState.boats["BOAT-2-1"].beachLaneId)
-      assert.are.equal("W1-B2", zoneState.boats["BOAT-4-1"].beachLaneId)
-      assert.are.equal("W1-B3", zoneState.boats["BOAT-6-1"].beachLaneId)
-      assert.are.equal("W1-B4", zoneState.boats["BOAT-8-1"].beachLaneId)
+      assert.are.equal("W1-B1", zoneState.assaultBoats["BOAT-2-1"].beachLaneId)
+      assert.are.equal("W1-B2", zoneState.assaultBoats["BOAT-4-1"].beachLaneId)
+      assert.are.equal("W1-B3", zoneState.assaultBoats["BOAT-6-1"].beachLaneId)
+      assert.are.equal("W1-B4", zoneState.assaultBoats["BOAT-8-1"].beachLaneId)
     end)
 
     it("should still give the outer lanes to the outer carriers when second boats are added", function()
@@ -226,8 +226,8 @@ describe("AssaultBoat", function()
 
       AssaultBoat.pairBoats(zone, zoneState, ships)
 
-      assert.are.equal("W1-B1", zoneState.boats["BOAT-1-1"].beachLaneId)
-      assert.are.equal("W1-B4", zoneState.boats["BOAT-3-1"].beachLaneId)
+      assert.are.equal("W1-B1", zoneState.assaultBoats["BOAT-1-1"].beachLaneId)
+      assert.are.equal("W1-B4", zoneState.assaultBoats["BOAT-3-1"].beachLaneId)
     end)
 
     it("should keep the lanes on the right when all boats are on the right and one lane is dropped", function()
@@ -237,7 +237,7 @@ describe("AssaultBoat", function()
 
       AssaultBoat.pairBoats(zone, zoneState, ships)
 
-      local laneIdSet = collectLaneIds(zoneState.boats)
+      local laneIdSet = collectLaneIds(zoneState.assaultBoats)
       assert.is_nil(laneIdSet["W1-B1"])
       assert.is_true(laneIdSet["W2-B4"])
     end)
@@ -249,7 +249,7 @@ describe("AssaultBoat", function()
 
       AssaultBoat.pairBoats(zone, zoneState, ships)
 
-      local laneIdSet = collectLaneIds(zoneState.boats)
+      local laneIdSet = collectLaneIds(zoneState.assaultBoats)
       assert.is_true(laneIdSet["W1-B1"])
       assert.is_nil(laneIdSet["W2-B4"])
     end)
@@ -261,7 +261,7 @@ describe("AssaultBoat", function()
 
       AssaultBoat.pairBoats(zone, zoneState, ships)
 
-      local laneIdSet = collectLaneIds(zoneState.boats)
+      local laneIdSet = collectLaneIds(zoneState.assaultBoats)
       assert.is_nil(laneIdSet["W1-B1"])
       assert.is_true(laneIdSet["W2-B4"])
     end)
@@ -281,7 +281,7 @@ describe("AssaultBoat", function()
       stubUnits({ ["LST-1"] = { guid = "LST-1", inArea = function() return true end }, ["BOAT-1"] = boat })
       local zoneState = ZoneStateFixture({
         lanes = buildLanes(1),
-        boats = { ["BOAT-1"] = { shipGuid = "LST-1", beachLaneId = "W1-B2", status = "pending" } },
+        assaultBoats = { ["BOAT-1"] = { shipGuid = "LST-1", beachLaneId = "W1-B2", status = "pending" } },
       })
 
       AssaultBoat.launchBoats(buildConfig(), zone, zoneState)
@@ -289,8 +289,8 @@ describe("AssaultBoat", function()
       assert.are.same({ "course", "launch" }, calls)
       assert.are.equal(30, boat.manualSpeed)
       assert.are.equal(6, #boat.course)
-      assert.are.equal("launched", zoneState.boats["BOAT-1"].status)
-      assert.are.same(zoneState.lanes.waterLanes[1].beachLanes[2].shorePoint, zoneState.boats["BOAT-1"].finalPoint)
+      assert.are.equal("launched", zoneState.assaultBoats["BOAT-1"].status)
+      assert.are.same(zoneState.lanes.waterLanes[1].beachLanes[2].shorePoint, zoneState.assaultBoats["BOAT-1"].finalPoint)
     end)
 
     it("should brake to the brake speed on the back part of the run to S_lane", function()
@@ -298,7 +298,7 @@ describe("AssaultBoat", function()
       stubUnits({ ["LST-1"] = { guid = "LST-1", inArea = function() return true end }, ["BOAT-1"] = boat })
       local zoneState = ZoneStateFixture({
         lanes = buildLanes(1),
-        boats = { ["BOAT-1"] = { shipGuid = "LST-1", beachLaneId = "W1-B2", status = "pending" } },
+        assaultBoats = { ["BOAT-1"] = { shipGuid = "LST-1", beachLaneId = "W1-B2", status = "pending" } },
       })
       local beachLane = zoneState.lanes.waterLanes[1].beachLanes[2]
 
@@ -321,12 +321,12 @@ describe("AssaultBoat", function()
       })
       local zoneState = ZoneStateFixture({
         lanes = buildLanes(1),
-        boats = { ["BOAT-1"] = { shipGuid = "LST-1", beachLaneId = "W1-B2", status = "pending" } },
+        assaultBoats = { ["BOAT-1"] = { shipGuid = "LST-1", beachLaneId = "W1-B2", status = "pending" } },
       })
 
       AssaultBoat.launchBoats(buildConfig(), zone, zoneState)
 
-      local heldSlots = zoneState.laneSlots["W1-B2"]
+      local heldSlots = zoneState.parkingSlots["W1-B2"]
       assert.are.equal("BOAT-1", heldSlots[#heldSlots])
     end)
 
@@ -338,13 +338,13 @@ describe("AssaultBoat", function()
       })
       local zoneState = ZoneStateFixture({
         lanes = buildLanes(1),
-        boats = { ["BOAT-1"] = { shipGuid = "LST-1", beachLaneId = "W1-B2", status = "pending" } },
+        assaultBoats = { ["BOAT-1"] = { shipGuid = "LST-1", beachLaneId = "W1-B2", status = "pending" } },
       })
 
       AssaultBoat.launchBoats(buildConfig(), zone, zoneState)
 
       assert.is_false(launched)
-      assert.are.equal("pending", zoneState.boats["BOAT-1"].status)
+      assert.are.equal("pending", zoneState.assaultBoats["BOAT-1"].status)
     end)
 
     it("should launch the boat with the launch order", function()
@@ -352,7 +352,7 @@ describe("AssaultBoat", function()
       stubUnits({ ["LST-1"] = { guid = "LST-1", inArea = function() return true end }, ["BOAT-1"] = boat })
       local zoneState = ZoneStateFixture({
         lanes = buildLanes(1),
-        boats = { ["BOAT-1"] = { shipGuid = "LST-1", beachLaneId = "W1-B2", status = "pending" } },
+        assaultBoats = { ["BOAT-1"] = { shipGuid = "LST-1", beachLaneId = "W1-B2", status = "pending" } },
       })
 
       AssaultBoat.launchBoats(buildConfig(), zone, zoneState)
@@ -365,13 +365,13 @@ describe("AssaultBoat", function()
       stubUnits({ ["LST-1"] = { guid = "LST-1", inArea = function() return true end }, ["BOAT-1"] = boat })
       local zoneState = ZoneStateFixture({
         lanes = buildLanes(1),
-        boats = { ["BOAT-1"] = { shipGuid = "LST-1", beachLaneId = "W1-B2", status = "pending" } },
+        assaultBoats = { ["BOAT-1"] = { shipGuid = "LST-1", beachLaneId = "W1-B2", status = "pending" } },
       })
 
       AssaultBoat.launchBoats(buildConfig(), zone, zoneState)
 
       assert.spy(boat.Launch).was_not.called()
-      assert.are.equal("pending", zoneState.boats["BOAT-1"].status)
+      assert.are.equal("pending", zoneState.assaultBoats["BOAT-1"].status)
     end)
 
     it("should not launch a boat twice", function()
@@ -379,7 +379,7 @@ describe("AssaultBoat", function()
       stubUnits({ ["LST-1"] = { guid = "LST-1", inArea = function() return true end }, ["BOAT-1"] = boat })
       local zoneState = ZoneStateFixture({
         lanes = buildLanes(1),
-        boats = { ["BOAT-1"] = { shipGuid = "LST-1", beachLaneId = "W1-B2", status = "pending" } },
+        assaultBoats = { ["BOAT-1"] = { shipGuid = "LST-1", beachLaneId = "W1-B2", status = "pending" } },
       })
 
       AssaultBoat.launchBoats(buildConfig(), zone, zoneState)
@@ -392,12 +392,12 @@ describe("AssaultBoat", function()
       stubUnits({ ["LST-1"] = { guid = "LST-1", inArea = function() return true end } })
       local zoneState = ZoneStateFixture({
         lanes = buildLanes(1),
-        boats = { ["BOAT-1"] = { shipGuid = "LST-1", beachLaneId = "W1-B2", status = "pending" } },
+        assaultBoats = { ["BOAT-1"] = { shipGuid = "LST-1", beachLaneId = "W1-B2", status = "pending" } },
       })
 
       AssaultBoat.launchBoats(buildConfig(), zone, zoneState)
 
-      assert.is_nil(zoneState.boats["BOAT-1"])
+      assert.is_nil(zoneState.assaultBoats["BOAT-1"])
     end)
   end)
 
@@ -406,7 +406,7 @@ describe("AssaultBoat", function()
       stubUnits({ ["BOAT-1"] = { guid = "BOAT-1" } })
       stub(GameApi, "Tool_Range").returns(0.05)
       local zoneState = ZoneStateFixture({
-        boats = {
+        assaultBoats = {
           ["BOAT-1"] = { beachLaneId = "W1-B1", status = "launched", finalPoint = FINAL_POINT },
           ["BOAT-2"] = { beachLaneId = "W1-B2", status = "launched", finalPoint = FINAL_POINT },
         },
@@ -414,8 +414,8 @@ describe("AssaultBoat", function()
 
       AssaultBoat.updateBoats(buildConfig(), zoneState)
 
-      assert.are.equal("arrived", zoneState.boats["BOAT-1"].status)
-      assert.is_nil(zoneState.boats["BOAT-2"])
+      assert.are.equal("arrived", zoneState.assaultBoats["BOAT-1"].status)
+      assert.is_nil(zoneState.assaultBoats["BOAT-2"])
       assert.are.same({ ["W1-B1"] = true }, AssaultBoat.findLandedLaneIdSet(zoneState))
     end)
 
@@ -425,7 +425,7 @@ describe("AssaultBoat", function()
         return guid == "BOAT-1" and 0.2 or 0.4
       end)
       local zoneState = ZoneStateFixture({
-        boats = {
+        assaultBoats = {
           ["BOAT-1"] = { beachLaneId = "W1-B1", status = "launched", finalPoint = FINAL_POINT },
           ["BOAT-2"] = { beachLaneId = "W1-B2", status = "launched", finalPoint = FINAL_POINT },
         },
@@ -433,8 +433,8 @@ describe("AssaultBoat", function()
 
       AssaultBoat.updateBoats(buildConfig(), zoneState)
 
-      assert.are.equal("arrived", zoneState.boats["BOAT-1"].status)
-      assert.are.equal("launched", zoneState.boats["BOAT-2"].status)
+      assert.are.equal("arrived", zoneState.assaultBoats["BOAT-1"].status)
+      assert.are.equal("launched", zoneState.assaultBoats["BOAT-2"].status)
     end)
 
     it("should remove a boat that is no longer found during fast-forward without touching it", function()
@@ -445,25 +445,25 @@ describe("AssaultBoat", function()
       config.debug = { enabled = true }
       local zoneState = ZoneStateFixture({
         phase = constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT,
-        boats = { ["BOAT-1"] = { beachLaneId = "W1-B1", status = "launched", finalPoint = FINAL_POINT } },
+        assaultBoats = { ["BOAT-1"] = { beachLaneId = "W1-B1", status = "launched", finalPoint = FINAL_POINT } },
       })
 
       AssaultBoat.updateBoats(config, zoneState)
 
-      assert.is_nil(zoneState.boats["BOAT-1"])
+      assert.is_nil(zoneState.assaultBoats["BOAT-1"])
       assert.stub(setUnit).was.called(0)
     end)
 
     it("should free the parking slot of a launched boat that is no longer found", function()
       stubUnits({})
       local zoneState = ZoneStateFixture({
-        boats = { ["BOAT-1"] = { beachLaneId = "W1-B1", status = "launched", finalPoint = FINAL_POINT } },
-        laneSlots = { ["W1-B1"] = { "BOAT-1" } },
+        assaultBoats = { ["BOAT-1"] = { beachLaneId = "W1-B1", status = "launched", finalPoint = FINAL_POINT } },
+        parkingSlots = { ["W1-B1"] = { "BOAT-1" } },
       })
 
       AssaultBoat.updateBoats(buildConfig(), zoneState)
 
-      assert.are.same({ false }, zoneState.laneSlots["W1-B1"])
+      assert.are.same({ false }, zoneState.parkingSlots["W1-B1"])
     end)
 
     it("should teleport a live boat to its final point during fast-forward", function()
@@ -474,7 +474,7 @@ describe("AssaultBoat", function()
       config.debug = { enabled = true }
       local zoneState = ZoneStateFixture({
         phase = constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT,
-        boats = { ["BOAT-1"] = { beachLaneId = "W1-B1", status = "launched", finalPoint = FINAL_POINT } },
+        assaultBoats = { ["BOAT-1"] = { beachLaneId = "W1-B1", status = "launched", finalPoint = FINAL_POINT } },
       })
 
       AssaultBoat.updateBoats(config, zoneState)
@@ -491,7 +491,7 @@ describe("AssaultBoat", function()
       config.debug = { enabled = true }
       local zoneState = ZoneStateFixture({
         phase = constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT,
-        boats = { ["BOAT-1"] = { beachLaneId = "W1-B1", status = "launched", finalPoint = FINAL_POINT } },
+        assaultBoats = { ["BOAT-1"] = { beachLaneId = "W1-B1", status = "launched", finalPoint = FINAL_POINT } },
       })
 
       AssaultBoat.updateBoats(config, zoneState)
@@ -503,19 +503,19 @@ describe("AssaultBoat", function()
       stubUnits({ ["BOAT-1"] = { guid = "BOAT-1" } })
       stub(GameApi, "Tool_Range").returns(2)
       local zoneState = ZoneStateFixture({
-        boats = { ["BOAT-1"] = { beachLaneId = "W1-B1", status = "arrived", finalPoint = FINAL_POINT } },
+        assaultBoats = { ["BOAT-1"] = { beachLaneId = "W1-B1", status = "arrived", finalPoint = FINAL_POINT } },
       })
 
       AssaultBoat.updateBoats(buildConfig(), zoneState)
 
-      assert.are.equal("arrived", zoneState.boats["BOAT-1"].status)
+      assert.are.equal("arrived", zoneState.assaultBoats["BOAT-1"].status)
     end)
 
     it("should leave a boat that is still under way or pending unarrived", function()
       stubUnits({ ["BOAT-1"] = { guid = "BOAT-1" }, ["BOAT-2"] = { guid = "BOAT-2" } })
       stub(GameApi, "Tool_Range").returns(2)
       local zoneState = ZoneStateFixture({
-        boats = {
+        assaultBoats = {
           ["BOAT-1"] = { beachLaneId = "W1-B1", status = "launched", finalPoint = FINAL_POINT },
           ["BOAT-2"] = { beachLaneId = "W1-B2", status = "pending" },
         },
@@ -523,15 +523,15 @@ describe("AssaultBoat", function()
 
       AssaultBoat.updateBoats(buildConfig(), zoneState)
 
-      assert.are.equal("launched", zoneState.boats["BOAT-1"].status)
-      assert.are.equal("pending", zoneState.boats["BOAT-2"].status)
+      assert.are.equal("launched", zoneState.assaultBoats["BOAT-1"].status)
+      assert.are.equal("pending", zoneState.assaultBoats["BOAT-2"].status)
       assert.are.same({}, AssaultBoat.findLandedLaneIdSet(zoneState))
     end)
   end)
 
   describe("hasPendingBoats", function()
     it("should return true when a boat is still pending", function()
-      local zoneState = ZoneStateFixture({ boats = {
+      local zoneState = ZoneStateFixture({ assaultBoats = {
         ["BOAT-1"] = { status = "launched" },
         ["BOAT-2"] = { status = "pending" },
       } })
@@ -540,7 +540,7 @@ describe("AssaultBoat", function()
     end)
 
     it("should return false when no boat is pending", function()
-      local zoneState = ZoneStateFixture({ boats = { ["BOAT-1"] = { status = "launched" } } })
+      local zoneState = ZoneStateFixture({ assaultBoats = { ["BOAT-1"] = { status = "launched" } } })
 
       assert.is_false(AssaultBoat.hasPendingBoats(zoneState))
     end)
@@ -583,7 +583,7 @@ describe("AssaultBoat", function()
     ---@param boats table<string, SBJ__AssaultBoatState>
     ---@return SBJ__ZoneState
     local function buildEstimateZoneState(boats)
-      return ZoneStateFixture({ lanes = { origin = ORIGIN, bearing = BEARING, waterLanes = {} }, boats = boats })
+      return ZoneStateFixture({ lanes = { origin = ORIGIN, bearing = BEARING, waterLanes = {} }, assaultBoats = boats })
     end
 
     it("should launch the boats now when their carrier is already in the staging area", function()
@@ -635,7 +635,7 @@ describe("AssaultBoat", function()
       addCarrier(unitMap, boats, "LST-1", 20, false)
       stubUnits(unitMap)
 
-      local zoneState = ZoneStateFixture({ boats = boats })
+      local zoneState = ZoneStateFixture({ assaultBoats = boats })
 
       local arrivalAt = AssaultBoat.estimateShoreArrival(buildEstimateConfig(), zone, zoneState, NOW)
 
@@ -667,7 +667,7 @@ describe("AssaultBoat", function()
   describe("findLandedLaneIdSet", function()
     it("should stop looking up a landed boat that is no longer found", function()
       local getUnit = stub(GameApi, "ScenEdit_GetUnit").returns(nil)
-      local zoneState = ZoneStateFixture({ boats = { ["BOAT-1"] = { beachLaneId = "W1-B1", status = "arrived" } } })
+      local zoneState = ZoneStateFixture({ assaultBoats = { ["BOAT-1"] = { beachLaneId = "W1-B1", status = "arrived" } } })
 
       assert.are.same({}, AssaultBoat.findLandedLaneIdSet(zoneState))
       assert.are.same({}, AssaultBoat.findLandedLaneIdSet(zoneState))
@@ -678,13 +678,13 @@ describe("AssaultBoat", function()
     it("should free the parking slot of a landed boat that is no longer found", function()
       stub(GameApi, "ScenEdit_GetUnit").returns(nil)
       local zoneState = ZoneStateFixture({
-        boats = { ["BOAT-1"] = { beachLaneId = "W1-B1", status = "arrived" } },
-        laneSlots = { ["W1-B1"] = { false, "BOAT-1" } },
+        assaultBoats = { ["BOAT-1"] = { beachLaneId = "W1-B1", status = "arrived" } },
+        parkingSlots = { ["W1-B1"] = { false, "BOAT-1" } },
       })
 
       AssaultBoat.findLandedLaneIdSet(zoneState)
 
-      assert.are.same({ false, false }, zoneState.laneSlots["W1-B1"])
+      assert.are.same({ false, false }, zoneState.parkingSlots["W1-B1"])
     end)
   end)
 end)

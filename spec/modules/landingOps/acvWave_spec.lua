@@ -114,11 +114,11 @@ describe("AcvWave", function()
   ---@param key string
   ---@param count integer
   local function prelaunch(zoneState, key, count)
-    zoneState.acv.guids[key] = zoneState.acv.guids[key] or {}
+    zoneState.acvWave.guids[key] = zoneState.acvWave.guids[key] or {}
     for _ = 1, count do
-      local guid = "OLD-" .. key .. "-" .. #zoneState.acv.guids[key] + 1
+      local guid = "OLD-" .. key .. "-" .. #zoneState.acvWave.guids[key] + 1
       units[guid] = { guid = guid }
-      table.insert(zoneState.acv.guids[key], guid)
+      table.insert(zoneState.acvWave.guids[key], guid)
     end
   end
 
@@ -128,7 +128,7 @@ describe("AcvWave", function()
   ---@param count integer
   local function kill(zoneState, key, count)
     for i = 1, count do
-      units[zoneState.acv.guids[key][i]] = nil
+      units[zoneState.acvWave.guids[key][i]] = nil
     end
   end
 
@@ -239,13 +239,13 @@ describe("AcvWave", function()
     it("should free the parking slot of an ACV that is no longer found", function()
       local zoneState = ZoneStateFixture({
         phase = constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING,
-        laneSlots = { ["W1-B1"] = { "ACV-DEAD" } },
+        parkingSlots = { ["W1-B1"] = { "ACV-DEAD" } },
       })
-      zoneState.acv.guids.zbd05 = { "ACV-DEAD" }
+      zoneState.acvWave.guids.zbd05 = { "ACV-DEAD" }
 
       update({ ships = { (buildCargoShip(1, 0)) }, zoneState = zoneState })
 
-      assert.are.same({ false }, zoneState.laneSlots["W1-B1"])
+      assert.are.same({ false }, zoneState.parkingSlots["W1-B1"])
     end)
   end)
 
@@ -310,14 +310,14 @@ describe("AcvWave", function()
         launchPos = { latitude = 25.1, longitude = 121.1 },
         routeConfig = {},
       })
-      assert.are.same({ "ACV-1" }, zoneState.acv.guids.zbd05)
+      assert.are.same({ "ACV-1" }, zoneState.acvWave.guids.zbd05)
     end)
 
     it("should fall back to the zone destination when no lane has room", function()
       local zoneState = update({ ships = { (buildCargoShip(1, 0)) } })
 
       assert.are.same(DESTINATION, units["ACV-1"].course)
-      assert.are.same({ "ACV-1" }, zoneState.acv.guids.zbd05)
+      assert.are.same({ "ACV-1" }, zoneState.acvWave.guids.zbd05)
     end)
 
     it("should not release from a destroyed ship", function()
@@ -401,7 +401,7 @@ describe("AcvWave", function()
       assert.are.equal(2, #deleted)
       assert.are.equal("ZBD-05-BREACH", stubAddUnit.calls[1].vals[1].name)
       assert.stub(stubLaunch).was.called(2)
-      assert.are.same({ "ACV-1", "ACV-2" }, zoneState.acv.guids.zbd05)
+      assert.are.same({ "ACV-1", "ACV-2" }, zoneState.acvWave.guids.zbd05)
       assert.is_nil(zoneState.breacherSeats["SHIP-001"])
     end)
   end)
@@ -536,7 +536,7 @@ describe("AcvWave", function()
 
       isFirstWaveFull(zoneState, 1000)
 
-      assert.is_true(zoneState.acv.isFirstWaveFull)
+      assert.is_true(zoneState.acvWave.isFirstWaveFull)
     end)
 
     it("should latch true even after losses", function()

@@ -40,7 +40,7 @@ describe("ObstacleClearing", function()
       ["BOAT-ALIVE"] = { beachLaneId = "W1-B1", status = "arrived" },
       ["BOAT-DEAD"] = { beachLaneId = "W1-B2", status = "arrived" },
     }
-    local zoneState = ZoneStateFixture({ lanes = LaneGeometry.buildLanes(params), boats = boats })
+    local zoneState = ZoneStateFixture({ lanes = LaneGeometry.buildLanes(params), assaultBoats = boats })
     return zoneState
   end
 
@@ -78,7 +78,7 @@ describe("ObstacleClearing", function()
   end)
 
   it("should build nothing when the zone has no lanes", function()
-    local zoneState = ZoneStateFixture({ boats = {} })
+    local zoneState = ZoneStateFixture({ assaultBoats = {} })
 
     assert.is_false(ObstacleClearing.buildCells(CONFIG, zone, zoneState))
     assert.is_nil(zoneState.obstacle)

@@ -71,7 +71,7 @@ describe("LandingOps Coordinator", function()
   local function buildZoneState(overrides)
     local zoneState = ZoneStateFixture({
       phase = constants.AMPHIBIOUS_PHASES.MOVING,
-      amphibiousAssaultStartTime = nil,
+      assaultStartedAt = nil,
       lastCargoLoadAt = nil,
     })
     if overrides then
@@ -85,7 +85,7 @@ describe("LandingOps Coordinator", function()
   ---Fill the zone's first ACV wave up to the capacity set by buildZone
   ---@param zoneState table
   local function fillFirstAcvWave(zoneState)
-    zoneState.acv.guids = {
+    zoneState.acvWave.guids = {
       zbd05 = { "ZBD-1", "ZBD-2", "ZBD-3", "ZBD-4" },
       ztd05 = { "ZTD-1", "ZTD-2", "ZTD-3", "ZTD-4" },
     }
@@ -280,7 +280,7 @@ describe("LandingOps Coordinator", function()
         { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
 
       assert.are.equal(constants.AMPHIBIOUS_PHASES.WAITING_ASSAULT, landingState.amphibOps.zoneStates.Taoyuan.phase)
-      assert.are.equal(1000, landingState.amphibOps.zoneStates.Taoyuan.amphibiousAssaultStartTime)
+      assert.are.equal(1000, landingState.amphibOps.zoneStates.Taoyuan.assaultStartedAt)
       assert.stub(stubTransfer).was.called(1)
       assert.stub(stubAddReconEntry).was.called_with(landingState.recon, config.red.recon.templates.GJ11_RECON)
     end)
@@ -322,7 +322,7 @@ describe("LandingOps Coordinator", function()
 
       landingState.amphibOps.zoneStates.Taoyuan = buildZoneState({
         phase = constants.AMPHIBIOUS_PHASES.WAITING_ASSAULT,
-        amphibiousAssaultStartTime = 900,
+        assaultStartedAt = 900,
       })
       stubCountContactsInArea.returns(1)
 
@@ -341,7 +341,7 @@ describe("LandingOps Coordinator", function()
       local landingState = buildLandingState()
       landingState.amphibOps.zoneStates.Taoyuan = buildZoneState({
         phase = constants.AMPHIBIOUS_PHASES.WAITING_ASSAULT,
-        amphibiousAssaultStartTime = 900,
+        assaultStartedAt = 900,
       })
       stubCountContactsInArea.returns(1)
       stubStartMineClearing.returns(false)
@@ -512,7 +512,7 @@ describe("LandingOps Coordinator", function()
       local landingState = buildLandingState()
       local zoneState = landingState.amphibOps.zoneStates.Taoyuan
       zoneState.phase = constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING
-      zoneState.acv.waitStartedAt = 1000 - config.red.amphibOps.acvWave.hovercraftWaitSec
+      zoneState.acvWave.waitStartedAt = 1000 - config.red.amphibOps.acvWave.hovercraftWaitSec
 
       Coordinator.process(config, landingState,
         { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })

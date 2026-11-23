@@ -19,7 +19,7 @@ flowchart TD
 - `launchBoats`、`updateBoats`：從 `BOAT_ASSAULT` 起每 tick 呼叫，換階段後也繼續，晚放的舟照樣出發
 - 第一艘舟登岸，區就進 `OBSTACLE_CLEARING`。不等其他舟
 
-每艘衝鋒舟的狀態記在 `zoneState.boats[guid]`（`SBJ__AssaultBoatState`）：`pending` → `launched` → `arrived`。被擊殺的舟整筆刪掉（擊殺事件或輪詢查不到），不留狀態，見 [trackedUnits](trackedUnits.md)。
+每艘衝鋒舟的狀態記在 `zoneState.assaultBoats[guid]`（`SBJ__AssaultBoatState`）：`pending` → `launched` → `arrived`。被擊殺的舟整筆刪掉（擊殺事件或輪詢查不到），不留狀態，見 [trackedUnits](trackedUnits.md)。
 
 ---
 
@@ -63,7 +63,7 @@ flowchart TD
 
 | 函式 | 說明 |
 |---|---|
-| `pairBoats(zone, zoneState, ships)` | 配對並寫入 `zoneState.boats` |
+| `pairBoats(zone, zoneState, ships)` | 配對並寫入 `zoneState.assaultBoats` |
 | `launchBoats(amphibOps, zone, zoneState)` | 放出已配對的舟 |
 | `updateBoats(amphibOps, zoneState)` | 把到 S_lane 的舟標成 `arrived` |
 | `estimateShoreArrival(amphibOps, zone, zoneState, currentTime)` | 估最後一艘 `pending` 舟到岸的時間 |

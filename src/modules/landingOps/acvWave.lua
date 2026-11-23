@@ -32,7 +32,7 @@ local FERRY_OR_LST_DBIDS = {
   [constants.PLATFORMS.TYPE_073A]   = true,
 }
 
----@param acv SBJ__AcvState
+---@param acv SBJ__ACVWaveState
 ---@param key string ACV type key (zbd05, ztd05)
 ---@return string[] # Launched GUIDs of the type, created empty on first use
 local function getTypeGuids(acv, key)
@@ -56,12 +56,12 @@ end
 ---Calculate the remaining quota for one ACV type. The quota pauses at zero and resumes on losses or timeout
 ---@param zoneState SBJ__ZoneState
 ---@param key string ACV type key (zbd05, ztd05)
----@param config SBJ__AcvZoneWaveConfig
+---@param config SBJ__ACVZoneWaveConfig
 ---@param currentTime number
 ---@return integer
 local function calculateTypeQuota(zoneState, key, config, currentTime)
   local capacity = config.capacity[key] or 0
-  local acv = zoneState.acv
+  local acv = zoneState.acvWave
   local alive = removeMissingACVs(zoneState, getTypeGuids(acv, key))
   local pausedAt = acv.pausedAt[key]
 
@@ -81,9 +81,9 @@ local function calculateTypeQuota(zoneState, key, config, currentTime)
   return quota
 end
 
----@param waveConfig SBJ__AcvWaveConfig
+---@param waveConfig SBJ__ACVWaveConfig
 ---@param zone SBJ__OperationalZoneDescriptor
----@return SBJ__AcvZoneWaveConfig
+---@return SBJ__ACVZoneWaveConfig
 local function buildZoneWaveConfig(waveConfig, zone)
   return {
     capacity = zone.landing.acv.capacity,
@@ -94,7 +94,7 @@ local function buildZoneWaveConfig(waveConfig, zone)
 end
 
 ---@param zoneState SBJ__ZoneState
----@param config SBJ__AcvZoneWaveConfig
+---@param config SBJ__ACVZoneWaveConfig
 ---@param currentTime number
 ---@return table<string, integer> # Quota keyed by ACV type key
 local function getQuota(zoneState, config, currentTime)
@@ -109,7 +109,7 @@ end
 ---@param key string ACV type key
 ---@param guid string
 local function addACV(zoneState, key, guid)
-  table.insert(getTypeGuids(zoneState.acv, key), guid)
+  table.insert(getTypeGuids(zoneState.acvWave, key), guid)
 end
 
 ---Build the per-ACV course callback. It plans a course through the cleared lanes to a parking slot
@@ -145,7 +145,7 @@ end
 ---@param ship CMO__Unit
 ---@param totalNum number
 ---@param quota table<string, integer> Remaining quota per ACV type key
----@return SBJ__AcvAllocation[] # Allocation array
+---@return SBJ__ACVAllocation[] # Allocation array
 local function removeCargoByPriority(ship, totalNum, quota)
   local allocations = {}
   local remaining = totalNum
@@ -164,7 +164,7 @@ local function removeCargoByPriority(ship, totalNum, quota)
   return allocations
 end
 
----@param acvType SBJ__AcvType
+---@param acvType SBJ__ACVType
 ---@param location CMO__Location
 ---@param routeACV fun(unit: CMO__Unit, acvKey: string): CMO__Waypoint[]|nil, {beachLaneId: string, slot: integer}|nil
 ---@return SBJ__LogResult # Deferred log result describing the outcome
@@ -205,7 +205,7 @@ local function createSingleACV(acvType, location, routeACV)
   }
 end
 
----@param allocations SBJ__AcvAllocation[]
+---@param allocations SBJ__ACVAllocation[]
 ---@param locations CMO__Location[]
 ---@param routeACV fun(unit: CMO__Unit, acvKey: string): CMO__Location[]|nil, SBJ__RoutePlanResult|nil
 ---@return integer|nil count ACVs launched, nil when a spawn failed
@@ -398,7 +398,7 @@ end
 ---@return boolean # True once the first wave filled every type or the wait timed out
 function AcvWave.isFirstWaveFull(amphibOps, zone, zoneState, currentTime)
   local config = buildZoneWaveConfig(amphibOps.acvWave, zone)
-  local acv = zoneState.acv
+  local acv = zoneState.acvWave
   if acv.isFirstWaveFull then
     return true
   end

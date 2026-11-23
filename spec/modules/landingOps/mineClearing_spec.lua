@@ -44,7 +44,7 @@ describe("MineClearing", function()
         laneTieNm = 0.5,
         arrivalNm = 0.1,
       },
-      mineClearing = { areaMarginM = 60, sweepSpeedKt = 5, transitSpeedKt = 8 },
+      seaMine = { areaMarginM = 60, sweepSpeedKt = 5, transitSpeedKt = 8 },
       landMine = { frontStandoffM = 50, exitMarginM = 100 },
     }
   end
@@ -252,7 +252,7 @@ describe("MineClearing", function()
       stub(GameApi, "ScenEdit_SetUnit")
       local config = buildConfig()
       config.debug = { enabled = true }
-      config.mineClearing.cellSizeM = 50
+      config.seaMine.cellSizeM = 50
       local zone = buildZone()
       zone.landing.minefield = { area = { "RP-M1", "RP-M2", "RP-M3" }, number = 2, delay = 0 }
 

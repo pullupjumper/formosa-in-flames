@@ -206,7 +206,7 @@ end
 
 ---Create ships by type
 ---@param position CMO__Location
----@param shipType SBJ__AmphibiousShipType
+---@param shipType SBJ__AmphibShipType
 ---@param formationCtx SBJ__ShipFormationContext
 local function createShipsByType(position, shipType, formationCtx)
   local group, fleet = formationCtx.group, formationCtx.fleet

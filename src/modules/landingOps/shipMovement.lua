@@ -263,7 +263,7 @@ end
 
 ---@param startingPoint string[]|nil Type 075 reference point names
 ---@param heading number Bearing the ship rows are stacked along
----@param formation SBJ__AmphibiousFormationConfig
+---@param formation SBJ__AmphibFormationConfig
 ---@return table<string, CMO__Location>|nil startingPointMap Mapping of key to starting location
 ---@return table<string, any>|nil errorFields Log fields describing the failure
 local function calculateStartingPoints(startingPoint, heading, formation)
@@ -346,7 +346,7 @@ end
 
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@param zone SBJ__OperationalZoneDescriptor
----@param entry SBJ__LstStation
+---@param entry SBJ__LSTStation
 ---@param params SBJ__MoveLSTToLaunchStationParams
 ---@return SBJ__LogResult # Deferred log result describing the outcome
 local function moveLSTToLaunchStation(amphibOps, zone, entry, params)
@@ -399,7 +399,7 @@ end
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param frame SBJ__LaneFrame
 ---@param units CMO__SideUnit[]
----@return SBJ__LstStation[]
+---@return SBJ__LSTStation[]
 local function findDeployLineLSTs(zone, frame, units)
   local entries = {}
 
@@ -490,7 +490,7 @@ end
 -- ============================================================================
 
 ---@param zones SBJ__OperationalZoneDescriptor[]
----@param formation SBJ__AmphibiousFormationConfig
+---@param formation SBJ__AmphibFormationConfig
 ---@param calculationResult table<string, SBJ__OperationZoneCalculationState>
 ---@return boolean # True if all destination positions were built
 function ShipMovement.buildHoldingPositions(zones, formation, calculationResult)

@@ -35,12 +35,12 @@ local function removeACV(acvGuidMap, guid)
 end
 
 ---Free every parking slot that a GUID holds. Write false, not nil, to keep each slot table a dense array
----@param laneSlots SBJ__LaneSlotsState
+---@param parkingSlots SBJ__LaneSlotsState
 ---@param guid string
 ---@return boolean # True if the GUID held a slot
-local function removeSlotHolder(laneSlots, guid)
+local function removeSlotHolder(parkingSlots, guid)
   local isRemoved = false
-  for _, slotMap in pairs(laneSlots) do
+  for _, slotMap in pairs(parkingSlots) do
     for slot, holder in ipairs(slotMap) do
       if holder == guid then
         slotMap[slot] = false
@@ -59,7 +59,7 @@ end
 function TrackedUnits.remove(zoneState, guid)
   local heliWave = zoneState.heliWave or {}
   local isMapRemoved = removeFromMaps({
-    zoneState.boats,
+    zoneState.assaultBoats,
     zoneState.hovercraft,
     zoneState.minesweepers,
     zoneState.breachers,
@@ -70,8 +70,8 @@ function TrackedUnits.remove(zoneState, guid)
     heliWave.attackHelis or {},
     heliWave.airlift and heliWave.airlift.currentWave or {},
   }, guid)
-  local isACVRemoved = removeACV(zoneState.acv.guids, guid)
-  local isSlotRemoved = removeSlotHolder(zoneState.laneSlots, guid)
+  local isACVRemoved = removeACV(zoneState.acvWave.guids, guid)
+  local isSlotRemoved = removeSlotHolder(zoneState.parkingSlots, guid)
   local isRallySlotRemoved = removeSlotHolder(zoneState.rallySlots, guid)
   return isMapRemoved or isACVRemoved or isSlotRemoved or isRallySlotRemoved
 end

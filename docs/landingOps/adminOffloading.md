@@ -10,7 +10,7 @@
 
 行政下卸是登陸作戰的最後階段。駁船（Barge）與 RORO 沿已掃過的水際通道開進灘際通道，停在離岸固定距離，浮橋跨過障礙帶與地雷區，RORO 的車輛因此直接生成在地雷區之後（駁船通道的 `exitPoint`），再開向內陸的行政集結列。
 
-模組只有一個對外入口：[coordinator](coordinator.md) 在 `WAITING_ADMIN_OFFLOADING` 階段每個 tick 呼叫 `AdminOffloading.update`（先過泛水出發線清空的閘門）。所有進度存在 `zoneState.adminOffloading`（`SBJ__AdminOffloadState`），每個 tick 都可重跑，存檔讀檔後接著做。沒有 CMO 事件參與。
+模組只有一個對外入口：[coordinator](coordinator.md) 在 `WAITING_ADMIN_OFFLOADING` 階段每個 tick 呼叫 `AdminOffloading.update`（先過泛水出發線清空的閘門）。所有進度存在 `zoneState.adminOffloading`（`SBJ__AdminOffloadingState`），每個 tick 都可重跑，存檔讀檔後接著做。沒有 CMO 事件參與。
 
 位置全部用 [laneGeometry](laneGeometry.md) 的 lane 座標：原點 `landing.laneCenter`、方位 `zone.heading`，`alongM` 負值是外海。
 
@@ -20,7 +20,7 @@
 
 ```mermaid
 flowchart TD
-    S["SBJ__AdminOffloadState<br/>halted, groups"] --> G["SBJ__OffloadGroup<br/>waterLaneId, bargeLaneId, bargeGuid,<br/>bargeParked, bridgeGuid,<br/>activeBerth, rallyCounts"]
+    S["SBJ__AdminOffloadingState<br/>halted, groups"] --> G["SBJ__OffloadGroup<br/>waterLaneId, bargeLaneId, bargeGuid,<br/>bargeParked, bridgeGuid,<br/>activeBerth, rallyCounts"]
     G --> B1["SBJ__RoroBerth（左）<br/>beachLaneId, queue, parkedAt"]
     G --> B2["SBJ__RoroBerth（右）"]
 ```

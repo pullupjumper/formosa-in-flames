@@ -14,7 +14,7 @@ local InlandAdvance = {}
 ---@return table<string, true>
 local function buildACVSet(zoneState)
   local set = {}
-  for _, guids in pairs(zoneState.acv.guids) do
+  for _, guids in pairs(zoneState.acvWave.guids) do
     for _, guid in ipairs(guids) do
       set[guid] = true
     end
@@ -53,7 +53,7 @@ end
 ---@return integer # Vehicles sent across
 local function advanceLane(amphibOps, zoneState, beachLane, acvSet)
   local routeConfig = amphibOps.route
-  local slotMap = zoneState.laneSlots[beachLane.id] or {}
+  local slotMap = zoneState.parkingSlots[beachLane.id] or {}
   local rallyMap = zoneState.rallySlots[beachLane.id] or {}
   zoneState.rallySlots[beachLane.id] = rallyMap
   local moved = 0

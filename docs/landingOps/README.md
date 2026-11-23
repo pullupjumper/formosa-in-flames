@@ -95,7 +95,7 @@ flowchart TB
 | `SBJ__LandingOpsState` | persistent state 切片：`amphibOps`、recon、ground |
 | `SBJ__AmphibOpsState` | `zoneStates`、`calculationResult`、`fireSupportOnHold` |
 | `SBJ__ZoneState` | 單一作戰區的階段與通道、衝鋒舟、ACV、氣墊船狀態；預設形狀在 `saveData.lua` 的 `newZoneState` |
-| `SBJ__AcvState` | `zoneState.acv`：已放出的 ACV 與分波額度 |
+| `SBJ__ACVWaveState` | `zoneState.acvWave`：已放出的 ACV 與分波額度 |
 | `SBJ__LanePlanState` | 水際／灘際通道 |
 | `SBJ__LandingTickContext`、`SBJ__PhaseStep` | coordinator 每 tick 的上下文與階段函式簽名 |
 | `SBJ__OperationalZoneDescriptor`、`SBJ__AmphibOpsConfig` | 作戰區與整體 config 描述 |

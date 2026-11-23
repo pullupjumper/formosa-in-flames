@@ -184,7 +184,7 @@ end
 -- Public API
 -- ============================================================================
 
----Pair assault boats with beach lanes once, by lateral order. Store the pairing in zoneState.boats
+---Pair assault boats with beach lanes once, by lateral order. Store the pairing in zoneState.assaultBoats
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
 ---@param ships CMO__SideUnit[]
@@ -207,9 +207,9 @@ function AssaultBoat.pairBoats(zone, zoneState, ships)
   local picks = selectBoats(findCarriers(zone, frame, ships), laneCount)
   local beachLanes = selectBeachLanes(lanes, frame, picks)
 
-  zoneState.boats = {}
+  zoneState.assaultBoats = {}
   for i, pick in ipairs(picks) do
-    zoneState.boats[pick.boatGuid] = { shipGuid = pick.shipGuid, beachLaneId = beachLanes[i].id, status = STATUS.PENDING }
+    zoneState.assaultBoats[pick.boatGuid] = { shipGuid = pick.shipGuid, beachLaneId = beachLanes[i].id, status = STATUS.PENDING }
     report.add("OK", { boat = pick.boatGuid, beachLane = beachLanes[i].id })
   end
   if #picks < laneCount then
@@ -227,7 +227,7 @@ end
 function AssaultBoat.launchBoats(amphibOps, zone, zoneState)
   local report = LogFormat.report(constants.TAGS.AMPHIBIOUS_ASSAULT, "zone=" .. zone.name, "Launch assault boats")
 
-  for boatGuid, entry in pairs(zoneState.boats) do
+  for boatGuid, entry in pairs(zoneState.assaultBoats) do
     if entry.status == STATUS.PENDING then
       local ship = GameApi.ScenEdit_GetUnit(entry.shipGuid)
       local boat = TrackedUnits.findUnit(zoneState, boatGuid)
@@ -271,7 +271,7 @@ function AssaultBoat.estimateShoreArrival(amphibOps, zone, zoneState, currentTim
   local frame = LaneGeometry.buildFrame(lanes)
   local arrivalAt = currentTime
 
-  for _, entry in pairs(zoneState.boats) do
+  for _, entry in pairs(zoneState.assaultBoats) do
     if entry.status == STATUS.PENDING then
       local carrier = GameApi.ScenEdit_GetUnit(entry.shipGuid)
       if carrier then
@@ -289,7 +289,7 @@ end
 function AssaultBoat.updateBoats(amphibOps, zoneState)
   local arrivalNm = amphibOps.assaultBoat.arrivalNm
 
-  for guid, entry in pairs(zoneState.boats) do
+  for guid, entry in pairs(zoneState.assaultBoats) do
     if entry.status == STATUS.PENDING or entry.status == STATUS.LAUNCHED then
       local boat = TrackedUnits.findUnit(zoneState, guid)
 
@@ -308,7 +308,7 @@ end
 ---@param zoneState SBJ__ZoneState
 ---@return boolean # True if a paired boat has not launched yet
 function AssaultBoat.hasPendingBoats(zoneState)
-  for _, entry in pairs(zoneState.boats) do
+  for _, entry in pairs(zoneState.assaultBoats) do
     if entry.status == STATUS.PENDING then
       return true
     end
@@ -322,7 +322,7 @@ end
 ---@return table<string, true>
 function AssaultBoat.findLandedLaneIdSet(zoneState)
   local laneIdSet = {}
-  for boatGuid, entry in pairs(zoneState.boats) do
+  for boatGuid, entry in pairs(zoneState.assaultBoats) do
     if entry.status == STATUS.ARRIVED and TrackedUnits.findUnit(zoneState, boatGuid) then
       laneIdSet[entry.beachLaneId] = true
     end
