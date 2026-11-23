@@ -49,7 +49,7 @@ describe("RoutePlanner", function()
   local function clearAll(lanes)
     for _, waterLane in ipairs(lanes.waterLanes) do
       for _, beachLane in ipairs(waterLane.beachLanes) do
-        beachLane.stage = constants.BEACH_LANE_STAGES.OBSTACLE_CLEARED
+        beachLane.phase = constants.BEACH_LANE_PHASES.OBSTACLE_CLEARED
       end
     end
   end
@@ -229,7 +229,7 @@ describe("RoutePlanner", function()
 
     it("should only route into cleared beach lanes", function()
       local lanes = buildLanes(4)
-      lanes.waterLanes[3].beachLanes[2].stage = constants.BEACH_LANE_STAGES.OBSTACLE_CLEARED
+      lanes.waterLanes[3].beachLanes[2].phase = constants.BEACH_LANE_PHASES.OBSTACLE_CLEARED
       local params = buildParams(lanes)
 
       local plan = RoutePlanner.buildRoute(params)

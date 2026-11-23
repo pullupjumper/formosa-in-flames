@@ -3173,6 +3173,7 @@ constants.SIDE_LABELS = {
   [constants.SIDES.ALLY] = "Ally"
 }
 
+---@enum SBJ__AmphibiousPhaseType
 constants.AMPHIBIOUS_PHASES = {
   MOVING                   = "MOVING",
   WAITING_ARRIVAL          = "WAITING_ARRIVAL",
@@ -3208,6 +3209,7 @@ constants.AMPHIBIOUS_LANDING_PHASES = {
 }
 
 ---Obstacle cell states on the beach (cells exist only in saveData, not on the CMO map)
+---@enum SBJ__ObstacleCellStateType
 constants.OBSTACLE_CELL_STATES = {
   INTACT  = "intact",
   CLEARED = "cleared",
@@ -3215,7 +3217,8 @@ constants.OBSTACLE_CELL_STATES = {
 
 ---Progress of one beach lane through the obstacles and the land minefield. A lane only moves forward;
 ---SEALED is final and means every breacher of a lane that was not yet open is gone
-constants.BEACH_LANE_STAGES = {
+---@enum SBJ__BeachLanePhaseType
+constants.BEACH_LANE_PHASES = {
   BLOCKED          = "blocked",
   OBSTACLE_CLEARED = "obstacleCleared",
   OPEN             = "open",

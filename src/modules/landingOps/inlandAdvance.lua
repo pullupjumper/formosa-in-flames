@@ -97,7 +97,7 @@ function InlandAdvance.update(amphibOps, zone, zoneState)
 
   for _, waterLane in ipairs(zoneState.lanes.waterLanes) do
     for _, beachLane in ipairs(waterLane.beachLanes) do
-      if beachLane.stage == constants.BEACH_LANE_STAGES.OPEN then
+      if beachLane.phase == constants.BEACH_LANE_PHASES.OPEN then
         local moved = advanceLane(amphibOps, zoneState, beachLane, acvSet)
         if moved > 0 then
           hasMoved = true

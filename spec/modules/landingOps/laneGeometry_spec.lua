@@ -264,7 +264,7 @@ describe("LaneGeometry", function()
       assert.is_near(700, (project(beachLane.exitPoint)), 0.01)
       assert.is_near(1700, (project(beachLane.rallyPoint)), 0.01)
       assert.are.equal("W1-B1", beachLane.id)
-      assert.are.equal(constants.BEACH_LANE_STAGES.BLOCKED, beachLane.stage)
+      assert.are.equal(constants.BEACH_LANE_PHASES.BLOCKED, beachLane.phase)
     end)
 
     it("should build the sweep course as water lane then A-S-S-A-A-S-S-A serpentine", function()

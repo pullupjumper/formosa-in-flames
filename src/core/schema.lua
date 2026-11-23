@@ -722,7 +722,7 @@ function ScenEdit_DeleteMine(params) end
 
 ---Per-zone state for amphibious operation phase tracking
 ---@class SBJ__ZoneState: table
----@field phase string Current phase (constants.AMPHIBIOUS_PHASES value)
+---@field phase SBJ__AmphibiousPhaseType
 ---@field holdingStations table<string, CMO__Location> Fleet holding positions indexed by ship GUID, set when the fleet is sent from the staging area
 ---@field firstHoldingArrivalAt? number Time the first ship reached its holding position
 ---@field launchStations table<string, CMO__Location> LST launch stations indexed by ship GUID, set when the LSTs leave the deploy line
@@ -777,7 +777,7 @@ function ScenEdit_DeleteMine(params) end
 ---@field endPoint CMO__Location E_lane, parking slot 1 just short of the land minefield
 ---@field exitPoint CMO__Location Just past the land minefield
 ---@field rallyPoint CMO__Location Deepest rally slot past the land minefield
----@field stage string constants.BEACH_LANE_STAGES value
+---@field phase SBJ__BeachLanePhaseType
 ---@field breacherSlots? integer Front parking slots held for the lane's breachers, set when seats are marked
 ---@field obstacleStartedAt? number Time the lane's landed boat or a breacher began breaching its obstacles
 ---@field mineClearStartedAt? number Time a breacher began clearing the lane's land mines
@@ -811,7 +811,7 @@ function ScenEdit_DeleteMine(params) end
 ---One obstacle cell
 ---@class SBJ__ObstacleCellEntry: table
 ---@field corners CMO__Location[] 4 corners
----@field state string constants.OBSTACLE_CELL_STATES value
+---@field state SBJ__ObstacleCellStateType
 ---@field beachLaneId? string Beach lane that cleared this cell
 
 ---@class SBJ__ObstacleState: table
@@ -825,7 +825,7 @@ function ScenEdit_DeleteMine(params) end
 ---@class SBJ__BreacherState: table
 ---@field beachLaneId string
 ---@field slot integer Front parking slot the breacher holds
----@field status string "toShore" (breaching the obstacles at S_lane) or "toFront" (at the minefield front)
+---@field phase SBJ__BreacherPhaseType toShore: breaching the obstacles at S_lane; toFront: at the minefield front
 
 ---Slot holders per beach lane id, shared by ACVs and hovercraft so no two units take the same slot
 ---@alias SBJ__LaneSlotsState table<string, table<integer, string|false>>
@@ -874,7 +874,7 @@ function ScenEdit_DeleteMine(params) end
 ---@class SBJ__AssaultBoatState: table
 ---@field shipGuid string Carrying LST
 ---@field beachLaneId string Paired beach lane
----@field status string "pending" | "launched" | "arrived"
+---@field phase SBJ__AssaultBoatPhaseType
 ---@field finalPoint? CMO__Location S_lane, set at launch
 
 ---@class SBJ__HovercraftState: table
@@ -1146,7 +1146,7 @@ function ScenEdit_DeleteMine(params) end
 ---Live-test shortcuts for the amphibious flow
 ---@class SBJ__AmphibDebugConfig: table
 ---@field enabled boolean Master switch; false disables every shortcut
----@field startStage? string Phase to start testing at (constants.AMPHIBIOUS_PHASES); earlier phases are fast-forwarded. nil fast-forwards all phases
+---@field startPhase? SBJ__AmphibiousPhaseType Phase to start testing at; earlier phases are fast-forwarded. nil fast-forwards all phases
 ---@field teleportLanding boolean Hovercraft and ACVs teleport to their parking slot instead of sailing
 
 ---Ship definition created for each fleet group

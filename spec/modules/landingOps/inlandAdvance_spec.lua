@@ -41,7 +41,7 @@ describe("InlandAdvance", function()
       inlandDepthM = 400, exitDepthM = 700, rallyDepthM = 1700,
       areaMarginM = 60, routeConfig = buildRouteConfig(),
     })
-    lanes.waterLanes[1].beachLanes[1].stage = stage
+    lanes.waterLanes[1].beachLanes[1].phase = stage
     for _, guid in ipairs({ "BR-1", "BR-2", "ACV-3", "HC-4" }) do
       units[guid] = { guid = guid }
       ranges[guid] = 0
@@ -64,7 +64,7 @@ describe("InlandAdvance", function()
 
   it("should move the parked column across the minefield in order, front vehicle deepest, and leave the hovercraft",
     function()
-      local zoneState = buildZoneState(constants.BEACH_LANE_STAGES.OPEN)
+      local zoneState = buildZoneState(constants.BEACH_LANE_PHASES.OPEN)
       local lane = zoneState.lanes.waterLanes[1].beachLanes[1]
 
       InlandAdvance.update(amphibOps, zone, zoneState)
@@ -77,7 +77,7 @@ describe("InlandAdvance", function()
     end)
 
   it("should park the column inside the cleared minefield once the row past it is full", function()
-    local zoneState = buildZoneState(constants.BEACH_LANE_STAGES.OPEN)
+    local zoneState = buildZoneState(constants.BEACH_LANE_PHASES.OPEN)
     local lane = zoneState.lanes.waterLanes[1].beachLanes[1]
     local rowPastMinefield = (1700 - 700) / buildRouteConfig().queueSpacingM + 1
     local rallyMap = {}
@@ -97,7 +97,7 @@ describe("InlandAdvance", function()
   end)
 
   it("should keep one spacing clear of E_lane when the whole lane is full", function()
-    local zoneState = buildZoneState(constants.BEACH_LANE_STAGES.OPEN)
+    local zoneState = buildZoneState(constants.BEACH_LANE_PHASES.OPEN)
     local lane = zoneState.lanes.waterLanes[1].beachLanes[1]
     local routeConfig = buildRouteConfig()
     local count = RoutePlanner.countRallySlots(lane, routeConfig)
@@ -110,7 +110,7 @@ describe("InlandAdvance", function()
   end)
 
   it("should leave an ACV still driving to its slot until it gets there", function()
-    local zoneState = buildZoneState(constants.BEACH_LANE_STAGES.OPEN)
+    local zoneState = buildZoneState(constants.BEACH_LANE_PHASES.OPEN)
     ranges["ACV-3"] = 2
 
     InlandAdvance.update(amphibOps, zone, zoneState)
@@ -122,7 +122,7 @@ describe("InlandAdvance", function()
   end)
 
   it("should keep the column in front of the minefield while the lane is not open", function()
-    for _, stage in ipairs({ constants.BEACH_LANE_STAGES.OBSTACLE_CLEARED, constants.BEACH_LANE_STAGES.SEALED }) do
+    for _, stage in ipairs({ constants.BEACH_LANE_PHASES.OBSTACLE_CLEARED, constants.BEACH_LANE_PHASES.SEALED }) do
       local zoneState = buildZoneState(stage)
 
       InlandAdvance.update(amphibOps, zone, zoneState)

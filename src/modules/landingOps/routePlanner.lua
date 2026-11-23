@@ -289,8 +289,8 @@ end
 ---@return boolean # True if units may drive into the lane: its obstacles are cleared, it is not sealed,
 ---and none of its breachers is still aboard a ship, so the breachers lead the column
 local function isEnterable(beachLane, lanesAwaitingBreachers)
-  return (beachLane.stage == constants.BEACH_LANE_STAGES.OBSTACLE_CLEARED
-        or beachLane.stage == constants.BEACH_LANE_STAGES.OPEN)
+  return (beachLane.phase == constants.BEACH_LANE_PHASES.OBSTACLE_CLEARED
+        or beachLane.phase == constants.BEACH_LANE_PHASES.OPEN)
       and not (lanesAwaitingBreachers and lanesAwaitingBreachers[beachLane.id])
 end
 
@@ -492,7 +492,7 @@ function RoutePlanner.reserveBreacherCourse(zoneState, seat, request)
     return nil
   end
 
-  if beachLane.stage ~= constants.BEACH_LANE_STAGES.BLOCKED then
+  if beachLane.phase ~= constants.BEACH_LANE_PHASES.BLOCKED then
     table.insert(course, (RoutePlanner.buildSlotPoint(beachLane, seat.slot, request.routeConfig)))
   end
   local slotMap = zoneState.parkingSlots[seat.beachLaneId] or {}

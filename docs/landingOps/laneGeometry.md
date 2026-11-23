@@ -41,7 +41,7 @@ laneGeometry 不呼叫任何遊戲 API，輸入輸出都是座標與 table，所
 - `sweepCourse`：展開線點 → L_i → A_i，再接**弓字型**（`buildSerpentine`：A→S、S→S、S→A、A→A…），082 照這條路線掃雷
 - `missionArea`：包住整條水際通道的四角矩形，寬度為最外側灘際通道偏移加 `areaMarginM`，供使用者建立掃雷任務
 
-灘際通道有 `stage`（`constants.BEACH_LANE_STAGES`），初始為 `blocked`。流程見 [breacher](breacher.md)。
+灘際通道有 `phase`（`constants.BEACH_LANE_PHASES`），初始為 `blocked`。流程見 [breacher](breacher.md)。
 
 ### 水際通道的橫向位置怎麼定？
 

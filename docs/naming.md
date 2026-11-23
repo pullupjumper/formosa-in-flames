@@ -148,9 +148,11 @@ camelCase，動詞開頭。動詞先從下表挑，挑不到才用領域動詞�
 | `Opts` | 選填輸入 table | `SBJ__SetUnitPropertiesOpts` |
 | `Result` | 函式回傳結果 | `SBJ__LogResult`、`SBJ__AirbaseAttritionResult` |
 | `Entry` | 清單或結果裡的一筆 | `SBJ__RunwayEntry`、`SBJ__AmmoSubtotalEntry` |
-| `Type` | 字串列舉的 `---@alias` | `SBJ__OperationType` |
+| `Type` | 字串列舉：值寫在 table 上的 `---@enum`，沒有 table 的用 `---@alias` | `SBJ__OperationType`、`SBJ__BeachLanePhaseType` |
 | `Key` | 當 table 索引用的字串列舉 | `SBJ__SideKey`、`SBJ__RoleKey` |
 
+- 有值 table 的字串列舉（`constants.*` 或模組內的 local table）一律在 table 上加 `---@enum SBJ__XxxType`，欄位型別寫這個 enum，不寫 `string`。
+- 只會往前走、超過兩步的流程，欄位一律叫 `phase`，列舉叫 `SBJ__XxxPhaseType`。只有兩種值的用 boolean（`isDone`）或 `state`。
 - 領域名詞不加後綴：`SBJ__Unit`、`SBJ__Task`、`SBJ__Wave`、`SBJ__Package`、`SBJ__Operation`、`SBJ__Waypoint`、`SBJ__Rule`、`SBJ__Mapping`、`SBJ__Timing`、`SBJ__Manifest`、`SBJ__Path`。
 - 型別名一律單數，不用複數：用 `Layout`、`Set` 這類單數集合名詞，不寫 `Areas`、`Paths`。
 - `SBJ__LogReport` 有 `add`、`emit` 方法，是物件不是 Result，保留。

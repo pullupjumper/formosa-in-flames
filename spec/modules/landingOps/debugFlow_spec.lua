@@ -19,7 +19,7 @@ describe("DebugFlow", function()
     it("should fast-forward the phases before the start stage", function()
       local amphibOps = buildAmphibOps({
         enabled = true,
-        startStage = constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT,
+        startPhase = constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT,
       })
 
       assert.is_true(DebugFlow.isFastForward(amphibOps, constants.AMPHIBIOUS_PHASES.MINE_CLEARING))
@@ -34,7 +34,7 @@ describe("DebugFlow", function()
     it("should not fast-forward the start stage itself", function()
       local amphibOps = buildAmphibOps({
         enabled = true,
-        startStage = constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT,
+        startPhase = constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT,
       })
 
       assert.is_false(DebugFlow.isFastForward(amphibOps, constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT))
@@ -43,7 +43,7 @@ describe("DebugFlow", function()
     it("should not fast-forward the phases after the start stage", function()
       local amphibOps = buildAmphibOps({
         enabled = true,
-        startStage = constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT,
+        startPhase = constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT,
       })
 
       assert.is_false(DebugFlow.isFastForward(amphibOps, constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING))

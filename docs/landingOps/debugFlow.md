@@ -13,7 +13,7 @@
 | 欄位 | 作用 |
 |---|---|
 | `enabled` | 總開關。**正式跑必須是 `false`** |
-| `startStage` | 順序**早於**此階段的階段會被快轉；`nil` 表示全部快轉 |
+| `startPhase` | 順序**早於**此階段的階段會被快轉；`nil` 表示全部快轉 |
 | `teleportLanding` | 氣墊船與 ACV 直接瞬移到停車位，不實際航行 |
 
 `isFastForward(amphibOps, phase)` 以 `constants.AMPHIBIOUS_PHASE_ORDER` 比較階段順序。被快轉的階段**仍然會執行**，只是耗時動作改成瞬間完成，所以後面的階段拿得到需要的 state（通道、配對、障礙方塊）。

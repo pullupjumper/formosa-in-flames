@@ -13,7 +13,7 @@ local ZoneStateFixture = require("spec.support.zoneStateFixture")
 describe("Breacher", function()
   autoRevert(before_each, after_each)
 
-  local STAGES = constants.BEACH_LANE_STAGES
+  local LANE_PHASES = constants.BEACH_LANE_PHASES
   local ORIGIN = { latitude = 25.0, longitude = 121.0 }
   local BEARING = 150
   local frame = { origin = ORIGIN, bearing = BEARING }
@@ -119,7 +119,7 @@ describe("Breacher", function()
       }, zoneState.breacherSeats["LST-L"])
       assert.are.equal(4, #zoneState.breacherSeats["LST-R"])
       assert.are.equal(2, beachLane(zoneState, 4).breacherSlots)
-      assert.are.equal(STAGES.BLOCKED, beachLane(zoneState, 4).stage)
+      assert.are.equal(LANE_PHASES.BLOCKED, beachLane(zoneState, 4).phase)
     end)
 
     it("should seal lanes left without a seat when the ships carry too few ZBD-05s, and warn", function()
@@ -129,9 +129,9 @@ describe("Breacher", function()
 
       assert.are.equal(2, beachLane(zoneState, 1).breacherSlots)
       assert.are.equal(1, beachLane(zoneState, 2).breacherSlots)
-      assert.are.equal(STAGES.BLOCKED, beachLane(zoneState, 2).stage)
-      assert.are.equal(STAGES.SEALED, beachLane(zoneState, 3).stage)
-      assert.are.equal(STAGES.SEALED, beachLane(zoneState, 4).stage)
+      assert.are.equal(LANE_PHASES.BLOCKED, beachLane(zoneState, 2).phase)
+      assert.are.equal(LANE_PHASES.SEALED, beachLane(zoneState, 3).phase)
+      assert.are.equal(LANE_PHASES.SEALED, beachLane(zoneState, 4).phase)
       assert.is_true(hasLog("breachers_short"))
       assert.is_true(hasLog("beachLane=W1-B3 event=sealed"))
     end)
@@ -149,20 +149,20 @@ describe("Breacher", function()
       local course = Breacher.launch(buildConfig(), zoneState, unit, { beachLaneId = "W1-B1", slot = 1 })
 
       assert.are.same(beachLane(zoneState, 1).shorePoint, course[#course])
-      assert.are.equal("toShore", zoneState.breachers["BR-1"].status)
+      assert.are.equal("toShore", zoneState.breachers["BR-1"].phase)
       assert.are.equal("BR-1", zoneState.parkingSlots["W1-B1"][1])
     end)
 
     it("should drive a breacher to its front slot when the lane's obstacles are cleared", function()
       local zoneState = buildZoneState()
-      beachLane(zoneState, 1).stage = STAGES.OBSTACLE_CLEARED
+      beachLane(zoneState, 1).phase = LANE_PHASES.OBSTACLE_CLEARED
       local unit = addVehicle("BR-2")
 
       local course = Breacher.launch(buildConfig(), zoneState, unit, { beachLaneId = "W1-B1", slot = 2 })
 
       local slotPoint = RoutePlanner.buildSlotPoint(beachLane(zoneState, 1), 2, buildRouteConfig())
       assert.are.same(slotPoint, course[#course])
-      assert.are.equal("toFront", zoneState.breachers["BR-2"].status)
+      assert.are.equal("toFront", zoneState.breachers["BR-2"].phase)
       assert.are.same({ false, "BR-2" }, zoneState.parkingSlots["W1-B1"])
     end)
   end)
@@ -170,7 +170,7 @@ describe("Breacher", function()
   describe("parking slots", function()
     it("should keep the breachers' front slots out of reach of other ACVs", function()
       local zoneState = buildZoneState()
-      for i = 1, 4 do beachLane(zoneState, i).stage = STAGES.OBSTACLE_CLEARED end
+      for i = 1, 4 do beachLane(zoneState, i).phase = LANE_PHASES.OBSTACLE_CLEARED end
       beachLane(zoneState, 1).breacherSlots = 2
 
       local plan = RoutePlanner.reserveCourse(zoneState, {
@@ -183,8 +183,8 @@ describe("Breacher", function()
 
     it("should not route new ACVs into a sealed lane", function()
       local zoneState = buildZoneState()
-      beachLane(zoneState, 1).stage = STAGES.SEALED
-      beachLane(zoneState, 2).stage = STAGES.OBSTACLE_CLEARED
+      beachLane(zoneState, 1).phase = LANE_PHASES.SEALED
+      beachLane(zoneState, 2).phase = LANE_PHASES.OBSTACLE_CLEARED
 
       local plan = RoutePlanner.reserveCourse(zoneState, {
         guid = "ACV-1", launchPos = ORIGIN, routeConfig = buildRouteConfig(),
@@ -200,12 +200,12 @@ describe("Breacher", function()
     ---@return SBJ__ZoneState
     local function buildLaneWithBreachers(stage, status)
       local zoneState = buildZoneState()
-      for i = 1, 4 do beachLane(zoneState, i).stage = STAGES.SEALED end
-      beachLane(zoneState, 1).stage = stage
+      for i = 1, 4 do beachLane(zoneState, i).phase = LANE_PHASES.SEALED end
+      beachLane(zoneState, 1).phase = stage
       zoneState.breacherSeats = {}
       zoneState.breachers = {
-        ["BR-1"] = { beachLaneId = "W1-B1", slot = 1, status = status },
-        ["BR-2"] = { beachLaneId = "W1-B1", slot = 2, status = status },
+        ["BR-1"] = { beachLaneId = "W1-B1", slot = 1, phase = status },
+        ["BR-2"] = { beachLaneId = "W1-B1", slot = 2, phase = status },
       }
       addVehicle("BR-1")
       addVehicle("BR-2")
@@ -215,18 +215,18 @@ describe("Breacher", function()
     it("should breach a blocked lane after a breacher waits clearSec at S_lane, then send the breachers to the front",
       function()
         local config = buildConfig()
-        local zoneState = buildLaneWithBreachers(STAGES.BLOCKED, "toShore")
+        local zoneState = buildLaneWithBreachers(LANE_PHASES.BLOCKED, "toShore")
         ranges["BR-1"] = 0
 
         Breacher.update(config, zone, zoneState, 1000)
         Breacher.update(config, zone, zoneState, 1599)
-        assert.are.equal(STAGES.BLOCKED, beachLane(zoneState, 1).stage)
+        assert.are.equal(LANE_PHASES.BLOCKED, beachLane(zoneState, 1).phase)
 
         Breacher.update(config, zone, zoneState, 1600)
 
         local lane = beachLane(zoneState, 1)
-        assert.are.equal(STAGES.OBSTACLE_CLEARED, lane.stage)
-        assert.are.equal("toFront", zoneState.breachers["BR-2"].status)
+        assert.are.equal(LANE_PHASES.OBSTACLE_CLEARED, lane.phase)
+        assert.are.equal("toFront", zoneState.breachers["BR-2"].phase)
         assert.are.same({ lane.shorePoint, lane.endPoint }, units["BR-1"].course)
       end)
 
@@ -234,13 +234,13 @@ describe("Breacher", function()
     ---@return SBJ__ZoneState
     local function buildLanesWithBoats()
       local zoneState = buildZoneState()
-      for i = 3, 4 do beachLane(zoneState, i).stage = STAGES.SEALED end
+      for i = 3, 4 do beachLane(zoneState, i).phase = LANE_PHASES.SEALED end
       addShip("LST-1", 0, 4)
       zoneState.breacherSeats = { ["LST-1"] = { { beachLaneId = "W1-B1", slot = 1 }, { beachLaneId = "W1-B2", slot = 1 } } }
       zoneState.breachers = {}
       zoneState.assaultBoats = {
-        ["BOAT-1"] = { beachLaneId = "W1-B1", status = "arrived" },
-        ["BOAT-2"] = { beachLaneId = "W1-B2", status = "launched" },
+        ["BOAT-1"] = { beachLaneId = "W1-B1", phase = "arrived" },
+        ["BOAT-2"] = { beachLaneId = "W1-B2", phase = "launched" },
       }
       addVehicle("BOAT-1")
       addVehicle("BOAT-2")
@@ -253,12 +253,12 @@ describe("Breacher", function()
 
       Breacher.update(config, zone, zoneState, 1000)
       Breacher.update(config, zone, zoneState, 1599)
-      assert.are.equal(STAGES.BLOCKED, beachLane(zoneState, 1).stage)
+      assert.are.equal(LANE_PHASES.BLOCKED, beachLane(zoneState, 1).phase)
 
       Breacher.update(config, zone, zoneState, 1600)
 
-      assert.are.equal(STAGES.OBSTACLE_CLEARED, beachLane(zoneState, 1).stage)
-      assert.are.equal(STAGES.BLOCKED, beachLane(zoneState, 2).stage)
+      assert.are.equal(LANE_PHASES.OBSTACLE_CLEARED, beachLane(zoneState, 1).phase)
+      assert.are.equal(LANE_PHASES.BLOCKED, beachLane(zoneState, 2).phase)
       assert.is_true(hasLog("event=obstacle_cleared"))
     end)
 
@@ -270,23 +270,23 @@ describe("Breacher", function()
 
       Breacher.update(config, zone, zoneState, 1600)
 
-      assert.are.equal(STAGES.BLOCKED, beachLane(zoneState, 1).stage)
+      assert.are.equal(LANE_PHASES.BLOCKED, beachLane(zoneState, 1).phase)
     end)
 
     it("should breach a landed boat's lane at once in fast-forward", function()
       local config = buildConfig()
-      config.debug = { enabled = true, startStage = constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING }
+      config.debug = { enabled = true, startPhase = constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING }
       local zoneState = buildLanesWithBoats()
 
       Breacher.update(config, zone, zoneState, 1000)
 
-      assert.are.equal(STAGES.OBSTACLE_CLEARED, beachLane(zoneState, 1).stage)
-      assert.are.equal(STAGES.BLOCKED, beachLane(zoneState, 2).stage)
+      assert.are.equal(LANE_PHASES.OBSTACLE_CLEARED, beachLane(zoneState, 1).phase)
+      assert.are.equal(LANE_PHASES.BLOCKED, beachLane(zoneState, 2).phase)
     end)
 
     it("should restart the obstacle timer when no breacher is left at S_lane", function()
       local config = buildConfig()
-      local zoneState = buildLaneWithBreachers(STAGES.BLOCKED, "toShore")
+      local zoneState = buildLaneWithBreachers(LANE_PHASES.BLOCKED, "toShore")
       ranges["BR-1"] = 0
       Breacher.update(config, zone, zoneState, 1000)
       ranges["BR-1"] = 5
@@ -296,27 +296,27 @@ describe("Breacher", function()
 
       Breacher.update(config, zone, zoneState, 1700)
 
-      assert.are.equal(STAGES.BLOCKED, beachLane(zoneState, 1).stage)
+      assert.are.equal(LANE_PHASES.BLOCKED, beachLane(zoneState, 1).phase)
     end)
 
     it("should open the lane after a breacher waits landMine.clearSec at the minefield front", function()
       local config = buildConfig()
-      local zoneState = buildLaneWithBreachers(STAGES.OBSTACLE_CLEARED, "toFront")
+      local zoneState = buildLaneWithBreachers(LANE_PHASES.OBSTACLE_CLEARED, "toFront")
       ranges["BR-2"] = 0
 
       Breacher.update(config, zone, zoneState, 1000)
       Breacher.update(config, zone, zoneState, 1899)
-      assert.are.equal(STAGES.OBSTACLE_CLEARED, beachLane(zoneState, 1).stage)
+      assert.are.equal(LANE_PHASES.OBSTACLE_CLEARED, beachLane(zoneState, 1).phase)
 
       Breacher.update(config, zone, zoneState, 1900)
 
-      assert.are.equal(STAGES.OPEN, beachLane(zoneState, 1).stage)
+      assert.are.equal(LANE_PHASES.OPEN, beachLane(zoneState, 1).phase)
       assert.is_true(hasLog("event=mines_cleared"))
     end)
 
     it("should seal the lane for good when both breachers are killed while clearing mines", function()
       local config = buildConfig()
-      local zoneState = buildLaneWithBreachers(STAGES.OBSTACLE_CLEARED, "toFront")
+      local zoneState = buildLaneWithBreachers(LANE_PHASES.OBSTACLE_CLEARED, "toFront")
       ranges["BR-1"] = 0
       Breacher.update(config, zone, zoneState, 1000)
 
@@ -325,24 +325,24 @@ describe("Breacher", function()
       Breacher.update(config, zone, zoneState, 1500)
       Breacher.update(config, zone, zoneState, 5000)
 
-      assert.are.equal(STAGES.SEALED, beachLane(zoneState, 1).stage)
+      assert.are.equal(LANE_PHASES.SEALED, beachLane(zoneState, 1).phase)
       assert.is_true(hasLog("event=sealed"))
     end)
 
     it("should seal a lane whose breacher seats sank with their ship", function()
       local config = buildConfig()
-      local zoneState = buildLaneWithBreachers(STAGES.OBSTACLE_CLEARED, "toFront")
+      local zoneState = buildLaneWithBreachers(LANE_PHASES.OBSTACLE_CLEARED, "toFront")
       zoneState.breachers = {}
       zoneState.breacherSeats = { ["LST-1"] = { { beachLaneId = "W1-B1", slot = 1 } } }
       addShip("LST-1", 0, 1)
 
       Breacher.update(config, zone, zoneState, 1000)
-      assert.are.equal(STAGES.OBSTACLE_CLEARED, beachLane(zoneState, 1).stage)
+      assert.are.equal(LANE_PHASES.OBSTACLE_CLEARED, beachLane(zoneState, 1).phase)
 
       TrackedUnits.remove(zoneState, "LST-1")
       Breacher.update(config, zone, zoneState, 1100)
 
-      assert.are.equal(STAGES.SEALED, beachLane(zoneState, 1).stage)
+      assert.are.equal(LANE_PHASES.SEALED, beachLane(zoneState, 1).phase)
     end)
   end)
 

@@ -14,7 +14,7 @@ describe("TrackedUnits", function()
   local function buildZoneStateHolding(guid)
     return ZoneStateFixture({
       acvWave = { guids = { zbd05 = { "ACV-KEEP", guid } }, pausedAt = {}, isFirstWaveFull = false },
-      assaultBoats = { [guid] = { status = "arrived" }, ["BOAT-KEEP"] = { status = "arrived" } },
+      assaultBoats = { [guid] = { phase = "arrived" }, ["BOAT-KEEP"] = { phase = "arrived" } },
       hovercraft = { [guid] = { phase = "enroute" } },
       minesweepers = { [guid] = { isDone = false } },
       heliWave = {
@@ -61,7 +61,7 @@ describe("TrackedUnits", function()
     ---@type table<string, fun(zoneState: SBJ__ZoneState, guid: string)>
     local PUT_IN_RECORD = {
       minesweepers = function(zoneState, guid) zoneState.minesweepers[guid] = { isDone = false } end,
-      assaultBoats = function(zoneState, guid) zoneState.assaultBoats[guid] = { status = "arrived" } end,
+      assaultBoats = function(zoneState, guid) zoneState.assaultBoats[guid] = { phase = "arrived" } end,
       breacherSeats = function(zoneState, guid) zoneState.breacherSeats[guid] = { { beachLaneId = "W1-B1", slot = 1 } } end,
       holdingStations = function(zoneState, guid) zoneState.holdingStations[guid] = { latitude = 25, longitude = 121 } end,
       launchStations = function(zoneState, guid) zoneState.launchStations[guid] = { latitude = 25, longitude = 121 } end,

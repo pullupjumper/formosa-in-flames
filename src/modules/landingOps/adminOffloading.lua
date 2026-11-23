@@ -42,7 +42,7 @@ local function selectWindow(frame, waterLane)
   for first = 1, #beachLanes - WINDOW_SIZE + 1 do
     local isOpen = true
     for i = first, first + WINDOW_SIZE - 1 do
-      isOpen = isOpen and beachLanes[i].stage == constants.BEACH_LANE_STAGES.OPEN
+      isOpen = isOpen and beachLanes[i].phase == constants.BEACH_LANE_PHASES.OPEN
     end
 
     if isOpen then

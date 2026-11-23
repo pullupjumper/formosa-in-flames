@@ -173,7 +173,7 @@ describe("LandingOps", function()
     end)
 
     it("should remove a destroyed assault boat", function()
-      local zoneState = ZoneStateFixture({ assaultBoats = { ["BOAT-1"] = { status = "launched" }, ["BOAT-2"] = { status = "launched" } } })
+      local zoneState = ZoneStateFixture({ assaultBoats = { ["BOAT-1"] = { phase = "launched" }, ["BOAT-2"] = { phase = "launched" } } })
       local saveData = buildSaveData({ zoneStates = { A = zoneState } })
 
       assert.is_true(LandingOps.removeDestroyedUnit(saveData, "BOAT-1"))
@@ -211,7 +211,7 @@ describe("LandingOps", function()
 
     it("should remove a unit from every record that holds it", function()
       local zoneState = ZoneStateFixture({
-        assaultBoats = { ["BOAT-1"] = { status = "arrived" } },
+        assaultBoats = { ["BOAT-1"] = { phase = "arrived" } },
         parkingSlots = { ["W1-B1"] = { false, "BOAT-1" } },
       })
       local saveData = buildSaveData({ zoneStates = { A = zoneState } })

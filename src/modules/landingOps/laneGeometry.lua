@@ -128,7 +128,7 @@ local function buildWaterLane(frame, params, index, lateralM)
       endPoint = LaneGeometry.buildPoint(frame, params.inlandDepthM, lateralM + offset),
       exitPoint = LaneGeometry.buildPoint(frame, params.exitDepthM, lateralM + offset),
       rallyPoint = LaneGeometry.buildPoint(frame, params.rallyDepthM, lateralM + offset),
-      stage = constants.BEACH_LANE_STAGES.BLOCKED,
+      phase = constants.BEACH_LANE_PHASES.BLOCKED,
     })
   end
 

@@ -12,7 +12,7 @@ local ZoneStateFixture = require("spec.support.zoneStateFixture")
 describe("AdminOffloading", function()
   autoRevert(before_each, after_each)
 
-  local STAGES = constants.BEACH_LANE_STAGES
+  local LANE_PHASES = constants.BEACH_LANE_PHASES
   local ORIGIN = { latitude = 25.0, longitude = 121.0 }
   local BEARING = 150
   local frame = { origin = ORIGIN, bearing = BEARING }
@@ -75,11 +75,11 @@ describe("AdminOffloading", function()
   end
 
   ---@param amphibOps table
-  ---@param stages string[]|nil Stage per beach lane of every water lane; nil opens every lane
-  local function openLanes(amphibOps, stages)
+  ---@param lanePhases string[]|nil Stage per beach lane of every water lane; nil opens every lane
+  local function openLanes(amphibOps, lanePhases)
     for _, waterLane in ipairs(amphibOps.lanes.waterLanes) do
       for j, lane in ipairs(waterLane.beachLanes) do
-        lane.stage = stages and stages[j] or STAGES.OPEN
+        lane.phase = lanePhases and lanePhases[j] or LANE_PHASES.OPEN
       end
     end
   end

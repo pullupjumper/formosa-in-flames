@@ -26,8 +26,8 @@ end
 ---@param beachLane SBJ__BeachLaneEntry
 function ObstacleClearing.clearLane(zoneState, beachLane)
   setLaneCells(zoneState.obstacle and zoneState.obstacle.cells or {}, beachLane, constants.OBSTACLE_CELL_STATES.CLEARED)
-  if beachLane.stage == constants.BEACH_LANE_STAGES.BLOCKED then
-    beachLane.stage = constants.BEACH_LANE_STAGES.OBSTACLE_CLEARED
+  if beachLane.phase == constants.BEACH_LANE_PHASES.BLOCKED then
+    beachLane.phase = constants.BEACH_LANE_PHASES.OBSTACLE_CLEARED
   end
 end
 
@@ -55,10 +55,10 @@ end
 ---@param zoneState SBJ__ZoneState
 ---@return boolean # True if some beach lane got through its obstacles
 function ObstacleClearing.hasClearedLane(zoneState)
-  local stages = constants.BEACH_LANE_STAGES
+  local lanePhases = constants.BEACH_LANE_PHASES
   for _, waterLane in ipairs(zoneState.lanes and zoneState.lanes.waterLanes or {}) do
     for _, beachLane in ipairs(waterLane.beachLanes) do
-      if beachLane.stage == stages.OBSTACLE_CLEARED or beachLane.stage == stages.OPEN then
+      if beachLane.phase == lanePhases.OBSTACLE_CLEARED or beachLane.phase == lanePhases.OPEN then
         return true
       end
     end

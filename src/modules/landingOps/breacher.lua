@@ -19,12 +19,13 @@ local Breacher = {}
 -- Constants
 -- ============================================================================
 
-local STATUS = {
+---@enum SBJ__BreacherPhaseType
+local PHASE = {
   TO_SHORE = "toShore",
   TO_FRONT = "toFront",
 }
 
-local STAGES = constants.BEACH_LANE_STAGES
+local LANE_PHASES = constants.BEACH_LANE_PHASES
 
 -- ============================================================================
 -- Helpers
@@ -89,13 +90,13 @@ local function findLaneBreachers(zoneState, beachLaneId)
 end
 
 ---@param breachers {guid: string, entry: SBJ__BreacherState}[]
----@param status string
+---@param phase SBJ__BreacherPhaseType
 ---@param point fun(entry: SBJ__BreacherState): CMO__Location
 ---@param arrivalNm number
----@return boolean # True if a breacher with this status is at its point
-local function hasArrived(breachers, status, point, arrivalNm)
+---@return boolean # True if a breacher with this phase is at its point
+local function hasArrived(breachers, phase, point, arrivalNm)
   for _, breacher in ipairs(breachers) do
-    if breacher.entry.status == status then
+    if breacher.entry.phase == phase then
       if GameUtils.isWithinNm(breacher.guid, point(breacher.entry), arrivalNm) then
         return true
       end
@@ -125,9 +126,9 @@ end
 local function sendToFront(amphibOps, breachers, beachLane)
   for _, breacher in ipairs(breachers) do
     local entry = breacher.entry
-    if entry.status == STATUS.TO_SHORE then
+    if entry.phase == PHASE.TO_SHORE then
       local slotPoint = RoutePlanner.buildSlotPoint(beachLane, entry.slot, amphibOps.route)
-      entry.status = STATUS.TO_FRONT
+      entry.phase = PHASE.TO_FRONT
       if DebugFlow.isLandingTeleport(amphibOps) then
         DebugFlow.teleport(breacher.guid, slotPoint)
       else
@@ -151,13 +152,13 @@ local function updateLane(amphibOps, zoneState, beachLane, tick)
   local arrivalNm = amphibOps.route.arrivalNm
 
   if #breachers == 0 and not RoutePlanner.findLanesAwaitingBreachers(zoneState)[beachLane.id] then
-    beachLane.stage = STAGES.SEALED
+    beachLane.phase = LANE_PHASES.SEALED
     return "sealed"
   end
 
-  if beachLane.stage == STAGES.BLOCKED then
+  if beachLane.phase == LANE_PHASES.BLOCKED then
     local isOnSite = tick.landedLaneIdSet[beachLane.id] or
-        hasArrived(breachers, STATUS.TO_SHORE, function() return beachLane.shorePoint end, arrivalNm)
+        hasArrived(breachers, PHASE.TO_SHORE, function() return beachLane.shorePoint end, arrivalNm)
     local isFastForward = DebugFlow.isFastForward(amphibOps, constants.AMPHIBIOUS_PHASES.OBSTACLE_CLEARING)
     if runSiteTimer(beachLane, "obstacleStartedAt", isOnSite,
           { currentTime = currentTime, durationSec = isFastForward and 0 or amphibOps.obstacle.clearSec }) then
@@ -165,13 +166,13 @@ local function updateLane(amphibOps, zoneState, beachLane, tick)
       sendToFront(amphibOps, breachers, beachLane)
       return "obstacle_cleared"
     end
-  elseif beachLane.stage == STAGES.OBSTACLE_CLEARED then
-    local isOnSite = hasArrived(breachers, STATUS.TO_FRONT, function(entry)
+  elseif beachLane.phase == LANE_PHASES.OBSTACLE_CLEARED then
+    local isOnSite = hasArrived(breachers, PHASE.TO_FRONT, function(entry)
       return (RoutePlanner.buildSlotPoint(beachLane, entry.slot, amphibOps.route))
     end, arrivalNm)
     if runSiteTimer(beachLane, "mineClearStartedAt", isOnSite,
           { currentTime = currentTime, durationSec = amphibOps.landMine.clearSec }) then
-      beachLane.stage = STAGES.OPEN
+      beachLane.phase = LANE_PHASES.OPEN
       return "mines_cleared"
     end
   end
@@ -220,7 +221,7 @@ function Breacher.assignSeats(amphibOps, zone, zoneState, ships)
 
     seated, wanted = seated + beachLane.breacherSlots, wanted + perLane
     if beachLane.breacherSlots == 0 then
-      beachLane.stage = STAGES.SEALED
+      beachLane.phase = LANE_PHASES.SEALED
       report.add("WARN", { beachLane = beachLane.id, event = "sealed" })
     end
   end)
@@ -262,7 +263,7 @@ function Breacher.launch(amphibOps, zoneState, unit, seat)
   zoneState.breachers[unit.guid] = {
     beachLaneId = seat.beachLaneId,
     slot = seat.slot,
-    status = beachLane and beachLane.stage == STAGES.BLOCKED and STATUS.TO_SHORE or STATUS.TO_FRONT,
+    phase = beachLane and beachLane.phase == LANE_PHASES.BLOCKED and PHASE.TO_SHORE or PHASE.TO_FRONT,
   }
 
   if DebugFlow.isLandingTeleport(amphibOps) then
@@ -288,7 +289,7 @@ function Breacher.update(amphibOps, zone, zoneState, currentTime)
   local tick = { currentTime = currentTime, landedLaneIdSet = AssaultBoat.findLandedLaneIdSet(zoneState) }
 
   forEachBeachLane(zoneState, function(beachLane)
-    if beachLane.stage == STAGES.BLOCKED or beachLane.stage == STAGES.OBSTACLE_CLEARED then
+    if beachLane.phase == LANE_PHASES.BLOCKED or beachLane.phase == LANE_PHASES.OBSTACLE_CLEARED then
       local event = updateLane(amphibOps, zoneState, beachLane, tick)
 
       if event then

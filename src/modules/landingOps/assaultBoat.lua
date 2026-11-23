@@ -12,7 +12,8 @@ local AssaultBoat = {}
 -- Constants
 -- ============================================================================
 
-local STATUS = {
+---@enum SBJ__AssaultBoatPhaseType
+local PHASE = {
   PENDING  = "pending",
   LAUNCHED = "launched",
   ARRIVED  = "arrived",
@@ -209,7 +210,7 @@ function AssaultBoat.pairBoats(zone, zoneState, ships)
 
   zoneState.assaultBoats = {}
   for i, pick in ipairs(picks) do
-    zoneState.assaultBoats[pick.boatGuid] = { shipGuid = pick.shipGuid, beachLaneId = beachLanes[i].id, status = STATUS.PENDING }
+    zoneState.assaultBoats[pick.boatGuid] = { shipGuid = pick.shipGuid, beachLaneId = beachLanes[i].id, phase = PHASE.PENDING }
     report.add("OK", { boat = pick.boatGuid, beachLane = beachLanes[i].id })
   end
   if #picks < laneCount then
@@ -228,7 +229,7 @@ function AssaultBoat.launchBoats(amphibOps, zone, zoneState)
   local report = LogFormat.report(constants.TAGS.AMPHIBIOUS_ASSAULT, "zone=" .. zone.name, "Launch assault boats")
 
   for boatGuid, entry in pairs(zoneState.assaultBoats) do
-    if entry.status == STATUS.PENDING then
+    if entry.phase == PHASE.PENDING then
       local ship = GameApi.ScenEdit_GetUnit(entry.shipGuid)
       local boat = TrackedUnits.findUnit(zoneState, boatGuid)
 
@@ -245,7 +246,7 @@ function AssaultBoat.launchBoats(amphibOps, zone, zoneState)
           boat.manualSpeed = amphibOps.assaultBoat.speedKt
           boat:Launch(true)
           GameApi.ScenEdit_SetDoctrine({ guid = boat.guid }, { automatic_evasion = false, navigation_surface = 2 })
-          entry.status = STATUS.LAUNCHED
+          entry.phase = PHASE.LAUNCHED
           entry.finalPoint = course[#course]
           report.add("OK", { boat = boatGuid, beachLane = entry.beachLaneId })
         end
@@ -272,7 +273,7 @@ function AssaultBoat.estimateShoreArrival(amphibOps, zone, zoneState, currentTim
   local arrivalAt = currentTime
 
   for _, entry in pairs(zoneState.assaultBoats) do
-    if entry.status == STATUS.PENDING then
+    if entry.phase == PHASE.PENDING then
       local carrier = GameApi.ScenEdit_GetUnit(entry.shipGuid)
       if carrier then
         arrivalAt = math.max(arrivalAt, currentTime + estimateRunSec(amphibOps, zone, frame, carrier))
@@ -290,7 +291,7 @@ function AssaultBoat.updateBoats(amphibOps, zoneState)
   local arrivalNm = amphibOps.assaultBoat.arrivalNm
 
   for guid, entry in pairs(zoneState.assaultBoats) do
-    if entry.status == STATUS.PENDING or entry.status == STATUS.LAUNCHED then
+    if entry.phase == PHASE.PENDING or entry.phase == PHASE.LAUNCHED then
       local boat = TrackedUnits.findUnit(zoneState, guid)
 
       if boat and DebugFlow.isFastForward(amphibOps, zoneState.phase) then
@@ -299,7 +300,7 @@ function AssaultBoat.updateBoats(amphibOps, zoneState)
       end
 
       if boat and entry.finalPoint and GameUtils.isWithinNm(guid, entry.finalPoint, arrivalNm) then
-        entry.status = STATUS.ARRIVED
+        entry.phase = PHASE.ARRIVED
       end
     end
   end
@@ -309,7 +310,7 @@ end
 ---@return boolean # True if a paired boat has not launched yet
 function AssaultBoat.hasPendingBoats(zoneState)
   for _, entry in pairs(zoneState.assaultBoats) do
-    if entry.status == STATUS.PENDING then
+    if entry.phase == PHASE.PENDING then
       return true
     end
   end
@@ -323,7 +324,7 @@ end
 function AssaultBoat.findLandedLaneIdSet(zoneState)
   local laneIdSet = {}
   for boatGuid, entry in pairs(zoneState.assaultBoats) do
-    if entry.status == STATUS.ARRIVED and TrackedUnits.findUnit(zoneState, boatGuid) then
+    if entry.phase == PHASE.ARRIVED and TrackedUnits.findUnit(zoneState, boatGuid) then
       laneIdSet[entry.beachLaneId] = true
     end
   end

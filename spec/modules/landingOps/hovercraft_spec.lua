@@ -59,7 +59,7 @@ describe("Hovercraft", function()
       routeConfig = buildRouteConfig(),
     })
     for _, beachLane in ipairs(lanes.waterLanes[1].beachLanes) do
-      beachLane.stage = isCleared and constants.BEACH_LANE_STAGES.OBSTACLE_CLEARED or constants.BEACH_LANE_STAGES
+      beachLane.phase = isCleared and constants.BEACH_LANE_PHASES.OBSTACLE_CLEARED or constants.BEACH_LANE_PHASES
       .BLOCKED
     end
     return ZoneStateFixture({ lanes = lanes, obstacle = { cells = {} } })

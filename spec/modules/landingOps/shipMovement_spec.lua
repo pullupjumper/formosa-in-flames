@@ -1513,7 +1513,7 @@ describe("ShipMovement moveToLaunchStations", function()
     it("should teleport every SAG ship into formation in fast-forward", function()
       local ffConfig = {
         route = amphibOps.route,
-        debug = { enabled = true, startStage = constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT },
+        debug = { enabled = true, startPhase = constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT },
       }
       local sagCourse = { { latitude = 24.0, longitude = 120.0 } }
       local sagUnit = buildUnit({ guid = "SAG-001", group = { unitlist = { "D-1", "F-1" } } })
