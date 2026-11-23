@@ -38,25 +38,10 @@
 
 ---
 
-## 到位偵測
-
-`getUnitsInHoldingAreas(zone, filteredUnits)` 回傳 `{ units, isUnitMoving }`，供 [coordinator](coordinator.md) 判斷是否離開 `WAITING_ARRIVAL`。
-
-- 只看 `AMPHIBIOUS_SHIP_DBIDS` 內的兩棲艦
-- 艦在本區等待區**或**本區集結區，且 `unitstate ~= "Unassigned"`，就判定仍在移動並立刻中止掃描
-- 只有在等待區內且已停妥的艦才進 `units`
-
-### 為什麼集結區的艦也要算「還在動」？
-
-`filteredUnits` 涵蓋全部三個區的艦。若只看等待區，其他區的艦或本區尚未出發的艦不會擋住到位判定，貨物會在艦隊沒到齊時就裝載。反過來只有「本區等待區或集結區」的艦才有資格延遲本區，避免別區拖累本區。
-
----
-
 ## 公開 API
 
 | 函式 | 說明 |
 |---|---|
-| `getUnitsInHoldingAreas(zone, filteredUnits)` | 到位偵測 |
 | `transfer(zone, unitsInHoldingAreas)` | 只處理在 `mothership` 內的艦：轉貨 |
 | `transferTransportAircraftCargo(transportAircraft)` | 單一陸基運輸機轉貨 |
 | `transferRemainingCargos(zone, units)` | 補運：重新轉貨 |

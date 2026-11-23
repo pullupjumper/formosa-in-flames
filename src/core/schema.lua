@@ -731,6 +731,8 @@ function ScenEdit_DeleteMine(params) end
 ---@field minesweepers table<string, SBJ__MinesweeperState> Type 082 progress indexed by GUID
 ---@field boats table<string, SBJ__AssaultBoatState> Assault boat pairing and progress indexed by boat GUID
 ---@field breacherSeats table<string, SBJ__BreacherSeat[]> Breacher seats still aboard, indexed by ship GUID
+---@field holdingStations table<string, CMO__Location> Fleet holding positions indexed by ship GUID, set when the fleet is sent from the staging area
+---@field firstHoldingArrivalAt? number Time the first ship reached its holding position
 ---@field launchStations table<string, CMO__Location> LST launch stations indexed by ship GUID, set when the LSTs leave the deploy line
 ---@field breachers table<string, SBJ__BreacherState> Launched breachers indexed by GUID
 ---@field hovercraft table<string, SBJ__HovercraftState> Routed hovercraft indexed by GUID
@@ -1051,14 +1053,13 @@ function ScenEdit_DeleteMine(params) end
 ---@field heading number Approach bearing toward the shore (degrees); lane, LST, ACV and SAG bearings derive from it
 ---@field fleet SBJ__FleetDescriptor Ship groups leaving for and holding in this zone
 ---@field sags SBJ__SAGDescriptor[] Surface Action Groups assigned to this zone
----@field movement SBJ__ZoneMovement Home base, holding areas and arrival check
+---@field movement SBJ__ZoneMovement Home base and holding areas
 ---@field air SBJ__ZoneAir Air landing and air support
 ---@field landing SBJ__ZoneLanding Landing craft, vehicles and beach setup
 
----Fleet movement setup of a zone: home base, where the fleet waits, when it counts as arrived
+---Fleet movement setup of a zone: home base and where the fleet waits
 ---@class SBJ__ZoneMovement: table
 ---@field baseGUID string Home base GUID for embarked units
----@field arrivalThreshold integer Minimum unit count to consider fleet arrived
 ---@field holdingAreas SBJ__ZoneHoldingLayout Where the fleet waits before the assault
 
 ---Waiting areas of a zone's fleet (docs/landingOps/assaultTimeline.md)
@@ -1103,6 +1104,8 @@ function ScenEdit_DeleteMine(params) end
 ---@field assaultBoatBrakeSpeed number Assault boat speed from the brake waypoint to S_lane (knots)
 ---@field assaultBoatBrakeFraction number Brake waypoint position between A_lane (0) and S_lane (1)
 ---@field assaultBoatArrivalNm number Distance to S_lane that counts as an assault boat landed
+---@field holdingArrivalNm number Distance to its holding position that counts as a ship arrived
+---@field holdingTimeoutSec number Seconds after the first ship arrives before the fleet goes without the stragglers
 
 ---Fleet composition configuration for amphibious operations
 ---Defines the number of ships by type for amphibious assault fleets

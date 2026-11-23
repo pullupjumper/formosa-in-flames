@@ -18,20 +18,6 @@ local function getPlatformDescriptor(zone, platformKey)
   return zone[PLATFORM_GROUPS[platformKey]][platformKey]
 end
 
----@type table<number, boolean>
-local AMPHIBIOUS_SHIP_DBIDS = {
-  [constants.PLATFORMS.TYPE_075]    = true,
-  [constants.PLATFORMS.TYPE_071]    = true,
-  [constants.PLATFORMS.TYPE_072III] = true,
-  [constants.PLATFORMS.TYPE_072A]   = true,
-  [constants.PLATFORMS.TYPE_073A]   = true,
-  [constants.PLATFORMS.TYPE_072A_2] = true,
-  [constants.PLATFORMS.TYPE_076]    = true,
-  [constants.PLATFORMS.FERRY]       = true,
-  [constants.PLATFORMS.BARGE]       = true,
-  [constants.PLATFORMS.TYPE_082]    = true
-}
-
 ---@type SBJ__ShipTransferRule[]
 local SHIP_TRANSFER_RULES = {
   {
@@ -204,36 +190,6 @@ end
 -- ============================================================================
 -- Public API
 -- ============================================================================
-
----@param zone SBJ__OperationalZoneDescriptor
----@param filteredUnits CMO__SideUnit
----@return { units: CMO__Unit[], isUnitMoving: boolean } # Units in holding areas and movement status
-function AmphibiousLogistics.getUnitsInHoldingAreas(zone, filteredUnits)
-  local unitsInHoldingAreas = {}
-  local isUnitMoving = false
-
-  for _, u in ipairs(filteredUnits) do
-    local unit = GameApi.ScenEdit_GetUnit(u.guid)
-
-    if unit and AMPHIBIOUS_SHIP_DBIDS[unit.dbid] then
-      local isInHoldingArea = unit:inArea(zone.movement.holdingAreas.mothership)
-          or unit:inArea(zone.movement.holdingAreas.deployLine)
-
-      if isInHoldingArea or unit:inArea(zone.fleet.stagingArea) then
-        if unit.unitstate ~= "Unassigned" then
-          isUnitMoving = true
-          break
-        end
-
-        if isInHoldingArea then
-          table.insert(unitsInHoldingAreas, unit)
-        end
-      end
-    end
-  end
-
-  return { units = unitsInHoldingAreas, isUnitMoving = isUnitMoving }
-end
 
 ---Transfer cargo to the embarked units of Type 075/076 LHDs and Type 071 LPDs.
 ---@param zone SBJ__OperationalZoneDescriptor

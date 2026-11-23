@@ -5,6 +5,7 @@ local LogFormat = require("src.utils.logFormat")
 local Logger = require("src.utils.logger")
 local DebugFlow = require("src.modules.landingOps.debugFlow")
 local LaneGeometry = require("src.modules.landingOps.laneGeometry")
+local TrackedUnits = require("src.modules.landingOps.trackedUnits")
 
 local ShipMovement = {}
 
@@ -98,6 +99,7 @@ end
 ---@param rowKey string
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@return SBJ__LogResult # Deferred log result describing the outcome
+---@return CMO__Location|nil # Where the ship was sent, nil when it was not moved
 local function moveToNextLocation(unit, row, rowKey, amphibOps)
   if not row or not row.locations or not row.locationIndex then
     return {
@@ -120,13 +122,14 @@ local function moveToNextLocation(unit, row, rowKey, amphibOps)
   return {
     tag = "OK",
     fields = { ship = unit.name, dbid = unit.dbid, dest = rowKey, index = index }
-  }
+  }, location
 end
 
 ---@param unit CMO__Unit
 ---@param shipRowMap table<string, SBJ__ShipCalculationState>
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@return SBJ__LogResult|nil # Deferred log result describing the outcome, nil when the ship has no row
+---@return CMO__Location|nil # Where the ship was sent, nil when it was not moved
 local function moveMatchingShip(unit, shipRowMap, amphibOps)
   local rowKey = findShipRowKey(unit)
   if not rowKey then
@@ -525,6 +528,7 @@ end
 ---@param filteredUnits CMO__SideUnit[]
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@return boolean # True when all movement orders have been issued
+---@return table<string, CMO__Location> # Holding position of each moved ship by GUID
 function ShipMovement.moveToHoldingAreas(zone, calculationResult, filteredUnits, amphibOps)
   local shipRowMap, errorFields = getShipRowMap(calculationResult, zone.name)
 
@@ -532,18 +536,20 @@ function ShipMovement.moveToHoldingAreas(zone, calculationResult, filteredUnits,
     Logger.error(LogFormat.line("ERROR", LogFormat.merge(
       { operation = zone.name },
       errorFields or { reason = "calculation_result_missing" })))
-    return false
+    return false, {}
   end
 
   local results = {}
   local unmatched = 0
+  local stations = {}
 
   for _, sideUnit in ipairs(filteredUnits) do
     local unit = GameApi.ScenEdit_GetUnit(sideUnit.guid)
     if unit and unit:inArea(zone.fleet.stagingArea) then
-      local result = moveMatchingShip(unit, shipRowMap, amphibOps)
+      local result, location = moveMatchingShip(unit, shipRowMap, amphibOps)
       if result then
         table.insert(results, result)
+        stations[unit.guid] = location
       else
         unmatched = unmatched + 1
       end
@@ -558,7 +564,38 @@ function ShipMovement.moveToHoldingAreas(zone, calculationResult, filteredUnits,
   report.addAll(results)
   report.emit({ unmatched = unmatched > 0 and unmatched or nil })
 
-  return not LogFormat.hasFailure(results)
+  return not LogFormat.hasFailure(results), stations
+end
+
+---Return the ships at their holding stations once the fleet counts as arrived: every ship still afloat
+---is at its station, or holdingTimeoutSec has passed since the first one got there. A sunk ship
+---drops out of holdingStations, so it is not waited for. A ship that is afloat but stuck is waited for until the timeout
+---@param formation SBJ__AmphibiousFormationConfig
+---@param zoneState SBJ__ZoneState
+---@param currentTime number
+---@return CMO__Unit[]|nil # Ships at their stations, nil while the fleet is still arriving
+function ShipMovement.findArrivedFleet(formation, zoneState, currentTime)
+  local arrived = {}
+  local isAllArrived = true
+
+  for guid, station in pairs(zoneState.holdingStations) do
+    local unit = TrackedUnits.findUnit(zoneState, guid)
+    if unit and GameUtils.isWithinNm(guid, station, formation.holdingArrivalNm) then
+      table.insert(arrived, unit)
+    elseif unit then
+      isAllArrived = false
+    end
+  end
+
+  if #arrived == 0 then
+    return nil
+  end
+
+  zoneState.firstHoldingArrivalAt = zoneState.firstHoldingArrivalAt or currentTime
+  local isTimedOut = currentTime - zoneState.firstHoldingArrivalAt >= formation.holdingTimeoutSec
+  if isAllArrived or isTimedOut then
+    return arrived
+  end
 end
 
 ---@param zone SBJ__OperationalZoneDescriptor

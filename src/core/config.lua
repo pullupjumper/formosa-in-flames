@@ -1822,6 +1822,8 @@ config.red.amphibOps.formation = {
   assaultBoatBrakeSpeed = 20,     -- 衝鋒舟接近 S_lane 時的減速航速（節）
   assaultBoatBrakeFraction = 0.7, -- 減速點在 A_lane 到 S_lane 這段的位置（0 = A_lane，1 = S_lane）
   assaultBoatArrivalNm = 0.3,     -- 衝鋒舟離 S_lane 多近算到岸（舟停得較遠，比 route.arrivalNm 寬）
+  holdingArrivalNm = 0.15,        -- 船離待命點多近算到達（海浬）
+  holdingTimeoutSec = 30 * 60,    -- 第一艘船到待命點後最多再等幾秒，逾時就不等落後的船
 }
 -- Lane layout and routing shared by Type 082, assault boats, ACVs and hovercraft (docs/landingOps/assaultTimeline.md)
 config.red.amphibOps.route = {
@@ -1969,7 +1971,6 @@ config.red.amphibOps.zones = {
     },
     movement = {
       baseGUID = constants.BASES.PINGTAN_PORT,
-      arrivalThreshold = 15,
       holdingAreas = {
         mothership = constants.AREAS.MOTHERSHIP_AREA_TAOYUAN,
         deployLine = constants.AREAS.DEPLOY_LINE_AREA_TAOYUAN,
@@ -2130,7 +2131,6 @@ config.red.amphibOps.zones = {
     },
     movement = {
       baseGUID = constants.BASES.KWANG_CHOW_WAN_NB,
-      arrivalThreshold = 10,
       holdingAreas = {
         mothership = constants.AREAS.MOTHERSHIP_AREA_SISHU,
         deployLine = constants.AREAS.DEPLOY_LINE_AREA_SISHU,
@@ -2270,7 +2270,6 @@ config.red.amphibOps.zones = {
     },
     movement = {
       baseGUID = constants.BASES.KWANG_CHOW_WAN_NB,
-      arrivalThreshold = 5,
       holdingAreas = {
         mothership = constants.AREAS.MOTHERSHIP_AREA_PENGHU,
         deployLine = constants.AREAS.DEPLOY_LINE_AREA_PENGHU,

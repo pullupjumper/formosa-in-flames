@@ -81,7 +81,7 @@ Type 082 在反水雷階段已經 RTB，RORO 與駁船要留在展開線等 [adm
 
 ## 日誌與回傳值
 
-`moveToHoldingAreas` 用單一 `LogFormat.report` 收集艦船與 SAG 兩段結果，回傳值由 `LogFormat.hasFailure(results)` 從結果推導，不另外維護旗標。回傳 `true` 表示命令全部發出，不代表艦已到位；到位判斷在 [amphibiousLogistics](amphibiousLogistics.md) 的 `getUnitsInHoldingAreas`。
+`moveToHoldingAreas` 用單一 `LogFormat.report` 收集艦船與 SAG 兩段結果，回傳值由 `LogFormat.hasFailure(results)` 從結果推導，不另外維護旗標。回傳 `true` 表示命令全部發出，不代表艦已到位。每艘艦的待命點以 GUID 存進 `zoneState.holdingStations`；到位判斷在 `findArrivedFleet`：還活著的艦都在 `holdingArrivalNm` 內就算到齊，或第一艘到達後過了 `holdingTimeoutSec` 就不等落後的艦。沉沒的艦由 `TrackedUnits.remove` 從表中移除，不會被等。
 
 ```
 [shipMovement] operation=Taoyuan: Move to holding areas unmatched=1 | total=2 ok=2

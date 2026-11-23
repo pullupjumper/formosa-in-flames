@@ -65,6 +65,7 @@ function TrackedUnits.remove(zoneState, guid)
     zoneState.breachers,
     zoneState.breacherSeats,
     zoneState.launchStations,
+    zoneState.holdingStations,
     heliWave.transport and heliWave.transport.currentWave or {},
     heliWave.attackHelis or {},
     heliWave.airlift and heliWave.airlift.currentWave or {},

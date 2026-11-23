@@ -60,12 +60,13 @@ local function stepMoving(tickCtx, zone, zoneState)
     return
   end
 
-  local done = ShipMovement.moveToHoldingAreas(
+  local done, stations = ShipMovement.moveToHoldingAreas(
     zone,
     tickCtx.landingState.amphibOps.calculationResult,
     tickCtx.filteredShips,
     config.red.amphibOps
   )
+  zoneState.holdingStations = stations
 
   if done then
     zoneState.phase = constants.AMPHIBIOUS_PHASES.WAITING_ARRIVAL
@@ -74,14 +75,17 @@ end
 
 ---@type SBJ__PhaseStep
 local function stepWaitingArrival(tickCtx, zone, zoneState)
-  local result = AmphibiousLogistics.getUnitsInHoldingAreas(zone, tickCtx.filteredShips)
-  local hasArrived = #result.units > zone.movement.arrivalThreshold and not result.isUnitMoving
+  local arrivedShips = ShipMovement.findArrivedFleet(
+    tickCtx.config.red.amphibOps.formation,
+    zoneState,
+    tickCtx.currentTime
+  )
 
-  if not hasArrived then
+  if not arrivedShips then
     return
   end
 
-  local done = AmphibiousLogistics.transfer(zone, result.units)
+  local done = AmphibiousLogistics.transfer(zone, arrivedShips)
 
   if done then
     zoneState.phase = constants.AMPHIBIOUS_PHASES.WAITING_ASSAULT

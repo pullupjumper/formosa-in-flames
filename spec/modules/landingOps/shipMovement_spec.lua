@@ -216,6 +216,18 @@ describe("ShipMovement", function()
       assert.stub(logStub).was.called(1)
     end)
 
+    it("should record each moved ship's holding position by GUID", function()
+      local shipRowMap = buildShipRowMap()
+      local unit = buildUnit({ dbid = constants.PLATFORMS.TYPE_075, inArea = function() return true end })
+      stub(GameApi, "ScenEdit_GetUnit").returns(unit)
+
+      local config = buildAmphibOpsConfig()
+      local _, stations = ShipMovement.moveToHoldingAreas(config.zones[1], buildCalculationResult(shipRowMap),
+        { { guid = "SHIP-001", name = "SHIP-001" } }, config)
+
+      assert.are.same({ ["SHIP-001"] = shipRowMap.type075.locations[1] }, stations)
+    end)
+
     it("should count ships without a row in the header instead of logging a row each", function()
       local shipRowMap = buildShipRowMap()
       local units = {
@@ -1247,6 +1259,72 @@ describe("ShipMovement moveToLaunchStations", function()
     end
     return unit
   end
+
+  describe("findArrivedFleet", function()
+    local FORMATION = { holdingArrivalNm = 0.15, holdingTimeoutSec = 1800 }
+    local STATION_A = { latitude = 25.0, longitude = 121.0 }
+    local STATION_B = { latitude = 25.1, longitude = 121.0 }
+
+    ---@param ranges table<string, number|nil> Range to its station by GUID; nil means the ship is gone
+    local function stubFleet(ranges)
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+        if ranges[guid] then return { guid = guid } end
+      end)
+      stub(GameApi, "Tool_Range").invokes(function(guid) return ranges[guid] end)
+    end
+
+    local function buildZoneState()
+      return ZoneStateFixture({ holdingStations = { ["SHIP-A"] = STATION_A, ["SHIP-B"] = STATION_B } })
+    end
+
+    it("should wait while no ship has reached its station", function()
+      stubFleet({ ["SHIP-A"] = 5, ["SHIP-B"] = 5 })
+
+      assert.is_nil(ShipMovement.findArrivedFleet(FORMATION, buildZoneState(), 1000))
+    end)
+
+    it("should return every ship once all of them are at their stations", function()
+      stubFleet({ ["SHIP-A"] = 0.05, ["SHIP-B"] = 0.1 })
+
+      local arrived = ShipMovement.findArrivedFleet(FORMATION, buildZoneState(), 1000)
+
+      assert.are.equal(2, #arrived)
+    end)
+
+    it("should wait for a straggler that is still afloat before the timeout", function()
+      stubFleet({ ["SHIP-A"] = 0.05, ["SHIP-B"] = 3 })
+      local zoneState = buildZoneState()
+
+      assert.is_nil(ShipMovement.findArrivedFleet(FORMATION, zoneState, 1000))
+      assert.is_nil(ShipMovement.findArrivedFleet(FORMATION, zoneState, 1000 + 1799))
+    end)
+
+    it("should go without the straggler once the timeout after the first arrival has passed", function()
+      stubFleet({ ["SHIP-A"] = 0.05, ["SHIP-B"] = 3 })
+      local zoneState = buildZoneState()
+
+      ShipMovement.findArrivedFleet(FORMATION, zoneState, 1000)
+      local arrived = ShipMovement.findArrivedFleet(FORMATION, zoneState, 1000 + 1800)
+
+      assert.are.same({ { guid = "SHIP-A" } }, arrived)
+    end)
+
+    it("should not wait for a sunk ship", function()
+      stubFleet({ ["SHIP-A"] = 0.05 })
+      local zoneState = buildZoneState()
+
+      local arrived = ShipMovement.findArrivedFleet(FORMATION, zoneState, 1000)
+
+      assert.are.same({ { guid = "SHIP-A" } }, arrived)
+      assert.is_nil(zoneState.holdingStations["SHIP-B"])
+    end)
+
+    it("should never count a fleet with no ship left as arrived", function()
+      stubFleet({})
+
+      assert.is_nil(ShipMovement.findArrivedFleet(FORMATION, buildZoneState(), 99999))
+    end)
+  end)
 
   describe("moveToLaunchStations", function()
     local stubGetUnit, stubGetReferencePoints

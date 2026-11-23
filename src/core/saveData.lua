@@ -93,6 +93,7 @@ local function newZoneState()
     minesweepers = {},
     boats = {},
     breacherSeats = {},
+    holdingStations = {},
     launchStations = {},
     breachers = {},
     hovercraft = {},

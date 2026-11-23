@@ -63,6 +63,7 @@ describe("TrackedUnits", function()
       minesweepers = function(zoneState, guid) zoneState.minesweepers[guid] = { isDone = false } end,
       boats = function(zoneState, guid) zoneState.boats[guid] = { status = "arrived" } end,
       breacherSeats = function(zoneState, guid) zoneState.breacherSeats[guid] = { { beachLaneId = "W1-B1", slot = 1 } } end,
+      holdingStations = function(zoneState, guid) zoneState.holdingStations[guid] = { latitude = 25, longitude = 121 } end,
       launchStations = function(zoneState, guid) zoneState.launchStations[guid] = { latitude = 25, longitude = 121 } end,
       breachers = function(zoneState, guid) zoneState.breachers[guid] = { beachLaneId = "W1-B1", slot = 1 } end,
       hovercraft = function(zoneState, guid) zoneState.hovercraft[guid] = { phase = "enroute" } end,

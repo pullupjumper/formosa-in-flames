@@ -41,7 +41,6 @@ describe("LandingOps Coordinator", function()
     local zone = {
       name = "Taoyuan",
       movement = {
-        arrivalThreshold = 1,
         holdingAreas = {
           deployLine = { "RP-LST-1", "RP-LST-2" },
           mothership = { "RP-ANC-1", "RP-ANC-2" },
@@ -153,22 +152,6 @@ describe("LandingOps Coordinator", function()
     return landingState
   end
 
-  ---Create a holding-areas query result
-  ---@param overrides? table
-  ---@return table
-  local function buildHoldingResult(overrides)
-    local result = {
-      units = { { guid = "SHIP-001" }, { guid = "SHIP-002" } },
-      isUnitMoving = false,
-    }
-    if overrides then
-      for k, v in pairs(overrides) do
-        result[k] = v
-      end
-    end
-    return result
-  end
-
   ---Create a contact list
   ---@param overrides? table
   ---@return table
@@ -205,7 +188,7 @@ describe("LandingOps Coordinator", function()
     local BEFORE_START, AFTER_START = 0, 4102444800
     local stubMoveToStagingArea
     local stubCurrentTime
-    local stubGetUnitsInHoldingAreas
+    local stubFindArrivedFleet
     local stubTransfer
     local stubTransferTransportAircraft
     local stubCountContactsInArea
@@ -254,8 +237,7 @@ describe("LandingOps Coordinator", function()
       stubGetUnit = stub(GameApi, "ScenEdit_GetUnit").returns({ guid = "ACV" })
       stubMoveToStagingArea = stub(ShipMovement, "moveToHoldingAreas").returns(false)
       stubCurrentTime = stub(GameApi, "ScenEdit_CurrentTime").returns(BEFORE_START)
-      stubGetUnitsInHoldingAreas = stub(AmphibiousLogistics, "getUnitsInHoldingAreas")
-        .returns(buildHoldingResult({ units = {} }))
+      stubFindArrivedFleet = stub(ShipMovement, "findArrivedFleet").returns(nil)
       stubTransfer = stub(AmphibiousLogistics, "transfer").returns(true)
       stubTransferTransportAircraft = stub(AmphibiousLogistics, "transferTransportAircraftCargo")
       stubCountContactsInArea = stub(ZoneCount, "countContactsInArea").returns(99)
@@ -291,7 +273,7 @@ describe("LandingOps Coordinator", function()
       local landingState = buildLandingState()
 
       landingState.amphibOps.zoneStates.Taoyuan.phase = constants.AMPHIBIOUS_PHASES.WAITING_ARRIVAL
-      stubGetUnitsInHoldingAreas.returns(buildHoldingResult())
+      stubFindArrivedFleet.returns({ { guid = "SHIP-001" }, { guid = "SHIP-002" } })
 
       Coordinator.process(config, landingState,
         { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
@@ -309,7 +291,7 @@ describe("LandingOps Coordinator", function()
       local landingState = buildLandingState()
 
       landingState.amphibOps.zoneStates.Taoyuan.phase = constants.AMPHIBIOUS_PHASES.WAITING_ARRIVAL
-      stubGetUnitsInHoldingAreas.returns(buildHoldingResult())
+      stubFindArrivedFleet.returns({ { guid = "SHIP-001" }, { guid = "SHIP-002" } })
 
       Coordinator.process(config, landingState,
         { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
@@ -322,7 +304,7 @@ describe("LandingOps Coordinator", function()
       local landingState = buildLandingState()
 
       landingState.amphibOps.zoneStates.Taoyuan.phase = constants.AMPHIBIOUS_PHASES.WAITING_ARRIVAL
-      stubGetUnitsInHoldingAreas.returns(buildHoldingResult())
+      stubFindArrivedFleet.returns({ { guid = "SHIP-001" }, { guid = "SHIP-002" } })
 
       Coordinator.process(config, landingState,
         { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
