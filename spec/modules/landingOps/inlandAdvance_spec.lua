@@ -71,10 +71,43 @@ describe("InlandAdvance", function()
 
       assert.are.same({ false, false, false, "HC-4" }, zoneState.laneSlots["W1-B1"])
       assert.are.same({ "BR-1", "BR-2", "ACV-3" }, zoneState.rallySlots["W1-B1"])
-      assert.are.same({ lane.endPoint, lane.exitPoint, lane.rallyPoint }, units["BR-1"].course)
-      assert.are.same(RoutePlanner.buildRallySlotPoint(lane, 3, buildRouteConfig()), units["ACV-3"].course[3])
+      assert.are.same({ lane.endPoint, lane.rallyPoint }, units["BR-1"].course)
+      assert.are.same(RoutePlanner.buildRallySlotPoint(lane, 3, buildRouteConfig()), units["ACV-3"].course[2])
       assert.is_nil(units["HC-4"].course)
     end)
+
+  it("should park the column inside the cleared minefield once the row past it is full", function()
+    local zoneState = buildZoneState(constants.BEACH_LANE_STAGES.OPEN)
+    local lane = zoneState.lanes.waterLanes[1].beachLanes[1]
+    local rowPastMinefield = (1700 - 700) / buildRouteConfig().queueSpacingM + 1
+    local rallyMap = {}
+    for slot = 1, rowPastMinefield do
+      rallyMap[slot] = "OLD-" .. slot
+      units[rallyMap[slot]] = { guid = rallyMap[slot] }
+    end
+    zoneState.rallySlots["W1-B1"] = rallyMap
+
+    InlandAdvance.update(amphibOps, zone, zoneState)
+
+    assert.are.equal("BR-1", zoneState.rallySlots["W1-B1"][rowPastMinefield + 1])
+    assert.are.equal("ACV-3", zoneState.rallySlots["W1-B1"][rowPastMinefield + 3])
+    local depthM = LaneGeometry.projectPoint(LaneGeometry.buildFrame(zoneState.lanes), units["ACV-3"].course[2])
+    assert(depthM > 400 and depthM < 700, "parked between E_lane and the minefield exit")
+    assert.are.same({ lane.endPoint, units["ACV-3"].course[2] }, units["ACV-3"].course)
+  end)
+
+  it("should keep one spacing clear of E_lane when the whole lane is full", function()
+    local zoneState = buildZoneState(constants.BEACH_LANE_STAGES.OPEN)
+    local lane = zoneState.lanes.waterLanes[1].beachLanes[1]
+    local routeConfig = buildRouteConfig()
+    local count = RoutePlanner.countRallySlots(lane, routeConfig)
+
+    local lastPoint = RoutePlanner.buildRallySlotPoint(lane, count, routeConfig)
+    local frame = LaneGeometry.buildFrame(zoneState.lanes)
+
+    assert.are.equal(26, count)
+    assert.is_near(450, (LaneGeometry.projectPoint(frame, lastPoint)), 0.5)
+  end)
 
   it("should leave an ACV still driving to its slot until it gets there", function()
     local zoneState = buildZoneState(constants.BEACH_LANE_STAGES.OPEN)

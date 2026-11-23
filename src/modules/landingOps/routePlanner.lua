@@ -197,20 +197,22 @@ function RoutePlanner.buildSlotPoint(beachLane, slot, routeConfig)
 end
 
 ---Build the position of a parking slot past the land minefield: slot 1 at the rally point (deepest),
----each next slot queueSpacingM further back toward the minefield exit
+---each next slot queueSpacingM further back. An open lane holds vehicles along its whole length,
+---so once the row past the minefield is full the slots go on back through the cleared minefield toward E_lane
 ---@param beachLane SBJ__BeachLaneEntry
 ---@param slot integer
 ---@param routeConfig SBJ__RouteConfig
 ---@return CMO__Location
 function RoutePlanner.buildRallySlotPoint(beachLane, slot, routeConfig)
-  return (buildRowSlotPoint(beachLane.rallyPoint, beachLane.exitPoint, slot, routeConfig))
+  return (buildRowSlotPoint(beachLane.rallyPoint, beachLane.endPoint, slot, routeConfig))
 end
 
+---Count the rally slots from the rally point back to one spacing short of E_lane, which stays the breachers' slot
 ---@param beachLane SBJ__BeachLaneEntry
 ---@param routeConfig SBJ__RouteConfig
 ---@return integer
 function RoutePlanner.countRallySlots(beachLane, routeConfig)
-  return countRowSlots(beachLane.rallyPoint, beachLane.exitPoint, routeConfig)
+  return countRowSlots(beachLane.rallyPoint, beachLane.endPoint, routeConfig) - 1
 end
 
 ---Write a slot holder. Fill the gap below with false: a sparse table saves as a JSON object,

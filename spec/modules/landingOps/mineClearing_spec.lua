@@ -195,8 +195,9 @@ describe("MineClearing", function()
       -- E_lane 50 m short of the minefield front (500 m); exit 100 m past its back (800 m)
       assert.is_near(450, (LaneGeometry.projectPoint(frame, beachLane.endPoint)), 0.5)
       assert.is_near(900, (LaneGeometry.projectPoint(frame, beachLane.exitPoint)), 0.5)
-      -- 170 beachhead vehicles over 8 beach lanes: 22 rally slots per lane, 50 m apart
-      assert.are.equal(22, RoutePlanner.countRallySlots(beachLane, buildConfig().route))
+      -- 170 beachhead vehicles over 8 beach lanes: 22 rally slots past the minefield, 50 m apart,
+      -- then 8 more back through the cleared minefield to one spacing short of E_lane
+      assert.are.equal(30, RoutePlanner.countRallySlots(beachLane, buildConfig().route))
     end)
 
     it("should place water lanes at the midpoints of the gaps between LSTs", function()

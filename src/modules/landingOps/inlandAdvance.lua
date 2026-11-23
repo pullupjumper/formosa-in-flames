@@ -70,7 +70,7 @@ local function advanceLane(amphibOps, zoneState, beachLane, acvSet)
       if DebugFlow.isLandingTeleport(amphibOps) then
         DebugFlow.teleport(holder, rallyPoint)
       else
-        GameApi.ScenEdit_GetUnit(holder).course = { beachLane.endPoint, beachLane.exitPoint, rallyPoint }
+        GameApi.ScenEdit_GetUnit(holder).course = { beachLane.endPoint, rallyPoint }
       end
       slotMap[slot] = false
       RoutePlanner.setSlotHolder(rallyMap, rallySlot, holder)
