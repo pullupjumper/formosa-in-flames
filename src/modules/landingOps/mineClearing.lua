@@ -215,7 +215,7 @@ function MineClearing.startMineClearing(amphibOps, zone, zoneState, ships)
       isDone = false,
     }
     sweeper.mission = zone.landing.sweeper.missionName
-    sweeper.manualSpeed = amphibOps.formation.sweeperSpeed
+    sweeper.manualSpeed = amphibOps.mineClearing.transitSpeedKt
     sweeper.obeyEMCON = false
     GameApi.ScenEdit_SetDoctrine({ guid = sweeper.guid }, { automatic_evasion = false, navigation_surface = 2 })
     GameApi.ScenEdit_SetEMCON("Unit", sweeper.guid, "Sonar=Active")

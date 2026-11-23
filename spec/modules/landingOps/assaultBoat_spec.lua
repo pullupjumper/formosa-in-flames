@@ -42,7 +42,8 @@ describe("AssaultBoat", function()
   local function buildConfig()
     return {
       route = buildRouteConfig(),
-      formation = { assaultBoatSpeed = 30, assaultBoatBrakeSpeed = 5, assaultBoatBrakeFraction = 0.7, assaultBoatArrivalNm = 0.3 },
+      formation = { shipSpeedKt = 14 },
+      assaultBoat = { speedKt = 30, brakeSpeedKt = 5, brakeFraction = 0.7, arrivalNm = 0.3 },
     }
   end
 
@@ -557,7 +558,7 @@ describe("AssaultBoat", function()
     ---@return SBJ__AmphibOpsConfig
     local function buildEstimateConfig()
       local amphibOps = buildConfig()
-      amphibOps.formation.shipSpeed = 14
+      amphibOps.formation.shipSpeedKt = 14
       amphibOps.route.launchStationFarNm = 4
       return amphibOps
     end

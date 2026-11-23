@@ -58,7 +58,7 @@ function Hovercraft.launchHovercraft(amphibOps, zone, zoneState, ships)
         if plan then
           -- craft.throttle = constants.THROTTLES.FULL
           craft.course = plan.course
-          craft.manualSpeed = amphibOps.formation.hovercraftSpeed
+          craft.manualSpeed = amphibOps.hovercraft.speedKt
           GameApi.ScenEdit_SetDoctrine({ guid = craft.guid }, { automatic_evasion = false, navigation_surface = 2 })
           craft:Launch(true)
           zoneState.hovercraft[craft.guid] = {

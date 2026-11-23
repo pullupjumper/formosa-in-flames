@@ -70,9 +70,9 @@ describe("AcvWave", function()
   ---@param debug? table
   ---@return table
   local function buildAmphibOps(acvWave, debug)
-    local waveConfig = { launchBatchSize = 99, lossRatio = 0.5, holdSec = 600, hovercraftWaitSec = 1000, shipArrivalNm = ARRIVAL_NM }
+    local waveConfig = { launchBatchSize = 99, lossRatio = 0.5, holdSec = 600, hovercraftWaitSec = 1000, shipArrivalNm = ARRIVAL_NM, spacingNm = 0.5 }
     for k, v in pairs(acvWave or {}) do waveConfig[k] = v end
-    return { acvWave = waveConfig, route = {}, formation = { acvSpacingNm = 0.5 }, debug = debug }
+    return { acvWave = waveConfig, route = {}, debug = debug }
   end
 
   ---Create a Type 072A carrying the given number of ZBD and ZTD vehicles

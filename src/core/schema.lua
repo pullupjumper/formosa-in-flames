@@ -1040,7 +1040,6 @@ function ScenEdit_DeleteMine(params) end
 ---Defines LST approach to beach
 ---@class SBJ__LSTMovementDescriptor: table
 ---@field speed number LST transit speed (knots)
----@field distance number Approach distance along the zone heading (nautical miles)
 
 ---@class SBJ__SweeperDescriptor: table
 ---@field missionName string
@@ -1094,18 +1093,22 @@ function ScenEdit_DeleteMine(params) end
 ---@field deployLineSetbackNm number Nautical miles from the mothership area to the deploy line
 ---@field horizontalDistanceNm number Horizontal spacing between ships in formation
 ---@field verticalDistanceNm number Vertical spacing between ships in formation
----@field transitDistanceNm number Distance for transit phase
----@field acvSpacingNm number Lateral spacing between ACVs released from a ship or offloaded from a RORO
 ---@field rowBearingOffset number Degrees between the zone heading and the direction ships of one type line up along
----@field shipSpeed number Ship movement speed (knots)
----@field hovercraftSpeed number Hovercraft manual speed (knots)
----@field sweeperSpeed number Type 082 manual speed (knots)
----@field assaultBoatSpeed number Assault boat manual speed (knots)
----@field assaultBoatBrakeSpeed number Assault boat speed from the brake waypoint to S_lane (knots)
----@field assaultBoatBrakeFraction number Brake waypoint position between A_lane (0) and S_lane (1)
----@field assaultBoatArrivalNm number Distance to S_lane that counts as an assault boat landed
----@field holdingArrivalNm number Distance to its holding position that counts as a ship arrived
----@field holdingTimeoutSec number Seconds after the first ship arrives before the fleet goes without the stragglers
+---@field shipSpeedKt number Ship movement speed (knots)
+---@field holding SBJ__HoldingConfig Holding-area arrival check
+
+---@class SBJ__HoldingConfig: table
+---@field arrivalNm number Distance to its holding position that counts as a ship arrived
+---@field timeoutSec number Seconds after the first ship arrives before the fleet goes without the stragglers
+
+---@class SBJ__AssaultBoatConfig: table
+---@field speedKt number Assault boat manual speed (knots)
+---@field brakeSpeedKt number Assault boat speed from the brake waypoint to S_lane (knots)
+---@field brakeFraction number Brake waypoint position between A_lane (0) and S_lane (1)
+---@field arrivalNm number Distance to S_lane that counts as an assault boat landed
+
+---@class SBJ__HovercraftConfig: table
+---@field speedKt number Hovercraft manual speed (knots)
 
 ---Fleet composition configuration for amphibious operations
 ---Defines the number of ships by type for amphibious assault fleets
@@ -1168,6 +1171,8 @@ function ScenEdit_DeleteMine(params) end
 ---@field debug SBJ__AmphibDebugConfig Live-test shortcuts
 ---@field route SBJ__RouteConfig Lane layout and routing through swept lanes
 ---@field mineClearing SBJ__MineClearingConfig Type 082 mine clearing settings
+---@field assaultBoat SBJ__AssaultBoatConfig Assault boat speeds and landing check
+---@field hovercraft SBJ__HovercraftConfig Hovercraft settings
 ---@field obstacle SBJ__ObstacleConfig Beach obstacle settings
 ---@field landMine SBJ__LandMineConfig Land minefield and breacher settings
 ---@field acvWave SBJ__AcvWaveConfig ACV wave limits
@@ -1207,6 +1212,7 @@ function ScenEdit_DeleteMine(params) end
 ---@field areaMarginM number Extra width of the sweep mission area beyond the outermost beach lane
 ---@field cellSizeM number Fast-forward mine cell edge length
 ---@field sweepSpeedKt number Sweeper speed from the second point of the serpentine sweep course, in knots
+---@field transitSpeedKt number Sweeper speed to the start of the sweep course, in knots
 
 ---BLUE offshore minefield in front of a zone's beach
 ---@class SBJ__MinefieldDescriptor: table
@@ -1256,6 +1262,7 @@ function ScenEdit_DeleteMine(params) end
 
 ---@class SBJ__AcvWaveConfig: table
 ---@field launchBatchSize integer ACVs released per launch call
+---@field spacingNm number Lateral spacing between ACVs released from a ship or offloaded from a RORO
 ---@field lossRatio number Resume when alive drops below capacity * (1 - lossRatio)
 ---@field holdSec number Resume when paused longer than this
 ---@field hovercraftWaitSec number Hovercraft stop waiting for the first ACV wave after this many seconds

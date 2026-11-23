@@ -59,11 +59,10 @@ describe("LandingOps", function()
       stub(GameApi, "World_GetPointFromBearing").returns(rp)
       local config = buildConfig({
         formation = {
-          shipSpeed = 12,
+          shipSpeedKt = 12,
           horizontalDistanceNm = 0.5,
           verticalDistanceNm = 1.0,
           deployLineSetbackNm = 2.0,
-          transitDistanceNm = 5.0,
           rowBearingOffset = 90,
         },
         zones = { {

@@ -39,7 +39,7 @@ describe("Hovercraft", function()
     }
   end
 
-  local CONFIG = { route = buildRouteConfig(), acvWave = { hovercraftWaitSec = 3600 }, formation = { hovercraftSpeed = 40 } }
+  local CONFIG = { route = buildRouteConfig(), acvWave = { hovercraftWaitSec = 3600 }, hovercraft = { speedKt = 40 } }
   local zone = {
     name = "Taoyuan",
     movement = { holdingAreas = { mothership = { "RP-ANC" } } },
@@ -230,7 +230,7 @@ describe("Hovercraft", function()
       ---@param debug table|nil
       ---@return table config
       local function buildTeleportConfig(debug)
-        return { route = buildRouteConfig(), formation = CONFIG.formation, debug = debug }
+        return { route = buildRouteConfig(), hovercraft = CONFIG.hovercraft, debug = debug }
       end
 
       ---@param course? table

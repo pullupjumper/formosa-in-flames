@@ -47,7 +47,7 @@ flowchart TD
 | 階段 | 離開條件 | 離開時的動作 |
 |---|---|---|
 | `MOVING` | 到達 `triggers.amphibiousOps.startTime` | `ShipMovement.moveToHoldingAreas` 發出全部命令 |
-| `WAITING_ARRIVAL` | `ShipMovement.findArrivedFleet`：還活著的艦都在待命點 `holdingArrivalNm` 內，或第一艘到達後過了 `holdingTimeoutSec` | 轉移貨物；Taoyuan 另有特例 |
+| `WAITING_ARRIVAL` | `ShipMovement.findArrivedFleet`：還活著的艦都在待命點 `holding.arrivalNm` 內，或第一艘到達後過了 `holding.timeoutSec` | 轉移貨物；Taoyuan 另有特例 |
 | `WAITING_ASSAULT` | 接觸數 < `contactThreshold`，或等待達 `periodSec` | `MineClearing.startMineClearing` + 記錄機降開始時間 |
 | `MINE_CLEARING` | `updateMineClearing` 回報 082 全部完成 | `AssaultBoat.pairBoats` + `Breacher.assignSeats` + `ObstacleClearing.buildCells` + `ShipMovement.moveToLaunchStations` + `HeliWave.schedule`（估第一波放飛時間） |
 | `BOAT_ASSAULT` | 第一艘衝鋒舟登岸（`findLandedLaneIdSet` 非空） | — |
@@ -112,8 +112,8 @@ step 之間**不互斥**：前一個 step 推進 phase 後，表中下一個 ste
 |---|---|
 | `config.red.amphibOps.periodSec` | `WAITING_ASSAULT` 的等待上限（秒） |
 | `config.red.amphibOps.heliWave.cargoReloadSec` | 補運貨物的間隔 |
-| `config.red.amphibOps.formation.holdingArrivalNm` | 艦離待命點多近算到達 |
-| `config.red.amphibOps.formation.holdingTimeoutSec` | 第一艘到達後最多再等多久 |
+| `config.red.amphibOps.formation.holding.arrivalNm` | 艦離待命點多近算到達 |
+| `config.red.amphibOps.formation.holding.timeoutSec` | 第一艘到達後最多再等多久 |
 | `config.red.amphibOps.zones[].air.contactThreshold` | 空/機降區可接受的最大接觸數 |
 
 ---

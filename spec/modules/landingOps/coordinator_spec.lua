@@ -100,6 +100,7 @@ describe("LandingOps Coordinator", function()
         amphibOps = {
           zones = { buildZone() },
           periodSec = 3600,
+          formation = { holding = { arrivalNm = 0.15, timeoutSec = 1800 } },
           acvWave = { lossRatio = 0.3, holdSec = 300, hovercraftWaitSec = 300 },
           heliWave = { cargoReloadSec = 7200 },
         },

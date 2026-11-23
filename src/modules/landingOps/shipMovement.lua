@@ -57,7 +57,7 @@ local SHIP_ROW_LAYOUT = {
 ---@param amphibOps SBJ__AmphibOpsConfig
 local function moveShip(unit, location, amphibOps)
   unit.course = { location }
-  unit.manualSpeed = amphibOps.formation.shipSpeed
+  unit.manualSpeed = amphibOps.formation.shipSpeedKt
 
   if DebugFlow.isFastForward(amphibOps, constants.AMPHIBIOUS_PHASES.MOVING) then
     DebugFlow.teleport(unit.guid, location)
@@ -568,19 +568,19 @@ function ShipMovement.moveToHoldingAreas(zone, calculationResult, filteredUnits,
 end
 
 ---Return the ships at their holding stations once the fleet counts as arrived: every ship still afloat
----is at its station, or holdingTimeoutSec has passed since the first one got there. A sunk ship
+---is at its station, or holding.timeoutSec has passed since the first one got there. A sunk ship
 ---drops out of holdingStations, so it is not waited for. A ship that is afloat but stuck is waited for until the timeout
----@param formation SBJ__AmphibiousFormationConfig
+---@param holding SBJ__HoldingConfig
 ---@param zoneState SBJ__ZoneState
 ---@param currentTime number
 ---@return CMO__Unit[]|nil # Ships at their stations, nil while the fleet is still arriving
-function ShipMovement.findArrivedFleet(formation, zoneState, currentTime)
+function ShipMovement.findArrivedFleet(holding, zoneState, currentTime)
   local arrived = {}
   local isAllArrived = true
 
   for guid, station in pairs(zoneState.holdingStations) do
     local unit = TrackedUnits.findUnit(zoneState, guid)
-    if unit and GameUtils.isWithinNm(guid, station, formation.holdingArrivalNm) then
+    if unit and GameUtils.isWithinNm(guid, station, holding.arrivalNm) then
       table.insert(arrived, unit)
     elseif unit then
       isAllArrived = false
@@ -592,7 +592,7 @@ function ShipMovement.findArrivedFleet(formation, zoneState, currentTime)
   end
 
   zoneState.firstHoldingArrivalAt = zoneState.firstHoldingArrivalAt or currentTime
-  local isTimedOut = currentTime - zoneState.firstHoldingArrivalAt >= formation.holdingTimeoutSec
+  local isTimedOut = currentTime - zoneState.firstHoldingArrivalAt >= holding.timeoutSec
   if isAllArrived or isTimedOut then
     return arrived
   end

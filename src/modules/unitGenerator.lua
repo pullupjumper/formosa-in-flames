@@ -229,7 +229,7 @@ local function createShipsByType(position, shipType, formationCtx)
     dbid = shipConfig.dbid,
     cargo = shipConfig.cargo,
     heading = group.from.heading,
-    manualSpeed = shipSettings.shipSpeed,
+    manualSpeed = shipSettings.shipSpeedKt,
   }
 
   addUnitsByRP(params, unitDescriptor, buildNamedEmbarkedUnits(shipConfig.embarkedUnits, fleet.names[1]))

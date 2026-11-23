@@ -289,7 +289,7 @@ local function releaseBreachers(amphibOps, zone, zoneState, ship)
     initialLocation = { latitude = ship.latitude, longitude = ship.longitude },
     num = deleted,
     bearing = zone.heading,
-    distance = amphibOps.formation.acvSpacingNm,
+    distance = amphibOps.acvWave.spacingNm,
   })
 
   local report = LogFormat.report(
@@ -338,7 +338,7 @@ local function release(amphibOps, zone, zoneState, launch)
     ship = ship,
     num = amphibOps.acvWave.launchBatchSize,
     bearing = zone.heading,
-    distance = amphibOps.formation.acvSpacingNm,
+    distance = amphibOps.acvWave.spacingNm,
     quota = getQuota(
       zoneState,
       buildZoneWaveConfig(amphibOps.acvWave, zone),

@@ -94,11 +94,10 @@ describe("ShipMovement", function()
   ---@return table
   local function buildFormation(overrides)
     local settings = {
-      shipSpeed = 12,
+      shipSpeedKt = 12,
       horizontalDistanceNm = 0.5,
       verticalDistanceNm = 1.0,
       deployLineSetbackNm = 2.0,
-      transitDistanceNm = 5.0,
       rowBearingOffset = 90,
     }
     if overrides then
@@ -1261,7 +1260,7 @@ describe("ShipMovement moveToLaunchStations", function()
   end
 
   describe("findArrivedFleet", function()
-    local FORMATION = { holdingArrivalNm = 0.15, holdingTimeoutSec = 1800 }
+    local HOLDING = { arrivalNm = 0.15, timeoutSec = 1800 }
     local STATION_A = { latitude = 25.0, longitude = 121.0 }
     local STATION_B = { latitude = 25.1, longitude = 121.0 }
 
@@ -1280,13 +1279,13 @@ describe("ShipMovement moveToLaunchStations", function()
     it("should wait while no ship has reached its station", function()
       stubFleet({ ["SHIP-A"] = 5, ["SHIP-B"] = 5 })
 
-      assert.is_nil(ShipMovement.findArrivedFleet(FORMATION, buildZoneState(), 1000))
+      assert.is_nil(ShipMovement.findArrivedFleet(HOLDING, buildZoneState(), 1000))
     end)
 
     it("should return every ship once all of them are at their stations", function()
       stubFleet({ ["SHIP-A"] = 0.05, ["SHIP-B"] = 0.1 })
 
-      local arrived = ShipMovement.findArrivedFleet(FORMATION, buildZoneState(), 1000)
+      local arrived = ShipMovement.findArrivedFleet(HOLDING, buildZoneState(), 1000)
 
       assert.are.equal(2, #arrived)
     end)
@@ -1295,16 +1294,16 @@ describe("ShipMovement moveToLaunchStations", function()
       stubFleet({ ["SHIP-A"] = 0.05, ["SHIP-B"] = 3 })
       local zoneState = buildZoneState()
 
-      assert.is_nil(ShipMovement.findArrivedFleet(FORMATION, zoneState, 1000))
-      assert.is_nil(ShipMovement.findArrivedFleet(FORMATION, zoneState, 1000 + 1799))
+      assert.is_nil(ShipMovement.findArrivedFleet(HOLDING, zoneState, 1000))
+      assert.is_nil(ShipMovement.findArrivedFleet(HOLDING, zoneState, 1000 + 1799))
     end)
 
     it("should go without the straggler once the timeout after the first arrival has passed", function()
       stubFleet({ ["SHIP-A"] = 0.05, ["SHIP-B"] = 3 })
       local zoneState = buildZoneState()
 
-      ShipMovement.findArrivedFleet(FORMATION, zoneState, 1000)
-      local arrived = ShipMovement.findArrivedFleet(FORMATION, zoneState, 1000 + 1800)
+      ShipMovement.findArrivedFleet(HOLDING, zoneState, 1000)
+      local arrived = ShipMovement.findArrivedFleet(HOLDING, zoneState, 1000 + 1800)
 
       assert.are.same({ { guid = "SHIP-A" } }, arrived)
     end)
@@ -1313,7 +1312,7 @@ describe("ShipMovement moveToLaunchStations", function()
       stubFleet({ ["SHIP-A"] = 0.05 })
       local zoneState = buildZoneState()
 
-      local arrived = ShipMovement.findArrivedFleet(FORMATION, zoneState, 1000)
+      local arrived = ShipMovement.findArrivedFleet(HOLDING, zoneState, 1000)
 
       assert.are.same({ { guid = "SHIP-A" } }, arrived)
       assert.is_nil(zoneState.holdingStations["SHIP-B"])
@@ -1322,7 +1321,7 @@ describe("ShipMovement moveToLaunchStations", function()
     it("should never count a fleet with no ship left as arrived", function()
       stubFleet({})
 
-      assert.is_nil(ShipMovement.findArrivedFleet(FORMATION, buildZoneState(), 99999))
+      assert.is_nil(ShipMovement.findArrivedFleet(HOLDING, buildZoneState(), 99999))
     end)
   end)
 

@@ -140,13 +140,13 @@ end
 
 ---Insert a brake waypoint on the last leg so the boat slows down and stops close to S_lane
 ---@param course CMO__Location[] Ends with A_lane then S_lane
----@param formation SBJ__AmphibiousFormationConfig
-local function insertBrakePoint(course, formation)
-  local point = LaneGeometry.interpolate(course[#course - 1], course[#course], formation.assaultBoatBrakeFraction)
+---@param boatConfig SBJ__AssaultBoatConfig
+local function insertBrakePoint(course, boatConfig)
+  local point = LaneGeometry.interpolate(course[#course - 1], course[#course], boatConfig.brakeFraction)
   table.insert(course, #course, {
     latitude = point.latitude,
     longitude = point.longitude,
-    desiredSpeed = formation.assaultBoatBrakeSpeed,
+    desiredSpeed = boatConfig.brakeSpeedKt,
   })
 end
 
@@ -173,9 +173,9 @@ local function estimateRunSec(amphibOps, zone, frame, carrier)
     launchNm = math.min(offshoreNm, route.launchStationFarNm)
   end
 
-  local sailHours = (offshoreNm - launchNm) / amphibOps.formation.shipSpeed
+  local sailHours = (offshoreNm - launchNm) / amphibOps.formation.shipSpeedKt
   local runHours = math.max(0, launchNm - route.shoreStandoffM / constants.METERS_PER_NM) /
-      amphibOps.formation.assaultBoatSpeed
+      amphibOps.assaultBoat.speedKt
 
   return (sailHours + runHours) * constants.SECONDS_PER_HOUR
 end
@@ -240,9 +240,9 @@ function AssaultBoat.launchBoats(amphibOps, zone, zoneState)
         })
 
         if course then
-          insertBrakePoint(course, amphibOps.formation)
+          insertBrakePoint(course, amphibOps.assaultBoat)
           boat.course = course
-          boat.manualSpeed = amphibOps.formation.assaultBoatSpeed
+          boat.manualSpeed = amphibOps.assaultBoat.speedKt
           boat:Launch(true)
           GameApi.ScenEdit_SetDoctrine({ guid = boat.guid }, { automatic_evasion = false, navigation_surface = 2 })
           entry.status = STATUS.LAUNCHED
@@ -287,7 +287,7 @@ end
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@param zoneState SBJ__ZoneState
 function AssaultBoat.updateBoats(amphibOps, zoneState)
-  local arrivalNm = amphibOps.formation.assaultBoatArrivalNm
+  local arrivalNm = amphibOps.assaultBoat.arrivalNm
 
   for guid, entry in pairs(zoneState.boats) do
     if entry.status == STATUS.PENDING or entry.status == STATUS.LAUNCHED then

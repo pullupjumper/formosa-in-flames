@@ -1807,23 +1807,17 @@ config.red.amphibOps.transferCargo = {
     { type = 2, num = 3, dbid = constants.PLATFORMS.ZBD03 }, -- II-76 ZBD-03
   },
 }
--- Ship layout spacing and craft speeds shared by every zone
+-- Fleet layout, transit speed and holding-area arrival shared by every zone (docs/landingOps/shipMovement.md)
 config.red.amphibOps.formation = {
   deployLineSetbackNm = 13,
   horizontalDistanceNm = 0.4,
   verticalDistanceNm = 0.4,
-  transitDistanceNm = 13,
-  acvSpacingNm = 0.05,   -- 兩棲車放行、RORO 卸車時的橫向間距
   rowBearingOffset = 90, -- ship rows run this many degrees off the zone heading
-  shipSpeed = 14,
-  hovercraftSpeed = 40,
-  sweeperSpeed = 25,
-  assaultBoatSpeed = 30,
-  assaultBoatBrakeSpeed = 20,     -- 衝鋒舟接近 S_lane 時的減速航速（節）
-  assaultBoatBrakeFraction = 0.7, -- 減速點在 A_lane 到 S_lane 這段的位置（0 = A_lane，1 = S_lane）
-  assaultBoatArrivalNm = 0.3,     -- 衝鋒舟離 S_lane 多近算到岸（舟停得較遠，比 route.arrivalNm 寬）
-  holdingArrivalNm = 0.15,        -- 船離待命點多近算到達（海浬）
-  holdingTimeoutSec = 30 * 60,    -- 第一艘船到待命點後最多再等幾秒，逾時就不等落後的船
+  shipSpeedKt = 14,
+  holding = {
+    arrivalNm = 0.15,     -- 船離待命點多近算到達（海浬）
+    timeoutSec = 30 * 60, -- 第一艘船到待命點後最多再等幾秒，逾時就不等落後的船
+  },
 }
 -- Lane layout and routing shared by Type 082, assault boats, ACVs and hovercraft (docs/landingOps/assaultTimeline.md)
 config.red.amphibOps.route = {
@@ -1845,9 +1839,20 @@ config.red.amphibOps.route = {
   arrivalNm = 0.1,                            -- 離最後航點多近算到達
 }
 config.red.amphibOps.mineClearing = {
-  areaMarginM = 60, -- 掃雷任務區域比最外側灘際通道再寬多少
-  cellSizeM = 300,  -- 快轉掃雷時判斷水雷在不在通道內的方塊邊長
-  sweepSpeedKt = 5, -- 掃雷艦從蛇形掃雷航線第 2 個點起的航速（節）
+  areaMarginM = 60,    -- 掃雷任務區域比最外側灘際通道再寬多少
+  cellSizeM = 300,     -- 快轉掃雷時判斷水雷在不在通道內的方塊邊長
+  sweepSpeedKt = 5,    -- 掃雷艦從蛇形掃雷航線第 2 個點起的航速（節）
+  transitSpeedKt = 25, -- 掃雷艦開往掃雷航線起點的航速（節）
+}
+-- Assault boats launched from Type 072A / 072III toward S_lane (docs/landingOps/assaultBoat.md)
+config.red.amphibOps.assaultBoat = {
+  speedKt = 30,
+  brakeSpeedKt = 20,   -- 衝鋒舟接近 S_lane 時的減速航速（節）
+  brakeFraction = 0.7, -- 減速點在 A_lane 到 S_lane 這段的位置（0 = A_lane，1 = S_lane）
+  arrivalNm = 0.3,     -- 衝鋒舟離 S_lane 多近算到岸（舟停得較遠，比 route.arrivalNm 寬）
+}
+config.red.amphibOps.hovercraft = {
+  speedKt = 40,
 }
 config.red.amphibOps.obstacle = {
   cellSizeM = 50,
@@ -1862,6 +1867,7 @@ config.red.amphibOps.landMine = {
 }
 config.red.amphibOps.acvWave = {
   launchBatchSize = 5,        -- 每次放行的兩棲車數量
+  spacingNm = 0.05,           -- 兩棲車放行、RORO 卸車時的橫向間距（海浬）
   lossRatio = 0.3,            -- 存活降到上限的 (1 - lossRatio) 以下就補下一波
   holdSec = 30 * 60,          -- 暫停超過此秒數就補下一波
   hovercraftWaitSec = 60 * 60, -- 氣墊船等第一波車波放滿的上限秒數，逾時直接放行
@@ -2035,8 +2041,7 @@ config.red.amphibOps.zones = {
         },
       },
       lst = {
-        speed = config.red.amphibOps.formation.shipSpeed,
-        distance = config.red.amphibOps.formation.transitDistanceNm
+        speed = config.red.amphibOps.formation.shipSpeedKt,
       },
       acv = {
         destination = {
@@ -2194,8 +2199,7 @@ config.red.amphibOps.zones = {
         },
       },
       lst = {
-        speed = config.red.amphibOps.formation.shipSpeed,
-        distance = config.red.amphibOps.formation.transitDistanceNm
+        speed = config.red.amphibOps.formation.shipSpeedKt,
       },
       acv = {
         destination = {
@@ -2344,8 +2348,7 @@ config.red.amphibOps.zones = {
         },
       },
       lst = {
-        speed = config.red.amphibOps.formation.shipSpeed,
-        distance = config.red.amphibOps.formation.transitDistanceNm
+        speed = config.red.amphibOps.formation.shipSpeedKt,
       },
       acv = {
         destination = {

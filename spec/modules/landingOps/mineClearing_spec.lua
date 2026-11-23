@@ -44,9 +44,8 @@ describe("MineClearing", function()
         laneTieNm = 0.5,
         arrivalNm = 0.1,
       },
-      mineClearing = { areaMarginM = 60, sweepSpeedKt = 5 },
+      mineClearing = { areaMarginM = 60, sweepSpeedKt = 5, transitSpeedKt = 8 },
       landMine = { frontStandoffM = 50, exitMarginM = 100 },
-      formation = { shipSpeed = 17, sweeperSpeed = 8 }
     }
   end
 

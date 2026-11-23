@@ -137,7 +137,7 @@ MOVING → WAITING_ARRIVAL → WAITING_ASSAULT → MINE_CLEARING → BOAT_ASSAUL
 - 072A、072III 每艘載 2 艘。1 條灘際通道配 1 艘舟。
 - 舟不夠時，丟掉同一側最外側的通道。這些通道只能等破障車。
 - 載艦進就位帶就放。最後一段減速到 20 kt，盡量停在 S_lane 附近。
-- 離 S_lane 小於 `formation.assaultBoatArrivalNm`（0.3 浬）算到岸。其他單位仍用 `route.arrivalNm`（0.1 浬）。
+- 離 S_lane 小於 `assaultBoat.arrivalNm`（0.3 浬）算到岸。其他單位仍用 `route.arrivalNm`（0.1 浬）。
 
 ## 5. 破障（障礙方塊）
 

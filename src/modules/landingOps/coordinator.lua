@@ -76,7 +76,7 @@ end
 ---@type SBJ__PhaseStep
 local function stepWaitingArrival(tickCtx, zone, zoneState)
   local arrivedShips = ShipMovement.findArrivedFleet(
-    tickCtx.config.red.amphibOps.formation,
+    tickCtx.config.red.amphibOps.formation.holding,
     zoneState,
     tickCtx.currentTime
   )
