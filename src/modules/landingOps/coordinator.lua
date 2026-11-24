@@ -3,7 +3,7 @@ local GameUtils = require("src.utils.gameUtils")
 local LogFormat = require("src.utils.logFormat")
 local Logger = require("src.utils.logger")
 local AcvWave = require("src.modules.landingOps.acvWave")
-local AdminOffloading = require("src.modules.landingOps.adminOffloading")
+local AdminOffloading = require("src.modules.landingOps.adminOffloading.init")
 local AmphibiousLogistics = require("src.modules.landingOps.amphibiousLogistics")
 local AssaultBoat = require("src.modules.landingOps.assaultBoat")
 local Breacher = require("src.modules.landingOps.breacher")
@@ -55,7 +55,6 @@ end
 ---@type SBJ__PhaseStep
 local function stepMoving(tickCtx, zone, zoneState)
   local config = tickCtx.config
-
   if not GameUtils.isAfterStartTime(config.red.triggers.amphibiousOps.startTime) then
     return
   end
@@ -80,16 +79,15 @@ local function stepWaitingArrival(tickCtx, zone, zoneState)
     zoneState,
     tickCtx.currentTime
   )
-
   if not arrivedShips then
     return
   end
 
   local done = AmphibiousLogistics.transfer(zone, arrivedShips)
-
   if done then
     zoneState.phase = constants.AMPHIBIOUS_PHASES.WAITING_ASSAULT
     zoneState.assaultStartedAt = tickCtx.currentTime
+
     startZoneAirSetup(tickCtx.config, tickCtx.landingState, zone)
   end
 end
@@ -121,7 +119,6 @@ end
 ---@type SBJ__PhaseStep
 local function stepMineClearing(tickCtx, zone, zoneState)
   local amphibOps = tickCtx.config.red.amphibOps
-
   if not MineClearing.updateMineClearing(amphibOps, zoneState) then
     return
   end
@@ -130,7 +127,6 @@ local function stepMineClearing(tickCtx, zone, zoneState)
       Breacher.assignSeats(amphibOps, zone, zoneState, tickCtx.filteredShips) and
       ObstacleClearing.buildCells(amphibOps, zone, zoneState) and
       ShipMovement.moveToLaunchStations(amphibOps, zone, zoneState, tickCtx.filteredShips)
-
   if done then
     zoneState.phase = constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT
     HeliWave.schedule(tickCtx.config.red.amphibOps, zone, zoneState, buildZoneTickParams(tickCtx))
@@ -165,7 +161,6 @@ local function stepAssaultLanding(tickCtx, zone, zoneState)
   end
 
   local hasBeachhead = landedVehicles >= zone.landing.beachheadVehicles
-
   if hasBeachhead or not AcvWave.hasUnreleasedACV(zoneState, tickCtx.filteredShips) then
     zoneState.phase = constants.AMPHIBIOUS_PHASES.WAITING_ADMIN_OFFLOADING
   end
@@ -177,9 +172,8 @@ local function stepWaitingAdminOffloading(tickCtx, zone, zoneState)
     return
   end
 
-  local isHalted = AdminOffloading.update(tickCtx.config.red.amphibOps, zone, zoneState, buildZoneTickParams(tickCtx))
-
-  if isHalted then
+  local isAborted = AdminOffloading.update(tickCtx.config.red.amphibOps, zone, zoneState, buildZoneTickParams(tickCtx))
+  if isAborted then
     zoneState.phase = constants.AMPHIBIOUS_PHASES.COMPLETED
   end
 end
@@ -187,7 +181,6 @@ end
 ---@type SBJ__PhaseStep
 local function stepHovercraft(tickCtx, zone, zoneState)
   local amphibOps = tickCtx.config.red.amphibOps
-
   if AcvWave.isFirstWaveFull(amphibOps, zone, zoneState, tickCtx.currentTime) then
     Hovercraft.launchHovercraft(amphibOps, zone, zoneState, tickCtx.filteredShips)
   end
@@ -246,8 +239,8 @@ local function processZones(tickCtx, zones)
 
     HeliWave.update(tickCtx.config.red.amphibOps, zone, zoneState, buildZoneTickParams(tickCtx))
     DirectFirePrep.attackAirlandingZone(tickCtx.config.red.amphibOps, zone, zoneState, tickCtx.contacts)
-
     local phaseOrder = constants.AMPHIBIOUS_PHASE_ORDER
+
     if phaseOrder[zoneState.phase] >= phaseOrder[constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT] then
       stepBeachLanes(tickCtx, zone, zoneState)
     end
@@ -266,13 +259,10 @@ local function processRemainingCargoTransfer(tickCtx)
 
   for _, zone in ipairs(config.red.amphibOps.zones) do
     local zoneState = landingState.amphibOps.zoneStates[zone.name]
-
     if zoneState.lastCargoLoadAt then
       local elapsed = currentTime - zoneState.lastCargoLoadAt
-
       if elapsed >= config.red.amphibOps.heliWave.cargoReloadSec then
         local ok = AmphibiousLogistics.transferRemainingCargos(zone, filteredShips)
-
         if ok then
           if zone.air.transportAircraft then
             AmphibiousLogistics.transferTransportAircraftCargo(zone.air.transportAircraft)
@@ -301,7 +291,6 @@ function Coordinator.process(config, landingState, params)
     currentTime = params.currentTime,
     filteredShips = params.filteredShips
   }
-
   processZones(tickCtx, config.red.amphibOps.zones)
   processRemainingCargoTransfer(tickCtx)
   local gateResult = FireSupportGate.evaluate(config, landingState, MissileSystem.getAmmoInventory)

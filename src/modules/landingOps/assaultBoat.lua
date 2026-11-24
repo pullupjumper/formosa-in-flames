@@ -1,9 +1,9 @@
 local constants = require("src.core.constants")
 local GameApi = require("src.utils.gameApi")
-local GameUtils = require("src.utils.gameUtils")
 local LogFormat = require("src.utils.logFormat")
 local DebugFlow = require("src.modules.landingOps.debugFlow")
 local LaneGeometry = require("src.modules.landingOps.laneGeometry")
+local Leg = require("src.modules.landingOps.leg")
 local RoutePlanner = require("src.modules.landingOps.routePlanner")
 local TrackedUnits = require("src.modules.landingOps.trackedUnits")
 local AssaultBoat = {}
@@ -41,6 +41,7 @@ local function findCarriers(zone, frame, ships)
     if ship and BOAT_CARRIER_DBIDS[ship.dbid] and ship:inArea(zone.movement.holdingAreas.deployLine) then
       local boats = {}
       local embarked = ship.embarkedUnits and ship.embarkedUnits[constants.PLATFORM_TYPES.BOATS] or {}
+
       for _, guid in ipairs(embarked) do
         local boat = GameApi.ScenEdit_GetUnit(guid)
         if boat and boat.dbid == constants.PLATFORMS.ASSAULT_BOAT then
@@ -56,6 +57,7 @@ local function findCarriers(zone, frame, ships)
   end
 
   table.sort(carriers, function(a, b) return a.lateral < b.lateral end)
+
   return carriers
 end
 
@@ -65,9 +67,11 @@ end
 ---@return T[]
 local function selectEvenly(items, count)
   local selected = {}
+
   for j = 1, count do
     table.insert(selected, items[math.floor((j - 0.5) * #items / count) + 1])
   end
+
   return selected
 end
 
@@ -80,21 +84,32 @@ local function selectBoats(carriers, laneCount)
 
   while #picks < laneCount do
     local roundBoats = {}
+
     for _, carrier in ipairs(carriers) do
       if carrier.boats[round] then
-        table.insert(roundBoats, { boatGuid = carrier.boats[round], shipGuid = carrier.guid, lateral = carrier.lateral })
+        table.insert(roundBoats, {
+          boatGuid = carrier.boats[round],
+          shipGuid = carrier.guid,
+          lateral = carrier.lateral
+        })
       end
     end
-    if #roundBoats == 0 then break end
+
+    if #roundBoats == 0 then
+      break
+    end
 
     local needed = laneCount - #picks
+
     for _, pick in ipairs(#roundBoats > needed and selectEvenly(roundBoats, needed) or roundBoats) do
       table.insert(picks, pick)
     end
+
     round = round + 1
   end
 
   table.sort(picks, function(a, b) return a.lateral < b.lateral end)
+
   return picks
 end
 
@@ -103,9 +118,11 @@ end
 ---@return number
 local function calculatePairingCost(picks, lanes)
   local cost = 0
+
   for i, pick in ipairs(picks) do
     cost = cost + math.abs(pick.lateral - lanes[i].lateral)
   end
+
   return cost
 end
 
@@ -115,6 +132,7 @@ end
 ---@return {id: string, lateral: number}[]
 local function selectBeachLanes(lanes, frame, picks)
   local all = {}
+
   for _, waterLane in ipairs(lanes.waterLanes) do
     for _, beachLane in ipairs(waterLane.beachLanes) do
       local _, lateral = LaneGeometry.projectPoint(frame, beachLane.assaultPoint)
@@ -128,28 +146,18 @@ local function selectBeachLanes(lanes, frame, picks)
   end
 
   local keepLeft, keepRight = {}, {}
+
   for i = 1, #picks do
     keepLeft[i] = all[i]
     keepRight[i] = all[i + drop]
   end
+
   return calculatePairingCost(picks, keepLeft) <= calculatePairingCost(picks, keepRight) and keepLeft or keepRight
 end
 
 -- ============================================================================
 -- Launch
 -- ============================================================================
-
----Insert a brake waypoint on the last leg so the boat slows down and stops close to S_lane
----@param course CMO__Location[] Ends with A_lane then S_lane
----@param boatConfig SBJ__AssaultBoatConfig
-local function insertBrakePoint(course, boatConfig)
-  local point = LaneGeometry.interpolate(course[#course - 1], course[#course], boatConfig.brakeFraction)
-  table.insert(course, #course, {
-    latitude = point.latitude,
-    longitude = point.longitude,
-    desiredSpeed = boatConfig.brakeSpeedKt,
-  })
-end
 
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param carrier CMO__Unit
@@ -170,6 +178,7 @@ local function estimateRunSec(amphibOps, zone, frame, carrier)
   local route = amphibOps.route
   local offshoreNm = -LaneGeometry.projectPoint(frame, carrier) / constants.METERS_PER_NM
   local launchNm = offshoreNm
+
   if not isCarrierAtLaunch(zone, carrier) then
     launchNm = math.min(offshoreNm, route.launchStationFarNm)
   end
@@ -192,32 +201,38 @@ end
 ---@return boolean # True once boats are paired, false when the zone has no lanes
 function AssaultBoat.pairBoats(zone, zoneState, ships)
   local lanes = zoneState.lanes
-
   if not lanes then
     return false
   end
 
   local frame = LaneGeometry.buildFrame(lanes)
   local report = LogFormat.report(constants.TAGS.AMPHIBIOUS_ASSAULT, "zone=" .. zone.name, "Pair assault boats")
-
   local laneCount = 0
+
   for _, waterLane in ipairs(lanes.waterLanes) do
     laneCount = laneCount + #waterLane.beachLanes
   end
 
   local picks = selectBoats(findCarriers(zone, frame, ships), laneCount)
   local beachLanes = selectBeachLanes(lanes, frame, picks)
-
   zoneState.assaultBoats = {}
+
   for i, pick in ipairs(picks) do
-    zoneState.assaultBoats[pick.boatGuid] = { shipGuid = pick.shipGuid, beachLaneId = beachLanes[i].id, phase = PHASE.PENDING }
+    zoneState.assaultBoats[pick.boatGuid] = {
+      shipGuid = pick.shipGuid,
+      beachLaneId = beachLanes[i].id,
+      phase = PHASE.PENDING
+    }
+
     report.add("OK", { boat = pick.boatGuid, beachLane = beachLanes[i].id })
   end
+
   if #picks < laneCount then
     report.add("WARN", { reason = "boats_short", boats = #picks, beachLanes = laneCount })
   end
 
   report.emit()
+
   return true
 end
 
@@ -239,15 +254,16 @@ function AssaultBoat.launchBoats(amphibOps, zone, zoneState)
           launchPos = { latitude = ship.latitude, longitude = ship.longitude },
           routeConfig = amphibOps.route,
         })
-
         if course then
-          insertBrakePoint(course, amphibOps.assaultBoat)
-          boat.course = course
-          boat.manualSpeed = amphibOps.assaultBoat.speedKt
+          entry.finalPoint = Leg.move(boat, course, {
+            speedKt = amphibOps.assaultBoat.speedKt,
+            brake = amphibOps.assaultBoat.brake,
+          })
+
           boat:Launch(true)
           GameApi.ScenEdit_SetDoctrine({ guid = boat.guid }, { automatic_evasion = false, navigation_surface = 2 })
           entry.phase = PHASE.LAUNCHED
-          entry.finalPoint = course[#course]
+
           report.add("OK", { boat = boatGuid, beachLane = entry.beachLaneId })
         end
       end
@@ -293,14 +309,18 @@ function AssaultBoat.updateBoats(amphibOps, zoneState)
   for guid, entry in pairs(zoneState.assaultBoats) do
     if entry.phase == PHASE.PENDING or entry.phase == PHASE.LAUNCHED then
       local boat = TrackedUnits.findUnit(zoneState, guid)
-
       if boat and DebugFlow.isFastForward(amphibOps, zoneState.phase) then
         boat.course = nil
+
         DebugFlow.teleport(guid, entry.finalPoint)
       end
 
-      if boat and entry.finalPoint and GameUtils.isWithinNm(guid, entry.finalPoint, arrivalNm) then
-        entry.phase = PHASE.ARRIVED
+      if boat and entry.finalPoint then
+        if Leg.isAt(zoneState, guid, entry.finalPoint, arrivalNm) then
+          entry.phase = PHASE.ARRIVED
+        else
+          Leg.logMissedArrival(boat, entry.finalPoint)
+        end
       end
     end
   end
@@ -323,11 +343,13 @@ end
 ---@return table<string, true>
 function AssaultBoat.findLandedLaneIdSet(zoneState)
   local laneIdSet = {}
+
   for boatGuid, entry in pairs(zoneState.assaultBoats) do
     if entry.phase == PHASE.ARRIVED and TrackedUnits.findUnit(zoneState, boatGuid) then
       laneIdSet[entry.beachLaneId] = true
     end
   end
+
   return laneIdSet
 end
 

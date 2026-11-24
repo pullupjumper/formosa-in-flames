@@ -44,7 +44,7 @@ describe("MineClearing", function()
         laneTieNm = 0.5,
         arrivalNm = 0.1,
       },
-      seaMine = { areaMarginM = 60, sweepSpeedKt = 5, transitSpeedKt = 8 },
+      seaMine = { areaMarginM = 60, sweepSpeedKt = 5, transitSpeedKt = 8, brake = { distanceNm = 0.2, speedKt = 3 } },
       landMine = { frontStandoffM = 50, exitMarginM = 100 },
     }
   end
@@ -185,8 +185,12 @@ describe("MineClearing", function()
 
       assert.is_true(ok)
       assert.are.equal(2, #zoneState.lanes.waterLanes)
-      assert.are.same(zoneState.lanes.waterLanes[1].sweepCourse, left.course)
-      assert.are.same(zoneState.lanes.waterLanes[2].sweepCourse, right.course)
+      for i, sweeper in ipairs({ left, right }) do
+        local sweepCourse = zoneState.lanes.waterLanes[i].sweepCourse
+        assert.are.same(sweepCourse[1], sweeper.course[1])
+        assert.are.same(sweepCourse[#sweepCourse], sweeper.course[#sweeper.course])
+        assert.are.same(sweepCourse[#sweepCourse], zoneState.minesweepers[sweeper.guid].finalPoint)
+      end
       assert.are.equal("W1", zoneState.minesweepers["529-L"].waterLaneId)
       assert.are.equal(4, #zoneState.minesweepers["529-L"].missionArea)
       assert.is_false(zoneState.minesweepers["529-L"].isDone)

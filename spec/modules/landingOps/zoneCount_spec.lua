@@ -83,7 +83,6 @@ describe("ZoneCount", function()
       longitude = 121.0,
       course = {},
       manualSpeed = 0,
-      IsDestroyed = false,
       inArea = function() return false end,
       cargo = {
         [1] = {

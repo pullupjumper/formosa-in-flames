@@ -54,7 +54,7 @@ describe("AcvWave", function()
       name = "ZoneAlpha",
       heading = 90,
       movement = { baseGUID = "BASE-001" },
-      landing = { acv = { capacity = { zbd05 = 99, ztd05 = 99 }, destination = DESTINATION } },
+      landing = { acv = { capacity = { zbd05 = 99, ztd05 = 99 }, destination = DESTINATION }, lst = { speed = 14 } },
     }
     for k, v in pairs(overrides or {}) do zone[k] = v end
     return zone
@@ -63,7 +63,7 @@ describe("AcvWave", function()
   ---@param capacity table<string, number>
   ---@return table
   local function buildZoneWithCapacity(capacity)
-    return buildZone({ landing = { acv = { capacity = capacity, destination = DESTINATION } } })
+    return buildZone({ landing = { acv = { capacity = capacity, destination = DESTINATION }, lst = { speed = 14 } } })
   end
 
   ---@param acvWave? table Overrides of the shared ACV wave settings
@@ -91,7 +91,6 @@ describe("AcvWave", function()
       dbid = constants.PLATFORMS.TYPE_072A,
       latitude = 25.0,
       longitude = 121.0,
-      IsDestroyed = false,
       cargo = { [1] = { cargo = cargo } },
       RTB = function() end,
     }
@@ -318,12 +317,6 @@ describe("AcvWave", function()
 
       assert.are.same(DESTINATION, units["ACV-1"].course)
       assert.are.same({ "ACV-1" }, zoneState.acvWave.guids.zbd05)
-    end)
-
-    it("should not release from a destroyed ship", function()
-      update({ ships = { (buildCargoShip(2, 2, { IsDestroyed = true })) } })
-
-      assert.stub(stubAddUnit).was_not.called()
     end)
 
     local FAILURE_CASES = {

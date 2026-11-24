@@ -75,7 +75,7 @@ describe("TrackedUnits", function()
     ---Records of a fresh zone state that hold no unit GUID TrackedUnits should clear
     local NOT_UNIT_RECORDS = {
       waterLaneLoads = true,
-      -- A lost barge or RORO halts the zone, so its GUID stays in the group to be found missing
+      -- A lost barge or RORO aborts the zone, so its GUID stays in the group to be found missing
       adminOffloading = true,
     }
 

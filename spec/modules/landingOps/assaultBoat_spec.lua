@@ -43,7 +43,7 @@ describe("AssaultBoat", function()
     return {
       route = buildRouteConfig(),
       formation = { shipSpeedKt = 14 },
-      assaultBoat = { speedKt = 30, brakeSpeedKt = 5, brakeFraction = 0.7, arrivalNm = 0.3 },
+      assaultBoat = { speedKt = 30, brake = { distanceNm = 0.2, speedKt = 5 }, arrivalNm = 0.3 },
     }
   end
 
@@ -309,8 +309,7 @@ describe("AssaultBoat", function()
       assert.are.same(beachLane.shorePoint, course[#course])
       assert.are.same(beachLane.assaultPoint, course[#course - 2])
       assert.are.equal(5, brakePoint.desiredSpeed)
-      local legM = LaneGeometry.calculateDistanceM(beachLane.assaultPoint, beachLane.shorePoint)
-      assert.is_near(0.7 * legM, LaneGeometry.calculateDistanceM(beachLane.assaultPoint, brakePoint), 1)
+      assert.is_near(0.2 * constants.METERS_PER_NM, LaneGeometry.calculateDistanceM(brakePoint, beachLane.shorePoint), 1)
       assert.is_nil(beachLane.assaultPoint.desiredSpeed)
     end)
 

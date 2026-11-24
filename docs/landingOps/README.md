@@ -33,7 +33,7 @@
 | [shipMovement](shipMovement.md) | `shipMovement.lua` | 預算等待位置；艦隊與 SAG 開到等待區，LST 與 SAG 再前進到就位帶 |
 | [amphibiousLogistics](amphibiousLogistics.md) | `amphibiousLogistics.lua` | 貨物轉移 |
 | [heliWave](heliWave.md) | `heliWave.lua` | 直升機機波：放飛、左右翼航線、卸貨、返航 |
-| [adminOffloading](adminOffloading.md) | `adminOffloading.lua` | 駁船與 RORO 泊位、下卸車輛 |
+| [adminOffloading](adminOffloading.md) | `adminOffloading/` | 駁船與 RORO 泊位、下卸車輛 |
 | [laneGeometry](laneGeometry.md) | `laneGeometry.lua` | 通道幾何（純函式） |
 | [routePlanner](routePlanner.md) | `routePlanner.lua` | 走通道的航線與停車位 |
 | [mineClearing](mineClearing.md) | `mineClearing.lua` | 佈雷（除錯用）、Type 082 掃雷 |
@@ -47,6 +47,7 @@
 | [trackedUnits](trackedUnits.md) | `trackedUnits.lua` | 被擊殺的單位從所有登記表刪掉 |
 | [directFirePrep](directFirePrep.md) | `directFirePrep.lua` | 直接火力準備：SAG 艦砲壓制空/機降區、排登陸區偵察 |
 | [debugFlow](debugFlow.md) | `debugFlow.lua` | 實測用的快轉與瞬移開關 |
+| [leg](leg.md) | `leg.lua` | 船艇照航線移動（含減速點）、到點判斷、原地停住、返航 |
 
 ---
 

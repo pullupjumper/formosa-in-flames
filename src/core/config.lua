@@ -1601,11 +1601,12 @@ config.red.amphibOps.formation = {
   deployLineSetbackNm = 13,
   horizontalDistanceNm = 0.4,
   verticalDistanceNm = 0.4,
-  rowBearingOffset = 90, -- ship rows run this many degrees off the zone heading
+  rowBearingOffset = 90,                     -- ship rows run this many degrees off the zone heading
   shipSpeedKt = 14,
+  brake = { distanceNm = 0.5, speedKt = 5 }, -- 大船（艦隊、登陸艦、駁船、RORO、SAG）離最後航點這麼遠開始減速（海浬、節）
   holding = {
-    arrivalNm = 0.15,     -- 船離待命點多近算到達（海浬）
-    timeoutSec = 30 * 60, -- 第一艘船到待命點後最多再等幾秒，逾時就不等落後的船
+    arrivalNm = 0.15,                        -- 船離待命點多近算到達（海浬）
+    timeoutSec = 30 * 60,                    -- 第一艘船到待命點後最多再等幾秒，逾時就不等落後的船
   },
 }
 -- Lane layout and routing shared by Type 082, assault boats, ACVs and hovercraft (docs/landingOps/assaultTimeline.md)
@@ -1628,10 +1629,11 @@ config.red.amphibOps.route = {
   arrivalNm = 0.1,                            -- 離最後航點多近算到達
 }
 config.red.amphibOps.seaMine = {
-  areaMarginM = 60,    -- 掃雷任務區域比最外側灘際通道再寬多少
-  cellSizeM = 300,     -- 快轉掃雷時判斷水雷在不在通道內的方塊邊長
-  sweepSpeedKt = 5,    -- 掃雷艦從蛇形掃雷航線第 2 個點起的航速（節）
-  transitSpeedKt = 25, -- 掃雷艦開往掃雷航線起點的航速（節）
+  areaMarginM = 60,                          -- 掃雷任務區域比最外側灘際通道再寬多少
+  cellSizeM = 300,                           -- 快轉掃雷時判斷水雷在不在通道內的方塊邊長
+  sweepSpeedKt = 5,                          -- 掃雷艦從蛇形掃雷航線第 2 個點起的航速（節）
+  transitSpeedKt = 25,                       -- 掃雷艦開往掃雷航線起點的航速（節）
+  brake = { distanceNm = 0.2, speedKt = 3 }, -- 掃雷艦離掃雷航線終點這麼遠開始減速（海浬、節）
 }
 config.red.amphibOps.obstacle = {
   cellSizeM = 50,
@@ -1647,12 +1649,12 @@ config.red.amphibOps.landMine = {
 -- Assault boats launched from Type 072A / 072III toward S_lane (docs/landingOps/assaultBoat.md)
 config.red.amphibOps.assaultBoat = {
   speedKt = 30,
-  brakeSpeedKt = 20,   -- 衝鋒舟接近 S_lane 時的減速航速（節）
-  brakeFraction = 0.7, -- 減速點在 A_lane 到 S_lane 這段的位置（0 = A_lane，1 = S_lane）
-  arrivalNm = 0.3,     -- 衝鋒舟離 S_lane 多近算到岸（舟停得較遠，比 route.arrivalNm 寬）
+  brake = { distanceNm = 0.2, speedKt = 10 }, -- 衝鋒舟離 S_lane 這麼遠開始減速（海浬、節）
+  arrivalNm = 0.3,                            -- 衝鋒舟離 S_lane 多近算到岸（舟停得較遠，比 route.arrivalNm 寬）
 }
 config.red.amphibOps.hovercraft = {
   speedKt = 40,
+  brake = { distanceNm = 0.2, speedKt = 10 }, -- 氣墊船離停車位這麼遠開始減速（海浬、節）
 }
 config.red.amphibOps.acvWave = {
   launchBatchSize = 5,        -- 每次放行的兩棲車數量

@@ -1,6 +1,6 @@
 ---@diagnostic disable: need-check-nil, assign-type-mismatch, cast-local-type, param-type-mismatch, inject-field, missing-fields
 -- LandingOps AdminOffloading Unit Tests
-local AdminOffloading = require("src.modules.landingOps.adminOffloading")
+local AdminOffloading = require("src.modules.landingOps.adminOffloading.init")
 local LaneGeometry = require("src.modules.landingOps.laneGeometry")
 local GameApi = require("src.utils.gameApi")
 local Logger = require("src.utils.logger")
@@ -42,6 +42,7 @@ describe("AdminOffloading", function()
     local routeConfig = buildRouteConfig(beachLaneOffsetsM)
     return {
       route = routeConfig,
+      formation = { brake = { distanceNm = 0.5, speedKt = 5 } },
       adminOffloading = {
         roroBatchSize = 20, bargeStandoffM = 500, bridgeStandoffM = 250, roroQueueSpacingM = 300,
         shipArrivalNm = ARRIVAL_NM,
@@ -112,7 +113,7 @@ describe("AdminOffloading", function()
     local pos = LaneGeometry.buildPoint(frame, -22000, 0)
     local unit = {
       guid = guid, name = name, type = "Ship", latitude = pos.latitude, longitude = pos.longitude,
-      course = {}, manualSpeed = 10, holdposition = false, IsDestroyed = false,
+      course = {}, manualSpeed = 10, holdposition = false,
       inDeployLine = true,
       cargo = { [1] = { cargo = cargo } },
       rtbCount = 0,
@@ -154,6 +155,16 @@ describe("AdminOffloading", function()
   ---@return table
   local function group(zoneState, index)
     return zoneState.adminOffloading.groups[index or 1]
+  end
+
+  ---@param zoneState table
+  ---@return integer[] # Vehicles sent to each rally lane of group 1, in rally order
+  local function sentCounts(zoneState)
+    local counts = {}
+    for _, rallyLane in ipairs(group(zoneState).rallyLanes) do
+      table.insert(counts, rallyLane.sentCount)
+    end
+    return counts
   end
 
   ---Park the barge of group 1 at its park point and tick so the bridge is built
@@ -291,10 +302,9 @@ describe("AdminOffloading", function()
       local waterLane = amphibOps.lanes.waterLanes[1]
       local lane = beachLane(amphibOps, 1, 2)
       local course = barge.course
-      assert.are.equal(5, #course)
       assert.are.same({ waterLane.deployPoint, waterLane.launchPoint, waterLane.assaultPoint, lane.assaultPoint },
         { course[1], course[2], course[3], course[4] })
-      local along, lateral = project(course[5])
+      local along, lateral = project(course[#course])
       local _, laneLateral = project(lane.shorePoint)
       assert.is.near(-500, along, 0.5)
       assert.is.near(laneLateral, lateral, 0.5)
@@ -313,7 +323,7 @@ describe("AdminOffloading", function()
 
       assert.is_true(barge.holdposition)
       assert.are.equal(0, barge.manualSpeed)
-      assert.is_true(group(zoneState).bargeParked)
+      assert.are.equal(constants.OFFLOAD_GROUP_PHASES.BRIDGED, group(zoneState).phase)
       assert.are.equal(1, #addedUnits)
       local bridge = addedUnits[1].params
       assert.are.equal(constants.PLATFORMS.BRIDGE, bridge.dbid)
@@ -322,6 +332,19 @@ describe("AdminOffloading", function()
       assert.is.near(-250, along, 0.5)
       assert.is.near(laneLateral, lateral, 0.5)
       assert.are.equal(addedUnits[1].guid, group(zoneState).bridgeGuid)
+    end)
+
+    it("should count the barge as parked once it reaches the point it was sent to", function()
+      local amphibOps = buildAmphibOps(1)
+      local zoneState = buildZoneState(amphibOps)
+      local barge = addShip("BARGE-1", "Barge", 0)
+      tick(amphibOps, zoneState)
+
+      placeAt(barge, barge.course[#barge.course])
+      tick(amphibOps, zoneState)
+
+      assert.is_true(barge.holdposition)
+      assert.are.equal(constants.OFFLOAD_GROUP_PHASES.BRIDGED, group(zoneState).phase)
     end)
 
     it("should not hold a barge that is still en route", function()
@@ -333,7 +356,7 @@ describe("AdminOffloading", function()
       tick(amphibOps, zoneState)
 
       assert.is_false(barge.holdposition)
-      assert.is_nil(group(zoneState).bargeParked)
+      assert.are.equal(constants.OFFLOAD_GROUP_PHASES.SAILING, group(zoneState).phase)
     end)
 
     it("should retry the bridge on the next tick when it cannot be built", function()
@@ -347,7 +370,7 @@ describe("AdminOffloading", function()
       parkBarge(amphibOps, zoneState)
 
       assert.is_nil(group(zoneState).bridgeGuid)
-      assert.is_true(group(zoneState).bargeParked)
+      assert.are.equal(constants.OFFLOAD_GROUP_PHASES.PARKED, group(zoneState).phase)
     end)
   end)
 
@@ -402,14 +425,13 @@ describe("AdminOffloading", function()
       local waterLane = amphibOps.lanes.waterLanes[1]
       local roro3 = units["RORO-3"]
       local lane = beachLane(amphibOps, 1, 1)
-      assert.are.equal(5, #roro3.course)
       assert.are.same({ waterLane.deployPoint, waterLane.launchPoint, waterLane.assaultPoint, lane.assaultPoint },
         { roro3.course[1], roro3.course[2], roro3.course[3], roro3.course[4] })
-      local along, lateral = project(roro3.course[5])
+      local along, lateral = project(roro3.course[#roro3.course])
       local _, laneLateral = project(lane.shorePoint)
       assert.is.near(-800, along, 0.5)
       assert.is.near(laneLateral, lateral, 0.5)
-      local frontAlong = project(units["RORO-1"].course[5])
+      local frontAlong = project(units["RORO-1"].course[#units["RORO-1"].course])
       assert.is.near(-500, frontAlong, 0.5)
       assert.are.equal(LST_SPEED, roro3.manualSpeed)
     end)
@@ -441,7 +463,7 @@ describe("AdminOffloading", function()
       tick(amphibOps, zoneState)
       assert.is_nil(group(zoneState).berths[1].parkedAt)
 
-      placeAt(roro, roro.course[5])
+      placeAt(roro, roro.course[#roro.course])
       clock = 1234
       tick(amphibOps, zoneState)
       clock = 1300
@@ -460,7 +482,7 @@ describe("AdminOffloading", function()
         addShip("RORO-2", "RORO", 2)
         second = addShip("RORO-3", "RORO", 2)
         tick(amphibOps, zoneState)
-        placeAt(front, front.course[5])
+        placeAt(front, front.course[#front.course])
         tick(amphibOps, zoneState)
       end)
 
@@ -474,20 +496,35 @@ describe("AdminOffloading", function()
         assert.is_nil(group(zoneState).berths[1].parkedAt)
       end)
 
-      it("should replace only the final waypoint of a RORO still under way", function()
-        local before = { table.unpack(second.course) }
+      it("should move a RORO still under way up a slot along the lane waypoints still ahead of it", function()
+        local before = { table.unpack(second.course, 1, 4) }
+        placeAt(second, LaneGeometry.buildPoint(frame, -25000, 0))
         front.cargo[1].cargo = {}
 
         tick(amphibOps, zoneState)
 
-        assert.are.equal(5, #second.course)
-        for i = 1, 4 do assert.are.equal(before[i], second.course[i]) end
-        local along = project(second.course[5])
+        assert.are.same(before, { table.unpack(second.course, 1, 4) })
+        local along = project(second.course[#second.course])
         assert.is.near(-500, along, 0.5)
       end)
 
+      it("should not send a RORO past the assault line back out to the lane waypoints", function()
+        local waterLane = amphibOps.lanes.waterLanes[1]
+        local lane = beachLane(amphibOps, 1, 1)
+        local _, laneLateral = project(lane.shorePoint)
+        placeAt(second, LaneGeometry.buildPoint(frame, -1500, laneLateral))
+        front.cargo[1].cargo = {}
+
+        tick(amphibOps, zoneState)
+
+        for _, waypoint in ipairs(second.course) do
+          assert.is_true(project(waypoint) > project(waterLane.assaultPoint))
+        end
+        assert.is.near(-500, (project(second.course[#second.course])), 0.5)
+      end)
+
       it("should clear the hold and set a one-waypoint course for a parked RORO", function()
-        placeAt(second, second.course[5])
+        placeAt(second, second.course[#second.course])
         tick(amphibOps, zoneState)
         assert.is_true(second.holdposition)
         front.cargo[1].cargo = {}
@@ -497,7 +534,22 @@ describe("AdminOffloading", function()
         assert.is_false(second.holdposition)
         assert.are.equal(1, #second.course)
         assert.is.near(-500, (project(second.course[1])), 0.5)
-        assert.are.equal(LST_SPEED, second.manualSpeed)
+        assert.are.equal(amphibOps.formation.brake.speedKt, second.manualSpeed)
+      end)
+
+      it("should hold a RORO that moved up a slot at its new slot point, not the old one", function()
+        local oldPoint = second.course[#second.course]
+        front.cargo[1].cargo = {}
+        tick(amphibOps, zoneState)
+        local newPoint = second.course[#second.course]
+
+        placeAt(second, oldPoint)
+        tick(amphibOps, zoneState)
+        assert.is_false(second.holdposition)
+
+        placeAt(second, newPoint)
+        tick(amphibOps, zoneState)
+        assert.is_true(second.holdposition)
       end)
 
       it("should not assign the recalled RORO again", function()
@@ -522,7 +574,7 @@ describe("AdminOffloading", function()
       tick(amphibOps, zoneState)
       roro = addShip("RORO-1", "RORO", cargoCount)
       tick(amphibOps, zoneState)
-      parkPoint = roro.course[5]
+      parkPoint = roro.course[#roro.course]
     end
 
     local function parkRoro()
@@ -582,7 +634,7 @@ describe("AdminOffloading", function()
         assert.is.near(rallyAlong + expectedSlot[n] * amphibOps.route.queueSpacingM, along, 0.5)
         assert.is.near(rallyLateral, lateral, 0.5)
       end
-      assert.are.same({ 3, 2, 2 }, group(zoneState).rallyCounts)
+      assert.are.same({ 3, 2, 2 }, sentCounts(zoneState))
     end)
 
     it("should offload no more than the batch size per tick and continue the rally rows next tick", function()
@@ -603,7 +655,7 @@ describe("AdminOffloading", function()
         assert.is_nil(seen[key])
         seen[key] = true
       end
-      assert.are.same({ 2, 2, 1 }, group(zoneState).rallyCounts)
+      assert.are.same({ 2, 2, 1 }, sentCounts(zoneState))
     end)
 
     it("should create a Ground unit for cargo type 2 and a Facility otherwise", function()
@@ -628,7 +680,7 @@ describe("AdminOffloading", function()
       parkRoro()
 
       assert.are.equal(2, #roro.cargo[1].cargo)
-      assert.are.same({ 0, 0, 0 }, group(zoneState).rallyCounts)
+      assert.are.same({ 0, 0, 0 }, sentCounts(zoneState))
       assert.stub(Logger.error).was.called()
     end)
 
@@ -655,8 +707,8 @@ describe("AdminOffloading", function()
       end
 
       local function parkBoth()
-        placeAt(roro, roro.course[5])
-        placeAt(right, right.course[5])
+        placeAt(roro, roro.course[#roro.course])
+        placeAt(right, right.course[#right.course])
         tick(amphibOps, zoneState)
       end
 
@@ -673,10 +725,10 @@ describe("AdminOffloading", function()
 
       it("should let the berth that parked first go first", function()
         setUpTwoBerths(2, 2)
-        placeAt(right, right.course[5])
+        placeAt(right, right.course[#right.course])
         clock = 1000
         tick(amphibOps, zoneState)
-        placeAt(roro, roro.course[5])
+        placeAt(roro, roro.course[#roro.course])
         clock = 1100
         tick(amphibOps, zoneState)
         clock = 1200
@@ -727,7 +779,7 @@ describe("AdminOffloading", function()
 
       it("should free the deck when the other berth has nothing ready", function()
         setUpTwoBerths(2, 3)
-        placeAt(roro, roro.course[5])
+        placeAt(roro, roro.course[#roro.course])
         tick(amphibOps, zoneState)
         parkBarge(amphibOps, zoneState)
 
@@ -743,10 +795,10 @@ describe("AdminOffloading", function()
         amphibOps.adminOffloading.roroBatchSize = 2
         addShip("RORO-3", "RORO", 2)
         tick(amphibOps, zoneState)
-        placeAt(right, right.course[5])
+        placeAt(right, right.course[#right.course])
         clock = 1000
         tick(amphibOps, zoneState)
-        placeAt(roro, roro.course[5])
+        placeAt(roro, roro.course[#roro.course])
         clock = 1100
         tick(amphibOps, zoneState)
         parkBarge(amphibOps, zoneState)
@@ -764,7 +816,7 @@ describe("AdminOffloading", function()
   end)
 
   describe("absolute safety", function()
-    local amphibOps, zoneState, barge, front, behind
+    local amphibOps, zoneState, barge, front
 
     before_each(function()
       amphibOps = buildAmphibOps(1)
@@ -772,7 +824,7 @@ describe("AdminOffloading", function()
       barge = addShip("BARGE-1", "Barge", 0)
       tick(amphibOps, zoneState)
       front = addShip("RORO-1", "RORO", 5)
-      behind = addShip("RORO-2", "RORO", 5)
+      addShip("RORO-2", "RORO", 5)
       addShip("RORO-3", "RORO", 5)
       tick(amphibOps, zoneState)
       parkBarge(amphibOps, zoneState)
@@ -780,11 +832,11 @@ describe("AdminOffloading", function()
     end)
 
     ---@param lostGuid string
-    local function expectHalt(lostGuid)
-      local halted = tick(amphibOps, zoneState)
+    local function expectAbort(lostGuid)
+      local isAborted = tick(amphibOps, zoneState)
 
-      assert.is_true(halted)
-      assert.is_true(zoneState.adminOffloading.halted)
+      assert.is_true(isAborted)
+      assert.is_true(zoneState.adminOffloading.isAborted)
       for _, guid in ipairs({ "BARGE-1", "RORO-1", "RORO-2", "RORO-3" }) do
         if guid ~= lostGuid and units[guid] then
           assert.is_true(units[guid].holdposition)
@@ -794,41 +846,31 @@ describe("AdminOffloading", function()
       assert.are.equal(0, #findVehicles())
     end
 
-    it("should halt and hold everything when the barge is destroyed", function()
-      barge.IsDestroyed = true
-      expectHalt("BARGE-1")
+    it("should abort and hold everything when the barge is lost", function()
+      units["BARGE-1"] = nil
+      expectAbort("BARGE-1")
     end)
 
-    it("should halt when a queued RORO is destroyed", function()
-      behind.IsDestroyed = true
-      expectHalt("RORO-2")
-    end)
-
-    it("should halt when a queued RORO is missing", function()
+    it("should abort when a queued RORO is lost", function()
       units["RORO-3"] = nil
-      expectHalt("RORO-3")
+      expectAbort("RORO-3")
     end)
 
-    it("should halt when the bridge is destroyed", function()
-      units[group(zoneState).bridgeGuid].IsDestroyed = true
-      expectHalt(group(zoneState).bridgeGuid)
-    end)
-
-    it("should halt when the bridge is missing", function()
+    it("should abort when the bridge is lost", function()
       units[group(zoneState).bridgeGuid] = nil
-      expectHalt(group(zoneState).bridgeGuid)
+      expectAbort(group(zoneState).bridgeGuid)
     end)
 
-    it("should halt before any offload even when the front RORO is parked", function()
-      placeAt(front, front.course[5])
-      behind.IsDestroyed = true
-      expectHalt("RORO-2")
+    it("should abort before any offload even when the front RORO is parked", function()
+      placeAt(front, front.course[#front.course])
+      units["RORO-2"] = nil
+      expectAbort("RORO-2")
     end)
 
-    it("should stay halted and do nothing on later ticks", function()
-      barge.IsDestroyed = true
+    it("should stay aborted and do nothing on later ticks", function()
+      units["BARGE-1"] = nil
       tick(amphibOps, zoneState)
-      barge.IsDestroyed = false
+      units["BARGE-1"] = barge
       addShip("BARGE-2", "Barge", 0)
       local unitCount = #addedUnits
 
@@ -843,10 +885,10 @@ describe("AdminOffloading", function()
       tick(amphibOps, zoneState)
       assert.are.equal(1, front.rtbCount)
 
-      front.IsDestroyed = true
+      units["RORO-1"] = nil
 
       assert.is_false(tick(amphibOps, zoneState))
-      assert.is_false(zoneState.adminOffloading.halted)
+      assert.is_false(zoneState.adminOffloading.isAborted)
     end)
   end)
 
@@ -858,7 +900,7 @@ describe("AdminOffloading", function()
       local roro = addShip("RORO-1", "RORO", 2)
       tick(amphibOps, zoneState)
       parkBarge(amphibOps, zoneState)
-      placeAt(roro, roro.course[5])
+      placeAt(roro, roro.course[#roro.course])
       tick(amphibOps, zoneState)
       tick(amphibOps, zoneState)
       local snapshot = Utils.deepCopy(zoneState.adminOffloading)
@@ -882,7 +924,7 @@ describe("AdminOffloading", function()
       local roro = addShip("RORO-1", "RORO", 2)
       tick(amphibOps, zoneState)
       parkBarge(amphibOps, zoneState)
-      placeAt(roro, roro.course[5])
+      placeAt(roro, roro.course[#roro.course])
       tick(amphibOps, zoneState)
 
       zoneState.adminOffloading = Utils.deepCopy(zoneState.adminOffloading)
@@ -890,7 +932,7 @@ describe("AdminOffloading", function()
 
       assert.are.equal(1, #zoneState.adminOffloading.groups)
       assert.are.equal(2, #findVehicles())
-      assert.are.same({ 1, 1, 0 }, group(zoneState).rallyCounts)
+      assert.are.same({ 1, 1, 0 }, sentCounts(zoneState))
     end)
 
     it("should return false and form no group when the zone has no lanes", function()

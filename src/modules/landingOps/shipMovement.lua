@@ -5,6 +5,7 @@ local LogFormat = require("src.utils.logFormat")
 local Logger = require("src.utils.logger")
 local DebugFlow = require("src.modules.landingOps.debugFlow")
 local LaneGeometry = require("src.modules.landingOps.laneGeometry")
+local Leg = require("src.modules.landingOps.leg")
 local TrackedUnits = require("src.modules.landingOps.trackedUnits")
 
 local ShipMovement = {}
@@ -56,13 +57,11 @@ local SHIP_ROW_LAYOUT = {
 ---@param location CMO__Location
 ---@param amphibOps SBJ__AmphibOpsConfig
 local function moveShip(unit, location, amphibOps)
-  unit.course = { location }
-  unit.manualSpeed = amphibOps.formation.shipSpeedKt
-
-  if DebugFlow.isFastForward(amphibOps, constants.AMPHIBIOUS_PHASES.MOVING) then
-    DebugFlow.teleport(unit.guid, location)
-    unit.manualSpeed = 0
-  end
+  Leg.move(unit, { location }, {
+    speedKt = amphibOps.formation.shipSpeedKt,
+    brake = amphibOps.formation.brake,
+    isTeleport = DebugFlow.isFastForward(amphibOps, constants.AMPHIBIOUS_PHASES.MOVING),
+  })
 end
 
 ---@param calculationResult table<string, SBJ__OperationZoneCalculationState>|nil
@@ -110,6 +109,7 @@ local function moveToNextLocation(unit, row, rowKey, amphibOps)
 
   local index = row.locationIndex
   local location = row.locations[index]
+
   if not location then
     return {
       tag = "SKIP",
@@ -119,6 +119,7 @@ local function moveToNextLocation(unit, row, rowKey, amphibOps)
 
   moveShip(unit, location, amphibOps)
   row.locationIndex = index + 1
+
   return {
     tag = "OK",
     fields = { ship = unit.name, dbid = unit.dbid, dest = rowKey, index = index }
@@ -162,6 +163,7 @@ local function teleportSagToFormation(sagUnit, holdingPoint, heading)
       else
         offsetBearing, offsetDistance = heading - 180, SAG_FORMATION.TRAIL_DISTANCE
       end
+
       type052d = type052d + 1
     elseif ship and ship.dbid == constants.PLATFORMS.TYPE_054A then
       local angle = (type054a == 0) and SAG_FORMATION.PORT_ANGLE or SAG_FORMATION.STARBOARD_ANGLE
@@ -210,7 +212,7 @@ local function moveSag(sag, heading, amphibOps)
     return { tag = "FAIL", fields = { sag = sag.groupName, reason = "sag_group_not_found" } }
   end
 
-  sagUnit.course = holdingArea
+  Leg.move(sagUnit, holdingArea, { brake = amphibOps.formation.brake })
 
   if not DebugFlow.isFastForward(amphibOps, constants.AMPHIBIOUS_PHASES.MOVING) then
     return { tag = "OK", fields = { sag = sag.groupName, action = "course_set" } }
@@ -236,11 +238,16 @@ end
 ---@param zoneName string
 ---@param calculationResult table<string, SBJ__OperationZoneCalculationState>
 local function initShipRowMap(zoneName, calculationResult)
-  if calculationResult[zoneName] then return end
+  if calculationResult[zoneName] then
+    return
+  end
+
   local shipRowMap = {}
+
   for _, shipRow in ipairs(SHIP_ROWS) do
     shipRowMap[shipRow.key] = { locations = {}, locationIndex = 1, dbid = shipRow.dbid }
   end
+
   calculationResult[zoneName] = { name = zoneName, result = shipRowMap }
 end
 
@@ -253,7 +260,6 @@ local function getStartingReferencePoint(startingPoint)
   end
 
   local points = GameApi.ScenEdit_GetReferencePoints({ side = constants.SIDES.RED, area = startingPoint })
-
   if not points or not points[1] then
     return nil, { point = "type075", reason = "reference_point_missing" }
   end
@@ -269,9 +275,11 @@ end
 local function calculateStartingPoints(startingPoint, heading, formation)
   local startingPointMap = {}
   local errorFields
-
   startingPointMap.type075, errorFields = getStartingReferencePoint(startingPoint)
-  if not startingPointMap.type075 then return nil, errorFields end
+
+  if not startingPointMap.type075 then
+    return nil, errorFields
+  end
 
   for _, row in ipairs(SHIP_ROW_LAYOUT) do
     local fromPoint = startingPointMap[row.from]
@@ -301,12 +309,15 @@ end
 local function countColumns(shipCounts)
   local sweepers = shipCounts.type082 or 0
   local columns = sweepers + 1
+
   for _, count in pairs(shipCounts) do
     columns = math.max(columns, count)
   end
+
   if (columns - 1 - sweepers) % 2 == 1 then
     columns = columns + 1
   end
+
   return columns
 end
 
@@ -317,10 +328,12 @@ end
 local function buildAllShipLocations(shipRowMap, params)
   local spacingM = params.formation.horizontalDistanceNm * constants.METERS_PER_NM
   local columns = countColumns(params.shipCounts)
+
   for _, shipRow in ipairs(SHIP_ROWS) do
     local count = params.shipCounts[shipRow.key] or 0
     local alongM = LaneGeometry.projectPoint(params.frame, params.startingPointMap[shipRow.key])
     local firstColumn = math.floor((columns - count) / 2)
+
     for i = 1, count do
       local lateralM = ((columns - 1) / 2 - (firstColumn + i - 1)) * spacingM
       table.insert(shipRowMap[shipRow.key].locations, LaneGeometry.buildPoint(params.frame, alongM, lateralM))
@@ -340,7 +353,7 @@ local NON_LST_NAMES = {
 
 ---@param unit CMO__Unit
 ---@return boolean # True if unit is an LST (not RORO, Barge or Type 082)
-local function isLST(unit)
+local function isLST(unit, area)
   return not NON_LST_NAMES[unit.name] and unit.dbid ~= constants.PLATFORMS.TYPE_082
 end
 
@@ -355,11 +368,12 @@ local function moveLSTToLaunchStation(amphibOps, zone, entry, params)
   local station = LaneGeometry.buildPoint(params.frame, alongM, entry.lateralM)
   params.stations[unit.guid] = station
 
-  if DebugFlow.isFastForward(amphibOps, constants.AMPHIBIOUS_PHASES.MINE_CLEARING) then
-    DebugFlow.teleport(unit.guid, station)
-  end
-  unit.course = { station }
-  unit.manualSpeed = zone.landing.lst.speed
+  Leg.move(unit, { station }, {
+    speedKt = zone.landing.lst.speed,
+    brake = amphibOps.formation.brake,
+    isTeleport = DebugFlow.isFastForward(amphibOps, constants.AMPHIBIOUS_PHASES.MINE_CLEARING),
+  })
+
   return {
     tag = "OK",
     fields = {
@@ -376,7 +390,6 @@ end
 ---@return SBJ__LogResult # Deferred log result describing the outcome
 local function setCourseForSAG(amphibOps, descriptor, heading)
   local unit = GameApi.ScenEdit_GetUnit(descriptor.groupName)
-
   if not unit then
     return { tag = "FAIL", fields = { sag = descriptor.groupName, reason = "sag_unit_not_found" } }
   end
@@ -384,29 +397,32 @@ local function setCourseForSAG(amphibOps, descriptor, heading)
   local route = descriptor.to.amphibiousVehicleStagingArea
   local fields = { sag = descriptor.groupName, dest = "amphibious_vehicle_staging_area" }
 
+  Leg.move(unit, route, { brake = amphibOps.formation.brake })
+
   if DebugFlow.isFastForward(amphibOps, constants.AMPHIBIOUS_PHASES.MINE_CLEARING) then
     if not unit.group or not unit.group.unitlist then
       return { tag = "FAIL", fields = { sag = descriptor.groupName, reason = "sag_unitlist_missing" } }
     end
 
+    unit.course = nil
     fields.positioned, fields.skipped = teleportSagToFormation(unit, route[#route], heading)
   end
 
-  unit.course = route
   return { tag = "OK", fields = fields }
 end
 
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param frame SBJ__LaneFrame
----@param units CMO__SideUnit[]
+---@param sideUnits CMO__SideUnit[]
 ---@return SBJ__LSTStation[]
-local function findDeployLineLSTs(zone, frame, units)
+local function findDeployLineLSTs(zone, frame, sideUnits)
   local entries = {}
 
-  for _, u in ipairs(units) do
-    local unit = GameApi.ScenEdit_GetUnit(u.guid)
+  for _, sideUnit in ipairs(sideUnits) do
+    local unit = GameApi.ScenEdit_GetUnit(sideUnit.guid)
+    local area = zone.movement.holdingAreas.deployLine
 
-    if unit and unit.type == constants.UNIT_TYPES.SHIP and unit:inArea(zone.movement.holdingAreas.deployLine) and isLST(unit) then
+    if unit and unit.type == constants.UNIT_TYPES.SHIP and unit:inArea(area) and isLST(unit) then
       local alongM, lateralM = LaneGeometry.projectPoint(frame, unit)
       table.insert(entries, { unit = unit, alongM = alongM, lateralM = lateralM })
     end
@@ -431,6 +447,7 @@ local function moveZoneLSTsToLaunchStations(amphibOps, zone, zoneState, units)
 
   local frame = { origin = center, bearing = zone.heading }
   local entries = findDeployLineLSTs(zone, frame, units)
+
   if #entries == 0 then
     return true, {}
   end
@@ -438,6 +455,7 @@ local function moveZoneLSTsToLaunchStations(amphibOps, zone, zoneState, units)
   local nearM = amphibOps.route.launchStationNearNm * constants.METERS_PER_NM
   local farM = amphibOps.route.launchStationFarNm * constants.METERS_PER_NM
   local seawardM, shoreM = entries[1].alongM, entries[1].alongM
+
   for _, entry in ipairs(entries) do
     seawardM = math.min(seawardM, entry.alongM)
     shoreM = math.max(shoreM, entry.alongM)
@@ -457,9 +475,11 @@ local function moveZoneLSTsToLaunchStations(amphibOps, zone, zoneState, units)
   local shiftM = -(nearM + farM) / 2 - (seawardM + shoreM) / 2
   local params = { frame = frame, shiftM = shiftM, stations = {} }
   local results = {}
+
   for _, entry in ipairs(entries) do
     table.insert(results, moveLSTToLaunchStation(amphibOps, zone, entry, params))
   end
+
   zoneState.launchStations = params.stations
 
   return true, results
@@ -504,10 +524,13 @@ function ShipMovement.buildHoldingPositions(zones, formation, calculationResult)
     for groupIndex, group in ipairs(zone.fleet.groups) do
       initShipRowMap(zone.name, calculationResult)
       local startingPointMap, errorFields = calculateStartingPoints(group.to.startingPoint, zone.heading, formation)
+
       if not startingPointMap then
         Logger.error(LogFormat.line("ERROR", LogFormat.merge(
           { operation = zone.name, areaIndex = groupIndex },
-          errorFields or { reason = "starting_point_calculation_failed" })))
+          errorFields or { reason = "starting_point_calculation_failed" }
+        )))
+
         return false
       end
 
@@ -531,11 +554,12 @@ end
 ---@return table<string, CMO__Location> # Holding position of each moved ship by GUID
 function ShipMovement.moveToHoldingAreas(zone, calculationResult, filteredUnits, amphibOps)
   local shipRowMap, errorFields = getShipRowMap(calculationResult, zone.name)
-
   if not shipRowMap then
     Logger.error(LogFormat.line("ERROR", LogFormat.merge(
       { operation = zone.name },
-      errorFields or { reason = "calculation_result_missing" })))
+      errorFields or { reason = "calculation_result_missing" }
+    )))
+
     return false, {}
   end
 
@@ -580,10 +604,12 @@ function ShipMovement.findArrivedFleet(holding, zoneState, currentTime)
 
   for guid, station in pairs(zoneState.holdingStations) do
     local unit = TrackedUnits.findUnit(zoneState, guid)
-    if unit and GameUtils.isWithinNm(guid, station, holding.arrivalNm) then
+    if unit and Leg.isAt(zoneState, guid, station, holding.arrivalNm) then
       table.insert(arrived, unit)
     elseif unit then
       isAllArrived = false
+
+      Leg.logMissedArrival(unit, station)
     end
   end
 
@@ -593,6 +619,7 @@ function ShipMovement.findArrivedFleet(holding, zoneState, currentTime)
 
   zoneState.firstHoldingArrivalAt = zoneState.firstHoldingArrivalAt or currentTime
   local isTimedOut = currentTime - zoneState.firstHoldingArrivalAt >= holding.timeoutSec
+
   if isAllArrived or isTimedOut then
     return arrived
   end
@@ -604,9 +631,11 @@ end
 ---@return number[] # Meters to the right of the landing bearing
 function ShipMovement.findDeployLineLSTLaterals(zone, frame, units)
   local laterals = {}
+
   for _, entry in ipairs(findDeployLineLSTs(zone, frame, units)) do
     table.insert(laterals, entry.lateralM)
   end
+
   return laterals
 end
 
@@ -620,7 +649,6 @@ end
 ---@return boolean # True if all LST courses were set
 function ShipMovement.moveToLaunchStations(amphibOps, zone, zoneState, units)
   local report = LogFormat.report(constants.TAGS.AMPHIBIOUS_ASSAULT, "zone=" .. zone.name, "Move to launch stations")
-
   local success, results = moveZoneLSTsToLaunchStations(amphibOps, zone, zoneState, units)
   report.addAll(results)
 

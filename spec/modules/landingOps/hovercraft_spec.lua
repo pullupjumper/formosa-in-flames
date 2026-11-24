@@ -39,7 +39,7 @@ describe("Hovercraft", function()
     }
   end
 
-  local CONFIG = { route = buildRouteConfig(), acvWave = { hovercraftWaitSec = 3600 }, hovercraft = { speedKt = 40 } }
+  local CONFIG = { route = buildRouteConfig(), acvWave = { hovercraftWaitSec = 3600 }, hovercraft = { speedKt = 40, brake = { distanceNm = 0.2, speedKt = 10 } } }
   local zone = {
     name = "Taoyuan",
     movement = { holdingAreas = { mothership = { "RP-ANC" } } },

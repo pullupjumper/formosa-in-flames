@@ -3225,6 +3225,15 @@ constants.BEACH_LANE_PHASES = {
   SEALED           = "sealed",
 }
 
+---Progress of one offload group. A group only moves forward: the barge sails to its park point and parks,
+---then the bridge goes up and ROROs can offload over it
+---@enum SBJ__OffloadGroupPhaseType
+constants.OFFLOAD_GROUP_PHASES = {
+  SAILING = "sailing",
+  PARKED  = "parked",
+  BRIDGED = "bridged",
+}
+
 constants.MISSILE_SYSTEM_TYPES = {
   SAM = "sam",
   ASCM = "ascm",

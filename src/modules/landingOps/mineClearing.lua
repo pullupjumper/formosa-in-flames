@@ -4,6 +4,7 @@ local GameUtils = require("src.utils.gameUtils")
 local LogFormat = require("src.utils.logFormat")
 local DebugFlow = require("src.modules.landingOps.debugFlow")
 local LaneGeometry = require("src.modules.landingOps.laneGeometry")
+local Leg = require("src.modules.landingOps.leg")
 local ShipMovement = require("src.modules.landingOps.shipMovement")
 local TrackedUnits = require("src.modules.landingOps.trackedUnits")
 
@@ -30,6 +31,7 @@ function MineClearing.createMinefield(zone)
       delay = minefield.delay,
       area = minefield.area,
     })
+
     report.add(laid and "OK" or "FAIL", { laid = laid or 0 })
   end
 
@@ -47,8 +49,8 @@ end
 local function findSweepers(zone, frame, ships)
   local entries = {}
 
-  for _, u in ipairs(ships) do
-    local unit = GameApi.ScenEdit_GetUnit(u.guid)
+  for _, sideUnit in ipairs(ships) do
+    local unit = GameApi.ScenEdit_GetUnit(sideUnit.guid)
     if unit and unit.dbid == constants.PLATFORMS.TYPE_082
         and (unit:inArea(zone.movement.holdingAreas.deployLine) or unit:inArea(zone.movement.holdingAreas.mothership)) then
       local _, lateral = LaneGeometry.projectPoint(frame, unit)
@@ -57,11 +59,12 @@ local function findSweepers(zone, frame, ships)
   end
 
   table.sort(entries, function(a, b) return a.lateral < b.lateral end)
-
   local sweepers = {}
+
   for _, entry in ipairs(entries) do
     table.insert(sweepers, entry.unit)
   end
+
   return sweepers
 end
 
@@ -85,6 +88,7 @@ local function removeMinesOnLanes(amphibOps, zone, lanes)
   local corridors = LaneGeometry.buildMineCorridors(lanes, amphibOps.seaMine.cellSizeM)
   local deleted = 0
   local mines = GameApi.ScenEdit_GetMinefield({ side = constants.SIDES.BLUE, area = area })
+
   for _, mine in pairs(mines or {}) do
     if LaneGeometry.findMineCell(frame, corridors, mine)
         and GameApi.ScenEdit_DeleteMine({ side = constants.SIDES.BLUE, guid = mine.guid }) then
@@ -115,6 +119,7 @@ local function buildLaterals(zone, params, report)
   if not laterals then
     report.add("WARN", { reason = "ship_gaps_cannot_hold_lanes", ships = #shipLaterals, lanes = params.count })
   end
+
   return laterals
 end
 
@@ -126,6 +131,7 @@ end
 local function calculateRallyLengthM(routeConfig, zone, waterLaneCount)
   local beachLaneCount = waterLaneCount * #routeConfig.beachLaneOffsetsM
   local slotsPerLane = math.ceil(zone.landing.beachheadVehicles / beachLaneCount)
+
   return (slotsPerLane - 1) * routeConfig.queueSpacingM
 end
 
@@ -142,12 +148,13 @@ end
 ---@return boolean # True when lanes were built and every sweeper got its course
 function MineClearing.startMineClearing(amphibOps, zone, zoneState, ships)
   local report = LogFormat.report(constants.TAGS.AMPHIBIOUS_ASSAULT, "zone=" .. zone.name, "Start mine clearing")
-
   local center = GameUtils.findAreaLocations(constants.SIDES.RED, zone.landing.laneCenter)[1]
   local landMinefield = GameUtils.findAreaLocations(constants.SIDES.BLUE, zone.landing.landMinefieldArea)
+
   if not center or #landMinefield < 3 then
     report.add("FAIL", { reason = "lane_reference_points_not_set" })
     report.emit()
+
     return false
   end
 
@@ -156,9 +163,11 @@ function MineClearing.startMineClearing(amphibOps, zone, zoneState, ships)
   local minefieldNearM, minefieldFarM = LaneGeometry.calculateDepthRangeM(frame, landMinefield)
   local exitDepthM = minefieldFarM + landMine.exitMarginM
   local sweepers = findSweepers(zone, frame, ships)
+
   if #sweepers == 0 then
     report.add("FAIL", { reason = "no_type082_in_zone" })
     report.emit()
+
     return false
   end
 
@@ -178,10 +187,8 @@ function MineClearing.startMineClearing(amphibOps, zone, zoneState, ships)
     areaMarginM = amphibOps.seaMine.areaMarginM,
     routeConfig = amphibOps.route,
   })
-
   zoneState.lanes = lanes
   zoneState.minesweepers = {}
-
   local mission = GameApi.ScenEdit_GetMission(constants.SIDES.RED, zone.landing.sweeper.missionName)
 
   if not mission then
@@ -201,28 +208,33 @@ function MineClearing.startMineClearing(amphibOps, zone, zoneState, ships)
     local waterLane = lanes.waterLanes[i]
     local slowPoint = waterLane.sweepCourse[2]
     local sweepSpeedKt = amphibOps.seaMine.sweepSpeedKt
-    waterLane.sweepCourse[2] = { latitude = slowPoint.latitude, longitude = slowPoint.longitude, desiredSpeed = sweepSpeedKt }
-    sweeper.course = waterLane.sweepCourse
-
-    if DebugFlow.isFastForward(amphibOps, constants.AMPHIBIOUS_PHASES.MINE_CLEARING) then
-      DebugFlow.teleport(sweeper.guid, waterLane.sweepCourse[#waterLane.sweepCourse])
-    end
-
+    waterLane.sweepCourse[2] = {
+      latitude = slowPoint.latitude,
+      longitude = slowPoint.longitude,
+      desiredSpeed =
+          sweepSpeedKt
+    }
+    local finalPoint = Leg.move(sweeper, waterLane.sweepCourse, {
+      speedKt = amphibOps.seaMine.transitSpeedKt,
+      brake = amphibOps.seaMine.brake,
+      isTeleport = DebugFlow.isFastForward(amphibOps, constants.AMPHIBIOUS_PHASES.MINE_CLEARING),
+    })
     zoneState.minesweepers[sweeper.guid] = {
       waterLaneId = waterLane.id,
       missionArea = waterLane.missionArea,
-      finalPoint = waterLane.sweepCourse[#waterLane.sweepCourse],
+      finalPoint = finalPoint,
       isDone = false,
     }
     sweeper.mission = zone.landing.sweeper.missionName
-    sweeper.manualSpeed = amphibOps.seaMine.transitSpeedKt
     sweeper.obeyEMCON = false
     GameApi.ScenEdit_SetDoctrine({ guid = sweeper.guid }, { automatic_evasion = false, navigation_surface = 2 })
     GameApi.ScenEdit_SetEMCON("Unit", sweeper.guid, "Sonar=Active")
+
     report.add("OK", { ship = sweeper.name or sweeper.guid, waterLane = waterLane.id })
   end
 
   report.emit()
+
   return true
 end
 
@@ -237,11 +249,13 @@ function MineClearing.updateMineClearing(amphibOps, zoneState)
   for guid, entry in pairs(zoneState.minesweepers) do
     if not entry.isDone then
       local sweeper = TrackedUnits.findUnit(zoneState, guid)
-      if sweeper and GameUtils.isWithinNm(guid, entry.finalPoint, arrivalNm) then
-        sweeper:RTB(true)
+      if sweeper and Leg.isAt(zoneState, guid, entry.finalPoint, arrivalNm) then
+        Leg.recall(sweeper)
         entry.isDone = true
       elseif sweeper then
         isAllDone = false
+
+        Leg.logMissedArrival(sweeper, entry.finalPoint)
       end
     end
   end

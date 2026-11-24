@@ -43,8 +43,8 @@ flowchart TD
 `launchBoats` 對 `pending` 的舟，載艦進入 `zone.landing.acv.area` 且舟 `readytime_v == 0` 才放：
 
 1. `RoutePlanner.reserveBoatCourse` 算航線並預約 S_lane 的停車位（走配對的灘際通道，見 [routePlanner](routePlanner.md)）
-2. 在 A_lane → S_lane 這段的 `assaultBoat.brakeFraction` 處插入減速點，`desiredSpeed = assaultBoat.brakeSpeedKt`。舟在減速點後慢下來，停得比較靠近 S_lane，`updateBoats` 才判得到「到位」，這條通道才開始破障計時
-3. `boat.course = 航線`，`manualSpeed = assaultBoat.speedKt`，再 `boat:Launch(true)` — **先 course 再 Launch**
+2. `Leg.move` 設航線與 `manualSpeed = assaultBoat.speedKt`，並在 S_lane 前 `assaultBoat.brake.distanceNm` 插入減速點（`desiredSpeed = assaultBoat.brake.speedKt`，見 [leg](leg.md)）。舟在減速點後慢下來，停得比較靠近 S_lane，`updateBoats` 才判得到「到位」，這條通道才開始破障計時
+3. 再 `boat:Launch(true)` — **先 course 再 Launch**
 4. 狀態改 `launched`，記 `finalPoint`（S_lane）
 
 `launchBoats` 和 `updateBoats` 查不到舟就整筆刪掉。`updateBoats` 判斷：離 `finalPoint` 小於 `assaultBoat.arrivalNm` → `arrived`。舟減速後常停在 S_lane 前幾百公尺，所以比其他單位共用的 `route.arrivalNm` 寬。`arrived` 不會退回去。
@@ -76,8 +76,7 @@ flowchart TD
 | 路徑 | 用途 |
 |---|---|
 | `assaultBoat.speedKt` | 衝鋒舟速度 |
-| `assaultBoat.brakeSpeedKt` | 減速點到 S_lane 的速度（節） |
-| `assaultBoat.brakeFraction` | 減速點在 A_lane（0）到 S_lane（1）之間的位置 |
+| `assaultBoat.brake` | 離 S_lane 多遠開始減速、減速後的速度，見 [leg](leg.md) |
 | `assaultBoat.arrivalNm` | 到岸判斷 |
 | `route.launchStationFarNm`、`shoreStandoffM`、`formation.shipSpeedKt` | 估到岸時間 |
 | `zones[].landing.acv.area` | 載艦進入此區才放出 |

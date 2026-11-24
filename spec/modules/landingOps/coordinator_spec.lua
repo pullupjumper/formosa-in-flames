@@ -7,7 +7,7 @@ local ShipMovement = require("src.modules.landingOps.shipMovement")
 local AmphibiousLogistics = require("src.modules.landingOps.amphibiousLogistics")
 local AcvWave = require("src.modules.landingOps.acvWave")
 local ZoneCount = require("src.modules.landingOps.zoneCount")
-local AdminOffloading = require("src.modules.landingOps.adminOffloading")
+local AdminOffloading = require("src.modules.landingOps.adminOffloading.init")
 local MineClearing = require("src.modules.landingOps.mineClearing")
 local AssaultBoat = require("src.modules.landingOps.assaultBoat")
 local Breacher = require("src.modules.landingOps.breacher")
@@ -601,7 +601,7 @@ describe("LandingOps Coordinator", function()
       assert.stub(stubUpdateHovercraft).was.called(1)
     end)
 
-    it("should keep running admin offloading every tick until it halts", function()
+    it("should keep running admin offloading every tick until it aborts", function()
       local landingState = buildLandingState()
       landingState.amphibOps.zoneStates.Taoyuan.phase = constants.AMPHIBIOUS_PHASES.WAITING_ADMIN_OFFLOADING
 
@@ -615,7 +615,7 @@ describe("LandingOps Coordinator", function()
       assert.stub(stubUpdateAdminOffloading).was.called(3)
     end)
 
-    it("should move WAITING_ADMIN_OFFLOADING to COMPLETED when admin offloading halts", function()
+    it("should move WAITING_ADMIN_OFFLOADING to COMPLETED when admin offloading aborts", function()
       local landingState = buildLandingState()
       landingState.amphibOps.zoneStates.Taoyuan.phase = constants.AMPHIBIOUS_PHASES.WAITING_ADMIN_OFFLOADING
       stubUpdateAdminOffloading.returns(true)

@@ -643,31 +643,44 @@ function ScenEdit_DeleteMine(params) end
 -- ============================================================================
 -- Amphibious operations types for the landingOps modules
 
+---Three adjacent open beach lanes picked for one offload group
+---@class SBJ__BeachLaneWindow: table
+---@field left SBJ__BeachLaneEntry Lane of the left RORO berth
+---@field barge SBJ__BeachLaneEntry Middle lane, where the barge parks
+---@field right SBJ__BeachLaneEntry Lane of the right RORO berth
+
 ---One RORO berth: a beach lane beside the barge lane, with its queue of ROROs
 ---@class SBJ__RoroBerth: table
 ---@field beachLaneId string Beach lane the berth parks on
 ---@field queue string[] RORO GUIDs, front first; the front one offloads
 ---@field parkedAt? number Sim time (seconds) the front RORO reached its park point; nil while it is not parked
 
+---One beach lane whose rally row takes the vehicles of an offload group
+---@class SBJ__RallyLaneEntry: table
+---@field beachLaneId string
+---@field sentCount integer Vehicles sent to the rally row of this lane
+
 ---One barge and two RORO berths on three adjacent open beach lanes of one water lane
 ---@class SBJ__OffloadGroup: table
 ---@field waterLaneId string
 ---@field bargeLaneId string Middle beach lane of the window
 ---@field bargeGuid string
----@field bargeParked? boolean True once the barge reached its park point
----@field bridgeGuid? string Bridge unit spawned after the barge parked
+---@field phase SBJ__OffloadGroupPhaseType
+---@field bridgeGuid? string Bridge unit; set when the phase is BRIDGED
 ---@field berths SBJ__RoroBerth[] Exactly 2: left lane then right lane of the barge lane
 ---@field activeBerth? integer Index of the berth whose front RORO holds the barge deck; nil while the deck is free
----@field rallyCounts integer[] Vehicles sent to the rally row of each lane: left berth lane, barge lane, right berth lane
+---@field rallyLanes SBJ__RallyLaneEntry[] Lanes that take vehicles in turn: left berth lane, barge lane, right berth lane
 
 ---Administrative offloading state of one zone
 ---@class SBJ__AdminOffloadingState: table
----@field halted boolean Latched when any group ship or bridge is lost
+---@field isAborted boolean Latched when any group ship or bridge is lost
 ---@field groups SBJ__OffloadGroup[]
+---@field finalPoints table<string, CMO__Location> End point of each barge and RORO keyed by GUID, written when the ship is moved
 
 ---Per-tick inputs shared by the admin offloading steps
 ---@class SBJ__AdminOffloadingContext: table
 ---@field adminConfig SBJ__AdminOffloadingConfig
+---@field brake SBJ__BrakeConfig Brake of the barges and ROROs (config.red.amphibOps.formation.brake)
 ---@field routeConfig SBJ__RouteConfig
 ---@field zone SBJ__OperationalZoneDescriptor
 ---@field zoneState SBJ__ZoneState
@@ -675,6 +688,7 @@ function ScenEdit_DeleteMine(params) end
 ---@field currentTime number Seconds since scenario start
 ---@field isFastForward boolean True if barges and ROROs teleport to their park points (config.red.amphibOps.debug)
 ---@field frame SBJ__LaneFrame
+---@field unitMap table<string, CMO__Unit> Group ships and bridges keyed by GUID, found at the start of the tick or assigned during it
 ---@field report SBJ__LogReport
 
 ---Per-tick inputs of a zone step that needs the side's ships and the time
@@ -1095,7 +1109,18 @@ function ScenEdit_DeleteMine(params) end
 ---@field verticalDistanceNm number Vertical spacing between ships in formation
 ---@field rowBearingOffset number Degrees between the zone heading and the direction ships of one type line up along
 ---@field shipSpeedKt number Ship movement speed (knots)
+---@field brake SBJ__BrakeConfig Brake of every big ship (fleet, LST, barge, RORO, SAG) before its final point
 ---@field holding SBJ__HoldingConfig Holding-area arrival check
+
+---Where a moving ship or boat slows down before its final point, so it stops within the arrival range
+---@class SBJ__BrakeConfig: table
+---@field distanceNm number Distance before the final point where the unit starts to slow down
+---@field speedKt number Speed from the brake point to the final point (knots)
+
+---@class SBJ__LegMoveOpts: table
+---@field speedKt? number Manual speed (knots); the current speed stays when nil
+---@field brake? SBJ__BrakeConfig Slow down before the final point; no brake point when nil
+---@field isTeleport? boolean Jump to the final point instead of sailing there (debug fast-forward)
 
 ---@class SBJ__HoldingConfig: table
 ---@field arrivalNm number Distance to its holding position that counts as a ship arrived
@@ -1103,12 +1128,12 @@ function ScenEdit_DeleteMine(params) end
 
 ---@class SBJ__AssaultBoatConfig: table
 ---@field speedKt number Assault boat manual speed (knots)
----@field brakeSpeedKt number Assault boat speed from the brake waypoint to S_lane (knots)
----@field brakeFraction number Brake waypoint position between A_lane (0) and S_lane (1)
+---@field brake SBJ__BrakeConfig Brake before S_lane
 ---@field arrivalNm number Distance to S_lane that counts as an assault boat landed
 
 ---@class SBJ__HovercraftConfig: table
 ---@field speedKt number Hovercraft manual speed (knots)
+---@field brake SBJ__BrakeConfig Brake before the parking slot
 
 ---Fleet composition configuration for amphibious operations
 ---Defines the number of ships by type for amphibious assault fleets
@@ -1214,6 +1239,7 @@ function ScenEdit_DeleteMine(params) end
 ---@field cellSizeM number Fast-forward mine cell edge length
 ---@field sweepSpeedKt number Sweeper speed from the second point of the serpentine sweep course, in knots
 ---@field transitSpeedKt number Sweeper speed to the start of the sweep course, in knots
+---@field brake SBJ__BrakeConfig Brake before the end of the sweep course
 
 ---BLUE offshore minefield in front of a zone's beach
 ---@class SBJ__MinefieldDescriptor: table

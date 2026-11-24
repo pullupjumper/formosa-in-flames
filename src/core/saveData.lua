@@ -101,7 +101,7 @@ local function newZoneState()
     breachers = {},
     hovercraft = {},
     acvWave = { guids = {}, pausedAt = {}, isFirstWaveFull = false },
-    adminOffloading = { groups = {}, halted = false },
+    adminOffloading = { groups = {}, finalPoints = {}, isAborted = false },
   }
 end
 

@@ -95,6 +95,7 @@ describe("ShipMovement", function()
   local function buildFormation(overrides)
     local settings = {
       shipSpeedKt = 12,
+      brake = { distanceNm = 0.5, speedKt = 5 },
       horizontalDistanceNm = 0.5,
       verticalDistanceNm = 1.0,
       deployLineSetbackNm = 2.0,
@@ -210,7 +211,7 @@ describe("ShipMovement", function()
       local result = ShipMovement.moveToHoldingAreas(zone, calculationResult, filteredUnits, config)
 
       assert.is_true(result)
-      assert.are.equal(targetLocation, unit.course[1])
+      assert.are.same(targetLocation, unit.course[#unit.course])
       assert.are.equal(12, unit.manualSpeed)
       assert.stub(logStub).was.called(1)
     end)
@@ -261,7 +262,7 @@ describe("ShipMovement", function()
       local zone = config.zones[1]
       ShipMovement.moveToHoldingAreas(zone, calculationResult, filteredUnits, config)
 
-      assert.are.equal(targetLocation, unit.course[1])
+      assert.are.same(targetLocation, unit.course[#unit.course])
     end)
 
     -- No overflow row; a Type 071 beyond the configured count is skipped in place
@@ -306,7 +307,7 @@ describe("ShipMovement", function()
       local zone = config.zones[1]
       ShipMovement.moveToHoldingAreas(zone, calculationResult, filteredUnits, config)
 
-      assert.are.equal(targetLocation, unit.course[1])
+      assert.are.same(targetLocation, unit.course[#unit.course])
     end)
 
     it("should move a RORO ship matched by name", function()
@@ -326,7 +327,7 @@ describe("ShipMovement", function()
       local zone = config.zones[1]
       ShipMovement.moveToHoldingAreas(zone, calculationResult, filteredUnits, config)
 
-      assert.are.equal(targetLocation, unit.course[1])
+      assert.are.same(targetLocation, unit.course[#unit.course])
     end)
 
     it("should move a Barge ship matched by name", function()
@@ -346,7 +347,7 @@ describe("ShipMovement", function()
       local zone = config.zones[1]
       ShipMovement.moveToHoldingAreas(zone, calculationResult, filteredUnits, config)
 
-      assert.are.equal(targetLocation, unit.course[1])
+      assert.are.same(targetLocation, unit.course[#unit.course])
     end)
 
     it("should increment locationIndex after moving a ship", function()
@@ -408,7 +409,9 @@ describe("ShipMovement", function()
       local zone = config.zones[1]
       ShipMovement.moveToHoldingAreas(zone, calculationResult, filteredUnits, config)
 
-      assert.are.same(sagDesc.to.holdingArea, sagUnit.course)
+      local holdingArea = sagDesc.to.holdingArea
+      assert.are.same(holdingArea[1], sagUnit.course[1])
+      assert.are.same(holdingArea[#holdingArea], sagUnit.course[#sagUnit.course])
     end)
 
     it("should position Type 052D destroyer at holding point in testing mode", function()
@@ -732,7 +735,9 @@ describe("ShipMovement", function()
       local zone = config.zones[1]
       ShipMovement.moveToHoldingAreas(zone, calculationResult, filteredUnits, config)
 
-      assert.are.same(sagDesc.to.holdingArea, sagUnit.course)
+      local holdingArea = sagDesc.to.holdingArea
+      assert.are.same(holdingArea[1], sagUnit.course[1])
+      assert.are.same(holdingArea[#holdingArea], sagUnit.course[#sagUnit.course])
       assert.stub(stubSetUnit).was_not.called()
     end)
   end)
@@ -1033,8 +1038,8 @@ describe("ShipMovement", function()
 
       ShipMovement.moveToHoldingAreas(config.zones[1], buildCalculationResult(shipRowMap), filteredUnits, config)
 
-      assert.are.equal(shipRowMap.type075.locations[1], first.course[1])
-      assert.are.equal(shipRowMap.type075.locations[2], second.course[1])
+      assert.are.same(shipRowMap.type075.locations[1], first.course[#first.course])
+      assert.are.same(shipRowMap.type075.locations[2], second.course[#second.course])
     end)
 
     it("should start every ship type at its first location after the positions are built", function()
@@ -1123,7 +1128,7 @@ describe("ShipMovement", function()
       local result = ShipMovement.moveToHoldingAreas(config.zones[1], buildCalculationResult(), {}, config)
 
       assert.is_true(result)
-      assert.are.equal(holdingArea, sagUnit.course)
+      assert.are.same(holdingArea[1], sagUnit.course[#sagUnit.course])
     end)
 
     ---@param point table
@@ -1239,7 +1244,6 @@ describe("ShipMovement moveToLaunchStations", function()
       longitude = 121.0,
       course = {},
       manualSpeed = 0,
-      IsDestroyed = false,
       inArea = function() return false end,
       cargo = {
         [1] = {
@@ -1335,6 +1339,7 @@ describe("ShipMovement moveToLaunchStations", function()
 
     local amphibOps = {
       route = { launchStationNearNm = 2, launchStationFarNm = 4 },
+      formation = { brake = { distanceNm = 0.5, speedKt = 5 } },
     }
 
     ---Create a side unit entry as returned by the side's unit list
@@ -1387,10 +1392,10 @@ describe("ShipMovement moveToLaunchStations", function()
       )
 
       assert.is_true(result)
-      assert.are.equal(1, #rear.course)
-      assert.is_near(center.latitude - 3.4 * NM, rear.course[1].latitude, 1e-6)
-      assert.is_near(center.latitude - 2.6 * NM, front.course[1].latitude, 1e-6)
-      assert.is_near(center.longitude, rear.course[1].longitude, 1e-6)
+      local rearStation, frontStation = rear.course[#rear.course], front.course[#front.course]
+      assert.is_near(center.latitude - 3.4 * NM, rearStation.latitude, 1e-6)
+      assert.is_near(center.latitude - 2.6 * NM, frontStation.latitude, 1e-6)
+      assert.is_near(center.longitude, rearStation.longitude, 1e-6)
       assert.are.equal(zone.landing.lst.speed, rear.manualSpeed)
       assert.stub(logStub).was.called()
     end)
@@ -1403,7 +1408,7 @@ describe("ShipMovement moveToLaunchStations", function()
 
       ShipMovement.moveToLaunchStations(amphibOps, zone, zoneState, { sideUnit("SHIP-001") })
 
-      assert.are.same({ [unit.guid] = unit.course[1] }, zoneState.launchStations)
+      assert.are.same({ [unit.guid] = unit.course[#unit.course] }, zoneState.launchStations)
     end)
 
     it("should record no launch station for a RORO", function()
@@ -1423,8 +1428,9 @@ describe("ShipMovement moveToLaunchStations", function()
 
       ShipMovement.moveToLaunchStations(amphibOps, zone, ZoneStateFixture(), { sideUnit("SHIP-001") })
 
-      assert.is_near(center.longitude + 0.01, unit.course[1].longitude, 1e-6)
-      assert.is_near(center.latitude - 3 * NM, unit.course[1].latitude, 1e-6)
+      local station = unit.course[#unit.course]
+      assert.is_near(center.longitude + 0.01, station.longitude, 1e-6)
+      assert.is_near(center.latitude - 3 * NM, station.latitude, 1e-6)
     end)
 
     it("should return false and leave courses untouched when the formation is deeper than the band", function()
@@ -1506,13 +1512,14 @@ describe("ShipMovement moveToLaunchStations", function()
       local result = ShipMovement.moveToLaunchStations(amphibOps, zone, ZoneStateFixture(), {})
 
       assert.is_true(result)
-      assert.are.same(sagCourse, sagUnit.course)
+      assert.are.same(sagCourse[1], sagUnit.course[#sagUnit.course])
       assert.stub(logStub).was.called()
     end)
 
-    it("should teleport every SAG ship into formation in fast-forward", function()
+    it("should teleport every SAG ship into formation and clear the SAG course in fast-forward", function()
       local ffConfig = {
         route = amphibOps.route,
+        formation = amphibOps.formation,
         debug = { enabled = true, startPhase = constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT },
       }
       local sagCourse = { { latitude = 24.0, longitude = 120.0 } }
@@ -1532,7 +1539,7 @@ describe("ShipMovement moveToLaunchStations", function()
 
       assert.stub(setUnit).was.called_with({ guid = "D-1", latitude = 24.0, longitude = 120.0 })
       assert.stub(setUnit).was.called_with({ guid = "F-1", latitude = 24.01, longitude = 120.01 })
-      assert.are.same(sagCourse, sagUnit.course)
+      assert.is_nil(sagUnit.course)
     end)
 
     it("should return false when SAG unit is not found", function()

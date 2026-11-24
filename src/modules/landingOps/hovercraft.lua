@@ -3,6 +3,7 @@ local GameApi = require("src.utils.gameApi")
 local LogFormat = require("src.utils.logFormat")
 local CargoRun = require("src.modules.landingOps.cargoRun")
 local DebugFlow = require("src.modules.landingOps.debugFlow")
+local Leg = require("src.modules.landingOps.leg")
 local RoutePlanner = require("src.modules.landingOps.routePlanner")
 local TrackedUnits = require("src.modules.landingOps.trackedUnits")
 
@@ -22,8 +23,8 @@ end
 ---@param ships CMO__SideUnit[]
 ---@return boolean # True if a ready hovercraft is still on its mothership
 function Hovercraft.hasUnlaunchedHovercraft(zone, zoneState, ships)
-  for _, u in ipairs(ships) do
-    local ship = GameApi.ScenEdit_GetUnit(u.guid)
+  for _, sideUnit in ipairs(ships) do
+    local ship = GameApi.ScenEdit_GetUnit(sideUnit.guid)
     if ship and constants.MOTHERSHIP_DBID_SET[ship.dbid] and ship:inArea(zone.movement.holdingAreas.mothership) and
         #findReadyHovercraft(ship, zoneState.hovercraft) > 0 then
       return true
@@ -44,9 +45,8 @@ function Hovercraft.launchHovercraft(amphibOps, zone, zoneState, ships)
 
   local report = LogFormat.report(constants.TAGS.AMPHIBIOUS_ASSAULT, "zone=" .. zone.name, "Launch hovercraft")
 
-  for _, u in ipairs(ships) do
-    local ship = GameApi.ScenEdit_GetUnit(u.guid)
-
+  for _, sideUnit in ipairs(ships) do
+    local ship = GameApi.ScenEdit_GetUnit(sideUnit.guid)
     if ship and constants.MOTHERSHIP_DBID_SET[ship.dbid] and ship:inArea(zone.movement.holdingAreas.mothership) then
       for _, craft in ipairs(findReadyHovercraft(ship, zoneState.hovercraft)) do
         local plan = RoutePlanner.reserveCourse(zoneState, {
@@ -54,17 +54,15 @@ function Hovercraft.launchHovercraft(amphibOps, zone, zoneState, ships)
           launchPos = { latitude = ship.latitude, longitude = ship.longitude },
           routeConfig = amphibOps.route,
         }, { isFromDeployLine = true })
-
         if plan then
-          -- craft.throttle = constants.THROTTLES.FULL
-          craft.course = plan.course
-          craft.manualSpeed = amphibOps.hovercraft.speedKt
+          local finalPoint = Leg.move(craft, plan.course, {
+            speedKt = amphibOps.hovercraft.speedKt,
+            brake = amphibOps.hovercraft.brake,
+          })
+
           GameApi.ScenEdit_SetDoctrine({ guid = craft.guid }, { automatic_evasion = false, navigation_surface = 2 })
           craft:Launch(true)
-          zoneState.hovercraft[craft.guid] = {
-            finalPoint = plan.course[#plan.course],
-            phase = CargoRun.PHASE.ENROUTE,
-          }
+          zoneState.hovercraft[craft.guid] = { finalPoint = finalPoint, phase = CargoRun.PHASE.ENROUTE, }
 
           report.add("OK", { hovercraft = craft.guid, beachLane = plan.beachLaneId, slot = plan.slot })
         else
@@ -94,7 +92,6 @@ end
 function Hovercraft.updateHovercraft(amphibOps, zoneState)
   for guid, entry in pairs(zoneState.hovercraft) do
     local craft = TrackedUnits.findUnit(zoneState, guid)
-
     if craft then
       updateHovercraftPhase(amphibOps, craft, entry)
     end
