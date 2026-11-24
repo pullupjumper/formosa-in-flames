@@ -1,0 +1,38 @@
+# missileSystem correct flows (auto + manual), read by missile-check.sh.
+# One line per logged action: "<action>: <actions allowed right after it, for the same unit>".
+# A unit's first action in a run may be anything (a saved game resumes mid-flow).
+# Only [OK] rows and the two cancel [WARN] rows are flow steps; other [WARN]/[FAIL] rows are failed attempts.
+#
+# Launcher (TEL: mlrs srbm mrbm glcm ascm; SAM goes to FP where a TEL goes to HA):
+#   concealed -> firing_ready -> stow_countdown_started -> move_launcher_to_reload_point -> reload_started
+#   -> missile_reload_finished -> move_to_hide_area -> concealed           (TEL)
+#   -> missile_reload_finished -> move_to_firing_point -> firing_ready     (SAM)
+#   Transloader or canister stock lost:  reload_started -> missile_reload_cancelled -> move_to_hide_area | move_to_firing_point
+#   Low launcher waiting at its RL:     move_launcher_to_reload_point -> stow_countdown_started -> reload_started | move_to_hide_area
+#   Low launcher reaching HA (resupply still possible): move_to_hide_area -> stow_countdown_started -> move_launcher_to_reload_point
+#
+# Transloader:
+#   transloader_concealed -> move_transloader_to_reload_point -> (reload, logged on the launcher)
+#   -> move_to_ammunition_transfer_point -> transload_started -> ammo_transload_finished -> move_transloader_to_reload_point
+#   Canister stock lost or empty: transload_started -> ammo_transload_cancelled -> move_transloader_to_reload_point -> transloader_concealed
+#   It hides only from RL: move_to_ammunition_transfer_point -> transloader_concealed is a FAIL (it vanished at ATP).
+#
+# A launcher passing an FP or HA it was not sent to logs nothing, so these are FAILs:
+# move_to_hide_area -> firing_ready (stopped at a passing FP), move_to_firing_point -> concealed (hidden in a passing HA).
+
+concealed: firing_ready move_to_firing_point
+firing_ready: firing_ready stow_countdown_started move_launcher_to_reload_point move_to_hide_area concealed
+stow_countdown_started: move_launcher_to_reload_point move_to_hide_area move_to_firing_point reload_started
+move_launcher_to_reload_point: reload_started stow_countdown_started move_to_hide_area move_to_firing_point
+reload_started: missile_reload_finished missile_reload_cancelled
+missile_reload_finished: move_to_hide_area move_to_firing_point firing_ready concealed move_launcher_to_reload_point stow_countdown_started
+missile_reload_cancelled: move_to_hide_area move_to_firing_point
+move_to_hide_area: concealed stow_countdown_started move_launcher_to_reload_point
+move_to_firing_point: firing_ready
+
+transloader_concealed: move_transloader_to_reload_point
+move_transloader_to_reload_point: move_transloader_to_reload_point move_to_ammunition_transfer_point transloader_concealed
+move_to_ammunition_transfer_point: transload_started move_transloader_to_reload_point
+transload_started: ammo_transload_finished ammo_transload_cancelled
+ammo_transload_finished: move_transloader_to_reload_point
+ammo_transload_cancelled: move_transloader_to_reload_point

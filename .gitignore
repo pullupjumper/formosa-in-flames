@@ -1,7 +1,9 @@
-references/*
 slim/*
 .agents/*
-.claude/*
-.opencode/*
 __pycache__/
 *.pyc
+.claude/settings.local.json
+.claude/worktrees/*
+.claude/verify-evidence/*
+tools/tests/*
+.claude/skills/verify/scripts/fixtures/*
