@@ -69,6 +69,27 @@ return GameApi.ScenEdit_GetUnit(guid) ~= nil  -- 回傳「是否存在」
 - 標題固定三類：`Constants`（常數）、`Public API`（對外函式，可加 `: 主題`）、其餘私有函式用主題名（沒有明顯主題時叫 `Helpers`）。
 - 順序：`Constants` → 私有函式 → `Public API`。
 
-## 9. 測試檔（`spec/`）
+## 9. 排版
+
+- `if`、`for`、`while` 一律寫多行，`if not x then return end` 也不例外。
+- 空行照 Go 的 [wsl](https://github.com/bombsimon/wsl) 預設規則翻成 Lua：不相干的句子之間空一行，`end` 後面空一行。
+- 細則以 `tools/check_layout.py` 為準，`bash bin/build.sh -c` 會跑（只查未 commit 的行；查整個 branch 用 `python3 tools/check_layout.py --base main`）。
+
+```lua
+local function abort(offloadCtx, lostGuid)
+  offloadCtx.state.isAborted = true
+
+  for _, group in ipairs(offloadCtx.state.groups) do
+    local ship = offloadCtx.unitMap[group.bargeGuid]
+    if ship then
+      Leg.hold(ship)
+    end
+  end
+
+  offloadCtx.report.add("WARN", { event = "aborted", lost = lostGuid })
+end
+```
+
+## 10. 測試檔（`spec/`）
 
 測試只驗行為（回傳值、錯誤、對外動作），不驗內部做法；寫法以 `spec/` 既有檔案為準。

@@ -16,7 +16,7 @@ busted --lua=luajit spec
 
 ### Linting
 ```bash
-# LuaLS check (warn only, never blocks the build); add -v for details
+# LuaLS + layout check (warn only, never blocks the build); add -v for LuaLS details
 bash bin/build.sh -c -n -l -i
 ```
 Run after editing Lua; do not add new warnings.

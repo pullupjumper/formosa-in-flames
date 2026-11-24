@@ -26,7 +26,7 @@ while getopts "nlhtcipvx:s:" opt; do
     h)
       echo "Usage: ./build.sh [-t] [-c] [-n] [-l] [-i] [-p] [-v] [-x pattern] [-s scen_path] [-h]"
       echo "  -t  run tests (Lua busted + frontend vitest)"
-      echo "  -c  run LuaLS check (warnings are shown, build is not blocked)"
+      echo "  -c  run LuaLS and layout checks (warnings are shown, build is not blocked)"
       echo "  -n  skip npm run build (do not rebuild frontend)"
       echo "  -l  skip luamin (do not minify Lua)"
       echo "  -i  skip injecting into the scen file"
@@ -86,6 +86,14 @@ if [ "$RUN_LINT" = true ]; then
             [ "$VERBOSE" = true ] && echo "$LINT_LOG"
             warn "$(echo "$LINT_LOG" | grep 'Diagnosis complete') (use -v for details)"
         fi
+    fi
+    # 只查還沒 commit 的行（docs/coding-style.md 第 9 節）
+    LAYOUT_LOG=$(python3 tools/check_layout.py 2>&1)
+    if [ -z "$LAYOUT_LOG" ]; then
+        ok "Lua layout no problems"
+    else
+        echo "$LAYOUT_LOG"
+        warn "Lua layout: $(echo "$LAYOUT_LOG" | wc -l) issues in uncommitted lines"
     fi
 fi
 if [ "$RUN_TEST" = false ] && [ "$RUN_LINT" = false ]; then
