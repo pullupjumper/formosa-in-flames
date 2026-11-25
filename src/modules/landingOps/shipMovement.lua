@@ -413,16 +413,14 @@ end
 
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param frame SBJ__LaneFrame
----@param sideUnits CMO__SideUnit[]
+---@param ships CMO__Unit[]
 ---@return SBJ__LSTStation[]
-local function findDeployLineLSTs(zone, frame, sideUnits)
+local function findDeployLineLSTs(zone, frame, ships)
   local entries = {}
 
-  for _, sideUnit in ipairs(sideUnits) do
-    local unit = GameApi.ScenEdit_GetUnit(sideUnit.guid)
+  for _, unit in ipairs(ships) do
     local area = zone.movement.holdingAreas.deployLine
-
-    if unit and unit.type == constants.UNIT_TYPES.SHIP and unit:inArea(area) and isLST(unit) then
+    if unit.type == constants.UNIT_TYPES.SHIP and unit:inArea(area) and isLST(unit) then
       local alongM, lateralM = LaneGeometry.projectPoint(frame, unit)
       table.insert(entries, { unit = unit, alongM = alongM, lateralM = lateralM })
     end
@@ -436,17 +434,17 @@ end
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
----@param units CMO__SideUnit[]
+---@param ships CMO__Unit[]
 ---@return boolean success True when the formation fits the band
 ---@return SBJ__LogResult[] results Deferred log results in emission order
-local function moveZoneLSTsToLaunchStations(amphibOps, zone, zoneState, units)
+local function moveZoneLSTsToLaunchStations(amphibOps, zone, zoneState, ships)
   local center = GameUtils.findAreaLocations(constants.SIDES.RED, zone.landing.laneCenter)[1]
   if not center then
     return false, { { tag = "FAIL", fields = { reason = "lane_center_not_set" } } }
   end
 
   local frame = { origin = center, bearing = zone.heading }
-  local entries = findDeployLineLSTs(zone, frame, units)
+  local entries = findDeployLineLSTs(zone, frame, ships)
 
   if #entries == 0 then
     return true, {}
@@ -548,11 +546,11 @@ end
 
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param calculationResult table<string, SBJ__OperationZoneCalculationState> Pre-calculated destination positions indexed by zone name
----@param filteredUnits CMO__SideUnit[]
+---@param ships CMO__Unit[]
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@return boolean # True when all movement orders have been issued
 ---@return table<string, CMO__Location> # Holding position of each moved ship by GUID
-function ShipMovement.moveToHoldingAreas(zone, calculationResult, filteredUnits, amphibOps)
+function ShipMovement.moveToHoldingAreas(zone, calculationResult, ships, amphibOps)
   local shipRowMap, errorFields = getShipRowMap(calculationResult, zone.name)
   if not shipRowMap then
     Logger.error(LogFormat.line("ERROR", LogFormat.merge(
@@ -567,9 +565,8 @@ function ShipMovement.moveToHoldingAreas(zone, calculationResult, filteredUnits,
   local unmatched = 0
   local stations = {}
 
-  for _, sideUnit in ipairs(filteredUnits) do
-    local unit = GameApi.ScenEdit_GetUnit(sideUnit.guid)
-    if unit and unit:inArea(zone.fleet.stagingArea) then
+  for _, unit in ipairs(ships) do
+    if unit:inArea(zone.fleet.stagingArea) then
       local result, location = moveMatchingShip(unit, shipRowMap, amphibOps)
       if result then
         table.insert(results, result)
@@ -604,7 +601,7 @@ function ShipMovement.findArrivedFleet(holding, zoneState, currentTime)
 
   for guid, station in pairs(zoneState.holdingStations) do
     local unit = TrackedUnits.findUnit(zoneState, guid)
-    if unit and Leg.isAt(zoneState, guid, station, holding.arrivalNm) then
+    if unit and Leg.isAt(unit, station, holding.arrivalNm) then
       table.insert(arrived, unit)
     elseif unit then
       isAllArrived = false
@@ -627,12 +624,12 @@ end
 
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param frame SBJ__LaneFrame
----@param units CMO__SideUnit[]
+---@param ships CMO__Unit[]
 ---@return number[] # Meters to the right of the landing bearing
-function ShipMovement.findDeployLineLSTLaterals(zone, frame, units)
+function ShipMovement.findDeployLineLSTLaterals(zone, frame, ships)
   local laterals = {}
 
-  for _, entry in ipairs(findDeployLineLSTs(zone, frame, units)) do
+  for _, entry in ipairs(findDeployLineLSTs(zone, frame, ships)) do
     table.insert(laterals, entry.lateralM)
   end
 
@@ -645,11 +642,11 @@ end
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
----@param units CMO__SideUnit[]
+---@param ships CMO__Unit[]
 ---@return boolean # True if all LST courses were set
-function ShipMovement.moveToLaunchStations(amphibOps, zone, zoneState, units)
+function ShipMovement.moveToLaunchStations(amphibOps, zone, zoneState, ships)
   local report = LogFormat.report(constants.TAGS.AMPHIBIOUS_ASSAULT, "zone=" .. zone.name, "Move to launch stations")
-  local success, results = moveZoneLSTsToLaunchStations(amphibOps, zone, zoneState, units)
+  local success, results = moveZoneLSTsToLaunchStations(amphibOps, zone, zoneState, ships)
   report.addAll(results)
 
   if success then

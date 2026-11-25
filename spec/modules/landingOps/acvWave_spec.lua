@@ -5,6 +5,7 @@ local Breacher = require("src.modules.landingOps.breacher")
 local GameApi = require("src.utils.gameApi")
 local Logger = require("src.utils.logger")
 local RoutePlanner = require("src.modules.landingOps.routePlanner")
+local TrackedUnits = require("src.modules.landingOps.trackedUnits")
 local constants = require("src.core.constants")
 local autoRevert = require("spec.support.autoRevert")
 local ZoneStateFixture = require("spec.support.zoneStateFixture")
@@ -148,7 +149,7 @@ describe("AcvWave", function()
         zoneState.launchStations[ship.guid] = STATION
       end
       rangeNm[ship.guid] = rangeNm[ship.guid] or 0
-      table.insert(shipList, { guid = ship.guid })
+      table.insert(shipList, ship)
     end
     AcvWave.update(params.amphibOps or buildAmphibOps(), params.zone or buildZone(), zoneState,
       { ships = shipList, currentTime = params.currentTime or 0 })
@@ -211,6 +212,7 @@ describe("AcvWave", function()
       prelaunch(zoneState, "zbd05", 4)
       update({ ships = { (buildCargoShip(9, 0)) }, zone = zone, zoneState = zoneState, currentTime = 100 })
       kill(zoneState, "zbd05", losses)
+      TrackedUnits.prune(zoneState)
       local before = #stubAddUnit.calls
 
       update({ ships = { (buildCargoShip(9, 0)) }, zone = zone, zoneState = zoneState, currentTime = currentTime })
@@ -235,17 +237,6 @@ describe("AcvWave", function()
       assert.are.equal(1, releaseAfterPause(1, 700))
     end)
 
-    it("should free the parking slot of an ACV that is no longer found", function()
-      local zoneState = ZoneStateFixture({
-        phase = constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING,
-        parkingSlots = { ["W1-B1"] = { "ACV-DEAD" } },
-      })
-      zoneState.acvWave.guids.zbd05 = { "ACV-DEAD" }
-
-      update({ ships = { (buildCargoShip(1, 0)) }, zoneState = zoneState })
-
-      assert.are.same({ false }, zoneState.parkingSlots["W1-B1"])
-    end)
   end)
 
   describe("update spawning", function()
@@ -433,15 +424,6 @@ describe("AcvWave", function()
       assert.stub(stubAddUnit).was_not.called()
     end)
 
-    it("should skip a unit that no longer exists", function()
-      local zoneState = newZoneState()
-      zoneState.launchStations["SHIP-001"] = STATION
-
-      AcvWave.update(buildAmphibOps(), buildZone(), zoneState, { ships = { { guid = "SHIP-001" } }, currentTime = 0 })
-
-      assert.stub(stubAddUnit).was_not.called()
-    end)
-
     local SHIP_CASES = {
       { label = "Type 071",               overrides = { dbid = constants.PLATFORMS.TYPE_071 },                    isReleased = true },
       { label = "Type 072III",            overrides = { dbid = constants.PLATFORMS.TYPE_072III },                 isReleased = true },
@@ -545,8 +527,6 @@ describe("AcvWave", function()
   end)
 
   describe("hasUnreleasedACV", function()
-    local ships = { { guid = "SHIP-001" } }
-
     ---@param ship table
     ---@param isStationed boolean
     ---@return boolean
@@ -556,7 +536,7 @@ describe("AcvWave", function()
       if isStationed then
         zoneState.launchStations[ship.guid] = STATION
       end
-      return AcvWave.hasUnreleasedACV(zoneState, ships)
+      return AcvWave.hasUnreleasedACV(zoneState, { ship })
     end
 
     it("should return true when a stationed ship still carries a single ZBD", function()
@@ -586,13 +566,6 @@ describe("AcvWave", function()
 
     it("should ignore a loaded ship that is not an LST or ferry", function()
       assert.is_false(hasUnreleasedACV(buildCargoShip(1, 1, { dbid = 1, name = "Destroyer" }), true))
-    end)
-
-    it("should skip a unit that no longer exists", function()
-      local zoneState = newZoneState()
-      zoneState.launchStations["SHIP-001"] = STATION
-
-      assert.is_false(AcvWave.hasUnreleasedACV(zoneState, ships))
     end)
   end)
 end)

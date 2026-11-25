@@ -5,7 +5,6 @@ local LogFormat = require("src.utils.logFormat")
 local Logger = require("src.utils.logger")
 local DebugFlow = require("src.modules.landingOps.debugFlow")
 local LaneGeometry = require("src.modules.landingOps.laneGeometry")
-local TrackedUnits = require("src.modules.landingOps.trackedUnits")
 
 ---Own the one way landingOps moves a ship or boat along a course and later checks that it arrived.
 ---A unit that reaches its last waypoint at full speed often stops outside the arrival range, so every course gets a
@@ -57,8 +56,16 @@ local function buildBrakedCourse(unit, course, brake)
   return braked, legM > brakeM or #course > 1
 end
 
+---Jump a unit to a point and clear its course. Its speed stays, so a transport that heads home later keeps moving
+---@param unit CMO__Unit
+---@param point CMO__Location
+function Leg.jump(unit, point)
+  unit.course = nil
+  DebugFlow.teleport(unit.guid, point)
+end
+
 ---Move a unit along a course. The caller's course is not changed. A teleport jumps the unit to the final point
----and leaves it there with no course
+---and stops it there with no course
 ---@param unit CMO__Unit
 ---@param course CMO__Waypoint[]
 ---@param opts? SBJ__LegMoveOpts
@@ -69,9 +76,8 @@ function Leg.move(unit, course, opts)
   unit.holdposition = false
 
   if opts.isTeleport then
-    unit.course = nil
     unit.manualSpeed = 0
-    DebugFlow.teleport(unit.guid, finalPoint)
+    Leg.jump(unit, finalPoint)
 
     return finalPoint
   end
@@ -96,13 +102,12 @@ function Leg.move(unit, course, opts)
   return finalPoint
 end
 
----@param zoneState SBJ__ZoneState
----@param guid string
+---@param unit CMO__Unit
 ---@param finalPoint CMO__Location
 ---@param arrivalNm number
----@return boolean # True if the unit is still found and within arrivalNm of the final point
-function Leg.isAt(zoneState, guid, finalPoint, arrivalNm)
-  return TrackedUnits.findUnit(zoneState, guid) ~= nil and GameUtils.isWithinNm(guid, finalPoint, arrivalNm)
+---@return boolean # True if the unit is within arrivalNm of the final point
+function Leg.isAt(unit, finalPoint, arrivalNm)
+  return GameUtils.isWithinNm(unit.guid, finalPoint, arrivalNm)
 end
 
 ---Log a unit whose course ran out before it got within arrival range, with its range to the final point.

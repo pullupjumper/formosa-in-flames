@@ -66,7 +66,6 @@ describe("RoutePlanner", function()
       waterLaneLoads = {},
       parkingSlots = {},
       cells = {},
-      removeMissing = function() return false end,
     }
     if overrides then
       for k, v in pairs(overrides) do params[k] = v end
@@ -153,22 +152,6 @@ describe("RoutePlanner", function()
       assert.are.equal(2, plan.slot)
       assert.is_near(350, along, 0.5)
       assert.is_near(-180, lateral, 0.5)
-    end)
-
-    it("should reuse a slot whose holder no longer exists", function()
-      local lanes = buildLanes(1)
-      clearAll(lanes)
-      local beachLane = lanes.waterLanes[1].beachLanes[1]
-      local params = buildParams(lanes, {
-        removeMissing = function(guid) return guid == "DEAD-1" end,
-      })
-      params.parkingSlots[beachLane.id] = { "DEAD-1" }
-      params.waterLaneLoads.W1 = 4
-
-      local plan = RoutePlanner.buildRoute(params)
-
-      assert.are.equal(1, plan.slot)
-      assert.are.equal("ACV-1", params.parkingSlots[beachLane.id][1])
     end)
 
     it("should skip S_lane when the slot is seaward of it", function()
@@ -388,19 +371,6 @@ describe("RoutePlanner", function()
       assert.are.equal(1, zoneState.waterLaneLoads.W1)
     end)
 
-    it("should take over a slot whose holder no longer exists", function()
-      local zoneState = ZoneStateFixture({ lanes = buildLanes(1), parkingSlots = {} })
-      clearAll(zoneState.lanes)
-      for _, beachLane in ipairs(zoneState.lanes.waterLanes[1].beachLanes) do
-        zoneState.parkingSlots[beachLane.id] = { "ACV-DEAD" }
-      end
-      stub(GameApi, "ScenEdit_GetUnit").returns(nil)
-
-      local plan = RoutePlanner.reserveCourse(zoneState, buildRequest("ACV-1"))
-
-      assert.are.equal(1, plan.slot)
-      assert.are.equal("ACV-1", zoneState.parkingSlots[plan.beachLaneId][1])
-    end)
   end)
 
   describe("lanes awaiting breachers", function()

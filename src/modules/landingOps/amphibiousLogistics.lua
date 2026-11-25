@@ -55,12 +55,17 @@ end
 ---@return string[] # Array of matching cargo GUIDs
 local function findMatchingCargos(cargos, dbid, maxCount)
   local guids = {}
+
   for _, element in ipairs(cargos) do
-    if #guids + 1 > maxCount then break end
+    if #guids + 1 > maxCount then
+      break
+    end
+
     if element.dbid == dbid then
       table.insert(guids, element.guid)
     end
   end
+
   return guids
 end
 
@@ -73,9 +78,11 @@ local function transferCargoItem(fromUnit, toUnit, cargoItem)
   end
 
   local guids = findMatchingCargos(AmphibiousLogistics.getCargo(fromUnit), cargoItem.dbid, cargoItem.num)
+
   for _, guid in ipairs(guids) do
     fromUnit:deleteUnitCargo(guid)
   end
+
   for _ = 1, #guids do
     toUnit:createUnitCargo(cargoItem.type, cargoItem.dbid)
   end
@@ -86,11 +93,13 @@ end
 ---@return integer # Cargo items of this dbid aboard
 function AmphibiousLogistics.countCargo(ship, dbid)
   local count = 0
+
   for _, element in ipairs(AmphibiousLogistics.getCargo(ship)) do
     if element.dbid == dbid then
       count = count + 1
     end
   end
+
   return count
 end
 
@@ -104,11 +113,13 @@ function AmphibiousLogistics.removeCargo(fromUnit, cargoItem)
 
   local guids = findMatchingCargos(AmphibiousLogistics.getCargo(fromUnit), cargoItem.dbid, cargoItem.num)
   local resultCount = 0
+
   for _, guid in ipairs(guids) do
     if fromUnit:deleteUnitCargo(guid) then
       resultCount = resultCount + 1
     end
   end
+
   return resultCount
 end
 
@@ -125,9 +136,11 @@ local function isPlatformMatch(unit, platformType, platformDBID, loadoutDBID)
   if unit.dbid ~= platformDBID then
     return false
   end
+
   if platformType == constants.PLATFORM_TYPES.AIRCRAFT then
     return unit.loadoutdbid == loadoutDBID
   end
+
   return true
 end
 
@@ -138,10 +151,15 @@ local function transferCargo(fromUnit, params, cargoItems)
   local platformType, platformDBID = params.platformType, params.platformDBID
   local loadoutDBID = params.loadoutDBID
   local base = GameApi.ScenEdit_GetUnit(fromUnit)
-  if not base then return end
+
+  if not base then
+    return
+  end
 
   local platforms = base.embarkedUnits[platformType]
-  if not platforms then return end
+  if not platforms then
+    return
+  end
 
   for idx, guid in ipairs(platforms) do
     local unit = GameApi.ScenEdit_GetUnit(guid)
@@ -227,21 +245,18 @@ end
 ---Transfer the remaining cargo to embarked units for admin offloading.
 ---Reload transport helicopters and landing craft on Type 075/076 and Type 071 ships.
 ---@param zone SBJ__OperationalZoneDescriptor
----@param sideUnits CMO__SideUnit[]
+---@param ships CMO__Unit[]
 ---@return boolean # Always true
-function AmphibiousLogistics.transferRemainingCargos(zone, sideUnits)
+function AmphibiousLogistics.transferRemainingCargos(zone, ships)
   local report = LogFormat.report(
-    constants.TAGS.AMPHIBIOUS_LOGISTICS, "zone=" .. zone.name, "Transfer remaining cargos")
+    constants.TAGS.AMPHIBIOUS_LOGISTICS,
+    "zone=" .. zone.name,
+    "Transfer remaining cargos"
+  )
 
-  for _, sideUnit in ipairs(sideUnits) do
-    local unit = GameApi.ScenEdit_GetUnit(sideUnit.guid)
-
-    if not unit then
-      report.add("SKIP", { guid = sideUnit.guid, reason = "unit_not_found" })
-    else
-      processShipTransfers(unit.guid, unit.dbid, zone)
-      report.add("OK", { ship = unit.name or unit.guid, dbid = unit.dbid })
-    end
+  for _, unit in ipairs(ships) do
+    processShipTransfers(unit.guid, unit.dbid, zone)
+    report.add("OK", { ship = unit.name or unit.guid, dbid = unit.dbid })
   end
 
   report.emit()

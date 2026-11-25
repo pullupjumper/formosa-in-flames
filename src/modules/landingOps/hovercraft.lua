@@ -20,12 +20,11 @@ end
 
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
----@param ships CMO__SideUnit[]
+---@param ships CMO__Unit[]
 ---@return boolean # True if a ready hovercraft is still on its mothership
 function Hovercraft.hasUnlaunchedHovercraft(zone, zoneState, ships)
-  for _, sideUnit in ipairs(ships) do
-    local ship = GameApi.ScenEdit_GetUnit(sideUnit.guid)
-    if ship and constants.MOTHERSHIP_DBID_SET[ship.dbid] and ship:inArea(zone.movement.holdingAreas.mothership) and
+  for _, ship in ipairs(ships) do
+    if constants.MOTHERSHIP_DBID_SET[ship.dbid] and ship:inArea(zone.movement.holdingAreas.mothership) and
         #findReadyHovercraft(ship, zoneState.hovercraft) > 0 then
       return true
     end
@@ -37,7 +36,7 @@ end
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
----@param ships CMO__SideUnit[]
+---@param ships CMO__Unit[]
 function Hovercraft.launchHovercraft(amphibOps, zone, zoneState, ships)
   if not zoneState.lanes then
     return
@@ -45,9 +44,8 @@ function Hovercraft.launchHovercraft(amphibOps, zone, zoneState, ships)
 
   local report = LogFormat.report(constants.TAGS.AMPHIBIOUS_ASSAULT, "zone=" .. zone.name, "Launch hovercraft")
 
-  for _, sideUnit in ipairs(ships) do
-    local ship = GameApi.ScenEdit_GetUnit(sideUnit.guid)
-    if ship and constants.MOTHERSHIP_DBID_SET[ship.dbid] and ship:inArea(zone.movement.holdingAreas.mothership) then
+  for _, ship in ipairs(ships) do
+    if constants.MOTHERSHIP_DBID_SET[ship.dbid] and ship:inArea(zone.movement.holdingAreas.mothership) then
       for _, craft in ipairs(findReadyHovercraft(ship, zoneState.hovercraft)) do
         local plan = RoutePlanner.reserveCourse(zoneState, {
           guid = craft.guid,
@@ -80,8 +78,7 @@ end
 ---@param entry SBJ__HovercraftState
 local function updateHovercraftPhase(amphibOps, craft, entry)
   if entry.phase == CargoRun.PHASE.ENROUTE and DebugFlow.isLandingTeleport(amphibOps) then
-    craft.course = nil
-    DebugFlow.teleport(craft.guid, entry.finalPoint)
+    Leg.jump(craft, entry.finalPoint)
   end
 
   CargoRun.step(craft, entry, entry.finalPoint, amphibOps.route.arrivalNm)

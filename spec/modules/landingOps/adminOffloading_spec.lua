@@ -138,7 +138,7 @@ describe("AdminOffloading", function()
   ---@return table[]
   local function buildShips()
     local ships = {}
-    for guid in pairs(units) do table.insert(ships, { guid = guid }) end
+    for _, unit in pairs(units) do table.insert(ships, unit) end
     table.sort(ships, function(a, b) return a.guid < b.guid end)
     return ships
   end

@@ -16,6 +16,7 @@ local InlandAdvance = require("src.modules.landingOps.inlandAdvance")
 local MineClearing = require("src.modules.landingOps.mineClearing")
 local ObstacleClearing = require("src.modules.landingOps.obstacleClearing")
 local ShipMovement = require("src.modules.landingOps.shipMovement")
+local TrackedUnits = require("src.modules.landingOps.trackedUnits")
 local ZoneCount = require("src.modules.landingOps.zoneCount")
 local MissileSystem = require("src.modules.missileSystem.init")
 
@@ -28,7 +29,7 @@ local Coordinator = {}
 ---@param tickCtx SBJ__LandingTickContext
 ---@return SBJ__ZoneTickParams
 local function buildZoneTickParams(tickCtx)
-  return { ships = tickCtx.filteredShips, currentTime = tickCtx.currentTime }
+  return { ships = tickCtx.ships, currentTime = tickCtx.currentTime }
 end
 
 ---@param config SBJ__Config
@@ -47,8 +48,8 @@ end
 ---@param zoneState SBJ__ZoneState
 ---@return boolean # True if no ACV, hovercraft or boat is left on the deploy line
 local function isDeployLineReleased(tickCtx, zone, zoneState)
-  return not AcvWave.hasUnreleasedACV(zoneState, tickCtx.filteredShips) and
-      not Hovercraft.hasUnlaunchedHovercraft(zone, zoneState, tickCtx.filteredShips) and
+  return not AcvWave.hasUnreleasedACV(zoneState, tickCtx.ships) and
+      not Hovercraft.hasUnlaunchedHovercraft(zone, zoneState, tickCtx.ships) and
       not AssaultBoat.hasPendingBoats(zoneState)
 end
 
@@ -62,7 +63,7 @@ local function stepMoving(tickCtx, zone, zoneState)
   local done, stations = ShipMovement.moveToHoldingAreas(
     zone,
     tickCtx.landingState.amphibOps.calculationResult,
-    tickCtx.filteredShips,
+    tickCtx.ships,
     config.red.amphibOps
   )
   zoneState.holdingStations = stations
@@ -110,7 +111,7 @@ local function stepWaitingAssault(tickCtx, zone, zoneState)
     MineClearing.createMinefield(zone)
   end
 
-  if MineClearing.startMineClearing(amphibOps, zone, zoneState, tickCtx.filteredShips) then
+  if MineClearing.startMineClearing(amphibOps, zone, zoneState, tickCtx.ships) then
     zoneState.lastCargoLoadAt = tickCtx.currentTime
     zoneState.phase = constants.AMPHIBIOUS_PHASES.MINE_CLEARING
   end
@@ -123,10 +124,10 @@ local function stepMineClearing(tickCtx, zone, zoneState)
     return
   end
 
-  local done = AssaultBoat.pairBoats(zone, zoneState, tickCtx.filteredShips) and
-      Breacher.assignSeats(amphibOps, zone, zoneState, tickCtx.filteredShips) and
+  local done = AssaultBoat.pairBoats(zone, zoneState, tickCtx.ships) and
+      Breacher.assignSeats(amphibOps, zone, zoneState, tickCtx.ships) and
       ObstacleClearing.buildCells(amphibOps, zone, zoneState) and
-      ShipMovement.moveToLaunchStations(amphibOps, zone, zoneState, tickCtx.filteredShips)
+      ShipMovement.moveToLaunchStations(amphibOps, zone, zoneState, tickCtx.ships)
   if done then
     zoneState.phase = constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT
     HeliWave.schedule(tickCtx.config.red.amphibOps, zone, zoneState, buildZoneTickParams(tickCtx))
@@ -161,7 +162,7 @@ local function stepAssaultLanding(tickCtx, zone, zoneState)
   end
 
   local hasBeachhead = landedVehicles >= zone.landing.beachheadVehicles
-  if hasBeachhead or not AcvWave.hasUnreleasedACV(zoneState, tickCtx.filteredShips) then
+  if hasBeachhead or not AcvWave.hasUnreleasedACV(zoneState, tickCtx.ships) then
     zoneState.phase = constants.AMPHIBIOUS_PHASES.WAITING_ADMIN_OFFLOADING
   end
 end
@@ -182,7 +183,7 @@ end
 local function stepHovercraft(tickCtx, zone, zoneState)
   local amphibOps = tickCtx.config.red.amphibOps
   if AcvWave.isFirstWaveFull(amphibOps, zone, zoneState, tickCtx.currentTime) then
-    Hovercraft.launchHovercraft(amphibOps, zone, zoneState, tickCtx.filteredShips)
+    Hovercraft.launchHovercraft(amphibOps, zone, zoneState, tickCtx.ships)
   end
 
   Hovercraft.updateHovercraft(amphibOps, zoneState)
@@ -220,6 +221,7 @@ local PHASE_STEPS = {
 local function processZones(tickCtx, zones)
   for _, zone in ipairs(zones) do
     local zoneState = tickCtx.landingState.amphibOps.zoneStates[zone.name]
+    TrackedUnits.prune(zoneState)
 
     for _, entry in ipairs(PHASE_STEPS) do
       if zoneState.phase == entry.phase then
@@ -255,14 +257,14 @@ end
 ---@param tickCtx SBJ__LandingTickContext
 local function processRemainingCargoTransfer(tickCtx)
   local config, landingState = tickCtx.config, tickCtx.landingState
-  local currentTime, filteredShips = tickCtx.currentTime, tickCtx.filteredShips
+  local currentTime, ships = tickCtx.currentTime, tickCtx.ships
 
   for _, zone in ipairs(config.red.amphibOps.zones) do
     local zoneState = landingState.amphibOps.zoneStates[zone.name]
     if zoneState.lastCargoLoadAt then
       local elapsed = currentTime - zoneState.lastCargoLoadAt
       if elapsed >= config.red.amphibOps.heliWave.cargoReloadSec then
-        local ok = AmphibiousLogistics.transferRemainingCargos(zone, filteredShips)
+        local ok = AmphibiousLogistics.transferRemainingCargos(zone, ships)
         if ok then
           if zone.air.transportAircraft then
             AmphibiousLogistics.transferTransportAircraftCargo(zone.air.transportAircraft)
@@ -289,7 +291,7 @@ function Coordinator.process(config, landingState, params)
     landingState = landingState,
     contacts = params.contacts,
     currentTime = params.currentTime,
-    filteredShips = params.filteredShips
+    ships = params.ships
   }
   processZones(tickCtx, config.red.amphibOps.zones)
   processRemainingCargoTransfer(tickCtx)

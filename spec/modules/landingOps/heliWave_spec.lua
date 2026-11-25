@@ -174,12 +174,10 @@ describe("HeliWave", function()
     return guids
   end
 
-  local SHIPS = { { guid = "SHIP-1" } }
-
   ---@param currentTime number
   ---@return SBJ__ZoneTickParams
   local function buildParams(currentTime)
-    return { ships = SHIPS, currentTime = currentTime }
+    return { ships = { units["SHIP-1"] }, currentTime = currentTime }
   end
 
   ---Count the launched helicopters by role and wing, read from the courses they were given

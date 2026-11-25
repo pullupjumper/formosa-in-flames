@@ -31,14 +31,13 @@ local BOAT_CARRIER_DBIDS = {
 
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param frame SBJ__LaneFrame
----@param ships CMO__SideUnit[]
+---@param ships CMO__Unit[]
 ---@return SBJ__BoatCarrier[]
 local function findCarriers(zone, frame, ships)
   local carriers = {}
 
-  for _, u in ipairs(ships) do
-    local ship = GameApi.ScenEdit_GetUnit(u.guid)
-    if ship and BOAT_CARRIER_DBIDS[ship.dbid] and ship:inArea(zone.movement.holdingAreas.deployLine) then
+  for _, ship in ipairs(ships) do
+    if BOAT_CARRIER_DBIDS[ship.dbid] and ship:inArea(zone.movement.holdingAreas.deployLine) then
       local boats = {}
       local embarked = ship.embarkedUnits and ship.embarkedUnits[constants.PLATFORM_TYPES.BOATS] or {}
 
@@ -197,7 +196,7 @@ end
 ---Pair assault boats with beach lanes once, by lateral order. Store the pairing in zoneState.assaultBoats
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
----@param ships CMO__SideUnit[]
+---@param ships CMO__Unit[]
 ---@return boolean # True once boats are paired, false when the zone has no lanes
 function AssaultBoat.pairBoats(zone, zoneState, ships)
   local lanes = zoneState.lanes
@@ -310,13 +309,11 @@ function AssaultBoat.updateBoats(amphibOps, zoneState)
     if entry.phase == PHASE.PENDING or entry.phase == PHASE.LAUNCHED then
       local boat = TrackedUnits.findUnit(zoneState, guid)
       if boat and DebugFlow.isFastForward(amphibOps, zoneState.phase) then
-        boat.course = nil
-
-        DebugFlow.teleport(guid, entry.finalPoint)
+        Leg.jump(boat, entry.finalPoint)
       end
 
       if boat and entry.finalPoint then
-        if Leg.isAt(zoneState, guid, entry.finalPoint, arrivalNm) then
+        if Leg.isAt(boat, entry.finalPoint, arrivalNm) then
           entry.phase = PHASE.ARRIVED
         else
           Leg.logMissedArrival(boat, entry.finalPoint)

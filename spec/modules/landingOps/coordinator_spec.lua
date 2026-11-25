@@ -261,7 +261,7 @@ describe("LandingOps Coordinator", function()
       stubMoveToStagingArea.returns(true)
 
       Coordinator.process(config, landingState,
-        { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
+        { contacts = buildContacts(), currentTime = 1000, ships = buildFilteredShips() })
 
       assert.are.equal(constants.AMPHIBIOUS_PHASES.WAITING_ARRIVAL, landingState.amphibOps.zoneStates.Taoyuan.phase)
       assert.stub(stubMoveToStagingArea).was.called(1)
@@ -277,7 +277,7 @@ describe("LandingOps Coordinator", function()
       stubFindArrivedFleet.returns({ { guid = "SHIP-001" }, { guid = "SHIP-002" } })
 
       Coordinator.process(config, landingState,
-        { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
+        { contacts = buildContacts(), currentTime = 1000, ships = buildFilteredShips() })
 
       assert.are.equal(constants.AMPHIBIOUS_PHASES.WAITING_ASSAULT, landingState.amphibOps.zoneStates.Taoyuan.phase)
       assert.are.equal(1000, landingState.amphibOps.zoneStates.Taoyuan.assaultStartedAt)
@@ -295,7 +295,7 @@ describe("LandingOps Coordinator", function()
       stubFindArrivedFleet.returns({ { guid = "SHIP-001" }, { guid = "SHIP-002" } })
 
       Coordinator.process(config, landingState,
-        { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
+        { contacts = buildContacts(), currentTime = 1000, ships = buildFilteredShips() })
 
       assert.stub(stubTransferTransportAircraft).was.called_with(transportAircraft)
     end)
@@ -308,7 +308,7 @@ describe("LandingOps Coordinator", function()
       stubFindArrivedFleet.returns({ { guid = "SHIP-001" }, { guid = "SHIP-002" } })
 
       Coordinator.process(config, landingState,
-        { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
+        { contacts = buildContacts(), currentTime = 1000, ships = buildFilteredShips() })
 
       assert.are.equal(constants.AMPHIBIOUS_PHASES.WAITING_ASSAULT, landingState.amphibOps.zoneStates.Taoyuan.phase)
       assert.stub(stubTransferTransportAircraft).was_not.called()
@@ -327,7 +327,7 @@ describe("LandingOps Coordinator", function()
       stubCountContactsInArea.returns(1)
 
       Coordinator.process(config, landingState,
-        { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
+        { contacts = buildContacts(), currentTime = 1000, ships = buildFilteredShips() })
 
       assert.are.equal(constants.AMPHIBIOUS_PHASES.MINE_CLEARING, landingState.amphibOps.zoneStates.Taoyuan.phase)
       assert.stub(stubStartMineClearing).was.called(1)
@@ -347,7 +347,7 @@ describe("LandingOps Coordinator", function()
       stubStartMineClearing.returns(false)
 
       Coordinator.process(config, landingState,
-        { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
+        { contacts = buildContacts(), currentTime = 1000, ships = buildFilteredShips() })
 
       assert.are.equal(constants.AMPHIBIOUS_PHASES.WAITING_ASSAULT, landingState.amphibOps.zoneStates.Taoyuan.phase)
       assert.is_nil(landingState.amphibOps.zoneStates.Taoyuan.lastCargoLoadAt)
@@ -359,7 +359,7 @@ describe("LandingOps Coordinator", function()
       landingState.amphibOps.zoneStates.Taoyuan.phase = constants.AMPHIBIOUS_PHASES.MINE_CLEARING
 
       Coordinator.process(config, landingState,
-        { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
+        { contacts = buildContacts(), currentTime = 1000, ships = buildFilteredShips() })
 
       assert.are.equal(constants.AMPHIBIOUS_PHASES.MINE_CLEARING, landingState.amphibOps.zoneStates.Taoyuan.phase)
       assert.stub(stubMoveToLaunchStations).was_not.called()
@@ -377,7 +377,7 @@ describe("LandingOps Coordinator", function()
       stubHasClearedLane.returns(true)
 
       Coordinator.process(config, landingState,
-        { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
+        { contacts = buildContacts(), currentTime = 1000, ships = buildFilteredShips() })
 
       assert.are.equal(constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING, zoneState.phase)
       assert.stub(stubPairBoats).was.called(1)
@@ -412,7 +412,7 @@ describe("LandingOps Coordinator", function()
       stubHasClearedLane.returns(true)
 
       Coordinator.process(config, landingState,
-        { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
+        { contacts = buildContacts(), currentTime = 1000, ships = buildFilteredShips() })
 
       local lines = phaseLines()
       assert.are.equal(3, #lines)
@@ -429,7 +429,7 @@ describe("LandingOps Coordinator", function()
       stubCurrentTime.returns(AFTER_START)
 
       Coordinator.process(buildConfig(), landingState,
-        { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
+        { contacts = buildContacts(), currentTime = 1000, ships = buildFilteredShips() })
 
       assert.are.equal(0, #phaseLines())
     end)
@@ -439,7 +439,7 @@ describe("LandingOps Coordinator", function()
       local landingState = buildLandingState()
 
       Coordinator.process(config, landingState,
-        { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
+        { contacts = buildContacts(), currentTime = 1000, ships = buildFilteredShips() })
 
       assert.stub(stubUpdateHeliWave).was.called(#config.red.amphibOps.zones)
     end)
@@ -451,7 +451,7 @@ describe("LandingOps Coordinator", function()
       zoneState.phase = constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING
       local ships = buildFilteredShips()
 
-      Coordinator.process(config, landingState, { contacts = buildContacts(), currentTime = 1000, filteredShips = ships })
+      Coordinator.process(config, landingState, { contacts = buildContacts(), currentTime = 1000, ships = ships })
 
       assert.stub(stubUpdateAcvWave).was.called_with(match.is_ref(config.red.amphibOps),
         match.is_ref(config.red.amphibOps.zones[1]), match.is_ref(zoneState), { ships = ships, currentTime = 1000 })
@@ -462,7 +462,7 @@ describe("LandingOps Coordinator", function()
       landingState.amphibOps.zoneStates.Taoyuan.phase = constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT
 
       Coordinator.process(buildConfig(), landingState,
-        { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
+        { contacts = buildContacts(), currentTime = 1000, ships = buildFilteredShips() })
 
       assert.stub(stubUpdateAcvWave).was_not.called()
     end)
@@ -474,7 +474,7 @@ describe("LandingOps Coordinator", function()
       landingState.amphibOps.zoneStates.Taoyuan.phase = constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING
 
       Coordinator.process(config, landingState,
-        { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
+        { contacts = buildContacts(), currentTime = 1000, ships = buildFilteredShips() })
 
       assert.stub(stubLaunchHovercraft).was_not.called()
       assert.stub(stubUpdateHovercraft).was.called(1)
@@ -488,7 +488,7 @@ describe("LandingOps Coordinator", function()
       fillFirstAcvWave(zoneState)
 
       Coordinator.process(config, landingState,
-        { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
+        { contacts = buildContacts(), currentTime = 1000, ships = buildFilteredShips() })
 
       assert.stub(stubLaunchHovercraft).was.called(1)
     end)
@@ -502,7 +502,7 @@ describe("LandingOps Coordinator", function()
       stubGetUnit.on_call_with("ZBD-1").returns(nil)
 
       Coordinator.process(config, landingState,
-        { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
+        { contacts = buildContacts(), currentTime = 1000, ships = buildFilteredShips() })
 
       assert.stub(stubLaunchHovercraft).was_not.called()
     end)
@@ -515,7 +515,7 @@ describe("LandingOps Coordinator", function()
       zoneState.acvWave.waitStartedAt = 1000 - config.red.amphibOps.acvWave.hovercraftWaitSec
 
       Coordinator.process(config, landingState,
-        { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
+        { contacts = buildContacts(), currentTime = 1000, ships = buildFilteredShips() })
 
       assert.stub(stubLaunchHovercraft).was.called(1)
     end)
@@ -526,7 +526,7 @@ describe("LandingOps Coordinator", function()
       landingState.amphibOps.zoneStates.Taoyuan.phase = constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT
 
       Coordinator.process(config, landingState,
-        { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
+        { contacts = buildContacts(), currentTime = 1000, ships = buildFilteredShips() })
 
       assert.are.equal(constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT, landingState.amphibOps.zoneStates.Taoyuan.phase)
       assert.stub(stubLaunchBoats).was.called(1)
@@ -540,7 +540,7 @@ describe("LandingOps Coordinator", function()
       stubFindLandedLaneIdSet.returns({ ["W1-B1"] = true })
 
       Coordinator.process(buildConfig(), landingState,
-        { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
+        { contacts = buildContacts(), currentTime = 1000, ships = buildFilteredShips() })
 
       assert.are.equal(constants.AMPHIBIOUS_PHASES.OBSTACLE_CLEARING, zoneState.phase)
       assert.stub(stubLaunchHovercraft).was_not.called()
@@ -553,14 +553,14 @@ describe("LandingOps Coordinator", function()
       zoneState.phase = constants.AMPHIBIOUS_PHASES.OBSTACLE_CLEARING
 
       Coordinator.process(buildConfig(), landingState,
-        { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
+        { contacts = buildContacts(), currentTime = 1000, ships = buildFilteredShips() })
 
       assert.are.equal(constants.AMPHIBIOUS_PHASES.OBSTACLE_CLEARING, zoneState.phase)
       assert.stub(stubLaunchBoats).was.called(1)
 
       stubHasClearedLane.returns(true)
       Coordinator.process(buildConfig(), landingState,
-        { contacts = buildContacts(), currentTime = 1300, filteredShips = buildFilteredShips() })
+        { contacts = buildContacts(), currentTime = 1300, ships = buildFilteredShips() })
 
       assert.are.equal(constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING, zoneState.phase)
     end)
@@ -570,7 +570,7 @@ describe("LandingOps Coordinator", function()
       landingState.amphibOps.zoneStates.Taoyuan.phase = constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING
 
       Coordinator.process(buildConfig(), landingState,
-        { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
+        { contacts = buildContacts(), currentTime = 1000, ships = buildFilteredShips() })
 
       assert.stub(stubLaunchBoats).was.called(1)
     end)
@@ -578,7 +578,7 @@ describe("LandingOps Coordinator", function()
     it("should move ASSAULT_LANDING to WAITING_ADMIN_OFFLOADING and run admin offloading when beachhead exists", function()
       local config = buildConfig()
       local landingState = buildLandingState()
-      local filteredShips = buildFilteredShips()
+      local ships = buildFilteredShips()
 
       landingState.amphibOps.zoneStates.Taoyuan.phase = constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING
       setLandedCounts({
@@ -589,7 +589,7 @@ describe("LandingOps Coordinator", function()
       })
 
       Coordinator.process(config, landingState,
-        { contacts = buildContacts(), currentTime = 1000, filteredShips = filteredShips })
+        { contacts = buildContacts(), currentTime = 1000, ships = ships })
 
       assert.are.equal(constants.AMPHIBIOUS_PHASES.WAITING_ADMIN_OFFLOADING,
         landingState.amphibOps.zoneStates.Taoyuan.phase)
@@ -597,7 +597,7 @@ describe("LandingOps Coordinator", function()
       assert.are.same(config.red.amphibOps, args[1])
       assert.are.same(config.red.amphibOps.zones[1], args[2])
       assert.are.equal(constants.AMPHIBIOUS_PHASES.WAITING_ADMIN_OFFLOADING, args[3].phase)
-      assert.are.same({ ships = filteredShips, currentTime = 1000 }, args[4])
+      assert.are.same({ ships = ships, currentTime = 1000 }, args[4])
       assert.stub(stubUpdateHovercraft).was.called(1)
     end)
 
@@ -607,7 +607,7 @@ describe("LandingOps Coordinator", function()
 
       for _ = 1, 3 do
         Coordinator.process(buildConfig(), landingState,
-          { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
+          { contacts = buildContacts(), currentTime = 1000, ships = buildFilteredShips() })
       end
 
       assert.are.equal(constants.AMPHIBIOUS_PHASES.WAITING_ADMIN_OFFLOADING,
@@ -621,7 +621,7 @@ describe("LandingOps Coordinator", function()
       stubUpdateAdminOffloading.returns(true)
 
       Coordinator.process(buildConfig(), landingState,
-        { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
+        { contacts = buildContacts(), currentTime = 1000, ships = buildFilteredShips() })
 
       assert.are.equal(constants.AMPHIBIOUS_PHASES.COMPLETED, landingState.amphibOps.zoneStates.Taoyuan.phase)
     end)
@@ -638,7 +638,7 @@ describe("LandingOps Coordinator", function()
         getStub().returns(true)
 
         Coordinator.process(config, landingState,
-          { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
+          { contacts = buildContacts(), currentTime = 1000, ships = buildFilteredShips() })
 
         assert.are.equal(constants.AMPHIBIOUS_PHASES.WAITING_ADMIN_OFFLOADING,
           landingState.amphibOps.zoneStates.Taoyuan.phase)
@@ -654,7 +654,7 @@ describe("LandingOps Coordinator", function()
       setLandedCounts({ Taoyuan = { ["ZBD-05"] = 3, ["ZTD-05"] = 2 } })
 
       Coordinator.process(config, landingState,
-        { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
+        { contacts = buildContacts(), currentTime = 1000, ships = buildFilteredShips() })
 
       assert.are.equal(constants.AMPHIBIOUS_PHASES.WAITING_ADMIN_OFFLOADING, landingState.amphibOps.zoneStates.Taoyuan.phase)
     end)
@@ -667,7 +667,7 @@ describe("LandingOps Coordinator", function()
       stubHasUnreleasedACV.returns(true)
 
       Coordinator.process(config, landingState,
-        { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
+        { contacts = buildContacts(), currentTime = 1000, ships = buildFilteredShips() })
 
       assert.are.equal(constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING, landingState.amphibOps.zoneStates.Taoyuan.phase)
       assert.stub(stubUpdateAdminOffloading).was_not.called()
@@ -681,7 +681,7 @@ describe("LandingOps Coordinator", function()
       stubHasUnreleasedACV.returns(false)
 
       Coordinator.process(config, landingState,
-        { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
+        { contacts = buildContacts(), currentTime = 1000, ships = buildFilteredShips() })
 
       assert.are.equal(constants.AMPHIBIOUS_PHASES.WAITING_ADMIN_OFFLOADING,
         landingState.amphibOps.zoneStates.Taoyuan.phase)
@@ -695,7 +695,7 @@ describe("LandingOps Coordinator", function()
       stubHasUnreleasedACV.returns(true)
 
       Coordinator.process(config, landingState,
-        { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
+        { contacts = buildContacts(), currentTime = 1000, ships = buildFilteredShips() })
 
       assert.are.equal(constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING, landingState.amphibOps.zoneStates.Taoyuan.phase)
     end)
@@ -708,7 +708,7 @@ describe("LandingOps Coordinator", function()
       stubHasUnreleasedACV.returns(true)
 
       Coordinator.process(config, landingState,
-        { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
+        { contacts = buildContacts(), currentTime = 1000, ships = buildFilteredShips() })
 
       assert.are.equal(constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING, landingState.amphibOps.zoneStates.Taoyuan.phase)
     end)
@@ -723,7 +723,7 @@ describe("LandingOps Coordinator", function()
       })
 
       Coordinator.process(config, landingState,
-        { contacts = buildContacts(), currentTime = 7300, filteredShips = buildFilteredShips() })
+        { contacts = buildContacts(), currentTime = 7300, ships = buildFilteredShips() })
 
       assert.are.equal(7300, landingState.amphibOps.zoneStates.Taoyuan.lastCargoLoadAt)
       assert.stub(stubTransferRemainingCargos).was.called(1)
@@ -740,7 +740,7 @@ describe("LandingOps Coordinator", function()
       })
 
       Coordinator.process(config, landingState,
-        { contacts = buildContacts(), currentTime = 7300, filteredShips = buildFilteredShips() })
+        { contacts = buildContacts(), currentTime = 7300, ships = buildFilteredShips() })
 
       assert.stub(stubTransferTransportAircraft).was.called_with(transportAircraft)
     end)
@@ -755,7 +755,7 @@ describe("LandingOps Coordinator", function()
       })
 
       Coordinator.process(config, landingState,
-        { contacts = buildContacts(), currentTime = 200, filteredShips = buildFilteredShips() })
+        { contacts = buildContacts(), currentTime = 200, ships = buildFilteredShips() })
 
       assert.stub(stubTransferTransportAircraft).was_not.called()
     end)
@@ -801,7 +801,7 @@ describe("LandingOps Coordinator", function()
         local inventoryStub = stub(MissileSystem, "getAmmoInventory").returns(buildReport(40))
 
         Coordinator.process(config, landingState,
-          { contacts = buildContacts(), currentTime = 1000, filteredShips = buildFilteredShips() })
+          { contacts = buildContacts(), currentTime = 1000, ships = buildFilteredShips() })
 
         assert.is_true(landingState.amphibOps.fireSupportOnHold)
         assert.stub(inventoryStub).was.called_with(

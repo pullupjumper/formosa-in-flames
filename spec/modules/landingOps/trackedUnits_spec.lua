@@ -120,21 +120,25 @@ describe("TrackedUnits", function()
     end)
   end)
 
-  describe("removeMissing", function()
-    it("should keep a unit that is still found and return false", function()
-      stub(GameApi, "ScenEdit_GetUnit").returns({ guid = "X-1" })
+  describe("prune", function()
+    it("should remove a lost unit from every record and keep the living ones", function()
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
+        return guid ~= "X-1" and { guid = guid } or nil
+      end)
       local zoneState = buildZoneStateHolding("X-1")
 
-      assert.is_false(TrackedUnits.removeMissing(zoneState, "X-1"))
-      assert.is_not_nil(zoneState.assaultBoats["X-1"])
+      TrackedUnits.prune(zoneState)
+
+      assertRemovedEverywhere(zoneState, "X-1")
     end)
 
-    it("should remove a unit that is no longer found and return true", function()
+    it("should free a rally slot held by a lost unit", function()
       stub(GameApi, "ScenEdit_GetUnit").returns(nil)
-      local zoneState = buildZoneStateHolding("X-1")
+      local zoneState = ZoneStateFixture({ rallySlots = { ["W1-B1"] = { "ACV-DEAD" } } })
 
-      assert.is_true(TrackedUnits.removeMissing(zoneState, "X-1"))
-      assertRemovedEverywhere(zoneState, "X-1")
+      TrackedUnits.prune(zoneState)
+
+      assert.are.same({ false }, zoneState.rallySlots["W1-B1"])
     end)
   end)
 end)

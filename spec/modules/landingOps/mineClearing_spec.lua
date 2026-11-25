@@ -103,8 +103,13 @@ describe("MineClearing", function()
     }
   end
 
+  ---Units registered by stubUnits, by GUID
+  ---@type table<string, table>
+  local fleet = {}
+
   ---@param unitMap table<string, table>
   local function stubUnits(unitMap)
+    fleet = unitMap
     stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid) return unitMap[guid] end)
   end
 
@@ -179,7 +184,7 @@ describe("MineClearing", function()
       local right = buildSweeper("529-R", 800)
       stubUnits({ ["529-L"] = left, ["529-R"] = right })
       local zoneState = ZoneStateFixture({})
-      local ships = { { guid = "529-R" }, { guid = "529-L" } }
+      local ships = { fleet["529-R"], fleet["529-L"] }
 
       local ok = MineClearing.startMineClearing(buildConfig(), buildZone(), zoneState, ships)
 
@@ -213,7 +218,7 @@ describe("MineClearing", function()
         ["LST-3"] = buildLST("LST-3", 750),
       })
       local zoneState = ZoneStateFixture({})
-      local ships = { { guid = "529-L" }, { guid = "529-R" }, { guid = "LST-1" }, { guid = "LST-2" }, { guid = "LST-3" } }
+      local ships = { fleet["529-L"], fleet["529-R"], fleet["LST-1"], fleet["LST-2"], fleet["LST-3"] }
 
       assert.is_true(MineClearing.startMineClearing(buildConfig(), buildZone(), zoneState, ships))
 
@@ -232,7 +237,7 @@ describe("MineClearing", function()
         ["LST-2"] = buildLST("LST-2", 100),
       })
       local zoneState = ZoneStateFixture({})
-      local ships = { { guid = "529-L" }, { guid = "529-R" }, { guid = "LST-1" }, { guid = "LST-2" } }
+      local ships = { fleet["529-L"], fleet["529-R"], fleet["LST-1"], fleet["LST-2"] }
 
       assert.is_true(MineClearing.startMineClearing(buildConfig(), buildZone(), zoneState, ships))
 
@@ -261,7 +266,7 @@ describe("MineClearing", function()
       zone.landing.minefield = { area = { "RP-M1", "RP-M2", "RP-M3" }, number = 2, delay = 0 }
 
       local zoneState = ZoneStateFixture({})
-      local ships = { { guid = "529-1" } }
+      local ships = { fleet["529-1"] }
 
       assert.is_true(MineClearing.startMineClearing(config, zone, zoneState, ships))
 
@@ -279,7 +284,7 @@ describe("MineClearing", function()
       zone.landing.sweeper.missionName = "SWEEP/TAOYUAN"
       local zoneState = ZoneStateFixture({})
 
-      local ships = { { guid = "529-1" } }
+      local ships = { fleet["529-1"] }
 
       assert.is_true(MineClearing.startMineClearing(buildConfig(), zone, zoneState, ships))
 
@@ -303,7 +308,7 @@ describe("MineClearing", function()
       local zone = buildZone()
       zone.landing.sweeper.missionName = "SWEEP/TAOYUAN"
 
-      local ships = { { guid = "529-1" } }
+      local ships = { fleet["529-1"] }
       local zoneState = ZoneStateFixture({})
       MineClearing.startMineClearing(buildConfig(), zone, zoneState, ships)
 
@@ -325,7 +330,7 @@ describe("MineClearing", function()
       local outside = buildSweeper("529-X", 400, { inArea = function() return false end })
       stubUnits({ ["529-M"] = inMothership, ["529-X"] = outside })
       local zoneState = ZoneStateFixture({})
-      local ships = { { guid = "529-M" }, { guid = "529-X" } }
+      local ships = { fleet["529-M"], fleet["529-X"] }
 
       assert.is_true(MineClearing.startMineClearing(buildConfig(), buildZone(), zoneState, ships))
 
@@ -344,7 +349,7 @@ describe("MineClearing", function()
         ["LST-3"] = buildLST("LST-3", 700),
       })
       local zoneState = ZoneStateFixture({})
-      local ships = { { guid = "529-L" }, { guid = "529-R" }, { guid = "LST-1" }, { guid = "LST-2" }, { guid = "LST-3" } }
+      local ships = { fleet["529-L"], fleet["529-R"], fleet["LST-1"], fleet["LST-2"], fleet["LST-3"] }
 
       assert.is_true(MineClearing.startMineClearing(buildConfig(), buildZone(), zoneState, ships))
 
@@ -362,7 +367,7 @@ describe("MineClearing", function()
         ["LST-1"] = buildLST("LST-1", 0),
       })
       local zoneState = ZoneStateFixture({})
-      local ships = { { guid = "529-L" }, { guid = "529-R" }, { guid = "LST-1" } }
+      local ships = { fleet["529-L"], fleet["529-R"], fleet["LST-1"] }
 
       assert.is_true(MineClearing.startMineClearing(buildConfig(), buildZone(), zoneState, ships))
 
@@ -378,7 +383,7 @@ describe("MineClearing", function()
       end)
       stubUnits({ ["529-1"] = buildSweeper("529-1", 0) })
       local zoneState = ZoneStateFixture({})
-      local ships = { { guid = "529-1" } }
+      local ships = { fleet["529-1"] }
 
       local ok = MineClearing.startMineClearing(buildConfig(), buildZone(), zoneState, ships)
 
@@ -397,7 +402,7 @@ describe("MineClearing", function()
       end)
       stubUnits({ ["529-1"] = buildSweeper("529-1", 0) })
       local zoneState = ZoneStateFixture({})
-      local ships = { { guid = "529-1" } }
+      local ships = { fleet["529-1"] }
 
       assert.is_false(MineClearing.startMineClearing(buildConfig(), buildZone(), zoneState, ships))
       assert.is_nil(zoneState.lanes)
@@ -411,7 +416,7 @@ describe("MineClearing", function()
       config.debug = { enabled = true }
       local zoneState = ZoneStateFixture({})
 
-      local ships = { { guid = "529-1" } }
+      local ships = { fleet["529-1"] }
 
       MineClearing.startMineClearing(config, buildZone(), zoneState, ships)
 
@@ -429,7 +434,7 @@ describe("MineClearing", function()
       local config = buildConfig()
       config.debug = { enabled = true }
 
-      local ships = { { guid = "529-1" } }
+      local ships = { fleet["529-1"] }
       local zoneState = ZoneStateFixture({})
 
       MineClearing.startMineClearing(config, buildZone(), zoneState, ships)
@@ -455,7 +460,7 @@ describe("MineClearing", function()
       stubUnits({ ["S-1"] = buildSweeper("S-1", 0, { dbid = constants.PLATFORMS.TYPE_072A }) })
 
       local zoneState = ZoneStateFixture({})
-      local ships = { { guid = "S-1" } }
+      local ships = { fleet["S-1"] }
 
       local ok = MineClearing.startMineClearing(buildConfig(), buildZone(), zoneState, ships)
 

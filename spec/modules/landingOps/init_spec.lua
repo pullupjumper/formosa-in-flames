@@ -99,14 +99,16 @@ describe("LandingOps", function()
   end)
 
   describe("process", function()
-    it("should forward landing state, contacts, time and ships to coordinator", function()
+    it("should forward landing state, contacts, time and resolved ships to coordinator, skipping a ship that is no longer found", function()
       local stubProcess = stub(Coordinator, "process")
       local config = buildConfig({})
       local saveData = buildSaveData({})
       local contacts = { buildContact() }
-      local filteredShips = { { guid = "SHIP-001" } }
+      local sideUnits = { { guid = "SHIP-001" }, { guid = "SHIP-GONE" }, { guid = "SHIP-002" } }
+      local ships = { ["SHIP-001"] = { guid = "SHIP-001" }, ["SHIP-002"] = { guid = "SHIP-002" } }
       stub(GameApi, "ScenEdit_GetContacts").returns(contacts)
-      stub(GameApi, "VP_GetSide").returns({ unitsBy = function() return filteredShips end })
+      stub(GameApi, "VP_GetSide").returns({ unitsBy = function() return sideUnits end })
+      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid) return ships[guid] end)
       stub(GameApi, "ScenEdit_CurrentTime").returns(100)
 
       LandingOps.process(config, saveData)
@@ -116,7 +118,7 @@ describe("LandingOps", function()
       assert.are.same(saveData.red.amphibOps, args[2].amphibOps)
       assert.are.same(contacts, args[3].contacts)
       assert.are.equal(100, args[3].currentTime)
-      assert.are.same(filteredShips, args[3].filteredShips)
+      assert.are.same({ ships["SHIP-001"], ships["SHIP-002"] }, args[3].ships)
     end)
 
     it("should log a heartbeat under the amphibious assault tag with the sim time", function()

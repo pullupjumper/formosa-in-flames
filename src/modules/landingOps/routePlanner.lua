@@ -228,7 +228,7 @@ function RoutePlanner.setSlotHolder(slotMap, slot, guid)
 end
 
 ---Find the first free parking slot in a beach lane. The front slots belong to the lane's breachers.
----A slot is free when it is empty, held by this unit, or held by a unit that no longer exists.
+---A slot is free when it is empty or held by this unit. TrackedUnits.prune has freed the slots of lost units.
 ---@param beachLane SBJ__BeachLaneEntry
 ---@param slotMap table<integer, string|false>|nil
 ---@param params SBJ__BuildRouteParams
@@ -237,7 +237,7 @@ function RoutePlanner.findFreeSlot(beachLane, slotMap, params)
   slotMap = slotMap or {}
   for slot = (beachLane.breacherSlots or 0) + 1, countSlots(beachLane, params.routeConfig) do
     local holder = slotMap[slot]
-    if not holder or holder == params.guid or params.removeMissing(holder) then
+    if not holder or holder == params.guid then
       return slot
     end
   end
@@ -466,7 +466,6 @@ function RoutePlanner.reserveCourse(zoneState, request, opts)
     parkingSlots = zoneState.parkingSlots,
     cells = zoneState.obstacle and zoneState.obstacle.cells,
     lanesAwaitingBreachers = RoutePlanner.findLanesAwaitingBreachers(zoneState),
-    removeMissing = function(guid) return TrackedUnits.removeMissing(zoneState, guid) end,
   }, opts)
 end
 

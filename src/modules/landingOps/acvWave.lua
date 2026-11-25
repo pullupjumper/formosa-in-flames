@@ -8,7 +8,6 @@ local Breacher = require("src.modules.landingOps.breacher")
 local DebugFlow = require("src.modules.landingOps.debugFlow")
 local Leg = require("src.modules.landingOps.leg")
 local RoutePlanner = require("src.modules.landingOps.routePlanner")
-local TrackedUnits = require("src.modules.landingOps.trackedUnits")
 
 ---Everything about the amphibious combat vehicles (ZBD-05, ZTD-05): ship cargo, spawning and lane courses.
 ---Limit each zone's living ACVs to the brigade size per type. Release the ACVs in waves.
@@ -41,21 +40,6 @@ local function getTypeGuids(acv, key)
   return acv.guids[key]
 end
 
----@param zoneState SBJ__ZoneState
----@param guids string[]
----@return integer
-local function removeMissingACVs(zoneState, guids)
-  local alive = 0
-
-  for i = #guids, 1, -1 do
-    if not TrackedUnits.removeMissing(zoneState, guids[i]) then
-      alive = alive + 1
-    end
-  end
-
-  return alive
-end
-
 ---Calculate the remaining quota for one ACV type. The quota pauses at zero and resumes on losses or timeout
 ---@param zoneState SBJ__ZoneState
 ---@param key string ACV type key (zbd05, ztd05)
@@ -65,7 +49,7 @@ end
 local function calculateTypeQuota(zoneState, key, config, currentTime)
   local capacity = config.capacity[key] or 0
   local acv = zoneState.acvWave
-  local alive = removeMissingACVs(zoneState, getTypeGuids(acv, key))
+  local alive = #getTypeGuids(acv, key)
   local pausedAt = acv.pausedAt[key]
 
   if pausedAt then
@@ -120,12 +104,12 @@ local function addACV(zoneState, key, guid)
   table.insert(getTypeGuids(zoneState.acvWave, key), guid)
 end
 
----Build the per-ACV course callback. It plans a course through the cleared lanes to a parking slot
----and counts the ACV against the wave quota. It falls back to the zone destination when no lane has room.
+---Build the per-ACV router. It counts the ACV against the wave quota and sends it through the cleared lanes
+---to a parking slot. It falls back to the zone destination when no lane has room.
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
----@return fun(unit: CMO__Unit, acvKey: string): CMO__Location[]|nil, SBJ__RoutePlanResult|nil
+---@return fun(unit: CMO__Unit, acvKey: string): SBJ__RoutePlanResult|nil
 local function buildACVRouter(amphibOps, zone, zoneState)
   return function(unit, acvKey)
     addACV(zoneState, acvKey, unit.guid)
@@ -137,15 +121,18 @@ local function buildACVRouter(amphibOps, zone, zoneState)
 
     if not plan then
       Logger.warn(LogFormat.line("WARN", { zone = zone.name, unit = unit.guid, reason = "no_cleared_lane_slot" }))
-      return zone.landing.acv.destination
+      Leg.move(unit, zone.landing.acv.destination)
+
+      return nil
     end
 
     if DebugFlow.isLandingTeleport(amphibOps) then
-      DebugFlow.teleport(unit.guid, plan.course[#plan.course])
-      return nil, plan
+      Leg.jump(unit, plan.course[#plan.course])
+    else
+      Leg.move(unit, plan.course)
     end
 
-    return plan.course, plan
+    return plan
   end
 end
 
@@ -180,7 +167,7 @@ end
 
 ---@param acvType SBJ__ACVType
 ---@param location CMO__Location
----@param routeACV fun(unit: CMO__Unit, acvKey: string): CMO__Waypoint[]|nil, {beachLaneId: string, slot: integer}|nil
+---@param routeACV fun(unit: CMO__Unit, acvKey: string): {beachLaneId: string, slot: integer}|nil Records and moves the ACV
 ---@return SBJ__LogResult # Deferred log result describing the outcome
 local function createSingleACV(acvType, location, routeACV)
   local addedUnit = GameApi.ScenEdit_AddUnit({
@@ -201,11 +188,7 @@ local function createSingleACV(acvType, location, routeACV)
   end
 
   addedUnit.throttle = constants.THROTTLES.FULL
-  local course, plan = routeACV(addedUnit, acvType.key)
-
-  if course then
-    addedUnit.course = course
-  end
+  local plan = routeACV(addedUnit, acvType.key)
 
   return {
     tag = "OK",
@@ -220,7 +203,7 @@ end
 
 ---@param allocations SBJ__ACVAllocation[]
 ---@param locations CMO__Location[]
----@param routeACV fun(unit: CMO__Unit, acvKey: string): CMO__Location[]|nil, SBJ__RoutePlanResult|nil
+---@param routeACV fun(unit: CMO__Unit, acvKey: string): SBJ__RoutePlanResult|nil
 ---@return integer|nil count ACVs launched, nil when a spawn failed
 ---@return SBJ__LogResult[] results Deferred log results in emission order
 local function createAllocatedACVs(allocations, locations, routeACV)
@@ -319,7 +302,9 @@ local function releaseBreachers(amphibOps, zone, zoneState, ship)
     local seat = seats[i]
     local handler = function(unit, acvKey)
       addACV(zoneState, acvKey, unit.guid)
-      return Breacher.launch(amphibOps, zoneState, unit, seat), { beachLaneId = seat.beachLaneId, slot = seat.slot }
+      Breacher.launch(amphibOps, zoneState, unit, seat)
+
+      return { beachLaneId = seat.beachLaneId, slot = seat.slot }
     end
     report.addAll({ createSingleACV(breacherType, locations[i], handler) })
   end
@@ -377,14 +362,13 @@ local function isFerryOrLST(ship)
 end
 
 ---@param zoneState SBJ__ZoneState
----@param ships CMO__SideUnit[]
+---@param ships CMO__Unit[]
 ---@return CMO__Unit[] # Ferries and LSTs sent to a launch station of the zone
 local function findLaunchShips(zoneState, ships)
   local launchShips = {}
 
-  for _, u in ipairs(ships) do
-    local ship = zoneState.launchStations[u.guid] and GameApi.ScenEdit_GetUnit(u.guid)
-    if ship and isFerryOrLST(ship) then
+  for _, ship in ipairs(ships) do
+    if zoneState.launchStations[ship.guid] and isFerryOrLST(ship) then
       table.insert(launchShips, ship)
     end
   end
@@ -426,7 +410,7 @@ function AcvWave.isFirstWaveFull(amphibOps, zone, zoneState, currentTime)
   end
 
   for key, capacity in pairs(config.capacity) do
-    if removeMissingACVs(zoneState, getTypeGuids(acv, key)) < capacity then
+    if #getTypeGuids(acv, key) < capacity then
       return false
     end
   end
@@ -437,7 +421,7 @@ function AcvWave.isFirstWaveFull(amphibOps, zone, zoneState, currentTime)
 end
 
 ---@param zoneState SBJ__ZoneState
----@param ships CMO__SideUnit[]
+---@param ships CMO__Unit[]
 ---@return boolean # True if a ferry or LST sent to a launch station still holds ZBD/ZTD cargo
 function AcvWave.hasUnreleasedACV(zoneState, ships)
   for _, ship in ipairs(findLaunchShips(zoneState, ships)) do
@@ -461,7 +445,7 @@ function AcvWave.update(amphibOps, zone, zoneState, params)
 
   for _, ship in ipairs(findLaunchShips(zoneState, params.ships)) do
     local station = zoneState.launchStations[ship.guid]
-    if Leg.isAt(zoneState, ship.guid, station, arrivalNm) then
+    if Leg.isAt(ship, station, arrivalNm) then
       Leg.hold(ship)
 
       local result = release(amphibOps, zone, zoneState, { ship = ship, currentTime = params.currentTime })

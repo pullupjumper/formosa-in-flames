@@ -104,7 +104,7 @@ local function holdArrivedQueue(offloadCtx, berth)
     local roro = offloadCtx.unitMap[guid]
     local berthPoint = offloadCtx.state.finalPoints[guid]
 
-    if Leg.isAt(offloadCtx.zoneState, guid, berthPoint, offloadCtx.adminConfig.shipArrivalNm) then
+    if Leg.isAt(roro, berthPoint, offloadCtx.adminConfig.shipArrivalNm) then
       Leg.hold(roro)
 
       if slot == 1 then
@@ -199,7 +199,7 @@ local function offloadItem(offloadCtx, roro, group, item)
   roro:deleteUnitCargo(item.guid)
   rallyLane.sentCount = rallyLane.sentCount + 1
   local rallyPoint = AdminQueries.buildAdminRallyPoint(offloadCtx, rallyBeachLane, rallyLane.sentCount)
-  vehicle.course = { rallyBeachLane.exitPoint, rallyPoint }
+  Leg.move(vehicle, { rallyBeachLane.exitPoint, rallyPoint })
 
   offloadCtx.report.add("OK", {
     unit = item.name,
@@ -239,7 +239,7 @@ end
 -- ============================================================================
 
 ---@param offloadCtx SBJ__AdminOffloadingContext
----@param ships CMO__SideUnit[]
+---@param ships CMO__Unit[]
 function AdminSteps.assignBarges(offloadCtx, ships)
   for _, barge in ipairs(AdminQueries.findUnassignedShips(offloadCtx, constants.LANDING_SHIP_NAMES.BARGE, ships)) do
     local waterLane, window = AdminQueries.findFreeWindow(offloadCtx)
@@ -273,7 +273,7 @@ function AdminSteps.holdBarge(offloadCtx, group)
   local barge = offloadCtx.unitMap[group.bargeGuid]
   local parkPoint = offloadCtx.state.finalPoints[barge.guid]
 
-  if not Leg.isAt(offloadCtx.zoneState, barge.guid, parkPoint, offloadCtx.adminConfig.shipArrivalNm) then
+  if not Leg.isAt(barge, parkPoint, offloadCtx.adminConfig.shipArrivalNm) then
     Leg.logMissedArrival(barge, parkPoint)
     return
   end
@@ -317,7 +317,7 @@ end
 -- ============================================================================
 
 ---@param offloadCtx SBJ__AdminOffloadingContext
----@param ships CMO__SideUnit[]
+---@param ships CMO__Unit[]
 function AdminSteps.assignROROs(offloadCtx, ships)
   for _, roro in ipairs(AdminQueries.findUnassignedShips(offloadCtx, constants.LANDING_SHIP_NAMES.RORO, ships)) do
     local berth, group = AdminQueries.findShortestBerth(offloadCtx.state)

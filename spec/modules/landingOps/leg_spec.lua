@@ -6,7 +6,6 @@ local GameApi = require("src.utils.gameApi")
 local Logger = require("src.utils.logger")
 local constants = require("src.core.constants")
 local autoRevert = require("spec.support.autoRevert")
-local ZoneStateFixture = require("spec.support.zoneStateFixture")
 
 describe("Leg", function()
   autoRevert(before_each, after_each)
@@ -124,6 +123,22 @@ describe("Leg", function()
     end)
   end)
 
+  describe("jump", function()
+    it("should teleport the unit with no course and keep its speed", function()
+      local setUnit = stub(GameApi, "ScenEdit_SetUnit")
+      local unit = buildUnit(-10 * NM)
+      unit.course = { buildPoint(-4 * NM) }
+      unit.manualSpeed = 10
+      local point = buildPoint(-2 * NM)
+
+      Leg.jump(unit, point)
+
+      assert.stub(setUnit).was.called_with({ guid = "SHIP-1", latitude = point.latitude, longitude = point.longitude })
+      assert.is_nil(unit.course)
+      assert.are.equal(10, unit.manualSpeed)
+    end)
+  end)
+
   describe("isAt", function()
     before_each(function()
       stub(GameApi, "Tool_Range", function(guid, point)
@@ -132,23 +147,11 @@ describe("Leg", function()
     end)
 
     it("should be true for a unit within the arrival range", function()
-      stub(GameApi, "ScenEdit_GetUnit").returns({ guid = "NEAR" })
-
-      assert.is_true(Leg.isAt(ZoneStateFixture({}), "NEAR", buildPoint(0), 0.1))
+      assert.is_true(Leg.isAt({ guid = "NEAR" }, buildPoint(0), 0.1))
     end)
 
     it("should be false for a unit outside the arrival range", function()
-      stub(GameApi, "ScenEdit_GetUnit").returns({ guid = "FAR" })
-
-      assert.is_false(Leg.isAt(ZoneStateFixture({}), "FAR", buildPoint(0), 0.1))
-    end)
-
-    it("should be false and remove a tracked unit that is no longer found", function()
-      stub(GameApi, "ScenEdit_GetUnit").returns(nil)
-      local zoneState = ZoneStateFixture({ assaultBoats = { NEAR = { phase = "launched" } } })
-
-      assert.is_false(Leg.isAt(zoneState, "NEAR", buildPoint(0), 0.1))
-      assert.is_nil(zoneState.assaultBoats.NEAR)
+      assert.is_false(Leg.isAt({ guid = "FAR" }, buildPoint(0), 0.1))
     end)
   end)
 

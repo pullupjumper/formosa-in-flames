@@ -51,14 +51,12 @@ local function removeSlotHolder(parkingSlots, guid)
   return isRemoved
 end
 
----Remove a destroyed unit from every record of the zone. One unit can sit in two records,
----for example an assault boat and the parking slot it holds. A sunk ship takes its breacher seats and launch station with it
 ---@param zoneState SBJ__ZoneState
----@param guid string
----@return boolean # True if a record held the unit and it is now removed
-function TrackedUnits.remove(zoneState, guid)
+---@return table<string, any>[] # Records of the zone keyed by unit GUID
+local function listUnitMaps(zoneState)
   local heliWave = zoneState.heliWave or {}
-  local isMapRemoved = removeFromMaps({
+
+  return {
     zoneState.assaultBoats,
     zoneState.hovercraft,
     zoneState.minesweepers,
@@ -69,18 +67,55 @@ function TrackedUnits.remove(zoneState, guid)
     heliWave.transport and heliWave.transport.currentWave or {},
     heliWave.attackHelis or {},
     heliWave.airlift and heliWave.airlift.currentWave or {},
-  }, guid)
+  }
+end
+
+---Remove a destroyed unit from every record of the zone. One unit can sit in two records,
+---for example an assault boat and the parking slot it holds. A sunk ship takes its breacher seats and launch station with it
+---@param zoneState SBJ__ZoneState
+---@param guid string
+---@return boolean # True if a record held the unit and it is now removed
+function TrackedUnits.remove(zoneState, guid)
+  local isMapRemoved = removeFromMaps(listUnitMaps(zoneState), guid)
   local isACVRemoved = removeACV(zoneState.acvWave.guids, guid)
   local isSlotRemoved = removeSlotHolder(zoneState.parkingSlots, guid)
   local isRallySlotRemoved = removeSlotHolder(zoneState.rallySlots, guid)
   return isMapRemoved or isACVRemoved or isSlotRemoved or isRallySlotRemoved
 end
 
+---Remove every recorded unit that no longer exists, for kills the destroyed event missed.
+---Run it at the start of a zone's tick so the rest of the tick reads only living units
 ---@param zoneState SBJ__ZoneState
----@param guid string
----@return boolean # True if the unit is no longer found and is now removed
-function TrackedUnits.removeMissing(zoneState, guid)
-  return TrackedUnits.findUnit(zoneState, guid) == nil
+function TrackedUnits.prune(zoneState)
+  local guidSet = {}
+
+  for _, unitMap in ipairs(listUnitMaps(zoneState)) do
+    for guid in pairs(unitMap) do
+      guidSet[guid] = true
+    end
+  end
+
+  for _, guids in pairs(zoneState.acvWave.guids) do
+    for _, guid in ipairs(guids) do
+      guidSet[guid] = true
+    end
+  end
+
+  for _, slotsState in ipairs({ zoneState.parkingSlots, zoneState.rallySlots }) do
+    for _, slotMap in pairs(slotsState) do
+      for _, holder in ipairs(slotMap) do
+        if holder then
+          guidSet[holder] = true
+        end
+      end
+    end
+  end
+
+  for guid in pairs(guidSet) do
+    if not GameApi.ScenEdit_GetUnit(guid) then
+      TrackedUnits.remove(zoneState, guid)
+    end
+  end
 end
 
 ---Find a tracked unit. A unit that is no longer found is removed from every record of the zone
@@ -92,6 +127,7 @@ function TrackedUnits.findUnit(zoneState, guid)
   if not unit then
     TrackedUnits.remove(zoneState, guid)
   end
+
   return unit
 end
 

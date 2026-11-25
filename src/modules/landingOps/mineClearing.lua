@@ -44,14 +44,13 @@ end
 
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param frame SBJ__LaneFrame
----@param ships CMO__SideUnit[]
+---@param ships CMO__Unit[]
 ---@return CMO__Unit[]
 local function findSweepers(zone, frame, ships)
   local entries = {}
 
-  for _, sideUnit in ipairs(ships) do
-    local unit = GameApi.ScenEdit_GetUnit(sideUnit.guid)
-    if unit and unit.dbid == constants.PLATFORMS.TYPE_082
+  for _, unit in ipairs(ships) do
+    if unit.dbid == constants.PLATFORMS.TYPE_082
         and (unit:inArea(zone.movement.holdingAreas.deployLine) or unit:inArea(zone.movement.holdingAreas.mothership)) then
       local _, lateral = LaneGeometry.projectPoint(frame, unit)
       table.insert(entries, { unit = unit, lateral = lateral })
@@ -144,7 +143,7 @@ end
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
----@param ships CMO__SideUnit[]
+---@param ships CMO__Unit[]
 ---@return boolean # True when lanes were built and every sweeper got its course
 function MineClearing.startMineClearing(amphibOps, zone, zoneState, ships)
   local report = LogFormat.report(constants.TAGS.AMPHIBIOUS_ASSAULT, "zone=" .. zone.name, "Start mine clearing")
@@ -249,7 +248,7 @@ function MineClearing.updateMineClearing(amphibOps, zoneState)
   for guid, entry in pairs(zoneState.minesweepers) do
     if not entry.isDone then
       local sweeper = TrackedUnits.findUnit(zoneState, guid)
-      if sweeper and Leg.isAt(zoneState, guid, entry.finalPoint, arrivalNm) then
+      if sweeper and Leg.isAt(sweeper, entry.finalPoint, arrivalNm) then
         Leg.recall(sweeper)
         entry.isDone = true
       elseif sweeper then

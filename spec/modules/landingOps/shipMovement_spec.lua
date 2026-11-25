@@ -201,14 +201,14 @@ describe("ShipMovement", function()
         dbid = constants.PLATFORMS.TYPE_075,
         inArea = function() return true end,
       })
-      local filteredUnits = { { guid = "SHIP-001" } }
+      local ships = { unit }
       local calculationResult = buildCalculationResult(shipRowMap)
 
       stub(GameApi, "ScenEdit_GetUnit").returns(unit)
 
       local config = buildAmphibOpsConfig()
       local zone = config.zones[1]
-      local result = ShipMovement.moveToHoldingAreas(zone, calculationResult, filteredUnits, config)
+      local result = ShipMovement.moveToHoldingAreas(zone, calculationResult, ships, config)
 
       assert.is_true(result)
       assert.are.same(targetLocation, unit.course[#unit.course])
@@ -219,11 +219,10 @@ describe("ShipMovement", function()
     it("should record each moved ship's holding position by GUID", function()
       local shipRowMap = buildShipRowMap()
       local unit = buildUnit({ dbid = constants.PLATFORMS.TYPE_075, inArea = function() return true end })
-      stub(GameApi, "ScenEdit_GetUnit").returns(unit)
 
       local config = buildAmphibOpsConfig()
       local _, stations = ShipMovement.moveToHoldingAreas(config.zones[1], buildCalculationResult(shipRowMap),
-        { { guid = "SHIP-001", name = "SHIP-001" } }, config)
+        { unit }, config)
 
       assert.are.same({ ["SHIP-001"] = shipRowMap.type075.locations[1] }, stations)
     end)
@@ -235,11 +234,10 @@ describe("ShipMovement", function()
         ["SHIP-002"] = buildUnit({ guid = "SHIP-002", dbid = 999999, inArea = function() return true end }),
         ["SHIP-003"] = buildUnit({ guid = "SHIP-003", dbid = 999999, inArea = function() return true end }),
       }
-      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid) return units[guid] end)
 
       local config = buildAmphibOpsConfig()
       ShipMovement.moveToHoldingAreas(config.zones[1], buildCalculationResult(shipRowMap),
-        { { guid = "SHIP-001", name = "SHIP-001" }, { guid = "SHIP-002", name = "SHIP-002" }, { guid = "SHIP-003", name = "SHIP-003" } }, config)
+        { units["SHIP-001"], units["SHIP-002"], units["SHIP-003"] }, config)
 
       local text = logStub.calls[1].vals[2]
       assert.truthy(string.find(text, "unmatched=2", 1, true))
@@ -253,14 +251,14 @@ describe("ShipMovement", function()
         dbid = constants.PLATFORMS.TYPE_071,
         inArea = function() return true end,
       })
-      local filteredUnits = { { guid = "SHIP-001" } }
+      local ships = { unit }
       local calculationResult = buildCalculationResult(shipRowMap)
 
       stub(GameApi, "ScenEdit_GetUnit").returns(unit)
 
       local config = buildAmphibOpsConfig()
       local zone = config.zones[1]
-      ShipMovement.moveToHoldingAreas(zone, calculationResult, filteredUnits, config)
+      ShipMovement.moveToHoldingAreas(zone, calculationResult, ships, config)
 
       assert.are.same(targetLocation, unit.course[#unit.course])
     end)
@@ -278,14 +276,14 @@ describe("ShipMovement", function()
         dbid = constants.PLATFORMS.TYPE_071,
         inArea = function() return true end,
       })
-      local filteredUnits = { { guid = "SHIP-001" } }
+      local ships = { unit }
       local calculationResult = buildCalculationResult(shipRowMap)
 
       stub(GameApi, "ScenEdit_GetUnit").returns(unit)
 
       local config = buildAmphibOpsConfig()
       local zone = config.zones[1]
-      ShipMovement.moveToHoldingAreas(zone, calculationResult, filteredUnits, config)
+      ShipMovement.moveToHoldingAreas(zone, calculationResult, ships, config)
 
       assert.are.same({}, unit.course)
     end)
@@ -298,14 +296,14 @@ describe("ShipMovement", function()
         dbid = 99999,
         inArea = function() return true end,
       })
-      local filteredUnits = { { guid = "SHIP-001" } }
+      local ships = { unit }
       local calculationResult = buildCalculationResult(shipRowMap)
 
       stub(GameApi, "ScenEdit_GetUnit").returns(unit)
 
       local config = buildAmphibOpsConfig()
       local zone = config.zones[1]
-      ShipMovement.moveToHoldingAreas(zone, calculationResult, filteredUnits, config)
+      ShipMovement.moveToHoldingAreas(zone, calculationResult, ships, config)
 
       assert.are.same(targetLocation, unit.course[#unit.course])
     end)
@@ -318,14 +316,14 @@ describe("ShipMovement", function()
         dbid = 99999,
         inArea = function() return true end,
       })
-      local filteredUnits = { { guid = "SHIP-001" } }
+      local ships = { unit }
       local calculationResult = buildCalculationResult(shipRowMap)
 
       stub(GameApi, "ScenEdit_GetUnit").returns(unit)
 
       local config = buildAmphibOpsConfig()
       local zone = config.zones[1]
-      ShipMovement.moveToHoldingAreas(zone, calculationResult, filteredUnits, config)
+      ShipMovement.moveToHoldingAreas(zone, calculationResult, ships, config)
 
       assert.are.same(targetLocation, unit.course[#unit.course])
     end)
@@ -338,14 +336,14 @@ describe("ShipMovement", function()
         dbid = 99999,
         inArea = function() return true end,
       })
-      local filteredUnits = { { guid = "SHIP-001" } }
+      local ships = { unit }
       local calculationResult = buildCalculationResult(shipRowMap)
 
       stub(GameApi, "ScenEdit_GetUnit").returns(unit)
 
       local config = buildAmphibOpsConfig()
       local zone = config.zones[1]
-      ShipMovement.moveToHoldingAreas(zone, calculationResult, filteredUnits, config)
+      ShipMovement.moveToHoldingAreas(zone, calculationResult, ships, config)
 
       assert.are.same(targetLocation, unit.course[#unit.course])
     end)
@@ -356,14 +354,14 @@ describe("ShipMovement", function()
         dbid = constants.PLATFORMS.TYPE_075,
         inArea = function() return true end,
       })
-      local filteredUnits = { { guid = "SHIP-001" }, { guid = "SHIP-002" } }
+      local ships = { unit, unit }
       local calculationResult = buildCalculationResult(shipRowMap)
 
       stub(GameApi, "ScenEdit_GetUnit").returns(unit)
 
       local config = buildAmphibOpsConfig()
       local zone = config.zones[1]
-      ShipMovement.moveToHoldingAreas(zone, calculationResult, filteredUnits, config)
+      ShipMovement.moveToHoldingAreas(zone, calculationResult, ships, config)
 
       assert.are.equal(3, shipRowMap.type075.locationIndex)
     end)
@@ -375,7 +373,7 @@ describe("ShipMovement", function()
         dbid = constants.PLATFORMS.TYPE_075,
         inArea = function() return true end,
       })
-      local filteredUnits = { { guid = "SHIP-001" } }
+      local ships = { unit }
       local calculationResult = buildCalculationResult(shipRowMap)
 
       local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
@@ -383,7 +381,7 @@ describe("ShipMovement", function()
 
       local config = buildAmphibOpsConfig({ debug = { enabled = true } })
       local zone = config.zones[1]
-      ShipMovement.moveToHoldingAreas(zone, calculationResult, filteredUnits, config)
+      ShipMovement.moveToHoldingAreas(zone, calculationResult, ships, config)
 
       assert.stub(stubSetUnit).was.called(1)
       assert.stub(stubSetUnit).was.called_with({
@@ -400,14 +398,14 @@ describe("ShipMovement", function()
         guid = "SAG-001",
         group = { unitlist = {} },
       })
-      local filteredUnits = {}
+      local ships = {}
       local calculationResult = buildCalculationResult()
 
       stub(GameApi, "ScenEdit_GetUnit").returns(sagUnit)
 
       local config = buildAmphibOpsConfig({ sags = { sagDesc } })
       local zone = config.zones[1]
-      ShipMovement.moveToHoldingAreas(zone, calculationResult, filteredUnits, config)
+      ShipMovement.moveToHoldingAreas(zone, calculationResult, ships, config)
 
       local holdingArea = sagDesc.to.holdingArea
       assert.are.same(holdingArea[1], sagUnit.course[1])
@@ -424,7 +422,7 @@ describe("ShipMovement", function()
         guid = "SAG-001",
         group = { unitlist = { "DDG-001" } },
       })
-      local filteredUnits = {}
+      local ships = {}
       local calculationResult = buildCalculationResult()
       local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
       stub(GameApi, "ScenEdit_GetUnit").invokes(function(id)
@@ -435,7 +433,7 @@ describe("ShipMovement", function()
 
       local config = buildAmphibOpsConfig({ sags = { sagDesc }, debug = { enabled = true } })
       local zone = config.zones[1]
-      ShipMovement.moveToHoldingAreas(zone, calculationResult, filteredUnits, config)
+      ShipMovement.moveToHoldingAreas(zone, calculationResult, ships, config)
 
       assert.stub(stubSetUnit).was.called(1)
       local callArgs = stubSetUnit.calls[1].vals[1]
@@ -453,7 +451,7 @@ describe("ShipMovement", function()
         guid = "SAG-001",
         group = { unitlist = { "DDG-001", "DDG-002" } },
       })
-      local filteredUnits = {}
+      local ships = {}
       local calculationResult = buildCalculationResult()
       local behindPoint = buildLocation({ latitude = 24.5, longitude = 120.5 })
       local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
@@ -467,7 +465,7 @@ describe("ShipMovement", function()
 
       local config = buildAmphibOpsConfig({ sags = { sagDesc }, debug = { enabled = true } })
       local zone = config.zones[1]
-      ShipMovement.moveToHoldingAreas(zone, calculationResult, filteredUnits, config)
+      ShipMovement.moveToHoldingAreas(zone, calculationResult, ships, config)
 
       assert.stub(stubSetUnit).was.called(2)
       local secondCall = stubSetUnit.calls[2].vals[1]
@@ -484,7 +482,7 @@ describe("ShipMovement", function()
         guid = "SAG-001",
         group = { unitlist = { "FFG-001", "FFG-002" } },
       })
-      local filteredUnits = {}
+      local ships = {}
       local calculationResult = buildCalculationResult()
       local flankPoint = buildLocation({ latitude = 24.3, longitude = 120.3 })
       local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
@@ -498,7 +496,7 @@ describe("ShipMovement", function()
 
       local config = buildAmphibOpsConfig({ sags = { sagDesc }, debug = { enabled = true } })
       local zone = config.zones[1]
-      ShipMovement.moveToHoldingAreas(zone, calculationResult, filteredUnits, config)
+      ShipMovement.moveToHoldingAreas(zone, calculationResult, ships, config)
 
       assert.stub(stubSetUnit).was.called(2)
       assert.stub(stubGetPoint).was.called(2)
@@ -509,47 +507,34 @@ describe("ShipMovement", function()
       assert.are.equal(180 - 45, secondBearingCall.bearing)
     end)
 
-    it("should skip units that cannot be retrieved", function()
-      local filteredUnits = { { guid = "MISSING-001" } }
-      local calculationResult = buildCalculationResult()
-
-      stub(GameApi, "ScenEdit_GetUnit").returns(nil)
-
-      local config = buildAmphibOpsConfig()
-      local zone = config.zones[1]
-      local result = ShipMovement.moveToHoldingAreas(zone, calculationResult, filteredUnits, config)
-
-      assert.is_true(result)
-    end)
-
     it("should skip units not in any staging area", function()
       local shipRowMap = buildShipRowMap()
       local unit = buildUnit({
         dbid = constants.PLATFORMS.TYPE_075,
         inArea = function() return false end,
       })
-      local filteredUnits = { { guid = "SHIP-001" } }
+      local ships = { unit }
       local calculationResult = buildCalculationResult(shipRowMap)
 
       stub(GameApi, "ScenEdit_GetUnit").returns(unit)
 
       local config = buildAmphibOpsConfig()
       local zone = config.zones[1]
-      ShipMovement.moveToHoldingAreas(zone, calculationResult, filteredUnits, config)
+      ShipMovement.moveToHoldingAreas(zone, calculationResult, ships, config)
 
       assert.are.equal(1, shipRowMap.type075.locationIndex)
     end)
 
     it("should fail and log SAG group when group unit is not found", function()
       local sagDesc = buildSAGDescriptor()
-      local filteredUnits = {}
+      local ships = {}
       local calculationResult = buildCalculationResult()
 
       stub(GameApi, "ScenEdit_GetUnit").returns(nil)
 
       local config = buildAmphibOpsConfig({ sags = { sagDesc } })
       local zone = config.zones[1]
-      local result = ShipMovement.moveToHoldingAreas(zone, calculationResult, filteredUnits, config)
+      local result = ShipMovement.moveToHoldingAreas(zone, calculationResult, ships, config)
 
       assert.is_false(result)
       assert.stub(errorStub).was.called(1)
@@ -561,33 +546,27 @@ describe("ShipMovement", function()
         dbid = constants.PLATFORMS.TYPE_075,
         inArea = function() return true end,
       })
-      local filteredUnits = { { guid = "SHIP-001" } }
+      local ships = { unit }
       local calculationResult = {}
-
-      local stubGetUnit = stub(GameApi, "ScenEdit_GetUnit").returns(unit)
 
       local config = buildAmphibOpsConfig()
       local zone = config.zones[1]
-      local result = ShipMovement.moveToHoldingAreas(zone, calculationResult, filteredUnits, config)
+      local result = ShipMovement.moveToHoldingAreas(zone, calculationResult, ships, config)
 
       assert.is_false(result)
-      assert.stub(stubGetUnit).was_not.called()
       assert.stub(errorStub).was.called(1)
       assert.truthy(string.find(errorStub.calls[1].vals[1], "reason=calculation_result_missing"))
     end)
 
     -- Absent calculationResult map must fail the same way as a missing zone entry
     it("should fail and log when calculationResult is nil", function()
-      local filteredUnits = { { guid = "SHIP-001" } }
-
-      local stubGetUnit = stub(GameApi, "ScenEdit_GetUnit")
+      local ships = {}
 
       local config = buildAmphibOpsConfig()
       local zone = config.zones[1]
-      local result = ShipMovement.moveToHoldingAreas(zone, nil, filteredUnits, config)
+      local result = ShipMovement.moveToHoldingAreas(zone, nil, ships, config)
 
       assert.is_false(result)
-      assert.stub(stubGetUnit).was_not.called()
       assert.stub(errorStub).was.called(1)
       assert.truthy(string.find(errorStub.calls[1].vals[1], "reason=calculation_result_missing"))
     end)
@@ -599,14 +578,14 @@ describe("ShipMovement", function()
         dbid = constants.PLATFORMS.TYPE_075,
         inArea = function() return true end,
       })
-      local filteredUnits = { { guid = "SHIP-001" } }
+      local ships = { unit }
       local calculationResult = buildCalculationResult(shipRowMap)
 
       stub(GameApi, "ScenEdit_GetUnit").returns(unit)
 
       local config = buildAmphibOpsConfig()
       local zone = config.zones[1]
-      local result = ShipMovement.moveToHoldingAreas(zone, calculationResult, filteredUnits, config)
+      local result = ShipMovement.moveToHoldingAreas(zone, calculationResult, ships, config)
 
       assert.is_false(result)
       assert.stub(errorStub).was.called(1)
@@ -619,14 +598,14 @@ describe("ShipMovement", function()
         guid = "SAG-001",
         group = nil,
       })
-      local filteredUnits = {}
+      local ships = {}
       local calculationResult = buildCalculationResult()
 
       stub(GameApi, "ScenEdit_GetUnit").returns(sagUnit)
 
       local config = buildAmphibOpsConfig({ sags = { sagDesc }, debug = { enabled = true } })
       local zone = config.zones[1]
-      local result = ShipMovement.moveToHoldingAreas(zone, calculationResult, filteredUnits, config)
+      local result = ShipMovement.moveToHoldingAreas(zone, calculationResult, ships, config)
 
       assert.is_false(result)
       assert.stub(errorStub).was.called(1)
@@ -635,14 +614,14 @@ describe("ShipMovement", function()
 
     it("should fail and log when SAG holding area is missing", function()
       local sagDesc = buildSAGDescriptor({ to = {} })
-      local filteredUnits = {}
+      local ships = {}
       local calculationResult = buildCalculationResult()
 
       stub(GameApi, "ScenEdit_GetUnit")
 
       local config = buildAmphibOpsConfig({ sags = { sagDesc } })
       local zone = config.zones[1]
-      local result = ShipMovement.moveToHoldingAreas(zone, calculationResult, filteredUnits, config)
+      local result = ShipMovement.moveToHoldingAreas(zone, calculationResult, ships, config)
 
       assert.is_false(result)
       assert.stub(errorStub).was.called(1)
@@ -655,7 +634,7 @@ describe("ShipMovement", function()
         guid = "SAG-001",
         group = { unitlist = { "MISSING-DDG" } },
       })
-      local filteredUnits = {}
+      local ships = {}
       local calculationResult = buildCalculationResult()
 
       local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
@@ -666,7 +645,7 @@ describe("ShipMovement", function()
 
       local config = buildAmphibOpsConfig({ sags = { sagDesc }, debug = { enabled = true } })
       local zone = config.zones[1]
-      local result = ShipMovement.moveToHoldingAreas(zone, calculationResult, filteredUnits, config)
+      local result = ShipMovement.moveToHoldingAreas(zone, calculationResult, ships, config)
 
       assert.is_true(result)
       assert.stub(stubSetUnit).was_not.called()
@@ -680,7 +659,7 @@ describe("ShipMovement", function()
         guid = "SAG-001",
         group = { unitlist = { "FFG-001" } },
       })
-      local filteredUnits = {}
+      local ships = {}
       local calculationResult = buildCalculationResult()
 
       local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
@@ -693,7 +672,7 @@ describe("ShipMovement", function()
 
       local config = buildAmphibOpsConfig({ sags = { sagDesc }, debug = { enabled = true } })
       local zone = config.zones[1]
-      local result = ShipMovement.moveToHoldingAreas(zone, calculationResult, filteredUnits, config)
+      local result = ShipMovement.moveToHoldingAreas(zone, calculationResult, ships, config)
 
       assert.is_true(result)
       assert.stub(stubSetUnit).was_not.called()
@@ -706,7 +685,7 @@ describe("ShipMovement", function()
         dbid = constants.PLATFORMS.TYPE_075,
         inArea = function() return true end,
       })
-      local filteredUnits = { { guid = "SHIP-001" } }
+      local ships = { unit }
       local calculationResult = buildCalculationResult(shipRowMap)
 
       local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
@@ -714,7 +693,7 @@ describe("ShipMovement", function()
 
       local config = buildAmphibOpsConfig()
       local zone = config.zones[1]
-      ShipMovement.moveToHoldingAreas(zone, calculationResult, filteredUnits, config)
+      ShipMovement.moveToHoldingAreas(zone, calculationResult, ships, config)
 
       assert.stub(stubSetUnit).was_not.called()
     end)
@@ -725,7 +704,7 @@ describe("ShipMovement", function()
         guid = "SAG-001",
         group = { unitlist = { "DDG-001" } },
       })
-      local filteredUnits = {}
+      local ships = {}
       local calculationResult = buildCalculationResult()
 
       local stubSetUnit = stub(GameApi, "ScenEdit_SetUnit")
@@ -733,7 +712,7 @@ describe("ShipMovement", function()
 
       local config = buildAmphibOpsConfig({ sags = { sagDesc } })
       local zone = config.zones[1]
-      ShipMovement.moveToHoldingAreas(zone, calculationResult, filteredUnits, config)
+      ShipMovement.moveToHoldingAreas(zone, calculationResult, ships, config)
 
       local holdingArea = sagDesc.to.holdingArea
       assert.are.same(holdingArea[1], sagUnit.course[1])
@@ -1032,11 +1011,10 @@ describe("ShipMovement", function()
       local shipRowMap = buildShipRowMap()
       local first = buildUnit({ guid = "SHIP-001", dbid = constants.PLATFORMS.TYPE_075, inArea = function() return true end })
       local second = buildUnit({ guid = "SHIP-002", dbid = constants.PLATFORMS.TYPE_075, inArea = function() return true end })
-      stubUnits({ ["SHIP-001"] = first, ["SHIP-002"] = second })
       local config = buildAmphibOpsConfig()
-      local filteredUnits = { { guid = "SHIP-001" }, { guid = "SHIP-002" } }
+      local ships = { first, second }
 
-      ShipMovement.moveToHoldingAreas(config.zones[1], buildCalculationResult(shipRowMap), filteredUnits, config)
+      ShipMovement.moveToHoldingAreas(config.zones[1], buildCalculationResult(shipRowMap), ships, config)
 
       assert.are.same(shipRowMap.type075.locations[1], first.course[#first.course])
       assert.are.same(shipRowMap.type075.locations[2], second.course[#second.course])
@@ -1342,13 +1320,6 @@ describe("ShipMovement moveToLaunchStations", function()
       formation = { brake = { distanceNm = 0.5, speedKt = 5 } },
     }
 
-    ---Create a side unit entry as returned by the side's unit list
-    ---@param guid string
-    ---@return table
-    local function sideUnit(guid)
-      return { guid = guid, name = guid }
-    end
-
     ---Create a zone heading north toward the shore
     ---@return table
     local function buildNorthZone()
@@ -1381,15 +1352,10 @@ describe("ShipMovement moveToLaunchStations", function()
 
     it("should move the formation to the middle of the 2-4 nm band keeping its shape", function()
       local zone = buildNorthZone()
-      local rear = buildLST(zone, 12, sideUnit("SHIP-001"))
-      local front = buildLST(zone, 11.2, sideUnit("SHIP-002"))
-      stubGetUnit.invokes(function(id)
-        return id == "SHIP-001" and rear or front
-      end)
+      local rear = buildLST(zone, 12, { guid = "SHIP-001", name = "SHIP-001" })
+      local front = buildLST(zone, 11.2, { guid = "SHIP-002", name = "SHIP-002" })
 
-      local result = ShipMovement.moveToLaunchStations(
-        amphibOps, zone, ZoneStateFixture(), { sideUnit("SHIP-001"), sideUnit("SHIP-002") }
-      )
+      local result = ShipMovement.moveToLaunchStations(amphibOps, zone, ZoneStateFixture(), { rear, front })
 
       assert.is_true(result)
       local rearStation, frontStation = rear.course[#rear.course], front.course[#front.course]
@@ -1403,20 +1369,18 @@ describe("ShipMovement moveToLaunchStations", function()
     it("should record each LST's launch station by GUID", function()
       local zone = buildNorthZone()
       local unit = buildLST(zone, 12)
-      stubGetUnit.returns(unit)
       local zoneState = ZoneStateFixture()
 
-      ShipMovement.moveToLaunchStations(amphibOps, zone, zoneState, { sideUnit("SHIP-001") })
+      ShipMovement.moveToLaunchStations(amphibOps, zone, zoneState, { unit })
 
       assert.are.same({ [unit.guid] = unit.course[#unit.course] }, zoneState.launchStations)
     end)
 
     it("should record no launch station for a RORO", function()
       local zone = buildNorthZone()
-      stubGetUnit.returns(buildLST(zone, 12, { name = "RORO" }))
       local zoneState = ZoneStateFixture()
 
-      ShipMovement.moveToLaunchStations(amphibOps, zone, zoneState, { sideUnit("SHIP-001") })
+      ShipMovement.moveToLaunchStations(amphibOps, zone, zoneState, { buildLST(zone, 12, { name = "RORO" }) })
 
       assert.are.same({}, zoneState.launchStations)
     end)
@@ -1424,9 +1388,8 @@ describe("ShipMovement moveToLaunchStations", function()
     it("should keep the lateral position of each LST", function()
       local zone = buildNorthZone()
       local unit = buildLST(zone, 12, { longitude = center.longitude + 0.01 })
-      stubGetUnit.returns(unit)
 
-      ShipMovement.moveToLaunchStations(amphibOps, zone, ZoneStateFixture(), { sideUnit("SHIP-001") })
+      ShipMovement.moveToLaunchStations(amphibOps, zone, ZoneStateFixture(), { unit })
 
       local station = unit.course[#unit.course]
       assert.is_near(center.longitude + 0.01, station.longitude, 1e-6)
@@ -1435,14 +1398,10 @@ describe("ShipMovement moveToLaunchStations", function()
 
     it("should return false and leave courses untouched when the formation is deeper than the band", function()
       local zone = buildNorthZone()
-      local rear = buildLST(zone, 12, sideUnit("SHIP-001"))
-      local front = buildLST(zone, 9.5, sideUnit("SHIP-002"))
-      stubGetUnit.invokes(function(id)
-        return id == "SHIP-001" and rear or front
-      end)
+      local rear = buildLST(zone, 12, { guid = "SHIP-001", name = "SHIP-001" })
+      local front = buildLST(zone, 9.5, { guid = "SHIP-002", name = "SHIP-002" })
 
-      local result = ShipMovement.moveToLaunchStations(amphibOps, zone, ZoneStateFixture(),
-        { sideUnit("SHIP-001"), sideUnit("SHIP-002") })
+      local result = ShipMovement.moveToLaunchStations(amphibOps, zone, ZoneStateFixture(), { rear, front })
 
       assert.is_false(result)
       assert.are.same({}, rear.course)
@@ -1453,9 +1412,8 @@ describe("ShipMovement moveToLaunchStations", function()
     it("should return false when the lane center is not set", function()
       stubGetReferencePoints.returns({})
       local zone = buildNorthZone()
-      stubGetUnit.returns(buildLST(zone, 12))
 
-      local result = ShipMovement.moveToLaunchStations(amphibOps, zone, ZoneStateFixture(), { sideUnit("SHIP-001") })
+      local result = ShipMovement.moveToLaunchStations(amphibOps, zone, ZoneStateFixture(), { buildLST(zone, 12) })
 
       assert.is_false(result)
     end)
@@ -1463,9 +1421,8 @@ describe("ShipMovement moveToLaunchStations", function()
     it("should not set course for RORO ships even when in holding area", function()
       local zone = buildNorthZone()
       local unit = buildLST(zone, 12, { name = "RORO" })
-      stubGetUnit.returns(unit)
 
-      ShipMovement.moveToLaunchStations(amphibOps, zone, ZoneStateFixture(), { sideUnit("SHIP-001") })
+      ShipMovement.moveToLaunchStations(amphibOps, zone, ZoneStateFixture(), { unit })
 
       assert.are.same({}, unit.course)
       assert.are.equal(0, unit.manualSpeed)
@@ -1474,9 +1431,8 @@ describe("ShipMovement moveToLaunchStations", function()
     it("should not set course for Barge ships even when in holding area", function()
       local zone = buildNorthZone()
       local unit = buildLST(zone, 12, { name = "Barge" })
-      stubGetUnit.returns(unit)
 
-      ShipMovement.moveToLaunchStations(amphibOps, zone, ZoneStateFixture(), { sideUnit("SHIP-001") })
+      ShipMovement.moveToLaunchStations(amphibOps, zone, ZoneStateFixture(), { unit })
 
       assert.are.same({}, unit.course)
     end)
@@ -1485,9 +1441,8 @@ describe("ShipMovement moveToLaunchStations", function()
       local zone = buildNorthZone()
       local sweepCourse = { { latitude = 24.0, longitude = 120.0 } }
       local unit = buildLST(zone, 12, { name = "Type 529", dbid = constants.PLATFORMS.TYPE_082, course = sweepCourse })
-      stubGetUnit.returns(unit)
 
-      local result = ShipMovement.moveToLaunchStations(amphibOps, zone, ZoneStateFixture(), { sideUnit("SHIP-001") })
+      local result = ShipMovement.moveToLaunchStations(amphibOps, zone, ZoneStateFixture(), { unit })
 
       assert.is_true(result)
       assert.are.same(sweepCourse, unit.course)
@@ -1558,17 +1513,6 @@ describe("ShipMovement moveToLaunchStations", function()
       assert.is_false(result)
     end)
 
-    it("should skip units that cannot be retrieved", function()
-      stubGetUnit.returns(nil)
-
-      local zone = buildNorthZone()
-      local units = { sideUnit("MISSING-001") }
-
-      local result = ShipMovement.moveToLaunchStations(amphibOps, zone, ZoneStateFixture(), units)
-
-      assert.is_true(result)
-    end)
-
     it("should skip units that are not of type Ship", function()
       local zone = buildNorthZone()
       local unit = buildUnit({
@@ -1578,14 +1522,7 @@ describe("ShipMovement moveToLaunchStations", function()
         end,
       })
 
-      stubGetUnit.invokes(function(id)
-        if id == "SHIP-001" then return unit end
-        return nil
-      end)
-
-      local units = { sideUnit("SHIP-001") }
-
-      ShipMovement.moveToLaunchStations(amphibOps, zone, ZoneStateFixture(), units)
+      ShipMovement.moveToLaunchStations(amphibOps, zone, ZoneStateFixture(), { unit })
 
       assert.are.same({}, unit.course)
     end)
@@ -1595,15 +1532,9 @@ describe("ShipMovement moveToLaunchStations", function()
         inArea = function() return false end,
       })
 
-      stubGetUnit.invokes(function(id)
-        if id == "SHIP-001" then return unit end
-        return nil
-      end)
-
       local zone = buildNorthZone()
-      local units = { sideUnit("SHIP-001") }
 
-      ShipMovement.moveToLaunchStations(amphibOps, zone, ZoneStateFixture(), units)
+      ShipMovement.moveToLaunchStations(amphibOps, zone, ZoneStateFixture(), { unit })
 
       assert.are.same({}, unit.course)
     end)

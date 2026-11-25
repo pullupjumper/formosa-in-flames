@@ -30,10 +30,19 @@ function LandingOps.process(config, saveData)
     return
   end
 
-  local filteredShips = GameApi.VP_GetSide({ side = constants.SIDES.RED }):unitsBy(constants.UNIT_TYPES.SHIP)
-  if not filteredShips then
+  local sideUnits = GameApi.VP_GetSide({ side = constants.SIDES.RED }):unitsBy(constants.UNIT_TYPES.SHIP)
+  if not sideUnits then
     Logger.error(LogFormat.line("ERROR", { scope = "landingOps", reason = "ships_missing" }))
     return
+  end
+
+  local ships = {}
+
+  for _, sideUnit in ipairs(sideUnits) do
+    local ship = GameApi.ScenEdit_GetUnit(sideUnit.guid)
+    if ship then
+      table.insert(ships, ship)
+    end
   end
 
   local currentTime = GameApi.ScenEdit_CurrentTime()
@@ -42,7 +51,7 @@ function LandingOps.process(config, saveData)
   Coordinator.process(config, PersistentState.landingOps(saveData), {
     contacts = contacts,
     currentTime = currentTime,
-    filteredShips = filteredShips
+    ships = ships
   })
 
   local endTime = os.clock()

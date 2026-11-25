@@ -693,7 +693,7 @@ function ScenEdit_DeleteMine(params) end
 
 ---Per-tick inputs of a zone step that needs the side's ships and the time
 ---@class SBJ__ZoneTickParams: table
----@field ships CMO__SideUnit[]
+---@field ships CMO__Unit[]
 ---@field currentTime number Seconds since scenario start
 
 ---One cargo item extracted from a ship for offloading
@@ -862,7 +862,6 @@ function ScenEdit_DeleteMine(params) end
 ---@field parkingSlots SBJ__LaneSlotsState Slot holders per beach lane id (shared by every unit kind)
 ---@field cells SBJ__ObstacleCellEntry[]|nil
 ---@field lanesAwaitingBreachers? table<string, true> Beach lanes closed to other units until their breachers leave the ships
----@field removeMissing fun(guid: string): boolean Remove a slot holder that no longer exists; true if it was removed
 
 ---@class SBJ__BuildRouteOpts: table
 ---@field isFromDeployLine? boolean Prepend the water lane's deployment line point (units launched far offshore)
@@ -914,7 +913,7 @@ function ScenEdit_DeleteMine(params) end
 ---Inputs of one heliWave tick
 ---@class SBJ__HeliWaveTick: table
 ---@field heliConfig SBJ__HeliWaveConfig
----@field ships CMO__SideUnit[]
+---@field ships CMO__Unit[]
 ---@field currentTime number Seconds since scenario start
 
 ---Geometry shared by every course of one air wave (helicopter or airlift)
@@ -947,7 +946,7 @@ function ScenEdit_DeleteMine(params) end
 ---@field ship CMO__Unit Parent landing ship
 ---@field num integer Maximum number of ACVs to deploy
 ---@field quota table<string, integer> Remaining quota per ACV type key (zbd05, ztd05)
----@field routeACV fun(unit: CMO__Unit, acvKey: string): CMO__Waypoint[]|nil, SBJ__RoutePlanResult|nil Course and lane plan for a freshly spawned ACV
+---@field routeACV fun(unit: CMO__Unit, acvKey: string): SBJ__RoutePlanResult|nil Record a freshly spawned ACV and send it on; returns its lane plan
 
 ---@class SBJ__LaunchACVResult: table
 ---@field count integer|nil ACVs launched, nil when a spawn failed
@@ -2605,7 +2604,7 @@ function ScenEdit_DeleteMine(params) end
 ---@class SBJ__LandingTickParams: table
 ---@field contacts CMO__Contact[] Contact list from the game
 ---@field currentTime number Current scenario time in seconds
----@field filteredShips CMO__SideUnit[] Unit list from the side filtered for ships
+---@field ships CMO__Unit[] Ships of the side, resolved once for the tick
 
 ---Inputs shared by every landing phase in one event tick
 ---@class SBJ__LandingTickContext: table
@@ -2613,7 +2612,7 @@ function ScenEdit_DeleteMine(params) end
 ---@field landingState SBJ__LandingOpsState Amphibious, recon, and ground force slices
 ---@field contacts CMO__Contact[] Contact list from the game
 ---@field currentTime number Current scenario time in seconds
----@field filteredShips CMO__SideUnit[] Unit list from the side filtered for ships
+---@field ships CMO__Unit[] Ships of the side, resolved once for the tick
 
 ---One amphibious phase handler: checks its exit condition and advances zoneState.phase
 ---@alias SBJ__PhaseStep fun(tickCtx: SBJ__LandingTickContext, zone: SBJ__OperationalZoneDescriptor, zoneState: SBJ__ZoneState)

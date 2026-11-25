@@ -207,15 +207,14 @@ end
 
 ---@param offloadCtx SBJ__AdminOffloadingContext
 ---@param name string constants.LANDING_SHIP_NAMES value
----@param ships CMO__SideUnit[]
+---@param ships CMO__Unit[]
 ---@return CMO__Unit[] # Ships of this name on the deploy line that no group holds yet
 function AdminQueries.findUnassignedShips(offloadCtx, name, ships)
   local deployLine = offloadCtx.zone.movement.holdingAreas.deployLine
   local found = {}
 
-  for _, sideUnit in ipairs(ships) do
-    local unit = GameApi.ScenEdit_GetUnit(sideUnit.guid)
-    if unit and unit.name == name and unit.type == constants.UNIT_TYPES.SHIP then
+  for _, unit in ipairs(ships) do
+    if unit.name == name and unit.type == constants.UNIT_TYPES.SHIP then
       if unit:inArea(deployLine) and not isAssigned(offloadCtx.state, unit.guid) then
         table.insert(found, unit)
       end

@@ -88,6 +88,7 @@ describe("Hovercraft", function()
   end
 
   ---@param craft table
+  ---@return table ship
   local function stubFleet(craft)
     local pos = LaneGeometry.buildPoint(frame, -25 * 1852, 0)
     local ship = {
@@ -103,16 +104,17 @@ describe("Hovercraft", function()
       if guid == craft.guid then return craft end
       return nil
     end)
+    return ship
   end
 
   describe("launchHovercraft", function()
     it("should set a lane course before launching and record the hovercraft", function()
       local calls = {}
       local craft = buildCraft(calls)
-      stubFleet(craft)
+      local ship = stubFleet(craft)
       local zoneState = buildZoneState(true)
 
-      local ships = { { guid = "LHD-1" } }
+      local ships = { ship }
 
       Hovercraft.launchHovercraft(CONFIG, zone, zoneState, ships)
 
@@ -125,9 +127,9 @@ describe("Hovercraft", function()
 
     it("should launch the hovercraft with the launch order at the configured speed", function()
       local craft = buildCraft({}, { Launch = spy.new(function() end) })
-      stubFleet(craft)
+      local ship = stubFleet(craft)
       local zoneState = buildZoneState(true)
-      local ships = { { guid = "LHD-1" } }
+      local ships = { ship }
 
       Hovercraft.launchHovercraft(CONFIG, zone, zoneState, ships)
 
@@ -137,10 +139,10 @@ describe("Hovercraft", function()
 
     it("should not launch from a mothership that is outside the mothership holding area", function()
       local craft = buildCraft({}, { Launch = spy.new(function() end) })
-      stubFleet(craft)
-      GameApi.ScenEdit_GetUnit("LHD-1").inArea = function() return false end
+      local ship = stubFleet(craft)
+      ship.inArea = function() return false end
       local zoneState = buildZoneState(true)
-      local ships = { { guid = "LHD-1" } }
+      local ships = { ship }
 
       Hovercraft.launchHovercraft(CONFIG, zone, zoneState, ships)
 
@@ -148,27 +150,12 @@ describe("Hovercraft", function()
       assert.is_nil(zoneState.hovercraft["LCAC-1"])
     end)
 
-    it("should remove a dead slot holder from every record when it takes over the slot", function()
-      local calls = {}
-      stubFleet(buildCraft(calls))
-      local zoneState = buildZoneState(true)
-      zoneState.acvWave.guids = { zbd05 = { "ACV-DEAD" } }
-      zoneState.parkingSlots = {}
-      for _, beachLane in ipairs(zoneState.lanes.waterLanes[1].beachLanes) do
-        zoneState.parkingSlots[beachLane.id] = { "ACV-DEAD" }
-      end
-
-      Hovercraft.launchHovercraft(CONFIG, zone, zoneState, { { guid = "LHD-1" } })
-
-      assert.are.same({}, zoneState.acvWave.guids.zbd05)
-    end)
-
     it("should not launch when no beach lane is cleared", function()
       local calls = {}
-      stubFleet(buildCraft(calls))
+      local ship = stubFleet(buildCraft(calls))
       local zoneState = buildZoneState(false)
 
-      local ships = { { guid = "LHD-1" } }
+      local ships = { ship }
 
       Hovercraft.launchHovercraft(CONFIG, zone, zoneState, ships)
 
@@ -178,10 +165,10 @@ describe("Hovercraft", function()
 
     it("should not launch a hovercraft without cargo", function()
       local calls = {}
-      stubFleet(buildCraft(calls, { cargo = { { cargo = {} } } }))
+      local ship = stubFleet(buildCraft(calls, { cargo = { { cargo = {} } } }))
       local zoneState = buildZoneState(true)
 
-      local ships = { { guid = "LHD-1" } }
+      local ships = { ship }
 
       Hovercraft.launchHovercraft(CONFIG, zone, zoneState, ships)
 
@@ -190,11 +177,11 @@ describe("Hovercraft", function()
 
     it("should not route an already recorded hovercraft again", function()
       local calls = {}
-      stubFleet(buildCraft(calls))
+      local ship = stubFleet(buildCraft(calls))
       local zoneState = buildZoneState(true)
       zoneState.hovercraft = { ["LCAC-1"] = { finalPoint = FINAL_POINT, phase = "returning" } }
 
-      local ships = { { guid = "LHD-1" } }
+      local ships = { ship }
 
       Hovercraft.launchHovercraft(CONFIG, zone, zoneState, ships)
 
@@ -344,27 +331,25 @@ describe("Hovercraft", function()
   end)
 
   describe("hasUnlaunchedHovercraft", function()
-    local ships = { { guid = "LHD-1" } }
-
     it("should return true when a mothership holds a loaded, unrouted hovercraft", function()
-      stubFleet(buildCraft({}))
+      local ship = stubFleet(buildCraft({}))
       local zoneState = ZoneStateFixture({})
 
-      assert.is_true(Hovercraft.hasUnlaunchedHovercraft(zone, zoneState, ships))
+      assert.is_true(Hovercraft.hasUnlaunchedHovercraft(zone, zoneState, { ship }))
     end)
 
     it("should return false once the hovercraft is routed", function()
-      stubFleet(buildCraft({}))
+      local ship = stubFleet(buildCraft({}))
       local zoneState = ZoneStateFixture({ hovercraft = { ["LCAC-1"] = {} } })
 
-      assert.is_false(Hovercraft.hasUnlaunchedHovercraft(zone, zoneState, ships))
+      assert.is_false(Hovercraft.hasUnlaunchedHovercraft(zone, zoneState, { ship }))
     end)
 
     it("should return false when the hovercraft carries no cargo", function()
-      stubFleet(buildCraft({}, { cargo = { { cargo = {} } } }))
+      local ship = stubFleet(buildCraft({}, { cargo = { { cargo = {} } } }))
       local zoneState = ZoneStateFixture({})
 
-      assert.is_false(Hovercraft.hasUnlaunchedHovercraft(zone, zoneState, ships))
+      assert.is_false(Hovercraft.hasUnlaunchedHovercraft(zone, zoneState, { ship }))
     end)
 
     it("should return false when the mothership is outside the holding area", function()
@@ -375,13 +360,10 @@ describe("Hovercraft", function()
         inArea = function() return false end,
         embarkedUnits = { [constants.PLATFORM_TYPES.BOATS] = { craft.guid } },
       }
-      stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
-        if guid == "LHD-1" then return outside end
-        return craft
-      end)
+      stub(GameApi, "ScenEdit_GetUnit").returns(craft)
       local zoneState = ZoneStateFixture({})
 
-      assert.is_false(Hovercraft.hasUnlaunchedHovercraft(zone, zoneState, ships))
+      assert.is_false(Hovercraft.hasUnlaunchedHovercraft(zone, zoneState, { outside }))
     end)
   end)
 end)

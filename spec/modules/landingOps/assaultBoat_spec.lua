@@ -87,7 +87,7 @@ describe("AssaultBoat", function()
         embarkedUnits = { [constants.PLATFORM_TYPES.BOATS] = boats },
         inArea = function() return true end,
       }
-      table.insert(ships, { guid = guid })
+      table.insert(ships, unitMap[guid])
     end
     return unitMap, ships
   end

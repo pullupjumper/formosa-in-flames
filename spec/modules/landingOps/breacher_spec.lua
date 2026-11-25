@@ -75,7 +75,7 @@ describe("Breacher", function()
       cargo = { [1] = { cargo = cargo } },
       inArea = function() return true end,
     }
-    return { guid = guid }
+    return units[guid]
   end
 
   ---@param guid string
@@ -146,7 +146,9 @@ describe("Breacher", function()
       local zoneState = buildZoneState()
       local unit = addVehicle("BR-1")
 
-      local course = Breacher.launch(buildConfig(), zoneState, unit, { beachLaneId = "W1-B1", slot = 1 })
+      Breacher.launch(buildConfig(), zoneState, unit, { beachLaneId = "W1-B1", slot = 1 })
+
+      local course = unit.course
 
       assert.are.same(beachLane(zoneState, 1).shorePoint, course[#course])
       assert.are.equal("toShore", zoneState.breachers["BR-1"].phase)
@@ -158,7 +160,9 @@ describe("Breacher", function()
       beachLane(zoneState, 1).phase = LANE_PHASES.OBSTACLE_CLEARED
       local unit = addVehicle("BR-2")
 
-      local course = Breacher.launch(buildConfig(), zoneState, unit, { beachLaneId = "W1-B1", slot = 2 })
+      Breacher.launch(buildConfig(), zoneState, unit, { beachLaneId = "W1-B1", slot = 2 })
+
+      local course = unit.course
 
       local slotPoint = RoutePlanner.buildSlotPoint(beachLane(zoneState, 1), 2, buildRouteConfig())
       assert.are.same(slotPoint, course[#course])

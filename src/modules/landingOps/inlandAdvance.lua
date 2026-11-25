@@ -1,8 +1,7 @@
 local constants = require("src.core.constants")
-local GameApi = require("src.utils.gameApi")
-local GameUtils = require("src.utils.gameUtils")
 local LogFormat = require("src.utils.logFormat")
 local DebugFlow = require("src.modules.landingOps.debugFlow")
+local Leg = require("src.modules.landingOps.leg")
 local RoutePlanner = require("src.modules.landingOps.routePlanner")
 local TrackedUnits = require("src.modules.landingOps.trackedUnits")
 
@@ -22,28 +21,17 @@ local function buildACVSet(zoneState)
   return set
 end
 
----@param zoneState SBJ__ZoneState
 ---@param beachLane SBJ__BeachLaneEntry
 ---@param rallyMap table<integer, string|false>
 ---@param routeConfig SBJ__RouteConfig
 ---@return integer|nil
-local function findFreeRallySlot(zoneState, beachLane, rallyMap, routeConfig)
+local function findFreeRallySlot(beachLane, rallyMap, routeConfig)
   for slot = 1, RoutePlanner.countRallySlots(beachLane, routeConfig) do
-    local holder = rallyMap[slot]
-    if not holder or TrackedUnits.removeMissing(zoneState, holder) then
+    if not rallyMap[slot] then
       return slot
     end
   end
   return nil
-end
-
----@param zoneState SBJ__ZoneState
----@param guid string
----@param slotPoint CMO__Location
----@param routeConfig SBJ__RouteConfig
----@return boolean # True if the unit exists and has reached its parking slot
-local function isParked(zoneState, guid, slotPoint, routeConfig)
-  return TrackedUnits.findUnit(zoneState, guid) ~= nil and GameUtils.isWithinNm(guid, slotPoint, routeConfig.arrivalNm)
 end
 
 ---@param amphibOps SBJ__AmphibOpsConfig
@@ -60,20 +48,24 @@ local function advanceLane(amphibOps, zoneState, beachLane, acvSet)
 
   for slot, holder in ipairs(slotMap) do
     local slotPoint = RoutePlanner.buildSlotPoint(beachLane, slot, routeConfig)
-    if holder and acvSet[holder] and isParked(zoneState, holder, slotPoint, routeConfig) then
-      local rallySlot = findFreeRallySlot(zoneState, beachLane, rallyMap, routeConfig)
+
+    local unit = holder and acvSet[holder] and TrackedUnits.findUnit(zoneState, holder)
+    if unit and Leg.isAt(unit, slotPoint, routeConfig.arrivalNm) then
+      local rallySlot = findFreeRallySlot(beachLane, rallyMap, routeConfig)
       if not rallySlot then
         break
       end
 
       local rallyPoint = RoutePlanner.buildRallySlotPoint(beachLane, rallySlot, routeConfig)
       if DebugFlow.isLandingTeleport(amphibOps) then
-        DebugFlow.teleport(holder, rallyPoint)
+        Leg.jump(unit, rallyPoint)
       else
-        GameApi.ScenEdit_GetUnit(holder).course = { beachLane.endPoint, rallyPoint }
+        Leg.move(unit, { beachLane.endPoint, rallyPoint })
       end
+
       slotMap[slot] = false
-      RoutePlanner.setSlotHolder(rallyMap, rallySlot, holder)
+
+      RoutePlanner.setSlotHolder(rallyMap, rallySlot, unit.guid)
       moved = moved + 1
     end
   end

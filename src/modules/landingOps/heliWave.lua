@@ -7,6 +7,7 @@ local Utils = require("src.utils.utils")
 local AssaultBoat = require("src.modules.landingOps.assaultBoat")
 local CargoRun = require("src.modules.landingOps.cargoRun")
 local LaneGeometry = require("src.modules.landingOps.laneGeometry")
+local Leg = require("src.modules.landingOps.leg")
 local TrackedUnits = require("src.modules.landingOps.trackedUnits")
 
 local HeliWave = {}
@@ -48,14 +49,13 @@ local PHASE = {
 -- ============================================================================
 
 ---@param zone SBJ__OperationalZoneDescriptor
----@param ships CMO__SideUnit[]
+---@param ships CMO__Unit[]
 ---@return CMO__Unit[]
 local function findMotherships(zone, ships)
   local motherships = {}
 
-  for _, sideUnit in ipairs(ships) do
-    local ship = GameApi.ScenEdit_GetUnit(sideUnit.guid)
-    if ship and constants.MOTHERSHIP_DBID_SET[ship.dbid] and ship:inArea(zone.movement.holdingAreas.mothership) then
+  for _, ship in ipairs(ships) do
+    if constants.MOTHERSHIP_DBID_SET[ship.dbid] and ship:inArea(zone.movement.holdingAreas.mothership) then
       table.insert(motherships, ship)
     end
   end
@@ -253,7 +253,7 @@ end
 ---@return SBJ__WaveAircraftState
 local function launchAircraft(aircraft, role, wing, course)
   aircraft:Launch(true)
-  aircraft.course = course
+  Leg.move(aircraft, course)
   aircraft.throttle = constants.THROTTLES.MILITARY
   GameApi.ScenEdit_SetDoctrine({ side = constants.SIDES.RED, guid = aircraft.guid }, { automatic_evasion = false })
 

@@ -615,20 +615,11 @@ describe("AmphibiousLogistics", function()
       stubUnitLookup()
     end)
 
-    ---Convert ships to the side unit list shape transferRemainingCargos receives
-    ---@param ships table[]
-    ---@return table[]
-    local function toSideUnits(ships)
-      local units = {}
-      for _, ship in ipairs(ships) do table.insert(units, { guid = ship.guid }) end
-      return units
-    end
-
     it("should transfer remaining cargo to boats and helicopters on Type 075 ships", function()
       local ship, creates = buildFleetShip("SHIP-075", constants.PLATFORMS.TYPE_075)
       local zone = buildOperationalZone()
 
-      local result = AmphibiousLogistics.transferRemainingCargos(zone, toSideUnits({ ship }))
+      local result = AmphibiousLogistics.transferRemainingCargos(zone, { ship })
 
       assert.is_true(result)
       assert.stub(creates.boat).was.called()
@@ -640,7 +631,7 @@ describe("AmphibiousLogistics", function()
       local ship, creates = buildFleetShip("SHIP-076", constants.PLATFORMS.TYPE_076)
       local zone = buildOperationalZone()
 
-      local result = AmphibiousLogistics.transferRemainingCargos(zone, toSideUnits({ ship }))
+      local result = AmphibiousLogistics.transferRemainingCargos(zone, { ship })
 
       assert.is_true(result)
       assert.stub(creates.heloAlt).was.called()
@@ -650,7 +641,7 @@ describe("AmphibiousLogistics", function()
       local ship, creates = buildFleetShip("SHIP-071", constants.PLATFORMS.TYPE_071)
       local zone = buildOperationalZone()
 
-      local result = AmphibiousLogistics.transferRemainingCargos(zone, toSideUnits({ ship }))
+      local result = AmphibiousLogistics.transferRemainingCargos(zone, { ship })
 
       assert.is_true(result)
       assert.stub(creates.boat).was.called()
@@ -663,29 +654,18 @@ describe("AmphibiousLogistics", function()
       local ship071, creates071 = buildFleetShip("SHIP-071", constants.PLATFORMS.TYPE_071)
       local zone = buildOperationalZone()
 
-      local result = AmphibiousLogistics.transferRemainingCargos(zone, toSideUnits({ ship075, ship071 }))
+      local result = AmphibiousLogistics.transferRemainingCargos(zone, { ship075, ship071 })
 
       assert.is_true(result)
       assert.stub(creates075.heloAlt).was.called()
       assert.stub(creates071.boat).was.called()
     end)
 
-    it("should skip unretrievable units and continue", function()
-      local ship, creates = buildFleetShip("SHIP-075", constants.PLATFORMS.TYPE_075)
-      local zone = buildOperationalZone()
-      local units = { { guid = "GHOST-001" }, { guid = ship.guid } }
-
-      local result = AmphibiousLogistics.transferRemainingCargos(zone, units)
-
-      assert.is_true(result)
-      assert.stub(creates.boat).was.called()
-    end)
-
     it("should skip ships that are not Type 075/076/071", function()
       local ship, creates = buildFleetShip("SHIP-OTHER", constants.PLATFORMS.TYPE_072III)
       local zone = buildOperationalZone()
 
-      local result = AmphibiousLogistics.transferRemainingCargos(zone, toSideUnits({ ship }))
+      local result = AmphibiousLogistics.transferRemainingCargos(zone, { ship })
 
       assert.is_true(result)
       assert.stub(creates.boat).was_not.called()
