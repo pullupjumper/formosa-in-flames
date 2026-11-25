@@ -1,4 +1,5 @@
 local GameApi = require("src.utils.gameApi")
+local LaneSlots = require("src.modules.landingOps.laneSlots")
 
 ---Own the rule for units that landingOps tracks and that are destroyed: remove the GUID from every record of the zone.
 ---The kill event calls remove. Each poll looks units up through findUnit, so a unit that the event missed
@@ -34,23 +35,6 @@ local function removeACV(acvGuidMap, guid)
   return false
 end
 
----Free every parking slot that a GUID holds. Write false, not nil, to keep each slot table a dense array
----@param parkingSlots SBJ__LaneSlotsState
----@param guid string
----@return boolean # True if the GUID held a slot
-local function removeSlotHolder(parkingSlots, guid)
-  local isRemoved = false
-  for _, slotMap in pairs(parkingSlots) do
-    for slot, holder in ipairs(slotMap) do
-      if holder == guid then
-        slotMap[slot] = false
-        isRemoved = true
-      end
-    end
-  end
-  return isRemoved
-end
-
 ---@param zoneState SBJ__ZoneState
 ---@return table<string, any>[] # Records of the zone keyed by unit GUID
 local function listUnitMaps(zoneState)
@@ -78,8 +62,9 @@ end
 function TrackedUnits.remove(zoneState, guid)
   local isMapRemoved = removeFromMaps(listUnitMaps(zoneState), guid)
   local isACVRemoved = removeACV(zoneState.acvWave.guids, guid)
-  local isSlotRemoved = removeSlotHolder(zoneState.parkingSlots, guid)
-  local isRallySlotRemoved = removeSlotHolder(zoneState.rallySlots, guid)
+  local isSlotRemoved = LaneSlots.removeHolder(zoneState.parkingSlots, guid)
+  local isRallySlotRemoved = LaneSlots.removeHolder(zoneState.rallySlots, guid)
+
   return isMapRemoved or isACVRemoved or isSlotRemoved or isRallySlotRemoved
 end
 

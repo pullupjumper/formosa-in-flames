@@ -1,6 +1,7 @@
 local constants = require("src.core.constants")
 local LogFormat = require("src.utils.logFormat")
 local DebugFlow = require("src.modules.landingOps.debugFlow")
+local LaneSlots = require("src.modules.landingOps.laneSlots")
 local Leg = require("src.modules.landingOps.leg")
 local RoutePlanner = require("src.modules.landingOps.routePlanner")
 local TrackedUnits = require("src.modules.landingOps.trackedUnits")
@@ -22,12 +23,12 @@ local function buildACVSet(zoneState)
 end
 
 ---@param beachLane SBJ__BeachLaneEntry
----@param rallyMap table<integer, string|false>
+---@param rallyMap table<integer, string|false>|nil
 ---@param routeConfig SBJ__RouteConfig
 ---@return integer|nil
 local function findFreeRallySlot(beachLane, rallyMap, routeConfig)
   for slot = 1, RoutePlanner.countRallySlots(beachLane, routeConfig) do
-    if not rallyMap[slot] then
+    if not (rallyMap and rallyMap[slot]) then
       return slot
     end
   end
@@ -42,8 +43,6 @@ end
 local function advanceLane(amphibOps, zoneState, beachLane, acvSet)
   local routeConfig = amphibOps.route
   local slotMap = zoneState.parkingSlots[beachLane.id] or {}
-  local rallyMap = zoneState.rallySlots[beachLane.id] or {}
-  zoneState.rallySlots[beachLane.id] = rallyMap
   local moved = 0
 
   for slot, holder in ipairs(slotMap) do
@@ -51,7 +50,7 @@ local function advanceLane(amphibOps, zoneState, beachLane, acvSet)
 
     local unit = holder and acvSet[holder] and TrackedUnits.findUnit(zoneState, holder)
     if unit and Leg.isAt(unit, slotPoint, routeConfig.arrivalNm) then
-      local rallySlot = findFreeRallySlot(beachLane, rallyMap, routeConfig)
+      local rallySlot = findFreeRallySlot(beachLane, zoneState.rallySlots[beachLane.id], routeConfig)
       if not rallySlot then
         break
       end
@@ -63,9 +62,8 @@ local function advanceLane(amphibOps, zoneState, beachLane, acvSet)
         Leg.move(unit, { beachLane.endPoint, rallyPoint })
       end
 
-      slotMap[slot] = false
-
-      RoutePlanner.setSlotHolder(rallyMap, rallySlot, unit.guid)
+      LaneSlots.removeHolder(zoneState.parkingSlots, unit.guid)
+      LaneSlots.setHolder(zoneState.rallySlots, beachLane.id, rallySlot, unit.guid)
       moved = moved + 1
     end
   end

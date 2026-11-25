@@ -1,5 +1,6 @@
 local constants = require("src.core.constants")
 local LaneGeometry = require("src.modules.landingOps.laneGeometry")
+local LaneSlots = require("src.modules.landingOps.laneSlots")
 local TrackedUnits = require("src.modules.landingOps.trackedUnits")
 
 ---Build courses through the swept lanes for assault boats, ACVs and hovercraft.
@@ -215,18 +216,6 @@ function RoutePlanner.countRallySlots(beachLane, routeConfig)
   return countRowSlots(beachLane.rallyPoint, beachLane.endPoint, routeConfig) - 1
 end
 
----Write a slot holder. Fill the gap below with false: a sparse table saves as a JSON object,
----and its integer keys load back as strings
----@param slotMap table<integer, string|false>
----@param slot integer
----@param guid string
-function RoutePlanner.setSlotHolder(slotMap, slot, guid)
-  for i = #slotMap + 1, slot - 1 do
-    slotMap[i] = false
-  end
-  slotMap[slot] = guid
-end
-
 ---Find the first free parking slot in a beach lane. The front slots belong to the lane's breachers.
 ---A slot is free when it is empty or held by this unit. TrackedUnits.prune has freed the slots of lost units.
 ---@param beachLane SBJ__BeachLaneEntry
@@ -259,9 +248,8 @@ function RoutePlanner.assignShoreSlot(beachLaneId, params)
   local slot = math.min(
     math.floor(shoreToEndM / params.routeConfig.queueSpacingM + 0.5) + 1,
     countSlots(beachLane, params.routeConfig))
-  local slotMap = params.parkingSlots[beachLaneId] or {}
-  RoutePlanner.setSlotHolder(slotMap, slot, params.guid)
-  params.parkingSlots[beachLaneId] = slotMap
+  LaneSlots.setHolder(params.parkingSlots, beachLaneId, slot, params.guid)
+
   return true
 end
 
@@ -341,9 +329,7 @@ local function buildInWaterLane(waterLane, params, opts)
   end
 
   for _, beachLane in ipairs(buildRotatedClearedBeachLanes(waterLane, k, params.lanesAwaitingBreachers)) do
-    local slotMap = params.parkingSlots[beachLane.id] or {}
-    local slot = RoutePlanner.findFreeSlot(beachLane, slotMap, params)
-
+    local slot = RoutePlanner.findFreeSlot(beachLane, params.parkingSlots[beachLane.id], params)
     if slot then
       local slotPoint, backoffM = RoutePlanner.buildSlotPoint(beachLane, slot, params.routeConfig)
       local course = buildSlotCourse(approach, beachLane, { point = slotPoint, backoffM = backoffM })
@@ -352,8 +338,7 @@ local function buildInWaterLane(waterLane, params, opts)
       end
 
       if LaneGeometry.isRouteClear(course, params.cells) then
-        slotMap[slot] = params.guid
-        params.parkingSlots[beachLane.id] = slotMap
+        LaneSlots.setHolder(params.parkingSlots, beachLane.id, slot, params.guid)
         return { course = course, waterLaneId = waterLane.id, beachLaneId = beachLane.id, slot = slot }
       end
     end
@@ -494,9 +479,9 @@ function RoutePlanner.reserveBreacherCourse(zoneState, seat, request)
   if beachLane.phase ~= constants.BEACH_LANE_PHASES.BLOCKED then
     table.insert(course, (RoutePlanner.buildSlotPoint(beachLane, seat.slot, request.routeConfig)))
   end
-  local slotMap = zoneState.parkingSlots[seat.beachLaneId] or {}
-  RoutePlanner.setSlotHolder(slotMap, seat.slot, request.guid)
-  zoneState.parkingSlots[seat.beachLaneId] = slotMap
+
+  LaneSlots.setHolder(zoneState.parkingSlots, seat.beachLaneId, seat.slot, request.guid)
+
   return course
 end
 
