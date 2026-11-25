@@ -315,9 +315,8 @@ describe("AmphibiousLogistics", function()
       local ship, creates = buildFleetShip("SHIP-075", constants.PLATFORMS.TYPE_075)
       local zone = buildOperationalZone()
 
-      local result = AmphibiousLogistics.transfer(zone, { ship })
+      AmphibiousLogistics.transfer(zone, { ship })
 
-      assert.is_true(result)
       assert.stub(creates.boat).was.called()
       assert.stub(creates.helo).was.called()
       assert.stub(creates.heloAlt).was.called()
@@ -327,9 +326,8 @@ describe("AmphibiousLogistics", function()
       local ship, creates = buildFleetShip("SHIP-076", constants.PLATFORMS.TYPE_076)
       local zone = buildOperationalZone()
 
-      local result = AmphibiousLogistics.transfer(zone, { ship })
+      AmphibiousLogistics.transfer(zone, { ship })
 
-      assert.is_true(result)
       assert.stub(creates.heloAlt).was.called()
     end)
 
@@ -338,9 +336,8 @@ describe("AmphibiousLogistics", function()
       local ship, creates = buildFleetShip("SHIP-071", constants.PLATFORMS.TYPE_071)
       local zone = buildOperationalZone()
 
-      local result = AmphibiousLogistics.transfer(zone, { ship })
+      AmphibiousLogistics.transfer(zone, { ship })
 
-      assert.is_true(result)
       assert.stub(creates.boat).was.called()
       assert.stub(creates.helo).was.called()
       -- Type 071 manifest has no second helicopter loadout
@@ -352,9 +349,8 @@ describe("AmphibiousLogistics", function()
       local ship071, creates071 = buildFleetShip("SHIP-071", constants.PLATFORMS.TYPE_071)
       local zone = buildOperationalZone()
 
-      local result = AmphibiousLogistics.transfer(zone, { ship075, ship071 })
+      AmphibiousLogistics.transfer(zone, { ship075, ship071 })
 
-      assert.is_true(result)
       assert.stub(creates075.heloAlt).was.called()
       assert.stub(creates071.boat).was.called()
     end)
@@ -439,9 +435,8 @@ describe("AmphibiousLogistics", function()
       local stubCreate = stub(aircraft, "createUnitCargo")
       local item = buildTransportAircraftItem()
 
-      local result = AmphibiousLogistics.transferTransportAircraftCargo(item)
+      AmphibiousLogistics.transferTransportAircraftCargo(item)
 
-      assert.is_true(result)
       assert.stub(stubDelete).was.called(2)
       assert.stub(stubDelete).was.called_with(base, "C-1")
       assert.stub(stubDelete).was.called_with(base, "C-2")
@@ -513,9 +508,8 @@ describe("AmphibiousLogistics", function()
       registerUnits({ aircraft })
       local stubCreate = stub(aircraft, "createUnitCargo")
 
-      local result = AmphibiousLogistics.transferTransportAircraftCargo(buildTransportAircraftItem())
+      AmphibiousLogistics.transferTransportAircraftCargo(buildTransportAircraftItem())
 
-      assert.is_true(result)
       assert.stub(stubCreate).was_not.called()
     end)
 
@@ -556,9 +550,8 @@ describe("AmphibiousLogistics", function()
     it("should skip the transfer when the base has no embarked aircraft", function()
       buildAirBase({}, { embarkedUnits = { Aircraft = {}, Boats = {} } })
 
-      local result = AmphibiousLogistics.transferTransportAircraftCargo(buildTransportAircraftItem())
+      AmphibiousLogistics.transferTransportAircraftCargo(buildTransportAircraftItem())
 
-      assert.is_true(result)
     end)
 
     it("should not transfer when the base cargo list is nil", function()
@@ -576,9 +569,8 @@ describe("AmphibiousLogistics", function()
       buildAirBase({ aircraft }, { cargo = false })
       local stubCreate = stub(aircraft, "createUnitCargo")
 
-      local result = AmphibiousLogistics.transferTransportAircraftCargo(buildTransportAircraftItem())
+      AmphibiousLogistics.transferTransportAircraftCargo(buildTransportAircraftItem())
 
-      assert.is_true(result)
       assert.stub(stubCreate).was_not.called()
     end)
 
@@ -587,9 +579,8 @@ describe("AmphibiousLogistics", function()
       buildAirBase({ aircraft }, { cargo = {} })
       local stubCreate = stub(aircraft, "createUnitCargo")
 
-      local result = AmphibiousLogistics.transferTransportAircraftCargo(buildTransportAircraftItem())
+      AmphibiousLogistics.transferTransportAircraftCargo(buildTransportAircraftItem())
 
-      assert.is_true(result)
       assert.stub(stubCreate).was_not.called()
     end)
 
@@ -619,9 +610,8 @@ describe("AmphibiousLogistics", function()
       local ship, creates = buildFleetShip("SHIP-075", constants.PLATFORMS.TYPE_075)
       local zone = buildOperationalZone()
 
-      local result = AmphibiousLogistics.transferRemainingCargos(zone, { ship })
+      AmphibiousLogistics.transferRemainingCargos(zone, { ship })
 
-      assert.is_true(result)
       assert.stub(creates.boat).was.called()
       assert.stub(creates.helo).was.called()
       assert.stub(creates.heloAlt).was.called()
@@ -631,9 +621,8 @@ describe("AmphibiousLogistics", function()
       local ship, creates = buildFleetShip("SHIP-076", constants.PLATFORMS.TYPE_076)
       local zone = buildOperationalZone()
 
-      local result = AmphibiousLogistics.transferRemainingCargos(zone, { ship })
+      AmphibiousLogistics.transferRemainingCargos(zone, { ship })
 
-      assert.is_true(result)
       assert.stub(creates.heloAlt).was.called()
     end)
 
@@ -641,9 +630,8 @@ describe("AmphibiousLogistics", function()
       local ship, creates = buildFleetShip("SHIP-071", constants.PLATFORMS.TYPE_071)
       local zone = buildOperationalZone()
 
-      local result = AmphibiousLogistics.transferRemainingCargos(zone, { ship })
+      AmphibiousLogistics.transferRemainingCargos(zone, { ship })
 
-      assert.is_true(result)
       assert.stub(creates.boat).was.called()
       assert.stub(creates.helo).was.called()
       assert.stub(creates.heloAlt).was_not.called()
@@ -654,9 +642,8 @@ describe("AmphibiousLogistics", function()
       local ship071, creates071 = buildFleetShip("SHIP-071", constants.PLATFORMS.TYPE_071)
       local zone = buildOperationalZone()
 
-      local result = AmphibiousLogistics.transferRemainingCargos(zone, { ship075, ship071 })
+      AmphibiousLogistics.transferRemainingCargos(zone, { ship075, ship071 })
 
-      assert.is_true(result)
       assert.stub(creates075.heloAlt).was.called()
       assert.stub(creates071.boat).was.called()
     end)
@@ -665,9 +652,8 @@ describe("AmphibiousLogistics", function()
       local ship, creates = buildFleetShip("SHIP-OTHER", constants.PLATFORMS.TYPE_072III)
       local zone = buildOperationalZone()
 
-      local result = AmphibiousLogistics.transferRemainingCargos(zone, { ship })
+      AmphibiousLogistics.transferRemainingCargos(zone, { ship })
 
-      assert.is_true(result)
       assert.stub(creates.boat).was_not.called()
       assert.stub(creates.helo).was_not.called()
     end)

@@ -1,17 +1,7 @@
 local constants = require("src.core.constants")
+local Phase = require("src.modules.landingOps.phase")
 
 local FireSupportGate = {}
-
----@type table<string, true>
-local ARRIVED_PHASES = {
-  [constants.AMPHIBIOUS_PHASES.WAITING_ASSAULT]          = true,
-  [constants.AMPHIBIOUS_PHASES.MINE_CLEARING]            = true,
-  [constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT]             = true,
-  [constants.AMPHIBIOUS_PHASES.OBSTACLE_CLEARING]        = true,
-  [constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING]          = true,
-  [constants.AMPHIBIOUS_PHASES.WAITING_ADMIN_OFFLOADING] = true,
-  [constants.AMPHIBIOUS_PHASES.COMPLETED]                = true,
-}
 
 ---@param config SBJ__Config
 ---@param amphibOps SBJ__AmphibOpsState
@@ -19,7 +9,7 @@ local ARRIVED_PHASES = {
 local function hasAllZonesArrived(config, amphibOps)
   for _, zone in ipairs(config.red.amphibOps.zones) do
     local zoneState = amphibOps.zoneStates[zone.name]
-    if not zoneState or not ARRIVED_PHASES[zoneState.phase] then
+    if not zoneState or not Phase.isAtOrAfter(zoneState.phase, constants.AMPHIBIOUS_PHASES.WAITING_ASSAULT) then
       return false
     end
   end

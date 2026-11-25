@@ -116,7 +116,7 @@ flowchart TB
 | `config.red.amphibOps.formation` | 艦艇排列間距、各類艦艇速度 |
 | `config.red.amphibOps.adminOffloading`、`fireSupport` | 行政下卸、火力支援參數 |
 | `config.red.triggers.amphibiousOps.startTime` | 艦隊開始移動的時間 |
-| `constants.AMPHIBIOUS_PHASES`、`AMPHIBIOUS_PHASE_ORDER`、`AMPHIBIOUS_LANDING_PHASES` | 階段列舉、順序、「已進入登陸」集合 |
+| `constants.AMPHIBIOUS_PHASES`、`AMPHIBIOUS_PHASE_ORDER` | 階段列舉、順序（比較用 `landingOps/phase.lua`） |
 | `constants.AREAS` | `.scen` 參考點名稱，清單見 [assaultTimeline](assaultTimeline.md) |
 
 ---

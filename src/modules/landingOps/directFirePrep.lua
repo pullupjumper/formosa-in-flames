@@ -2,19 +2,11 @@ local constants = require("src.core.constants")
 local GameApi = require("src.utils.gameApi")
 local GameUtils = require("src.utils.gameUtils")
 local AttackManager = require("src.modules.attackManager")
+local Phase = require("src.modules.landingOps.phase")
 local StrikePlanner = require("src.modules.strikePlanner.init")
 
 ---Direct fire preparation on the landing zones: SAG naval gunfire and the recon flight that cues air strikes
 local DirectFirePrep = {}
-
----Phases in which the SAGs shell the airlanding zone. They reach their fire stations only when the LSTs head
----for the launch stations, so earlier phases have no ship in range
----@type table<string, true>
-local NAVAL_FIRE_PHASES = {
-  [constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT]      = true,
-  [constants.AMPHIBIOUS_PHASES.OBSTACLE_CLEARING] = true,
-  [constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING]   = true,
-}
 
 ---@param sag SBJ__SAGDescriptor
 ---@param stationNm number
@@ -59,14 +51,15 @@ end
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
 ---@param contacts CMO__Contact[]
----@return integer # Number of SAGs that opened fire
 function DirectFirePrep.attackAirlandingZone(amphibOps, zone, zoneState, contacts)
-  if not NAVAL_FIRE_PHASES[zoneState.phase] then
-    return 0
+  local phases = constants.AMPHIBIOUS_PHASES
+  -- The SAGs reach their fire stations only when the LSTs head for the launch stations,
+  -- so earlier phases have no ship in range
+  if not Phase.isBetween(zoneState.phase, phases.BOAT_ASSAULT, phases.ASSAULT_LANDING) then
+    return
   end
 
   local fireSupport = amphibOps.fireSupport
-  local firedCount = 0
 
   for _, sag in ipairs(zone.sags) do
     local targets = sag.area and findMobileFacilities(contacts, sag.area) or {}
@@ -84,12 +77,8 @@ function DirectFirePrep.attackAirlandingZone(amphibOps, zone, zoneState, contact
         attackingUnits = destroyers,
         weaponDBID = constants.WEAPONS.HPJ_38,
       })
-
-      firedCount = firedCount + 1
     end
   end
-
-  return firedCount
 end
 
 ---Schedule the zone's recon flight; the strike planner strikes what it finds

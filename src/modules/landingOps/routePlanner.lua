@@ -54,7 +54,7 @@ end
 ---@param loadMap table<string, integer> Units already routed per water lane id
 ---@param laneTieNm number
 ---@return SBJ__WaterLaneEntry[]
-function RoutePlanner.sortWaterLanes(launchPos, waterLanes, loadMap, laneTieNm)
+local function sortWaterLanes(launchPos, waterLanes, loadMap, laneTieNm)
   return sortByMeasure(waterLanes, loadMap, laneTieNm * constants.METERS_PER_NM, function(waterLane)
     return LaneGeometry.calculateDistanceM(launchPos, waterLane.launchPoint)
   end)
@@ -65,22 +65,13 @@ end
 ---@param waterLanes SBJ__WaterLaneEntry[]
 ---@param params SBJ__SideApproachParams
 ---@return SBJ__WaterLaneEntry[]
-function RoutePlanner.sortWaterLanesByLateral(waterLanes, params)
+local function sortWaterLanesByLateral(waterLanes, params)
   local frame = LaneGeometry.buildFrame(params.lanes)
   local _, launchLateral = LaneGeometry.projectPoint(frame, params.launchPos)
   return sortByMeasure(waterLanes, params.waterLaneLoads, params.routeConfig.laneTieM, function(waterLane)
     local _, lateral = LaneGeometry.projectPoint(frame, waterLane.launchPoint)
     return math.abs(lateral - launchLateral)
   end)
-end
-
----@param launchPos CMO__Location
----@param waterLanes SBJ__WaterLaneEntry[]
----@param loadMap table<string, integer>
----@param laneTieNm number
----@return SBJ__WaterLaneEntry|nil
-function RoutePlanner.selectWaterLane(launchPos, waterLanes, loadMap, laneTieNm)
-  return RoutePlanner.sortWaterLanes(launchPos, waterLanes, loadMap, laneTieNm)[1]
 end
 
 -- ============================================================================
@@ -339,10 +330,10 @@ function RoutePlanner.buildRoute(params, opts)
 
   local sorted
   if opts and opts.isFromDeployLine then
-    sorted = RoutePlanner.sortWaterLanes(
+    sorted = sortWaterLanes(
       params.launchPos, candidates, params.waterLaneLoads, params.routeConfig.laneTieNm)
   else
-    sorted = RoutePlanner.sortWaterLanesByLateral(candidates, params)
+    sorted = sortWaterLanesByLateral(candidates, params)
   end
 
   for _, waterLane in ipairs(sorted) do

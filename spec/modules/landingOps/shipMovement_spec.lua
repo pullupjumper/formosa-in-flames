@@ -896,7 +896,7 @@ describe("ShipMovement", function()
       config.zones[1].fleet.groups[1].shipCounts = shipCounts
       local calculationResult = {}
 
-      assert.is_true(ShipMovement.buildHoldingPositions(config.zones, config.formation, calculationResult))
+      ShipMovement.buildHoldingPositions(config.zones, config.formation, calculationResult)
 
       local frame = { origin = center, bearing = config.zones[1].heading }
       local lateralsByRow, all = {}, {}
@@ -944,20 +944,20 @@ describe("ShipMovement", function()
       end
     end)
 
-    it("should fail and log when the lane center reference point is missing", function()
+    it("should log an error when the lane center reference point is missing", function()
       stubGetRPs.invokes(function(rpTable)
         if rpTable.area[1] == "RP-CENTER" then return {} end
         return { buildLocation() }
       end)
       stubGetPoint.returns(buildLocation())
 
-      local result = ShipMovement.buildHoldingPositions(buildAmphibOpsConfig().zones, buildFormation(), {})
+      ShipMovement.buildHoldingPositions(buildAmphibOpsConfig().zones, buildFormation(), {})
 
-      assert.is_false(result)
+      assert.stub(errorStub).was.called(1)
       assert.truthy(string.find(errorStub.calls[1].vals[1], "reason=lane_center_missing"))
     end)
 
-    it("should fail and log when a starting reference point is missing", function()
+    it("should log an error when a starting reference point is missing", function()
       stubGetRPs.invokes(function(rpTable)
         if rpTable.area and rpTable.area[1] == "RP-075-1" then return {} end
         return { buildLocation() }
@@ -966,22 +966,20 @@ describe("ShipMovement", function()
 
       local calculationResult = {}
       local config = buildAmphibOpsConfig()
-      local result = ShipMovement.buildHoldingPositions(config.zones, config.formation, calculationResult)
+      ShipMovement.buildHoldingPositions(config.zones, config.formation, calculationResult)
 
-      assert.is_false(result)
       assert.stub(errorStub).was.called(1)
       assert.truthy(string.find(errorStub.calls[1].vals[1], "reason=reference_point_missing"))
     end)
 
-    it("should fail and log when a derived starting point cannot be calculated", function()
+    it("should log an error when a derived starting point cannot be calculated", function()
       stubGetRPs.returns({ buildLocation() })
       stubGetPoint.returns(nil)
 
       local calculationResult = {}
       local config = buildAmphibOpsConfig()
-      local result = ShipMovement.buildHoldingPositions(config.zones, config.formation, calculationResult)
+      ShipMovement.buildHoldingPositions(config.zones, config.formation, calculationResult)
 
-      assert.is_false(result)
       assert.stub(errorStub).was.called(1)
       assert.truthy(string.find(errorStub.calls[1].vals[1], "reason=derived_point_failed"))
     end)
@@ -1026,7 +1024,7 @@ describe("ShipMovement", function()
       local config = buildAmphibOpsConfig()
       local calculationResult = {}
 
-      assert.is_true(ShipMovement.buildHoldingPositions(config.zones, config.formation, calculationResult))
+      ShipMovement.buildHoldingPositions(config.zones, config.formation, calculationResult)
 
       for key, row in pairs(calculationResult.Taoyuan.result) do
         assert.are.equal(1, row.locationIndex, key)

@@ -15,6 +15,7 @@ local Hovercraft = require("src.modules.landingOps.hovercraft")
 local InlandAdvance = require("src.modules.landingOps.inlandAdvance")
 local MineClearing = require("src.modules.landingOps.mineClearing")
 local ObstacleClearing = require("src.modules.landingOps.obstacleClearing")
+local Phase = require("src.modules.landingOps.phase")
 local ShipMovement = require("src.modules.landingOps.shipMovement")
 local TrackedUnits = require("src.modules.landingOps.trackedUnits")
 local ZoneCount = require("src.modules.landingOps.zoneCount")
@@ -84,13 +85,11 @@ local function stepWaitingArrival(tickCtx, zone, zoneState)
     return
   end
 
-  local done = AmphibiousLogistics.transfer(zone, arrivedShips)
-  if done then
-    zoneState.phase = constants.AMPHIBIOUS_PHASES.WAITING_ASSAULT
-    zoneState.assaultStartedAt = tickCtx.currentTime
+  AmphibiousLogistics.transfer(zone, arrivedShips)
+  zoneState.phase = constants.AMPHIBIOUS_PHASES.WAITING_ASSAULT
+  zoneState.assaultStartedAt = tickCtx.currentTime
 
-    startZoneAirSetup(tickCtx.config, tickCtx.landingState, zone)
-  end
+  startZoneAirSetup(tickCtx.config, tickCtx.landingState, zone)
 end
 
 ---@type SBJ__PhaseStep
@@ -241,13 +240,12 @@ local function processZones(tickCtx, zones)
 
     HeliWave.update(tickCtx.config.red.amphibOps, zone, zoneState, buildZoneTickParams(tickCtx))
     DirectFirePrep.attackAirlandingZone(tickCtx.config.red.amphibOps, zone, zoneState, tickCtx.contacts)
-    local phaseOrder = constants.AMPHIBIOUS_PHASE_ORDER
 
-    if phaseOrder[zoneState.phase] >= phaseOrder[constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT] then
+    if Phase.isAtOrAfter(zoneState.phase, constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT) then
       stepBeachLanes(tickCtx, zone, zoneState)
     end
 
-    if constants.AMPHIBIOUS_LANDING_PHASES[zoneState.phase] then
+    if Phase.isAtOrAfter(zoneState.phase, constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING) then
       AcvWave.update(tickCtx.config.red.amphibOps, zone, zoneState, buildZoneTickParams(tickCtx))
       stepHovercraft(tickCtx, zone, zoneState)
     end
@@ -264,14 +262,13 @@ local function processRemainingCargoTransfer(tickCtx)
     if zoneState.lastCargoLoadAt then
       local elapsed = currentTime - zoneState.lastCargoLoadAt
       if elapsed >= config.red.amphibOps.heliWave.cargoReloadSec then
-        local ok = AmphibiousLogistics.transferRemainingCargos(zone, ships)
-        if ok then
-          if zone.air.transportAircraft then
-            AmphibiousLogistics.transferTransportAircraftCargo(zone.air.transportAircraft)
-          end
+        AmphibiousLogistics.transferRemainingCargos(zone, ships)
 
-          zoneState.lastCargoLoadAt = currentTime
+        if zone.air.transportAircraft then
+          AmphibiousLogistics.transferTransportAircraftCargo(zone.air.transportAircraft)
         end
+
+        zoneState.lastCargoLoadAt = currentTime
       end
     end
   end

@@ -85,11 +85,11 @@ describe("DirectFirePrep", function()
       local stubSetDoctrine = stub(GameApi, "ScenEdit_SetDoctrine")
       local stubAttackContacts = stub(AttackManager, "attackContacts")
 
-      local firedCount = DirectFirePrep.attackAirlandingZone(
+      DirectFirePrep.attackAirlandingZone(
         buildAmphibOps(), buildZone(), buildZoneState(constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT), contacts
       )
 
-      assert.are.equal(1, firedCount)
+      assert.stub(stubAttackContacts).was.called(1)
       assert.stub(stubSetDoctrine).was.called_with(
         { side = constants.SIDES.RED, unitname = "SAG Alpha" },
         { weapon_control_status_land = constants.WCS.TIGHT }
@@ -106,11 +106,10 @@ describe("DirectFirePrep", function()
       stubSag({ { guid = "D-FAR", dbid = constants.PLATFORMS.TYPE_052D, rangeNm = 5 } })
       local stubAttackContacts = stub(AttackManager, "attackContacts")
 
-      local firedCount = DirectFirePrep.attackAirlandingZone(
+      DirectFirePrep.attackAirlandingZone(
         buildAmphibOps(), buildZone(), buildZoneState(constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT), { buildContact() }
       )
 
-      assert.are.equal(0, firedCount)
       assert.stub(stubAttackContacts).was_not.called()
     end)
 
@@ -119,11 +118,10 @@ describe("DirectFirePrep", function()
       local stubSetDoctrine = stub(GameApi, "ScenEdit_SetDoctrine")
       local contacts = { buildContact({ inArea = function() return false end }) }
 
-      local firedCount = DirectFirePrep.attackAirlandingZone(
+      DirectFirePrep.attackAirlandingZone(
         buildAmphibOps(), buildZone(), buildZoneState(constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT), contacts
       )
 
-      assert.are.equal(0, firedCount)
       assert.stub(stubSetDoctrine).was_not.called()
     end)
 
@@ -132,11 +130,10 @@ describe("DirectFirePrep", function()
         stubSag({ { guid = "D-ON", dbid = constants.PLATFORMS.TYPE_052D, rangeNm = 1 } })
         local stubAttackContacts = stub(AttackManager, "attackContacts")
 
-        local firedCount = DirectFirePrep.attackAirlandingZone(
+        DirectFirePrep.attackAirlandingZone(
           buildAmphibOps(), buildZone(), buildZoneState(constants.AMPHIBIOUS_PHASES[phase]), { buildContact() }
         )
 
-        assert.are.equal(0, firedCount)
         assert.stub(stubAttackContacts).was_not.called()
       end)
     end

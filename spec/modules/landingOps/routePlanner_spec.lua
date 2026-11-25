@@ -74,32 +74,37 @@ describe("RoutePlanner", function()
     return params
   end
 
-  describe("selectWaterLane", function()
+  ---@param pos CMO__Location
+  ---@param loadMap table<string, integer>
+  ---@param laneTieNm number
+  ---@return string # Id of the water lane a unit released at the deploy line takes
+  local function chooseWaterLane(pos, loadMap, laneTieNm)
+    local lanes = buildLanes(4)
+    clearAll(lanes)
+    local routeConfig = buildRouteConfig()
+    routeConfig.laneTieNm = laneTieNm
+    local params = buildParams(lanes, { launchPos = pos, waterLaneLoads = loadMap, routeConfig = routeConfig })
+
+    return RoutePlanner.buildRoute(params, { isFromDeployLine = true }).waterLaneId
+  end
+
+  describe("water lane choice from the deploy line", function()
     it("should choose the nearest water lane", function()
-      local lanes = buildLanes(4)
       local pos = LaneGeometry.buildPoint(frame, -3 * 1852, 300)
 
-      local waterLane = RoutePlanner.selectWaterLane(pos, lanes.waterLanes, {}, 0.1)
-
-      assert.are.equal("W3", waterLane.id)
+      assert.are.equal("W3", chooseWaterLane(pos, {}, 0.1))
     end)
 
     it("should choose the less-loaded lane when distances are within the tie band", function()
-      local lanes = buildLanes(4)
       local pos = LaneGeometry.buildPoint(frame, -3 * 1852, 0)
 
-      local waterLane = RoutePlanner.selectWaterLane(pos, lanes.waterLanes, { W3 = 2, W2 = 0 }, 0.5)
-
-      assert.are.equal("W2", waterLane.id)
+      assert.are.equal("W2", chooseWaterLane(pos, { W3 = 2, W2 = 0 }, 0.5))
     end)
 
     it("should ignore load when the other lane is outside the tie band", function()
-      local lanes = buildLanes(4)
       local pos = LaneGeometry.buildPoint(frame, -3 * 1852, 375)
 
-      local waterLane = RoutePlanner.selectWaterLane(pos, lanes.waterLanes, { W3 = 9 }, 0.1)
-
-      assert.are.equal("W3", waterLane.id)
+      assert.are.equal("W3", chooseWaterLane(pos, { W3 = 9 }, 0.1))
     end)
   end)
 
@@ -455,13 +460,10 @@ describe("RoutePlanner", function()
 
   describe("lane selection tie band", function()
     it("should treat a slightly farther lane as tied and take the less-loaded one, counting a lane with no record as unloaded", function()
-      local lanes = buildLanes(4)
       -- W3 is 275 m sideways, W2 is 475 m: 200 m apart, inside a 0.5 nm (926 m) band
       local pos = LaneGeometry.buildPoint(frame, -3 * 1852, 100)
 
-      local waterLane = RoutePlanner.selectWaterLane(pos, lanes.waterLanes, { W3 = 1 }, 0.5)
-
-      assert.are.equal("W2", waterLane.id)
+      assert.are.equal("W2", chooseWaterLane(pos, { W3 = 1 }, 0.5))
     end)
   end)
 

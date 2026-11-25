@@ -353,7 +353,7 @@ local NON_LST_NAMES = {
 
 ---@param unit CMO__Unit
 ---@return boolean # True if unit is an LST (not RORO, Barge or Type 082)
-local function isLST(unit, area)
+local function isLST(unit)
   return not NON_LST_NAMES[unit.name] and unit.dbid ~= constants.PLATFORMS.TYPE_082
 end
 
@@ -510,13 +510,12 @@ end
 ---@param zones SBJ__OperationalZoneDescriptor[]
 ---@param formation SBJ__AmphibFormationConfig
 ---@param calculationResult table<string, SBJ__OperationZoneCalculationState>
----@return boolean # True if all destination positions were built
 function ShipMovement.buildHoldingPositions(zones, formation, calculationResult)
   for _, zone in ipairs(zones) do
     local laneCenter = GameUtils.findAreaLocations(constants.SIDES.RED, zone.landing.laneCenter)[1]
     if not laneCenter then
       Logger.error(LogFormat.line("ERROR", { operation = zone.name, reason = "lane_center_missing" }))
-      return false
+      return
     end
 
     for groupIndex, group in ipairs(zone.fleet.groups) do
@@ -526,10 +525,10 @@ function ShipMovement.buildHoldingPositions(zones, formation, calculationResult)
       if not startingPointMap then
         Logger.error(LogFormat.line("ERROR", LogFormat.merge(
           { operation = zone.name, areaIndex = groupIndex },
-          errorFields or { reason = "starting_point_calculation_failed" }
+          errorFields
         )))
 
-        return false
+        return
       end
 
       buildAllShipLocations(calculationResult[zone.name].result, {
@@ -540,8 +539,6 @@ function ShipMovement.buildHoldingPositions(zones, formation, calculationResult)
       })
     end
   end
-
-  return true
 end
 
 ---@param zone SBJ__OperationalZoneDescriptor
@@ -553,10 +550,7 @@ end
 function ShipMovement.moveToHoldingAreas(zone, calculationResult, ships, amphibOps)
   local shipRowMap, errorFields = getShipRowMap(calculationResult, zone.name)
   if not shipRowMap then
-    Logger.error(LogFormat.line("ERROR", LogFormat.merge(
-      { operation = zone.name },
-      errorFields or { reason = "calculation_result_missing" }
-    )))
+    Logger.error(LogFormat.line("ERROR", LogFormat.merge({ operation = zone.name }, errorFields)))
 
     return false, {}
   end

@@ -508,7 +508,6 @@ end
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
 ---@param params SBJ__ZoneTickParams
----@return boolean # Always true
 function HeliWave.schedule(amphibOps, zone, zoneState, params)
   local tick, currentTime = buildTick(amphibOps, params), params.currentTime
   local flightCtx = buildFlightContext(zone, zoneState, tick.heliConfig)
@@ -549,8 +548,6 @@ function HeliWave.schedule(amphibOps, zone, zoneState, params)
     flightSec = math.floor(flightSec + 0.5),
     launchIn = math.floor(zoneState.heliWave.transport.launchAt - currentTime + 0.5),
   }))
-
-  return true
 end
 
 ---Run the helicopter waves of a zone for one tick. Do nothing before the wave plan exists
@@ -558,11 +555,10 @@ end
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
 ---@param params SBJ__ZoneTickParams
----@return boolean # False if the wave could not launch because the landing zone is missing
 function HeliWave.update(amphibOps, zone, zoneState, params)
   local heliWave = zoneState.heliWave
   if not heliWave then
-    return true
+    return
   end
 
   local tick = buildTick(amphibOps, params)
@@ -577,12 +573,12 @@ function HeliWave.update(amphibOps, zone, zoneState, params)
   if not launchResults then
     report.emit()
     Logger.error(LogFormat.line("ERROR", { scope = "heliWave", zone = zone.name, reason = "landing_geometry_missing" }))
-    return false
+
+    return
   end
 
   report.addAll(launchResults)
   report.emit()
-  return true
 end
 
 return HeliWave

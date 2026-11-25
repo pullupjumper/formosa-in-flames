@@ -1,5 +1,6 @@
 local constants = require("src.core.constants")
 local GameApi = require("src.utils.gameApi")
+local Phase = require("src.modules.landingOps.phase")
 
 ---Provide live-test shortcuts for the amphibious flow (config.red.amphibOps.debug).
 ---Fast-forward the phases before debug.startPhase: ships teleport and timed waits are skipped.
@@ -17,7 +18,8 @@ function DebugFlow.isFastForward(amphibOps, phase)
   if not debug.startPhase then
     return true
   end
-  return constants.AMPHIBIOUS_PHASE_ORDER[phase] < constants.AMPHIBIOUS_PHASE_ORDER[debug.startPhase]
+
+  return not Phase.isAtOrAfter(phase, debug.startPhase)
 end
 
 ---@param amphibOps SBJ__AmphibOpsConfig

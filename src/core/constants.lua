@@ -3200,14 +3200,6 @@ constants.AMPHIBIOUS_PHASE_ORDER = {
   [constants.AMPHIBIOUS_PHASES.COMPLETED]                = 9,
 }
 
----Phases in which ACVs and hovercraft may land (assault landing has started)
----@type table<string, true>
-constants.AMPHIBIOUS_LANDING_PHASES = {
-  [constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING]          = true,
-  [constants.AMPHIBIOUS_PHASES.WAITING_ADMIN_OFFLOADING] = true,
-  [constants.AMPHIBIOUS_PHASES.COMPLETED]                = true,
-}
-
 ---Obstacle cell states on the beach (cells exist only in saveData, not on the CMO map)
 ---@enum SBJ__ObstacleCellStateType
 constants.OBSTACLE_CELL_STATES = {
