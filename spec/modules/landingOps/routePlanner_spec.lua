@@ -154,6 +154,22 @@ describe("RoutePlanner", function()
       assert.is_near(-180, lateral, 0.5)
     end)
 
+    it("should leave no gap below a slot behind unclaimed breacher slots, so the table saves as a JSON array", function()
+      local lanes = buildLanes(1)
+      clearAll(lanes)
+      for _, beachLane in ipairs(lanes.waterLanes[1].beachLanes) do
+        beachLane.breacherSlots = 2
+      end
+      local params = buildParams(lanes, { launchPos = LaneGeometry.buildPoint(frame, -4 * 1852, 0) })
+
+      local plan = RoutePlanner.buildRoute(params)
+      local slots = params.parkingSlots[plan.beachLaneId]
+
+      assert.are.equal(3, plan.slot)
+      assert.are.same({ false, false, "ACV-1" }, slots)
+      assert.are.equal(3, #slots)
+    end)
+
     it("should skip S_lane when the slot is seaward of it", function()
       local lanes = buildLanes(1)
       clearAll(lanes)
