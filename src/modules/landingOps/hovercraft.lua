@@ -38,10 +38,6 @@ end
 ---@param zoneState SBJ__ZoneState
 ---@param ships CMO__Unit[]
 function Hovercraft.launchHovercraft(amphibOps, zone, zoneState, ships)
-  if not zoneState.lanes then
-    return
-  end
-
   local report = LogFormat.report(constants.TAGS.AMPHIBIOUS_ASSAULT, "zone=" .. zone.name, "Launch hovercraft")
 
   for _, ship in ipairs(ships) do

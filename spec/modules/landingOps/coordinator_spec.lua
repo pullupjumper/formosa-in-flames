@@ -73,6 +73,7 @@ describe("LandingOps Coordinator", function()
       phase = constants.AMPHIBIOUS_PHASES.MOVING,
       assaultStartedAt = nil,
       lastCargoLoadAt = nil,
+      lanes = { origin = { latitude = 25.0, longitude = 121.0 }, bearing = 0, waterLanes = {} },
     })
     if overrides then
       for k, v in pairs(overrides) do
@@ -226,12 +227,12 @@ describe("LandingOps Coordinator", function()
       stubHasPendingBoats = stub(AssaultBoat, "hasPendingBoats").returns(false)
       stubStartMineClearing = stub(MineClearing, "startMineClearing").returns(true)
       stubUpdateMineClearing = stub(MineClearing, "updateMineClearing").returns(false)
-      stubPairBoats = stub(AssaultBoat, "pairBoats").returns(true)
-      stub(Breacher, "assignSeats").returns(true)
+      stubPairBoats = stub(AssaultBoat, "pairBoats")
+      stub(Breacher, "assignSeats")
       stubLaunchBoats = stub(AssaultBoat, "launchBoats")
       stub(AssaultBoat, "updateBoats")
       stubFindLandedLaneIdSet = stub(AssaultBoat, "findLandedLaneIdSet").returns({})
-      stubBuildCells = stub(ObstacleClearing, "buildCells").returns(true)
+      stubBuildCells = stub(ObstacleClearing, "buildCells")
       stubHasClearedLane = stub(ObstacleClearing, "hasClearedLane").returns(false)
       stubLaunchHovercraft = stub(Hovercraft, "launchHovercraft")
       stubUpdateHovercraft = stub(Hovercraft, "updateHovercraft")

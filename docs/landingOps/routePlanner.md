@@ -69,12 +69,12 @@ zoneState.parkingSlots = {
 
 | 函式 | 說明 |
 |---|---|
-| `reserveCourse(zoneState, request, opts)` | 給兩棲車、氣墊船用；zone 還沒有通道時回 `nil`，其餘同 `buildRoute` |
-| `reserveBoatCourse(zoneState, beachLaneId, request)` | 衝鋒舟航線，並預約 S_lane 那格；通道不存在回 `nil` |
+| `reserveCourse(zoneState, request, opts)` | 給兩棲車、氣墊船用，同 `buildRoute` |
+| `reserveBoatCourse(zoneState, beachLaneId, request)` | 衝鋒舟航線，並預約 S_lane 那格 |
 | `buildRoute(params, opts)` | 回傳 `SBJ__RoutePlanResult`（`course`、`waterLaneId`、`beachLaneId`、`slot`）或 `nil`；成功時已預約停車位 |
-| `buildBoatRoute(beachLaneId, params)` | 衝鋒舟航線；灘際通道 id 不存在回 `nil` |
+| `buildBoatRoute(beachLaneId, params)` | 衝鋒舟航線 |
 | `sortWaterLanes`、`sortWaterLanesByLateral`、`selectWaterLane` | 選通道的排序 |
-| `findBeachLane(lanes, id)`、`findFreeSlot(beachLane, slots, params)` | 查詢 |
+| `findFreeSlot(beachLane, slots, params)` | 查詢 |
 
 ---
 

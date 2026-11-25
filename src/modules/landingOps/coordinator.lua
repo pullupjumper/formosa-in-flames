@@ -124,11 +124,11 @@ local function stepMineClearing(tickCtx, zone, zoneState)
     return
   end
 
-  local done = AssaultBoat.pairBoats(zone, zoneState, tickCtx.ships) and
-      Breacher.assignSeats(amphibOps, zone, zoneState, tickCtx.ships) and
-      ObstacleClearing.buildCells(amphibOps, zone, zoneState) and
-      ShipMovement.moveToLaunchStations(amphibOps, zone, zoneState, tickCtx.ships)
-  if done then
+  AssaultBoat.pairBoats(zone, zoneState, tickCtx.ships)
+  Breacher.assignSeats(amphibOps, zone, zoneState, tickCtx.ships)
+  ObstacleClearing.buildCells(amphibOps, zone, zoneState)
+
+  if ShipMovement.moveToLaunchStations(amphibOps, zone, zoneState, tickCtx.ships) then
     zoneState.phase = constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT
     HeliWave.schedule(tickCtx.config.red.amphibOps, zone, zoneState, buildZoneTickParams(tickCtx))
   end

@@ -7,6 +7,7 @@ local Utils = require("src.utils.utils")
 local AssaultBoat = require("src.modules.landingOps.assaultBoat")
 local CargoRun = require("src.modules.landingOps.cargoRun")
 local LaneGeometry = require("src.modules.landingOps.laneGeometry")
+local Lanes = require("src.modules.landingOps.lanes")
 local Leg = require("src.modules.landingOps.leg")
 local TrackedUnits = require("src.modules.landingOps.trackedUnits")
 
@@ -178,15 +179,15 @@ end
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
 ---@param heliConfig SBJ__HeliWaveConfig
----@return SBJ__AirWaveFlightContext|nil # nil when the lanes or the landing zone are missing
+---@return SBJ__AirWaveFlightContext|nil # nil when the landing zone is missing
 local function buildFlightContext(zone, zoneState, heliConfig)
   local center = findLandingCenter(zone)
-  if not (zoneState.lanes and center) then
+  if not center then
     return nil
   end
 
   return {
-    frame = LaneGeometry.buildFrame(zoneState.lanes),
+    frame = LaneGeometry.buildFrame(Lanes.getPlan(zoneState)),
     center = center,
     heliConfig = heliConfig,
     flightPath = heliConfig.flightPath,
@@ -557,7 +558,7 @@ end
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
 ---@param params SBJ__ZoneTickParams
----@return boolean # False if the wave could not launch because the lanes or the landing zone are missing
+---@return boolean # False if the wave could not launch because the landing zone is missing
 function HeliWave.update(amphibOps, zone, zoneState, params)
   local heliWave = zoneState.heliWave
   if not heliWave then

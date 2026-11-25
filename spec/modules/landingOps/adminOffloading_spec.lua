@@ -935,13 +935,6 @@ describe("AdminOffloading", function()
       assert.are.same({ 1, 1, 0 }, sentCounts(zoneState))
     end)
 
-    it("should return false and form no group when the zone has no lanes", function()
-      local amphibOps = buildAmphibOps(1)
-      local zoneState = ZoneStateFixture({})
-
-      assert.is_false(tick(amphibOps, zoneState))
-      assert.are.same({}, zoneState.adminOffloading.groups)
-    end)
   end)
 
   describe("fast-forward", function()

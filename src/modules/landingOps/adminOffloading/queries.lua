@@ -2,7 +2,6 @@ local constants = require("src.core.constants")
 local GameApi = require("src.utils.gameApi")
 local AmphibiousLogistics = require("src.modules.landingOps.amphibiousLogistics")
 local LaneGeometry = require("src.modules.landingOps.laneGeometry")
-local RoutePlanner = require("src.modules.landingOps.routePlanner")
 
 local AdminQueries = {}
 
@@ -181,7 +180,7 @@ end
 ---@return SBJ__WaterLaneEntry|nil waterLane First water lane without a group that has an all-open window
 ---@return SBJ__BeachLaneWindow|nil window
 function AdminQueries.findFreeWindow(offloadCtx)
-  for _, waterLane in ipairs(offloadCtx.zoneState.lanes.waterLanes) do
+  for _, waterLane in ipairs(offloadCtx.lanes.waterLanes) do
     if not hasGroup(offloadCtx.state, waterLane.id) then
       local window = selectWindow(offloadCtx.frame, waterLane)
       if window then
@@ -191,18 +190,6 @@ function AdminQueries.findFreeWindow(offloadCtx)
   end
 
   return nil, nil
-end
-
----Look up a lane of this zone's own plan, so the id always exists
----@param offloadCtx SBJ__AdminOffloadingContext
----@param beachLaneId string
----@return SBJ__WaterLaneEntry waterLane
----@return SBJ__BeachLaneEntry beachLane
-function AdminQueries.getLane(offloadCtx, beachLaneId)
-  local waterLane, beachLane = RoutePlanner.findBeachLane(offloadCtx.zoneState.lanes, beachLaneId)
-  ---@cast waterLane SBJ__WaterLaneEntry
-  ---@cast beachLane SBJ__BeachLaneEntry
-  return waterLane, beachLane
 end
 
 ---@param offloadCtx SBJ__AdminOffloadingContext

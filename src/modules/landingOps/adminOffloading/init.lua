@@ -5,6 +5,7 @@ local AdminQueries = require("src.modules.landingOps.adminOffloading.queries")
 local AdminSteps = require("src.modules.landingOps.adminOffloading.steps")
 local DebugFlow = require("src.modules.landingOps.debugFlow")
 local LaneGeometry = require("src.modules.landingOps.laneGeometry")
+local Lanes = require("src.modules.landingOps.lanes")
 local Leg = require("src.modules.landingOps.leg")
 
 ---Park one barge and two RORO queues on three adjacent open beach lanes of each water lane, then unload the ROROs
@@ -63,6 +64,7 @@ end
 ---@return string|nil lostGuid First group ship or bridge not found; nil when all are found
 local function buildContext(amphibOps, zone, zoneState, params)
   local unitMap, lostGuid = findGroupUnits(zoneState.adminOffloading)
+  local lanes = Lanes.getPlan(zoneState)
 
   return {
     adminConfig = amphibOps.adminOffloading,
@@ -73,7 +75,8 @@ local function buildContext(amphibOps, zone, zoneState, params)
     state = zoneState.adminOffloading,
     currentTime = params.currentTime,
     isFastForward = DebugFlow.isFastForward(amphibOps, constants.AMPHIBIOUS_PHASES.WAITING_ADMIN_OFFLOADING),
-    frame = LaneGeometry.buildFrame(zoneState.lanes),
+    lanes = lanes,
+    frame = LaneGeometry.buildFrame(lanes),
     unitMap = unitMap,
     report = LogFormat.report(constants.TAGS.ADMIN_OFFLOADING, "zone=" .. zone.name, "Admin offloading"),
   }, lostGuid
@@ -88,10 +91,6 @@ end
 ---@param params SBJ__ZoneTickParams
 ---@return boolean # True once the zone is aborted, so the caller completes the phase
 function AdminOffloading.update(amphibOps, zone, zoneState, params)
-  if not zoneState.lanes then
-    return false
-  end
-
   local state = zoneState.adminOffloading
   if state.isAborted then
     return true

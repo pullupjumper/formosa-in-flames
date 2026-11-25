@@ -3,6 +3,7 @@ local GameApi = require("src.utils.gameApi")
 local LogFormat = require("src.utils.logFormat")
 local DebugFlow = require("src.modules.landingOps.debugFlow")
 local LaneGeometry = require("src.modules.landingOps.laneGeometry")
+local Lanes = require("src.modules.landingOps.lanes")
 local Leg = require("src.modules.landingOps.leg")
 local RoutePlanner = require("src.modules.landingOps.routePlanner")
 local TrackedUnits = require("src.modules.landingOps.trackedUnits")
@@ -127,18 +128,21 @@ end
 
 ---@param lanes SBJ__LanePlanState
 ---@param frame SBJ__LaneFrame
+---@return {id: string, lateral: number}[] # Every beach lane, left to right
+local function listBeachLanes(lanes, frame)
+  local all = {}
+  Lanes.forEachBeachLane(lanes, function(beachLane)
+    local _, lateral = LaneGeometry.projectPoint(frame, beachLane.assaultPoint)
+    table.insert(all, { id = beachLane.id, lateral = lateral })
+  end)
+
+  return all
+end
+
+---@param all {id: string, lateral: number}[] Every beach lane, left to right
 ---@param picks {lateral: number}[]
 ---@return {id: string, lateral: number}[]
-local function selectBeachLanes(lanes, frame, picks)
-  local all = {}
-
-  for _, waterLane in ipairs(lanes.waterLanes) do
-    for _, beachLane in ipairs(waterLane.beachLanes) do
-      local _, lateral = LaneGeometry.projectPoint(frame, beachLane.assaultPoint)
-      table.insert(all, { id = beachLane.id, lateral = lateral })
-    end
-  end
-
+local function selectBeachLanes(all, picks)
   local drop = #all - #picks
   if drop <= 0 then
     return all
@@ -197,23 +201,14 @@ end
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
 ---@param ships CMO__Unit[]
----@return boolean # True once boats are paired, false when the zone has no lanes
 function AssaultBoat.pairBoats(zone, zoneState, ships)
-  local lanes = zoneState.lanes
-  if not lanes then
-    return false
-  end
-
+  local lanes = Lanes.getPlan(zoneState)
   local frame = LaneGeometry.buildFrame(lanes)
   local report = LogFormat.report(constants.TAGS.AMPHIBIOUS_ASSAULT, "zone=" .. zone.name, "Pair assault boats")
-  local laneCount = 0
-
-  for _, waterLane in ipairs(lanes.waterLanes) do
-    laneCount = laneCount + #waterLane.beachLanes
-  end
-
+  local allBeachLanes = listBeachLanes(lanes, frame)
+  local laneCount = #allBeachLanes
   local picks = selectBoats(findCarriers(zone, frame, ships), laneCount)
-  local beachLanes = selectBeachLanes(lanes, frame, picks)
+  local beachLanes = selectBeachLanes(allBeachLanes, picks)
   zoneState.assaultBoats = {}
 
   for i, pick in ipairs(picks) do
@@ -231,8 +226,6 @@ function AssaultBoat.pairBoats(zone, zoneState, ships)
   end
 
   report.emit()
-
-  return true
 end
 
 ---Launch paired boats whose carrier entered the ACV staging area.
@@ -253,18 +246,16 @@ function AssaultBoat.launchBoats(amphibOps, zone, zoneState)
           launchPos = { latitude = ship.latitude, longitude = ship.longitude },
           routeConfig = amphibOps.route,
         })
-        if course then
-          entry.finalPoint = Leg.move(boat, course, {
-            speedKt = amphibOps.assaultBoat.speedKt,
-            brake = amphibOps.assaultBoat.brake,
-          })
+        entry.finalPoint = Leg.move(boat, course, {
+          speedKt = amphibOps.assaultBoat.speedKt,
+          brake = amphibOps.assaultBoat.brake,
+        })
 
-          boat:Launch(true)
-          GameApi.ScenEdit_SetDoctrine({ guid = boat.guid }, { automatic_evasion = false, navigation_surface = 2 })
-          entry.phase = PHASE.LAUNCHED
+        boat:Launch(true)
+        GameApi.ScenEdit_SetDoctrine({ guid = boat.guid }, { automatic_evasion = false, navigation_surface = 2 })
+        entry.phase = PHASE.LAUNCHED
 
-          report.add("OK", { boat = boatGuid, beachLane = entry.beachLaneId })
-        end
+        report.add("OK", { boat = boatGuid, beachLane = entry.beachLaneId })
       end
     end
   end
@@ -279,12 +270,7 @@ end
 ---@param currentTime number
 ---@return number # Time of the arrival. currentTime when no boat is pending
 function AssaultBoat.estimateShoreArrival(amphibOps, zone, zoneState, currentTime)
-  local lanes = zoneState.lanes
-  if not lanes then
-    return currentTime
-  end
-
-  local frame = LaneGeometry.buildFrame(lanes)
+  local frame = LaneGeometry.buildFrame(Lanes.getPlan(zoneState))
   local arrivalAt = currentTime
 
   for _, entry in pairs(zoneState.assaultBoats) do

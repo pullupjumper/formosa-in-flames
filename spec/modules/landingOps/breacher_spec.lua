@@ -111,7 +111,7 @@ describe("Breacher", function()
       local zoneState = buildZoneState()
       local ships = { addShip("LST-L", -300, 4), addShip("LST-R", 300, 4) }
 
-      assert.is_true(Breacher.assignSeats(buildConfig(), zone, zoneState, ships))
+      Breacher.assignSeats(buildConfig(), zone, zoneState, ships)
 
       assert.are.same({
         { beachLaneId = "W1-B1", slot = 1 }, { beachLaneId = "W1-B1", slot = 2 },
@@ -136,9 +136,6 @@ describe("Breacher", function()
       assert.is_true(hasLog("beachLane=W1-B3 event=sealed"))
     end)
 
-    it("should not mark seats when the zone has no lanes", function()
-      assert.is_false(Breacher.assignSeats(buildConfig(), zone, {}, {}))
-    end)
   end)
 
   describe("launch", function()

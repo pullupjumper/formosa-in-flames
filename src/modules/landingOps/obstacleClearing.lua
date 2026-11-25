@@ -2,6 +2,7 @@ local constants = require("src.core.constants")
 local GameUtils = require("src.utils.gameUtils")
 local LogFormat = require("src.utils.logFormat")
 local LaneGeometry = require("src.modules.landingOps.laneGeometry")
+local Lanes = require("src.modules.landingOps.lanes")
 
 local ObstacleClearing = {}
 
@@ -35,13 +36,8 @@ end
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
----@return boolean # True once the cells are built, false when the zone has no lanes
 function ObstacleClearing.buildCells(amphibOps, zone, zoneState)
-  local lanes = zoneState.lanes
-  if not lanes then
-    return false
-  end
-
+  local lanes = Lanes.getPlan(zoneState)
   local polygon = GameUtils.findAreaLocations(constants.SIDES.BLUE, zone.landing.obstacleArea)
   local cells = LaneGeometry.buildObstacleCells(LaneGeometry.buildFrame(lanes), polygon, amphibOps.obstacle.cellSizeM)
   zoneState.obstacle = { cells = cells }
@@ -49,21 +45,12 @@ function ObstacleClearing.buildCells(amphibOps, zone, zoneState)
   local report = LogFormat.report(constants.TAGS.AMPHIBIOUS_ASSAULT, "zone=" .. zone.name, "Build obstacle cells")
   report.add("OK", { cells = #cells })
   report.emit()
-  return true
 end
 
 ---@param zoneState SBJ__ZoneState
 ---@return boolean # True if some beach lane got through its obstacles
 function ObstacleClearing.hasClearedLane(zoneState)
-  local lanePhases = constants.BEACH_LANE_PHASES
-  for _, waterLane in ipairs(zoneState.lanes and zoneState.lanes.waterLanes or {}) do
-    for _, beachLane in ipairs(waterLane.beachLanes) do
-      if beachLane.phase == lanePhases.OBSTACLE_CLEARED or beachLane.phase == lanePhases.OPEN then
-        return true
-      end
-    end
-  end
-  return false
+  return Lanes.hasBeachLane(Lanes.getPlan(zoneState), Lanes.isPastObstacles)
 end
 
 return ObstacleClearing

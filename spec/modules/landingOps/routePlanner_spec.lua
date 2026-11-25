@@ -2,6 +2,7 @@
 -- LandingOps RoutePlanner Unit Tests
 local RoutePlanner = require("src.modules.landingOps.routePlanner")
 local LaneGeometry = require("src.modules.landingOps.laneGeometry")
+local Lanes = require("src.modules.landingOps.lanes")
 local GameApi = require("src.utils.gameApi")
 local constants = require("src.core.constants")
 local autoRevert = require("spec.support.autoRevert")
@@ -110,7 +111,7 @@ describe("RoutePlanner", function()
       local params = buildParams(lanes)
 
       local plan = RoutePlanner.buildRoute(params)
-      local waterLane, beachLane = RoutePlanner.findBeachLane(lanes, plan.beachLaneId)
+      local waterLane, beachLane = Lanes.getBeachLane(lanes, plan.beachLaneId)
 
       assert.are.equal("W1", plan.waterLaneId)
       assert.are.equal(1, plan.slot)
@@ -293,10 +294,9 @@ describe("RoutePlanner", function()
       local assignParams = buildAssignParams(lanes, params)
       local beachLane = lanes.waterLanes[1].beachLanes[1]
 
-      local isAssigned = RoutePlanner.assignShoreSlot(beachLane.id, assignParams)
+      RoutePlanner.assignShoreSlot(beachLane.id, assignParams)
 
       local slot = findSlotOf(params.parkingSlots[beachLane.id], "BOAT-1")
-      assert.is_true(isAssigned)
       assert.is_true(slot > 1)
       local plan = RoutePlanner.buildRoute(params)
       assert.are_not.equal(slot, plan.slot)
@@ -318,12 +318,6 @@ describe("RoutePlanner", function()
       assert.are.equal(slot, #slots)
     end)
 
-    it("should return false for an unknown beach lane", function()
-      local lanes = buildLanes(1)
-      local params = buildParams(lanes)
-
-      assert.is_false(RoutePlanner.assignShoreSlot("NOPE", buildAssignParams(lanes, params)))
-    end)
   end)
 
   describe("buildBoatRoute", function()
@@ -337,7 +331,7 @@ describe("RoutePlanner", function()
       local course = RoutePlanner.buildBoatRoute("W2-B3", {
         lanes = lanes, launchPos = boatPos, waterLaneLoads = waterLaneLoads, routeConfig = buildRouteConfig(),
       })
-      local waterLane, beachLane = RoutePlanner.findBeachLane(lanes, "W2-B3")
+      local waterLane, beachLane = Lanes.getBeachLane(lanes, "W2-B3")
 
       assert.are.equal(5, #course)
       assert.are.same(waterLane.launchPoint, course[2])
@@ -352,18 +346,13 @@ describe("RoutePlanner", function()
       local course = RoutePlanner.buildBoatRoute("W2-B3", {
         lanes = lanes, launchPos = pos, waterLaneLoads = {}, routeConfig = buildRouteConfig(),
       })
-      local waterLane, beachLane = RoutePlanner.findBeachLane(lanes, "W2-B3")
+      local waterLane, beachLane = Lanes.getBeachLane(lanes, "W2-B3")
 
       assert.are.equal(4, #course)
       assert.are.same(waterLane.assaultPoint, course[2])
       assert.are.same(beachLane.shorePoint, course[4])
     end)
 
-    it("should return nil for an unknown beach lane id", function()
-      assert.is_nil(RoutePlanner.buildBoatRoute("W9-B9", {
-        lanes = buildLanes(1), launchPos = boatPos, waterLaneLoads = {}, routeConfig = buildRouteConfig(),
-      }))
-    end)
   end)
 
   describe("reserveCourse", function()
@@ -372,10 +361,6 @@ describe("RoutePlanner", function()
     local function buildRequest(guid)
       return { guid = guid, launchPos = LaneGeometry.buildPoint(frame, -4 * 1852, -1125), routeConfig = buildRouteConfig() }
     end
-
-    it("should return nil before the zone has lanes", function()
-      assert.is_nil(RoutePlanner.reserveCourse({}, buildRequest("ACV-1")))
-    end)
 
     it("should reserve the slot in the zone's lane state", function()
       local zoneState = ZoneStateFixture({ lanes = buildLanes(1) })
@@ -461,21 +446,11 @@ describe("RoutePlanner", function()
 
       local course = RoutePlanner.reserveBoatCourse(zoneState, "W2-B3", request)
 
-      local _, beachLane = RoutePlanner.findBeachLane(zoneState.lanes, "W2-B3")
+      local _, beachLane = Lanes.getBeachLane(zoneState.lanes, "W2-B3")
       assert.are.same(beachLane.shorePoint, course[#course])
       assert.are.equal("BOAT-1", zoneState.parkingSlots["W2-B3"][#zoneState.parkingSlots["W2-B3"]])
     end)
 
-    it("should return nil and hold no slot for an unknown beach lane", function()
-      local zoneState = ZoneStateFixture({ lanes = buildLanes(1) })
-
-      assert.is_nil(RoutePlanner.reserveBoatCourse(zoneState, "W9-B9", request))
-      assert.are.same({}, zoneState.parkingSlots)
-    end)
-
-    it("should return nil before the zone has lanes", function()
-      assert.is_nil(RoutePlanner.reserveBoatCourse({}, "W1-B1", request))
-    end)
   end)
 
   describe("lane selection tie band", function()

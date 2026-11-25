@@ -875,11 +875,12 @@ describe("HeliWave", function()
       assert.are.equal(5588, zoneState.heliWave.transport.launchAt)
     end)
 
-    it("should plan the waves without a flight time when the lane geometry is missing", function()
+    it("should plan the waves without a flight time when the landing zone is missing", function()
       addFleet(1, 0)
       addTransportBase(1)
       stubBoatArrival.invokes(function() return 5588 end)
-      local zoneState = buildZoneState({ lanes = false })
+      stubReferencePoints.returns({})
+      local zoneState = buildZoneState()
 
       assert.is_true(HeliWave.schedule(buildAmphibOps(), buildAirliftZone(), zoneState, buildParams(1000)))
 
@@ -951,11 +952,11 @@ describe("HeliWave", function()
       assert.spy(units.T1.Launch).was.called(1)
     end)
 
-    it("should fail and log an error when the lanes are missing at launch time", function()
+    it("should fail and log an error when the landing zone is missing at launch time", function()
       addFleet(2, 1)
       local zoneState = buildZoneState()
       HeliWave.schedule(buildAmphibOps(), buildZone(), zoneState, buildParams(1000))
-      zoneState.lanes = nil
+      stubReferencePoints.returns({})
 
       local result = HeliWave.update(buildAmphibOps(), buildZone(), zoneState, buildParams(1010))
 

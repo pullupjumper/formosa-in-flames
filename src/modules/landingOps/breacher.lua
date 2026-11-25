@@ -5,6 +5,7 @@ local AmphibiousLogistics = require("src.modules.landingOps.amphibiousLogistics"
 local AssaultBoat = require("src.modules.landingOps.assaultBoat")
 local DebugFlow = require("src.modules.landingOps.debugFlow")
 local LaneGeometry = require("src.modules.landingOps.laneGeometry")
+local Lanes = require("src.modules.landingOps.lanes")
 local Leg = require("src.modules.landingOps.leg")
 local ObstacleClearing = require("src.modules.landingOps.obstacleClearing")
 local RoutePlanner = require("src.modules.landingOps.routePlanner")
@@ -30,16 +31,6 @@ local LANE_PHASES = constants.BEACH_LANE_PHASES
 -- ============================================================================
 -- Helpers
 -- ============================================================================
-
----@param zoneState SBJ__ZoneState
----@param fn fun(beachLane: SBJ__BeachLaneEntry)
-local function forEachBeachLane(zoneState, fn)
-  for _, waterLane in ipairs(zoneState.lanes.waterLanes) do
-    for _, beachLane in ipairs(waterLane.beachLanes) do
-      fn(beachLane)
-    end
-  end
-end
 
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param frame SBJ__LaneFrame
@@ -205,13 +196,9 @@ end
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
 ---@param ships CMO__Unit[]
----@return boolean # True once seats are marked, false when the zone has no lanes
 function Breacher.assignSeats(amphibOps, zone, zoneState, ships)
-  if not zoneState.lanes then
-    return false
-  end
-
-  local frame = LaneGeometry.buildFrame(zoneState.lanes)
+  local lanes = Lanes.getPlan(zoneState)
+  local frame = LaneGeometry.buildFrame(lanes)
   local carriers = findCarriers(zone, frame, ships)
   local perLane = amphibOps.landMine.breachersPerLane
   local report = LogFormat.report(constants.TAGS.AMPHIBIOUS_ASSAULT, "zone=" .. zone.name, "Mark breachers")
@@ -219,7 +206,7 @@ function Breacher.assignSeats(amphibOps, zone, zoneState, ships)
   zoneState.breacherSeats = {}
   zoneState.breachers = {}
 
-  forEachBeachLane(zoneState, function(beachLane)
+  Lanes.forEachBeachLane(lanes, function(beachLane)
     local _, lateral = LaneGeometry.projectPoint(frame, beachLane.endPoint)
     beachLane.breacherSlots = 0
 
@@ -250,8 +237,6 @@ function Breacher.assignSeats(amphibOps, zone, zoneState, ships)
   end
 
   report.emit()
-
-  return true
 end
 
 ---Take the breacher seats marked aboard a ship. The ship releases them before any other ACV
@@ -265,7 +250,7 @@ function Breacher.takeSeats(zoneState, shipGuid)
   return seats
 end
 
----Send a freshly spawned breacher to its lane and record it. A breacher whose lane is unknown stays where it is
+---Send a freshly spawned breacher to its lane and record it
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@param zoneState SBJ__ZoneState
 ---@param unit CMO__Unit
@@ -276,15 +261,11 @@ function Breacher.launch(amphibOps, zoneState, unit, seat)
     launchPos = { latitude = unit.latitude, longitude = unit.longitude },
     routeConfig = amphibOps.route,
   })
-  if not course then
-    return
-  end
-
-  local _, beachLane = RoutePlanner.findBeachLane(zoneState.lanes, seat.beachLaneId)
+  local _, beachLane = Lanes.getBeachLane(Lanes.getPlan(zoneState), seat.beachLaneId)
   zoneState.breachers[unit.guid] = {
     beachLaneId = seat.beachLaneId,
     slot = seat.slot,
-    phase = beachLane and beachLane.phase == LANE_PHASES.BLOCKED and PHASE.TO_SHORE or PHASE.TO_FRONT,
+    phase = beachLane.phase == LANE_PHASES.BLOCKED and PHASE.TO_SHORE or PHASE.TO_FRONT,
   }
 
   if DebugFlow.isLandingTeleport(amphibOps) then
@@ -301,15 +282,11 @@ end
 ---@param zoneState SBJ__ZoneState
 ---@param currentTime number
 function Breacher.update(amphibOps, zone, zoneState, currentTime)
-  if not zoneState.lanes then
-    return
-  end
-
   local report = LogFormat.report(constants.TAGS.AMPHIBIOUS_ASSAULT, "zone=" .. zone.name, "Breach lanes")
   local hasEvent = false
   local tick = { currentTime = currentTime, landedLaneIdSet = AssaultBoat.findLandedLaneIdSet(zoneState) }
 
-  forEachBeachLane(zoneState, function(beachLane)
+  Lanes.forEachBeachLane(Lanes.getPlan(zoneState), function(beachLane)
     if beachLane.phase == LANE_PHASES.BLOCKED or beachLane.phase == LANE_PHASES.OBSTACLE_CLEARED then
       local event = updateLane(amphibOps, zoneState, beachLane, tick)
       if event then

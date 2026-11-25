@@ -156,24 +156,6 @@ describe("AssaultBoat", function()
       assert.is_not_nil(zoneState.assaultBoats["BOAT-3-1"])
     end)
 
-    it("should return false and pair nothing when the zone has no lanes", function()
-      local unitMap, ships = buildFleet(2, 1)
-      stubUnits(unitMap)
-      local zoneState = ZoneStateFixture({})
-
-      assert.is_false(AssaultBoat.pairBoats(zone, zoneState, ships))
-      assert.are.same({}, zoneState.assaultBoats)
-    end)
-
-    it("should report success once the boats are paired", function()
-      local unitMap, ships = buildFleet(2, 1)
-      stubUnits(unitMap)
-
-      local zoneState = ZoneStateFixture({ lanes = buildLanes(1) })
-
-      assert.is_true(AssaultBoat.pairBoats(zone, zoneState, ships))
-    end)
-
     it("should pair a carrier that holds a single boat, and a Type 072III carrier", function()
       local unitMap, ships = buildFleet(2, 1)
       unitMap["LST-2"].dbid = constants.PLATFORMS.TYPE_072III
@@ -627,18 +609,6 @@ describe("AssaultBoat", function()
       local arrivalAt = AssaultBoat.estimateShoreArrival(buildEstimateConfig(), zone, buildEstimateZoneState(boats), NOW)
 
       assert.is_near(NOW + 4587.8, arrivalAt, 1)
-    end)
-
-    it("should return now when the zone has no lanes", function()
-      local unitMap, boats = {}, {}
-      addCarrier(unitMap, boats, "LST-1", 20, false)
-      stubUnits(unitMap)
-
-      local zoneState = ZoneStateFixture({ assaultBoats = boats })
-
-      local arrivalAt = AssaultBoat.estimateShoreArrival(buildEstimateConfig(), zone, zoneState, NOW)
-
-      assert.are.equal(NOW, arrivalAt)
     end)
 
     it("should add no run time for a carrier that is already within the shore standoff", function()

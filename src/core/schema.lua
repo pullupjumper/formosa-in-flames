@@ -687,6 +687,7 @@ function ScenEdit_DeleteMine(params) end
 ---@field state SBJ__AdminOffloadingState
 ---@field currentTime number Seconds since scenario start
 ---@field isFastForward boolean True if barges and ROROs teleport to their park points (config.red.amphibOps.debug)
+---@field lanes SBJ__LanePlanState
 ---@field frame SBJ__LaneFrame
 ---@field unitMap table<string, CMO__Unit> Group ships and bridges keyed by GUID, found at the start of the tick or assigned during it
 ---@field report SBJ__LogReport

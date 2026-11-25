@@ -2,6 +2,7 @@ local constants = require("src.core.constants")
 local LogFormat = require("src.utils.logFormat")
 local DebugFlow = require("src.modules.landingOps.debugFlow")
 local LaneSlots = require("src.modules.landingOps.laneSlots")
+local Lanes = require("src.modules.landingOps.lanes")
 local Leg = require("src.modules.landingOps.leg")
 local RoutePlanner = require("src.modules.landingOps.routePlanner")
 local TrackedUnits = require("src.modules.landingOps.trackedUnits")
@@ -77,25 +78,20 @@ end
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
 function InlandAdvance.update(amphibOps, zone, zoneState)
-  if not zoneState.lanes then
-    return
-  end
-
   local acvSet = buildACVSet(zoneState)
   local report = LogFormat.report(constants.TAGS.AMPHIBIOUS_ASSAULT, "zone=" .. zone.name, "Cross land minefield")
   local hasMoved = false
 
-  for _, waterLane in ipairs(zoneState.lanes.waterLanes) do
-    for _, beachLane in ipairs(waterLane.beachLanes) do
-      if beachLane.phase == constants.BEACH_LANE_PHASES.OPEN then
-        local moved = advanceLane(amphibOps, zoneState, beachLane, acvSet)
-        if moved > 0 then
-          hasMoved = true
-          report.add("OK", { beachLane = beachLane.id, vehicles = moved })
-        end
+  Lanes.forEachBeachLane(Lanes.getPlan(zoneState), function(beachLane)
+    if beachLane.phase == constants.BEACH_LANE_PHASES.OPEN then
+      local moved = advanceLane(amphibOps, zoneState, beachLane, acvSet)
+      if moved > 0 then
+        hasMoved = true
+
+        report.add("OK", { beachLane = beachLane.id, vehicles = moved })
       end
     end
-  end
+  end)
 
   if hasMoved then
     report.emit()

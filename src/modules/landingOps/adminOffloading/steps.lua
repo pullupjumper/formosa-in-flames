@@ -3,6 +3,7 @@ local GameApi = require("src.utils.gameApi")
 local AdminQueries = require("src.modules.landingOps.adminOffloading.queries")
 local AmphibiousLogistics = require("src.modules.landingOps.amphibiousLogistics")
 local LaneGeometry = require("src.modules.landingOps.laneGeometry")
+local Lanes = require("src.modules.landingOps.lanes")
 local Leg = require("src.modules.landingOps.leg")
 
 local AdminSteps = {}
@@ -41,7 +42,7 @@ end
 ---@param berth SBJ__RoroBerth
 ---@param slot integer Queue slot, 1 = front
 local function moveToBerth(offloadCtx, roro, berth, slot)
-  local waterLane, beachLane = AdminQueries.getLane(offloadCtx, berth.beachLaneId)
+  local waterLane, beachLane = Lanes.getBeachLane(offloadCtx.lanes, berth.beachLaneId)
   local berthPoint = AdminQueries.buildBerthPoint(offloadCtx, beachLane, slot)
   local fullCourse = AdminQueries.buildShipCourse(waterLane, beachLane, berthPoint)
   local roroAlongM = LaneGeometry.projectPoint(offloadCtx.frame, roro)
@@ -173,8 +174,8 @@ end
 local function offloadItem(offloadCtx, roro, group, item)
   local sentTotal = countSentVehicles(group)
   local rallyLane = group.rallyLanes[sentTotal % #group.rallyLanes + 1]
-  local _, bargeLane = AdminQueries.getLane(offloadCtx, group.bargeLaneId)
-  local _, rallyBeachLane = AdminQueries.getLane(offloadCtx, rallyLane.beachLaneId)
+  local _, bargeLane = Lanes.getBeachLane(offloadCtx.lanes, group.bargeLaneId)
+  local _, rallyBeachLane = Lanes.getBeachLane(offloadCtx.lanes, rallyLane.beachLaneId)
   local unitType = CARGO_TYPE_MAP[item.type] or DEFAULT_CARGO_TYPE
   local vehicle = GameApi.ScenEdit_AddUnit({
     side = constants.SIDES.RED,
@@ -290,7 +291,7 @@ function AdminSteps.createBridge(offloadCtx, group)
     return
   end
 
-  local _, bargeLane = AdminQueries.getLane(offloadCtx, group.bargeLaneId)
+  local _, bargeLane = Lanes.getBeachLane(offloadCtx.lanes, group.bargeLaneId)
   local bridgePoint = AdminQueries.buildParkPoint(offloadCtx.frame, bargeLane, offloadCtx.adminConfig.bridgeStandoffM)
   local bridge = GameApi.ScenEdit_AddUnit({
     side = constants.SIDES.RED,
@@ -329,7 +330,7 @@ function AdminSteps.assignROROs(offloadCtx, ships)
       table.insert(berth.queue, roro.guid)
       offloadCtx.unitMap[roro.guid] = roro
 
-      local waterLane, beachLane = AdminQueries.getLane(offloadCtx, berth.beachLaneId)
+      local waterLane, beachLane = Lanes.getBeachLane(offloadCtx.lanes, berth.beachLaneId)
       local berthPoint = AdminQueries.buildBerthPoint(offloadCtx, beachLane, #berth.queue)
       moveShip(offloadCtx, roro, AdminQueries.buildShipCourse(waterLane, beachLane, berthPoint))
 

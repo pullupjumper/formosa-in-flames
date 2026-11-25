@@ -70,18 +70,11 @@ describe("ObstacleClearing", function()
   it("should tile the obstacle area with every cell intact", function()
     local zoneState = buildZoneState()
 
-    assert.is_true(ObstacleClearing.buildCells(CONFIG, zone, zoneState))
+    ObstacleClearing.buildCells(CONFIG, zone, zoneState)
 
     assert.are.equal(120, #zoneState.obstacle.cells) -- 6 x 20 cells
     assert.are.equal(120, countState(zoneState.obstacle.cells, constants.OBSTACLE_CELL_STATES.INTACT))
     assert.truthy(logStub.calls[1].vals[2]:find("zone=Penghu: Build obstacle cells", 1, true))
-  end)
-
-  it("should build nothing when the zone has no lanes", function()
-    local zoneState = ZoneStateFixture({ assaultBoats = {} })
-
-    assert.is_false(ObstacleClearing.buildCells(CONFIG, zone, zoneState))
-    assert.is_nil(zoneState.obstacle)
   end)
 
   it("should clear only the cleared lane's cells and let a route through it", function()
