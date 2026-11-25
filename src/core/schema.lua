@@ -937,23 +937,6 @@ function ScenEdit_DeleteMine(params) end
 ---@field calculationResult table<string, SBJ__OperationZoneCalculationState> Operation zone calculation results indexed by zone name
 ---@field fireSupportOnHold? boolean Whether SRBM fire-support strikes are on hold for ammo conservation; set true when ammo low and not all zones arrived, cleared once all zones reach staging
 
----ACV deployment parameters for launching amphibious combat vehicles
----Input table for spawning ACVs in AcvWave
----@class SBJ__ACVDeploymentParams: table
----@field zoneName string Zone the ACVs land in, for the launch log
----@field hasEnterableLane boolean False holds the ship's ACVs aboard: no lane takes them before its breachers
----@field bearing number Deployment direction (degrees)
----@field distance number Deployment distance (nautical miles)
----@field ship CMO__Unit Parent landing ship
----@field num integer Maximum number of ACVs to deploy
----@field quota table<string, integer> Remaining quota per ACV type key (zbd05, ztd05)
----@field routeACV fun(unit: CMO__Unit, acvKey: string): SBJ__RoutePlanResult|nil Record a freshly spawned ACV and send it on; returns its lane plan
-
----@class SBJ__LaunchACVResult: table
----@field count integer|nil ACVs launched, nil when a spawn failed
----@field isEmpty boolean Ship carries no ZBD/ZTD cargo
----@field isPaused boolean Cargo remains but the wave quota allows none of it
-
 ---ACV type picked for a zone
 ---@class SBJ__ACVType: table
 ---@field name string Unit name
@@ -1294,13 +1277,6 @@ function ScenEdit_DeleteMine(params) end
 ---@field holdSec number Resume when paused longer than this
 ---@field hovercraftWaitSec number Hovercraft stop waiting for the first ACV wave after this many seconds
 ---@field shipArrivalNm number A ship releases ACVs only when closer than this to its launch station (nm)
-
----Shared wave settings plus one zone's alive cap (built by acvWave buildZoneWaveConfig)
----@class SBJ__ACVZoneWaveConfig: table
----@field lossRatio number Resume when alive drops below capacity * (1 - lossRatio)
----@field holdSec number Resume when paused longer than this
----@field hovercraftWaitSec number Hovercraft stop waiting for the first ACV wave after this many seconds
----@field capacity table<string, integer> Alive ACV cap per type key (zbd05, ztd05)
 
 ---Land-Attack Cruise Missile state: LACM operations
 ---@class SBJ__LACMState: table

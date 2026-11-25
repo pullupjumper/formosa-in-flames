@@ -388,6 +388,112 @@ describe("AcvWave", function()
       assert.are.same({ "ACV-1", "ACV-2" }, zoneState.acvWave.guids.zbd05)
       assert.is_nil(zoneState.breacherSeats["SHIP-001"])
     end)
+
+    describe("breacher launch report", function()
+      local SEATS = { { beachLaneId = "W1-B1", slot = 1 }, { beachLaneId = "W1-B2", slot = 4 } }
+
+      ---@param seats table[]
+      ---@return table
+      local function buildBreacherZoneState(seats)
+        return ZoneStateFixture({
+          phase = constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING,
+          breacherSeats = { ["SHIP-001"] = seats },
+        })
+      end
+
+      it("should report each launched breacher with its seat lane and slot under a Launch breachers header", function()
+        stub(Breacher, "launch").returns({})
+
+        update({
+          ships = { (buildCargoShip(2, 0)) },
+          zone = buildZoneWithCapacity({ zbd05 = 0, ztd05 = 0 }),
+          zoneState = buildBreacherZoneState(SEATS),
+        })
+
+        local text = logStub.calls[1].vals[2]
+        assert.truthy(text:find("Launch breachers", 1, true))
+        assert.truthy(text:find("zone=ZoneAlpha", 1, true))
+        assert.truthy(text:find("unit=ZBD-05-BREACH guid=ACV-1 beachLane=W1-B1 slot=1", 1, true))
+        assert.truthy(text:find("unit=ZBD-05-BREACH guid=ACV-2 beachLane=W1-B2 slot=4", 1, true))
+      end)
+
+      it("should count a launched breacher against the zone's ZBD-05 guids and the wave quota", function()
+        stub(Breacher, "launch").returns({})
+
+        local zoneState = update({
+          ships = { (buildCargoShip(3, 0)) },
+          zone = buildZoneWithCapacity({ zbd05 = 3, ztd05 = 0 }),
+          zoneState = buildBreacherZoneState({ SEATS[1] }),
+        })
+
+        assert.are.same({ "ACV-1", "ACV-2", "ACV-3" }, zoneState.acvWave.guids.zbd05)
+        assert.are.equal("ZBD-05-BREACH", stubAddUnit.calls[1].vals[1].name)
+        assert.are.equal("ZBD-05", stubAddUnit.calls[2].vals[1].name)
+        assert.stub(stubAddUnit).was.called(3)
+      end)
+
+      it("should log a failed breacher spawn and still try the next seat", function()
+        stub(Breacher, "launch").returns({})
+        stubAddUnit.returns(nil)
+
+        update({
+          ships = { (buildCargoShip(2, 0)) },
+          zone = buildZoneWithCapacity({ zbd05 = 0, ztd05 = 0 }),
+          zoneState = buildBreacherZoneState(SEATS),
+        })
+
+        assert.stub(stubAddUnit).was.called(2)
+        assert.stub(errorStub).was.called(1)
+        local text = errorStub.calls[1].vals[1]
+        assert.truthy(text:find("Launch breachers", 1, true))
+        assert.truthy(text:find("fail=2", 1, true))
+        assert.truthy(string.find(text, "unit=ZBD%-05%-BREACH reason=add_unit_failed"))
+      end)
+
+      it("should log a breacher whose doctrine could not be set", function()
+        local stubLaunch = stub(Breacher, "launch").returns({})
+        stubSetDoctrine.returns(nil)
+
+        update({
+          ships = { (buildCargoShip(1, 0)) },
+          zone = buildZoneWithCapacity({ zbd05 = 0, ztd05 = 0 }),
+          zoneState = buildBreacherZoneState({ SEATS[1] }),
+        })
+
+        assert.stub(errorStub).was.called(1)
+        assert.truthy(string.find(errorStub.calls[1].vals[1], "unit=ZBD%-05%-BREACH reason=set_doctrine_failed"))
+        assert.stub(stubLaunch).was.not_called()
+      end)
+
+      it("should warn when the ship holds fewer ZBD-05 than marked seats", function()
+        stub(Breacher, "launch").returns({})
+        local warnStub = stub(Logger, "warn")
+
+        update({
+          ships = { (buildCargoShip(1, 0)) },
+          zone = buildZoneWithCapacity({ zbd05 = 0, ztd05 = 0 }),
+          zoneState = buildBreacherZoneState(SEATS),
+        })
+
+        local text = logStub.calls[1].vals[2]
+        assert.truthy(text:find("reason=breacher_cargo_short", 1, true))
+        assert.truthy(text:find("seats=2", 1, true))
+        assert.truthy(text:find("launched=1", 1, true))
+        assert.stub(warnStub).was_not.called()
+      end)
+    end)
+
+    it("should report the launched ACVs under a Launch ACV header", function()
+      planCourse({ course = DESTINATION, beachLaneId = "B2", slot = 3 })
+
+      update({ ships = { (buildCargoShip(1, 1)) } })
+
+      local text = logStub.calls[1].vals[2]
+      assert.truthy(text:find("Launch ACV", 1, true))
+      assert.truthy(text:find("ship=Type 072A", 1, true))
+      assert.truthy(text:find("unit=ZBD-05 guid=ACV-1", 1, true))
+      assert.truthy(text:find("unit=ZTD-05 guid=ACV-2", 1, true))
+    end)
   end)
 
   describe("update ships", function()

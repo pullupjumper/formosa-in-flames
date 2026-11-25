@@ -16,11 +16,16 @@ local AcvWave = {}
 
 local BREACHER_NAME_SUFFIX = "-BREACH"
 
----@type {name: string, dbid: number, key: string}[]
-local ACV_TYPES = {
-  { name = "ZBD-05", dbid = constants.PLATFORMS.ZBD05, key = "zbd05" },
-  { name = "ZTD-05", dbid = constants.PLATFORMS.ZTD05, key = "ztd05" },
-}
+---@type SBJ__ACVType
+local ZBD05 = { name = "ZBD-05", dbid = constants.PLATFORMS.ZBD05, key = "zbd05" }
+---@type SBJ__ACVType
+local ZTD05 = { name = "ZTD-05", dbid = constants.PLATFORMS.ZTD05, key = "ztd05" }
+---@type SBJ__ACVType
+local BREACHER_TYPE = { name = ZBD05.name .. BREACHER_NAME_SUFFIX, dbid = ZBD05.dbid, key = ZBD05.key }
+
+---Cargo is released in this order
+---@type SBJ__ACVType[]
+local ACV_TYPES = { ZBD05, ZTD05 }
 
 AcvWave.ACV_TYPES = ACV_TYPES
 
@@ -40,58 +45,35 @@ local function getTypeGuids(acv, key)
   return acv.guids[key]
 end
 
----Calculate the remaining quota for one ACV type. The quota pauses at zero and resumes on losses or timeout
+---Calculate the remaining quota per ACV type. A type pauses at zero and resumes on losses or timeout
 ---@param zoneState SBJ__ZoneState
----@param key string ACV type key (zbd05, ztd05)
----@param config SBJ__ACVZoneWaveConfig
----@param currentTime number
----@return integer
-local function calculateTypeQuota(zoneState, key, config, currentTime)
-  local capacity = config.capacity[key] or 0
-  local acv = zoneState.acvWave
-  local alive = #getTypeGuids(acv, key)
-  local pausedAt = acv.pausedAt[key]
-
-  if pausedAt then
-    local hasLosses = alive < capacity * (1 - config.lossRatio)
-    local hasTimedOut = currentTime - pausedAt >= config.holdSec
-
-    if not hasLosses and not hasTimedOut then
-      return 0
-    end
-
-    acv.pausedAt[key] = nil
-  end
-
-  local quota = math.max(math.floor(capacity - alive), 0)
-  if quota == 0 then
-    acv.pausedAt[key] = currentTime
-  end
-
-  return quota
-end
-
+---@param capacity table<string, integer> Alive cap per ACV type key
 ---@param waveConfig SBJ__ACVWaveConfig
----@param zone SBJ__OperationalZoneDescriptor
----@return SBJ__ACVZoneWaveConfig
-local function buildZoneWaveConfig(waveConfig, zone)
-  return {
-    capacity = zone.landing.acv.capacity,
-    lossRatio = waveConfig.lossRatio,
-    holdSec = waveConfig.holdSec,
-    hovercraftWaitSec = waveConfig.hovercraftWaitSec,
-  }
-end
-
----@param zoneState SBJ__ZoneState
----@param config SBJ__ACVZoneWaveConfig
 ---@param currentTime number
 ---@return table<string, integer> # Quota keyed by ACV type key
-local function getQuota(zoneState, config, currentTime)
+local function getQuota(zoneState, capacity, waveConfig, currentTime)
+  local acv = zoneState.acvWave
   local quota = {}
 
-  for key in pairs(config.capacity) do
-    quota[key] = calculateTypeQuota(zoneState, key, config, currentTime)
+  for key, typeCapacity in pairs(capacity) do
+    local alive = #getTypeGuids(acv, key)
+    local pausedAt = acv.pausedAt[key]
+    local isHeld = false
+
+    if pausedAt then
+      local hasLosses = alive < typeCapacity * (1 - waveConfig.lossRatio)
+      local hasTimedOut = currentTime - pausedAt >= waveConfig.holdSec
+      isHeld = not hasLosses and not hasTimedOut
+
+      if not isHeld then
+        acv.pausedAt[key] = nil
+      end
+    end
+
+    quota[key] = isHeld and 0 or math.max(math.floor(typeCapacity - alive), 0)
+    if not isHeld and quota[key] == 0 then
+      acv.pausedAt[key] = currentTime
+    end
   end
 
   return quota
@@ -104,36 +86,33 @@ local function addACV(zoneState, key, guid)
   table.insert(getTypeGuids(zoneState.acvWave, key), guid)
 end
 
----Build the per-ACV router. It counts the ACV against the wave quota and sends it through the cleared lanes
----to a parking slot. It falls back to the zone destination when no lane has room.
+---Send a regular ACV through the cleared lanes to a parking slot. It falls back to the zone destination
+---when no lane has room.
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
----@return fun(unit: CMO__Unit, acvKey: string): SBJ__RoutePlanResult|nil
-local function buildACVRouter(amphibOps, zone, zoneState)
-  return function(unit, acvKey)
-    addACV(zoneState, acvKey, unit.guid)
-    local plan = RoutePlanner.reserveCourse(zoneState, {
-      guid = unit.guid,
-      launchPos = { latitude = unit.latitude, longitude = unit.longitude },
-      routeConfig = amphibOps.route,
-    })
+---@param unit CMO__Unit
+---@return SBJ__RoutePlanResult|nil # Lane plan, nil when the ACV went to the zone destination
+local function routeACV(amphibOps, zone, zoneState, unit)
+  local plan = RoutePlanner.reserveCourse(zoneState, {
+    guid = unit.guid,
+    launchPos = { latitude = unit.latitude, longitude = unit.longitude },
+    routeConfig = amphibOps.route,
+  })
+  if not plan then
+    Logger.warn(LogFormat.line("WARN", { zone = zone.name, unit = unit.guid, reason = "no_cleared_lane_slot" }))
+    Leg.move(unit, zone.landing.acv.destination)
 
-    if not plan then
-      Logger.warn(LogFormat.line("WARN", { zone = zone.name, unit = unit.guid, reason = "no_cleared_lane_slot" }))
-      Leg.move(unit, zone.landing.acv.destination)
-
-      return nil
-    end
-
-    if DebugFlow.isLandingTeleport(amphibOps) then
-      Leg.jump(unit, plan.course[#plan.course])
-    else
-      Leg.move(unit, plan.course)
-    end
-
-    return plan
+    return nil
   end
+
+  if DebugFlow.isLandingTeleport(amphibOps) then
+    Leg.jump(unit, plan.course[#plan.course])
+  else
+    Leg.move(unit, plan.course)
+  end
+
+  return plan
 end
 
 ---@param ship CMO__Unit
@@ -167,9 +146,9 @@ end
 
 ---@param acvType SBJ__ACVType
 ---@param location CMO__Location
----@param routeACV fun(unit: CMO__Unit, acvKey: string): {beachLaneId: string, slot: integer}|nil Records and moves the ACV
----@return SBJ__LogResult # Deferred log result describing the outcome
-local function createSingleACV(acvType, location, routeACV)
+---@return CMO__Unit|nil unit The spawned ACV, nil when the spawn failed
+---@return SBJ__LogResult|nil failure
+local function spawnACV(acvType, location)
   local addedUnit = GameApi.ScenEdit_AddUnit({
     side = constants.SIDES.RED,
     type = "Vehicle",
@@ -179,91 +158,51 @@ local function createSingleACV(acvType, location, routeACV)
     longitude = location.longitude,
   })
   if not addedUnit then
-    return { tag = "FAIL", fields = { unit = acvType.name, reason = "add_unit_failed" } }
+    return nil, { tag = "FAIL", fields = { unit = acvType.name, reason = "add_unit_failed" } }
   end
 
   local doctrine = GameApi.ScenEdit_SetDoctrine({ guid = addedUnit.guid }, { automatic_evasion = false })
   if not doctrine then
-    return { tag = "FAIL", fields = { unit = acvType.name, reason = "set_doctrine_failed" } }
+    return nil, { tag = "FAIL", fields = { unit = acvType.name, reason = "set_doctrine_failed" } }
   end
 
   addedUnit.throttle = constants.THROTTLES.FULL
-  local plan = routeACV(addedUnit, acvType.key)
 
-  return {
-    tag = "OK",
-    fields = {
-      unit = acvType.name,
-      guid = addedUnit.guid,
-      beachLane = plan and plan.beachLaneId,
-      slot = plan and plan.slot,
-    }
-  }
+  return addedUnit
 end
 
----@param allocations SBJ__ACVAllocation[]
----@param locations CMO__Location[]
----@param routeACV fun(unit: CMO__Unit, acvKey: string): SBJ__RoutePlanResult|nil
----@return integer|nil count ACVs launched, nil when a spawn failed
----@return SBJ__LogResult[] results Deferred log results in emission order
-local function createAllocatedACVs(allocations, locations, routeACV)
-  local results = {}
-  local index = 0
-
-  for _, allocation in ipairs(allocations) do
-    for _ = 1, allocation.count do
-      index = index + 1
-      local result = createSingleACV(allocation.acvType, locations[index], routeACV)
-      table.insert(results, result)
-
-      if result.tag == "FAIL" then
-        return nil, results
-      end
-    end
-  end
-
-  return index, results
+---@param acvType SBJ__ACVType
+---@param unit CMO__Unit
+---@param beachLaneId string|nil
+---@param slot integer|nil
+---@return SBJ__LogResult
+local function launchedResult(acvType, unit, beachLaneId, slot)
+  return { tag = "OK", fields = { unit = acvType.name, guid = unit.guid, beachLane = beachLaneId, slot = slot } }
 end
 
----@param params SBJ__ACVDeploymentParams
----@return SBJ__LaunchACVResult
-local function spawnACVs(params)
-  local ship = params.ship
-  local isLoaded, hasQuotaForCargo = false, false
-
+---@param ship CMO__Unit
+---@return boolean # True if some ACV cargo is left aboard
+local function hasCargo(ship)
   for _, acvType in ipairs(ACV_TYPES) do
     if AmphibiousLogistics.countCargo(ship, acvType.dbid) > 0 then
-      isLoaded = true
-      hasQuotaForCargo = hasQuotaForCargo or (params.quota[acvType.key] or 0) > 0
+      return true
     end
   end
 
-  if not isLoaded then
-    return { count = 0, isEmpty = true, isPaused = false }
+  return false
+end
+
+---@param ship CMO__Unit
+---@param quota table<string, integer> Remaining quota per ACV type key
+---@return boolean # True if the wave quota admits some type the ship carries
+local function hasQuotaForCargo(ship, quota)
+  for _, acvType in ipairs(ACV_TYPES) do
+    if (quota[acvType.key] or 0) > 0 and AmphibiousLogistics.countCargo(ship, acvType.dbid) > 0 then
+      return true
+    end
   end
 
-  if not hasQuotaForCargo or not params.hasEnterableLane then
-    return { count = 0, isEmpty = false, isPaused = true }
-  end
-
-  local acvLocations = GameUtils.buildLocations({
-    initialLocation = { latitude = ship.latitude, longitude = ship.longitude },
-    num = params.num,
-    bearing = params.bearing,
-    distance = params.distance
-  })
-  local allocations = removeCargoByPriority(ship, params.num, params.quota)
-  local count, results = createAllocatedACVs(allocations, acvLocations, params.routeACV)
-
-  local report = LogFormat.report(
-    constants.TAGS.AMPHIBIOUS_ASSAULT,
-    "zone=" .. params.zoneName .. " ship=" .. (ship.name or ship.guid),
-    "Launch ACV"
-  )
-  report.addAll(results)
-  report.emit()
-
-  return { count = count, isEmpty = false, isPaused = false }
+  return false
 end
 
 ---Release the breacher seats marked aboard a ship, ahead of any other ACV and outside the wave quota.
@@ -278,12 +217,10 @@ local function releaseBreachers(amphibOps, zone, zoneState, ship)
     return
   end
 
-  local zbd05 = ACV_TYPES[1]
-  local breacherType = { name = zbd05.name .. BREACHER_NAME_SUFFIX, dbid = zbd05.dbid, key = zbd05.key }
   local deleted = AmphibiousLogistics.removeCargo(ship, {
     type = constants.CARGO_TYPES.GROUND_UNIT,
     num = #seats,
-    dbid = zbd05.dbid
+    dbid = ZBD05.dbid
   })
   local locations = GameUtils.buildLocations({
     initialLocation = { latitude = ship.latitude, longitude = ship.longitude },
@@ -300,13 +237,15 @@ local function releaseBreachers(amphibOps, zone, zoneState, ship)
 
   for i = 1, deleted do
     local seat = seats[i]
-    local handler = function(unit, acvKey)
-      addACV(zoneState, acvKey, unit.guid)
-      Breacher.launch(amphibOps, zoneState, unit, seat)
+    local unit, failure = spawnACV(BREACHER_TYPE, locations[i])
 
-      return { beachLaneId = seat.beachLaneId, slot = seat.slot }
+    if unit then
+      addACV(zoneState, BREACHER_TYPE.key, unit.guid)
+      Breacher.launch(amphibOps, zoneState, unit, seat)
+      report.addAll({ launchedResult(BREACHER_TYPE, unit, seat.beachLaneId, seat.slot) })
+    else
+      report.addAll({ failure })
     end
-    report.addAll({ createSingleACV(breacherType, locations[i], handler) })
   end
 
   if deleted < #seats then
@@ -316,43 +255,73 @@ local function releaseBreachers(amphibOps, zone, zoneState, ship)
   report.emit()
 end
 
----@param ship CMO__Unit
----@return boolean # True if some ACV cargo is left aboard
-local function hasCargo(ship)
-  for _, acvType in ipairs(ACV_TYPES) do
-    if AmphibiousLogistics.countCargo(ship, acvType.dbid) > 0 then
-      return true
+---Launch one batch of ACVs from a ship within the wave quota. Each ACV counts against the quota at once.
+---A failed spawn stops the batch.
+---@param amphibOps SBJ__AmphibOpsConfig
+---@param zone SBJ__OperationalZoneDescriptor
+---@param zoneState SBJ__ZoneState
+---@param batch {ship: CMO__Unit, quota: table<string, integer>} Ship to launch from and the remaining quota per ACV type key
+local function launchBatch(amphibOps, zone, zoneState, batch)
+  local ship, quota = batch.ship, batch.quota
+  local batchSize = amphibOps.acvWave.launchBatchSize
+  local locations = GameUtils.buildLocations({
+    initialLocation = { latitude = ship.latitude, longitude = ship.longitude },
+    num = batchSize,
+    bearing = zone.heading,
+    distance = amphibOps.acvWave.spacingNm,
+  })
+  local launchTypes = {}
+
+  for _, allocation in ipairs(removeCargoByPriority(ship, batchSize, quota)) do
+    for _ = 1, allocation.count do
+      table.insert(launchTypes, allocation.acvType)
     end
   end
 
-  return false
+  local report = LogFormat.report(
+    constants.TAGS.AMPHIBIOUS_ASSAULT,
+    "zone=" .. zone.name .. " ship=" .. (ship.name or ship.guid),
+    "Launch ACV"
+  )
+
+  for i, acvType in ipairs(launchTypes) do
+    local unit, failure = spawnACV(acvType, locations[i])
+    if not unit then
+      report.addAll({ failure })
+      break
+    end
+
+    addACV(zoneState, acvType.key, unit.guid)
+    local plan = routeACV(amphibOps, zone, zoneState, unit)
+    report.addAll({ launchedResult(acvType, unit, plan and plan.beachLaneId, plan and plan.slot) })
+  end
+
+  report.emit()
 end
 
 ---Release the ship's breachers, then one batch of ACVs within the zone's wave quota.
----Each ACV gets a course through the cleared lanes and counts against the quota at once.
+---A batch waits while no lane takes it or the quota is spent.
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
 ---@param launch {ship: CMO__Unit, currentTime: number} Ship to release from and the tick time
----@return SBJ__LaunchACVResult
+---@return boolean isEmpty True if the ship held no ACV cargo before the batch
 local function release(amphibOps, zone, zoneState, launch)
   local ship = launch.ship
   releaseBreachers(amphibOps, zone, zoneState, ship)
 
-  return spawnACVs({
-    hasEnterableLane = RoutePlanner.hasEnterableLane(zoneState),
-    zoneName = zone.name,
-    ship = ship,
-    num = amphibOps.acvWave.launchBatchSize,
-    bearing = zone.heading,
-    distance = amphibOps.acvWave.spacingNm,
-    quota = getQuota(
-      zoneState,
-      buildZoneWaveConfig(amphibOps.acvWave, zone),
-      launch.currentTime
-    ),
-    routeACV = buildACVRouter(amphibOps, zone, zoneState),
-  })
+  local hasLane = RoutePlanner.hasEnterableLane(zoneState)
+  local quota = getQuota(zoneState, zone.landing.acv.capacity, amphibOps.acvWave, launch.currentTime)
+
+  if not hasCargo(ship) then
+    return true
+  end
+
+  if hasLane and hasQuotaForCargo(ship, quota) then
+    launchBatch(amphibOps, zone, zoneState, { ship = ship, quota = quota })
+  end
+
+  return false
 end
 
 ---@param ship CMO__Unit
@@ -396,7 +365,6 @@ end
 ---@param currentTime number
 ---@return boolean # True once the first wave filled every type or the wait timed out
 function AcvWave.isFirstWaveFull(amphibOps, zone, zoneState, currentTime)
-  local config = buildZoneWaveConfig(amphibOps.acvWave, zone)
   local acv = zoneState.acvWave
 
   if acv.isFirstWaveFull then
@@ -404,12 +372,12 @@ function AcvWave.isFirstWaveFull(amphibOps, zone, zoneState, currentTime)
   end
 
   acv.waitStartedAt = acv.waitStartedAt or currentTime
-  if currentTime - acv.waitStartedAt >= config.hovercraftWaitSec then
+  if currentTime - acv.waitStartedAt >= amphibOps.acvWave.hovercraftWaitSec then
     acv.isFirstWaveFull = true
     return true
   end
 
-  for key, capacity in pairs(config.capacity) do
+  for key, capacity in pairs(zone.landing.acv.capacity) do
     if #getTypeGuids(acv, key) < capacity then
       return false
     end
@@ -448,8 +416,8 @@ function AcvWave.update(amphibOps, zone, zoneState, params)
     if Leg.isAt(ship, station, arrivalNm) then
       Leg.hold(ship)
 
-      local result = release(amphibOps, zone, zoneState, { ship = ship, currentTime = params.currentTime })
-      if result.isEmpty then
+      local isEmpty = release(amphibOps, zone, zoneState, { ship = ship, currentTime = params.currentTime })
+      if isEmpty then
         recallShip(zone, ship)
       end
     elseif hasCargo(ship) then
