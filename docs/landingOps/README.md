@@ -29,7 +29,7 @@
 |---|---|---|
 | [init（門面）](#門面-api) | `init.lua` | 對外入口，並組合 persistent state 與 config 後轉交內部模組 |
 | [coordinator](coordinator.md) | `coordinator.lua` | 逐區階段推進、貨物補運 |
-| [fireSupportGate](fireSupportGate.md) | `fireSupportGate.lua` | 火力支援暫停閘門 |
+| [fireSupport](fireSupport.md) | `fireSupport.lua` | 火力支援：SRBM 暫停閘門、SAG 艦砲壓制空/機降區、排登陸區偵察 |
 | [shipMovement](shipMovement.md) | `shipMovement.lua` | 預算等待位置；艦隊與 SAG 開到等待區，LST 與 SAG 再前進到就位帶 |
 | [amphibiousLogistics](amphibiousLogistics.md) | `amphibiousLogistics.lua` | 貨物轉移 |
 | [heliWave](heliWave.md) | `heliWave.lua` | 直升機機波：放飛、左右翼航線、卸貨、返航 |
@@ -46,7 +46,6 @@
 | [cargoRun](cargoRun.md) | `cargoRun.lua` | 載運階段：找有貨的載具、到點卸貨、返航 |
 | [zoneCount](zoneCount.md) | `zoneCount.lua` | 數空/機降區敵人、各區已登陸單位 |
 | [trackedUnits](trackedUnits.md) | `trackedUnits.lua` | 被擊殺的單位從所有登記表刪掉 |
-| [directFirePrep](directFirePrep.md) | `directFirePrep.lua` | 直接火力準備：SAG 艦砲壓制空/機降區、排登陸區偵察 |
 | [debugFlow](debugFlow.md) | `debugFlow.lua` | 實測用的快轉與瞬移開關 |
 | [leg](leg.md) | `leg.lua` | 船艇照航線移動（含減速點）、到點判斷、原地停住、返航 |
 
@@ -68,9 +67,9 @@ flowchart TB
 ```
 
 - **事件腳本**：`landingCheck.lua`（每 5 分鐘）呼叫 `process`。SAG 艦砲和兩棲車都由 coordinator 每 tick 處理，沒有獨立事件。
-- **階段模組**：shipMovement、amphibiousLogistics、mineClearing、assaultBoat、obstacleClearing、acvWave、hovercraft、adminOffloading、directFirePrep。
+- **階段模組**：shipMovement、amphibiousLogistics、mineClearing、assaultBoat、obstacleClearing、acvWave、hovercraft、adminOffloading、fireSupport。
 - **通道模組**：[laneGeometry](laneGeometry.md)、`lanes.lua` 與 [routePlanner](routePlanner.md)，被 mineClearing、assaultBoat、obstacleClearing、hovercraft 和 acvWave 共用；它們不碰遊戲 API。
-- **外部模組**：coordinator 把 `missileSystem` 的 SRBM 庫存查詢交給 fireSupportGate；directFirePrep 用 `strikePlanner` 排 GJ-11 偵察、用 `attackManager` 指揮 SAG 射擊。
+- **外部模組**：coordinator 把 `missileSystem` 的 SRBM 庫存查詢交給 fireSupport；fireSupport 也用 `strikePlanner` 排 GJ-11 偵察、用 `attackManager` 指揮 SAG 射擊。
 - 除錯開關 [debugFlow](debugFlow.md) 被多數階段模組讀取，圖上省略。
 
 ---

@@ -5,8 +5,9 @@ local AttackManager = require("src.modules.attackManager")
 local Phase = require("src.modules.landingOps.phase")
 local StrikePlanner = require("src.modules.strikePlanner.init")
 
----Direct fire preparation on the landing zones: SAG naval gunfire and the recon flight that cues air strikes
-local DirectFirePrep = {}
+---Fire support for the landings: hold SRBM fire until the fleet arrives, then prepare the landing zones with
+---SAG naval gunfire and the recon flight that cues air strikes
+local FireSupport = {}
 
 ---@param sag SBJ__SAGDescriptor
 ---@param stationNm number
@@ -14,6 +15,7 @@ local DirectFirePrep = {}
 local function findDestroyersOnStation(sag, stationNm)
   local route = sag.to and sag.to.amphibiousVehicleStagingArea
   local sagUnit = GameApi.ScenEdit_GetUnit(sag.groupName)
+
   if not route or #route == 0 or not sagUnit or not sagUnit.group then
     return {}
   end
@@ -51,7 +53,7 @@ end
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
 ---@param contacts CMO__Contact[]
-function DirectFirePrep.attackAirlandingZone(amphibOps, zone, zoneState, contacts)
+function FireSupport.directFirePrep(amphibOps, zone, zoneState, contacts)
   local phases = constants.AMPHIBIOUS_PHASES
   -- The SAGs reach their fire stations only when the LSTs head for the launch stations,
   -- so earlier phases have no ship in range
@@ -85,10 +87,75 @@ end
 ---@param config SBJ__Config
 ---@param reconState SBJ__ReconState
 ---@param zone SBJ__OperationalZoneDescriptor
-function DirectFirePrep.scheduleAirRecon(config, reconState, zone)
+function FireSupport.scheduleAirRecon(config, reconState, zone)
   if zone.air.reconTemplate then
     StrikePlanner.addReconEntry(reconState, config.red.recon.templates[zone.air.reconTemplate])
   end
 end
 
-return DirectFirePrep
+---@param config SBJ__Config
+---@param amphibOps SBJ__AmphibOpsState
+---@return boolean # True when every zone's phase is at WAITING_ASSAULT or beyond
+local function hasAllZonesArrived(config, amphibOps)
+  for _, zone in ipairs(config.red.amphibOps.zones) do
+    local zoneState = amphibOps.zoneStates[zone.name]
+    if not zoneState or not Phase.isAtOrAfter(zoneState.phase, constants.AMPHIBIOUS_PHASES.WAITING_ASSAULT) then
+      return false
+    end
+  end
+
+  return true
+end
+
+---Evaluate the fire support gate from the SRBM ammo level and the fleet arrival status.
+---The hold starts when ammo drops below the threshold while at least one zone has not arrived.
+---The hold ends when every zone reaches WAITING_ASSAULT or later. The phase machine only moves forward,
+---so the hold stays released.
+---@param config SBJ__Config
+---@param landingState SBJ__LandingOpsState
+---@param getAmmoInventory fun(config: SBJ__Config, ground: SBJ__GroundState, sideName: string, missileType: string): SBJ__AmmoInventoryResult|nil # Only called while the gate can still change
+---@return SBJ__LogResult|nil # Set when the gate switched between hold and resume
+function FireSupport.evaluateGate(config, landingState, getAmmoInventory)
+  local amphib = landingState.amphibOps
+  local arrived = hasAllZonesArrived(config, amphib)
+
+  if amphib.fireSupportOnHold and arrived then
+    amphib.fireSupportOnHold = false
+    return { tag = "RESUME", fields = { scope = "fireSupportGate", reason = "all_zones_at_staging_waters" } }
+  end
+
+  if amphib.fireSupportOnHold or arrived then
+    return nil
+  end
+
+  local report = landingState.ground and getAmmoInventory(
+    config,
+    landingState.ground,
+    constants.SIDES.RED,
+    constants.MISSILE_SYSTEM_TYPES.SRBM
+  )
+  if not report then
+    return nil
+  end
+
+  if report.total.percentage < config.red.amphibOps.fireSupport.srbmHoldAmmoPct then
+    amphib.fireSupportOnHold = true
+
+    return {
+      tag = "HOLD",
+      fields = {
+        scope = "fireSupportGate",
+        reason = "srbm_low",
+        total = report.total.percentage,
+        threshold = config.red.amphibOps.fireSupport.srbmHoldAmmoPct,
+        launcher = report.launcher.percentage,
+        transloader = report.transloader.percentage,
+        canisterStock = report.canisterStock.percentage
+      }
+    }
+  end
+
+  return nil
+end
+
+return FireSupport

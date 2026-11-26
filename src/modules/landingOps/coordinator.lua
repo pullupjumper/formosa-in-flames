@@ -7,8 +7,7 @@ local AdminOffloading = require("src.modules.landingOps.adminOffloading.init")
 local AmphibiousLogistics = require("src.modules.landingOps.amphibiousLogistics")
 local AssaultBoat = require("src.modules.landingOps.assaultBoat")
 local DebugFlow = require("src.modules.landingOps.debugFlow")
-local DirectFirePrep = require("src.modules.landingOps.directFirePrep")
-local FireSupportGate = require("src.modules.landingOps.fireSupportGate")
+local FireSupport = require("src.modules.landingOps.fireSupport")
 local HeliWave = require("src.modules.landingOps.heliWave")
 local Hovercraft = require("src.modules.landingOps.hovercraft")
 local InlandAdvance = require("src.modules.landingOps.inlandAdvance")
@@ -40,7 +39,7 @@ local function startZoneAirSetup(config, landingState, zone)
     AmphibiousLogistics.transferTransportAircraftCargo(zone.air.transportAircraft)
   end
 
-  DirectFirePrep.scheduleAirRecon(config, landingState.recon, zone)
+  FireSupport.scheduleAirRecon(config, landingState.recon, zone)
 end
 
 ---@param tickCtx SBJ__LandingTickContext
@@ -238,7 +237,7 @@ local function processZones(tickCtx, zones)
     end
 
     HeliWave.update(tickCtx.config.red.amphibOps, zone, zoneState, buildZoneTickParams(tickCtx))
-    DirectFirePrep.attackAirlandingZone(tickCtx.config.red.amphibOps, zone, zoneState, tickCtx.contacts)
+    FireSupport.directFirePrep(tickCtx.config.red.amphibOps, zone, zoneState, tickCtx.contacts)
 
     if Phase.isAtOrAfter(zoneState.phase, constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT) then
       stepBeachLanes(tickCtx, zone, zoneState)
@@ -291,7 +290,7 @@ function Coordinator.process(config, landingState, params)
   }
   processZones(tickCtx, config.red.amphibOps.zones)
   processRemainingCargoTransfer(tickCtx)
-  local gateResult = FireSupportGate.evaluate(config, landingState, MissileSystem.getAmmoInventory)
+  local gateResult = FireSupport.evaluateGate(config, landingState, MissileSystem.getAmmoInventory)
 
   if gateResult then
     Logger.log(constants.TAGS.AMPHIBIOUS_ASSAULT, LogFormat.line(gateResult.tag, gateResult.fields))

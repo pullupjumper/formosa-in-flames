@@ -190,7 +190,7 @@ blocked ──(舟或破障車破障 20 分鐘)──→ obstacleCleared ──(
 - 戰機：抵達後排一次 GJ-11 偵察，找到的目標派機打。
 - 艦砲：052D 打空/機降區的機動目標，到 `ASSAULT_LANDING` 結束。
 
-細節見 [directFirePrep](directFirePrep.md)。
+細節見 [fireSupport](fireSupport.md)。
 
 ## 10. `.scen` 參考點
 

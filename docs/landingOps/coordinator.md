@@ -21,7 +21,7 @@ flowchart TD
     PROC["process"]
     ZONE["processZone（每個 zone）"]
     CARGO["processRemainingCargoTransfer"]
-    GATE["FireSupportGate.evaluate"]
+    GATE["FireSupport.evaluateGate"]
 
     PROC --> ZONE --> CARGO --> GATE
 ```
@@ -57,7 +57,7 @@ flowchart TD
 
 `HeliWave.update` 每區每 tick 執行（計畫建立後），不隨階段結束而停，見 [heliWave](heliWave.md)。
 
-`DirectFirePrep.attackAirlandingZone` 每區每 tick 執行，在 `BOAT_ASSAULT` 到 `ASSAULT_LANDING` 讓到位的 052D 壓制空/機降區，見 [directFirePrep](directFirePrep.md)。
+`FireSupport.directFirePrep` 每區每 tick 執行，在 `BOAT_ASSAULT` 到 `ASSAULT_LANDING` 讓到位的 052D 壓制空/機降區，見 [fireSupport](fireSupport.md)。
 
 從 `BOAT_ASSAULT` 起，每 tick 在階段 step 之後跑灘際通道：`launchBoats`、`updateBoats`、`ObstacleClearing.update`（每條通道各自破障、排雷）、`InlandAdvance.update`。換階段只看條件，不等每艘舟。`ASSAULT_LANDING`、`WAITING_ADMIN_OFFLOADING`、`COMPLETED`（`Phase.isAtOrAfter(phase, ASSAULT_LANDING)`）每 tick 另跑氣墊船，見 [hovercraft](hovercraft.md)。
 
@@ -82,7 +82,7 @@ step 之間**不互斥**：前一個 step 推進 phase 後，表中下一個 ste
 `startZoneAirSetup` 在每個 zone 離開 `WAITING_ARRIVAL` 時依該區 `zone.air` 設定觸發：
 
 1. `zone.air.transportAircraft` 有值時，`AmphibiousLogistics.transferTransportAircraftCargo` 對陸基運輸機隊轉貨
-2. [directFirePrep](directFirePrep.md) 的 `scheduleAirRecon`：`zone.air.reconTemplate` 有值時，經 [strikePlanner 門面](../strikePlanner/README.md) 的 `StrikePlanner.addReconEntry` 排入一架 GJ-11 偵察（轉發至 [`Recon.addEntry`](../strikePlanner/recon.md)）
+2. [fireSupport](fireSupport.md) 的 `scheduleAirRecon`：`zone.air.reconTemplate` 有值時，經 [strikePlanner 門面](../strikePlanner/README.md) 的 `StrikePlanner.addReconEntry` 排入一架 GJ-11 偵察（轉發至 [`Recon.addEntry`](../strikePlanner/recon.md)）
 
 `addEntry` 未傳 `startTime` 時以當前遊戲時間為起飛錨點。插入是**有條件**的：偵察佇列沒有可錨定的衛星空窗，或同 `templateId` 的 UAV 已覆蓋該空窗時就不插入，兩棲流程不受影響。
 
@@ -96,7 +96,7 @@ step 之間**不互斥**：前一個 step 推進 phase 後，表中下一個 ste
 
 ## 火力支援暫停閘門
 
-`process` 末尾呼叫 [fireSupportGate](fireSupportGate.md) 的 `evaluate`，防止 SRBM 在艦隊抵達之前耗盡彈藥。coordinator 只負責傳入 `MissileSystem.getAmmoInventory`，並在閘門切換時寫 log。
+`process` 末尾呼叫 [fireSupport](fireSupport.md) 的 `evaluateGate`，防止 SRBM 在艦隊抵達之前耗盡彈藥。coordinator 只負責傳入 `MissileSystem.getAmmoInventory`，並在閘門切換時寫 log。
 
 ---
 
@@ -123,6 +123,6 @@ step 之間**不互斥**：前一個 step 推進 phase 後，表中下一個 ste
 ## 相關模組
 
 - 各階段模組見 [README](README.md#模組一覽)
-- [fireSupportGate](fireSupportGate.md) — 火力支援暫停閘門
+- [fireSupport](fireSupport.md) — 火力支援：SRBM 暫停閘門、艦砲、登陸區偵察
 - [missileSystem/init](../missileSystem/init.md) — `getAmmoInventory` 提供閘門所需的庫存報告
 - [strikePlanner/recon](../strikePlanner/recon.md) — 反向讀取 `fireSupportOnHold`
