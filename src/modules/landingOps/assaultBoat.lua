@@ -34,7 +34,7 @@ local BOAT_CARRIER_DBIDS = {
 ---@param frame SBJ__LaneFrame
 ---@param ships CMO__Unit[]
 ---@return SBJ__BoatCarrier[]
-local function findCarriers(zone, frame, ships)
+local function findBoatCarriers(zone, frame, ships)
   local carriers = {}
 
   for _, ship in ipairs(ships) do
@@ -207,7 +207,7 @@ function AssaultBoat.pairBoats(zone, zoneState, ships)
   local report = LogFormat.report(constants.TAGS.AMPHIBIOUS_ASSAULT, "zone=" .. zone.name, "Pair assault boats")
   local allBeachLanes = listBeachLanes(lanes, frame)
   local laneCount = #allBeachLanes
-  local picks = selectBoats(findCarriers(zone, frame, ships), laneCount)
+  local picks = selectBoats(findBoatCarriers(zone, frame, ships), laneCount)
   local beachLanes = selectBeachLanes(allBeachLanes, picks)
   zoneState.assaultBoats = {}
 
@@ -252,7 +252,7 @@ function AssaultBoat.launchBoats(amphibOps, zone, zoneState)
         })
 
         boat:Launch(true)
-        GameApi.ScenEdit_SetDoctrine({ guid = boat.guid }, { automatic_evasion = false, navigation_surface = 2 })
+        GameApi.ScenEdit_SetDoctrine({ guid = boat.guid }, constants.DOCTRINES.LANE_RUN)
         entry.phase = PHASE.LAUNCHED
 
         report.add("OK", { boat = boatGuid, beachLane = entry.beachLaneId })

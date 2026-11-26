@@ -717,6 +717,11 @@ constants.THROTTLES = {
   MILITARY = "Military"
 }
 
+-- Landing craft and sweepers keep to their lane instead of evading
+constants.DOCTRINES = {
+  LANE_RUN = { automatic_evasion = false, navigation_surface = 2 },
+}
+
 ---@type table<string, SBJ__OperationalArea>
 constants.OPERATIONAL_AREAS = {
   -- START: CHINA_OPERATIONAL_AREAS_BLOCK

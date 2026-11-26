@@ -1,5 +1,4 @@
 local constants = require("src.core.constants")
-local GameApi = require("src.utils.gameApi")
 local LogFormat = require("src.utils.logFormat")
 local AmphibiousLogistics = require("src.modules.landingOps.amphibiousLogistics")
 local AssaultBoat = require("src.modules.landingOps.assaultBoat")
@@ -36,7 +35,7 @@ local LANE_PHASES = constants.BEACH_LANE_PHASES
 ---@param frame SBJ__LaneFrame
 ---@param ships CMO__Unit[]
 ---@return {guid: string, lateral: number, capacity: integer}[]
-local function findCarriers(zone, frame, ships)
+local function findBreacherCarriers(zone, frame, ships)
   local holdingAreas = zone.movement.holdingAreas
   local carriers = {}
 
@@ -197,7 +196,7 @@ end
 function Breacher.assignSeats(amphibOps, zone, zoneState, ships)
   local lanes = Lanes.getPlan(zoneState)
   local frame = LaneGeometry.buildFrame(lanes)
-  local carriers = findCarriers(zone, frame, ships)
+  local carriers = findBreacherCarriers(zone, frame, ships)
   local perLane = amphibOps.landMine.breachersPerLane
   local report = LogFormat.report(constants.TAGS.AMPHIBIOUS_ASSAULT, "zone=" .. zone.name, "Mark breachers")
   local seated, wanted = 0, 0

@@ -199,24 +199,23 @@ function MineClearing.startMineClearing(amphibOps, zone, zoneState, ships)
     )
   end
 
-  if DebugFlow.isFastForward(amphibOps, constants.AMPHIBIOUS_PHASES.MINE_CLEARING) then
+  local isFastForward = DebugFlow.isFastForward(amphibOps, constants.AMPHIBIOUS_PHASES.MINE_CLEARING)
+  if isFastForward then
     report.add("OK", { fastForwardMinesRemoved = removeMinesOnLanes(amphibOps, zone, lanes) })
   end
 
   for i, sweeper in ipairs(sweepers) do
     local waterLane = lanes.waterLanes[i]
     local slowPoint = waterLane.sweepCourse[2]
-    local sweepSpeedKt = amphibOps.seaMine.sweepSpeedKt
     waterLane.sweepCourse[2] = {
       latitude = slowPoint.latitude,
       longitude = slowPoint.longitude,
-      desiredSpeed =
-          sweepSpeedKt
+      desiredSpeed = amphibOps.seaMine.sweepSpeedKt,
     }
     local finalPoint = Leg.move(sweeper, waterLane.sweepCourse, {
       speedKt = amphibOps.seaMine.transitSpeedKt,
       brake = amphibOps.seaMine.brake,
-      isTeleport = DebugFlow.isFastForward(amphibOps, constants.AMPHIBIOUS_PHASES.MINE_CLEARING),
+      isTeleport = isFastForward,
     })
     zoneState.minesweepers[sweeper.guid] = {
       waterLaneId = waterLane.id,
@@ -226,7 +225,7 @@ function MineClearing.startMineClearing(amphibOps, zone, zoneState, ships)
     }
     sweeper.mission = zone.landing.sweeper.missionName
     sweeper.obeyEMCON = false
-    GameApi.ScenEdit_SetDoctrine({ guid = sweeper.guid }, { automatic_evasion = false, navigation_surface = 2 })
+    GameApi.ScenEdit_SetDoctrine({ guid = sweeper.guid }, constants.DOCTRINES.LANE_RUN)
     GameApi.ScenEdit_SetEMCON("Unit", sweeper.guid, "Sonar=Active")
 
     report.add("OK", { ship = sweeper.name or sweeper.guid, waterLane = waterLane.id })

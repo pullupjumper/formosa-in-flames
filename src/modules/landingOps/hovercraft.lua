@@ -54,7 +54,7 @@ function Hovercraft.launchHovercraft(amphibOps, zone, zoneState, ships)
             brake = amphibOps.hovercraft.brake,
           })
 
-          GameApi.ScenEdit_SetDoctrine({ guid = craft.guid }, { automatic_evasion = false, navigation_surface = 2 })
+          GameApi.ScenEdit_SetDoctrine({ guid = craft.guid }, constants.DOCTRINES.LANE_RUN)
           craft:Launch(true)
           zoneState.hovercraft[craft.guid] = { finalPoint = finalPoint, phase = CargoRun.PHASE.ENROUTE, }
 
