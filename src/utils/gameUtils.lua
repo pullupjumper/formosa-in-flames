@@ -574,6 +574,15 @@ function GameUtils.findAreaLocations(sideName, area)
   return locations
 end
 
+---Jump a unit to a point. Its speed stays
+---@param unit CMO__Unit
+---@param point CMO__Location
+---@param course? CMO__Waypoint[] Course to fly from the point; nil leaves the unit with no course
+function GameUtils.teleport(unit, point, course)
+  unit.course = nil
+  GameApi.ScenEdit_SetUnit({ guid = unit.guid, latitude = point.latitude, longitude = point.longitude, course = course })
+end
+
 ---@param guid string
 ---@param point CMO__Location
 ---@param rangeNm number

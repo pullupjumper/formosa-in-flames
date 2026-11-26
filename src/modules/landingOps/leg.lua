@@ -55,14 +55,6 @@ local function buildBrakedCourse(unit, course, brake)
   return braked, legM > brakeM or #course > 1
 end
 
----Jump a unit to a point and clear its course. Its speed stays, so a transport that heads home later keeps moving
----@param unit CMO__Unit
----@param point CMO__Location
-local function jump(unit, point)
-  unit.course = nil
-  GameApi.ScenEdit_SetUnit({ guid = unit.guid, latitude = point.latitude, longitude = point.longitude })
-end
-
 ---Move a unit along a course. The caller's course is not changed. A teleport jumps the unit to the final point
 ---and stops it there with no course
 ---@param unit CMO__Unit
@@ -76,7 +68,7 @@ function Leg.move(unit, course, opts)
 
   if opts.isTeleport then
     unit.manualSpeed = 0
-    jump(unit, finalPoint)
+    GameUtils.teleport(unit, finalPoint)
 
     return finalPoint
   end
@@ -109,7 +101,7 @@ end
 ---@param isTeleport boolean
 function Leg.catchUp(unit, point, isTeleport)
   if isTeleport then
-    jump(unit, point)
+    GameUtils.teleport(unit, point)
   end
 end
 
