@@ -3,7 +3,6 @@ local GameApi = require("src.utils.gameApi")
 local GameUtils = require("src.utils.gameUtils")
 local LogFormat = require("src.utils.logFormat")
 local Logger = require("src.utils.logger")
-local DebugFlow = require("src.modules.landingOps.debugFlow")
 local LaneGeometry = require("src.modules.landingOps.laneGeometry")
 
 ---Own the one way landingOps moves a ship or boat along a course and later checks that it arrived.
@@ -59,9 +58,9 @@ end
 ---Jump a unit to a point and clear its course. Its speed stays, so a transport that heads home later keeps moving
 ---@param unit CMO__Unit
 ---@param point CMO__Location
-function Leg.jump(unit, point)
+local function jump(unit, point)
   unit.course = nil
-  DebugFlow.teleport(unit.guid, point)
+  GameApi.ScenEdit_SetUnit({ guid = unit.guid, latitude = point.latitude, longitude = point.longitude })
 end
 
 ---Move a unit along a course. The caller's course is not changed. A teleport jumps the unit to the final point
@@ -77,7 +76,7 @@ function Leg.move(unit, course, opts)
 
   if opts.isTeleport then
     unit.manualSpeed = 0
-    Leg.jump(unit, finalPoint)
+    jump(unit, finalPoint)
 
     return finalPoint
   end
@@ -100,6 +99,18 @@ function Leg.move(unit, course, opts)
   end
 
   return finalPoint
+end
+
+---Finish the trip of a unit that is already on its way, such as a boat launched on an earlier tick: a unit still
+---aboard its ship cannot be teleported, so Leg.move cannot jump it at launch. A teleport jumps it to the point and
+---keeps its speed; otherwise nothing changes
+---@param unit CMO__Unit
+---@param point CMO__Location
+---@param isTeleport boolean
+function Leg.catchUp(unit, point, isTeleport)
+  if isTeleport then
+    jump(unit, point)
+  end
 end
 
 ---@param unit CMO__Unit

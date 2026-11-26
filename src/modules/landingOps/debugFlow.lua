@@ -1,9 +1,9 @@
 local constants = require("src.core.constants")
-local GameApi = require("src.utils.gameApi")
 local Phase = require("src.modules.landingOps.phase")
 
 ---Provide live-test shortcuts for the amphibious flow (config.red.amphibOps.debug).
 ---Fast-forward the phases before debug.startPhase: ships teleport and timed waits are skipped.
+---It only answers whether to take a shortcut; Leg moves the units.
 ---Every earlier phase still runs, so the later phases get the state they need.
 local DebugFlow = {}
 
@@ -27,12 +27,6 @@ end
 function DebugFlow.isLandingTeleport(amphibOps)
   local debug = amphibOps.debug
   return debug ~= nil and debug.enabled == true and debug.teleportLanding == true
-end
-
----@param guid string
----@param location CMO__Location
-function DebugFlow.teleport(guid, location)
-  GameApi.ScenEdit_SetUnit({ guid = guid, latitude = location.latitude, longitude = location.longitude })
 end
 
 return DebugFlow

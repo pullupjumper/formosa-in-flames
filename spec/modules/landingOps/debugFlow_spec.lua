@@ -1,7 +1,6 @@
 ---@diagnostic disable: need-check-nil, assign-type-mismatch, cast-local-type, param-type-mismatch
 -- LandingOps DebugFlow Unit Tests
 local DebugFlow = require("src.modules.landingOps.debugFlow")
-local GameApi = require("src.utils.gameApi")
 local constants = require("src.core.constants")
 local autoRevert = require("spec.support.autoRevert")
 
@@ -79,16 +78,6 @@ describe("DebugFlow", function()
       local amphibOps = buildAmphibOps({ teleportLanding = true })
 
       assert.is_false(DebugFlow.isLandingTeleport(amphibOps))
-    end)
-  end)
-
-  describe("teleport", function()
-    it("should move the unit to the given location", function()
-      local setUnitStub = stub(GameApi, "ScenEdit_SetUnit")
-
-      DebugFlow.teleport("SHIP-1", { latitude = 24.5, longitude = 120.25 })
-
-      assert.stub(setUnitStub).was.called_with({ guid = "SHIP-1", latitude = 24.5, longitude = 120.25 })
     end)
   end)
 end)

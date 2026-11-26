@@ -181,7 +181,7 @@ local function teleportSagToFormation(sagUnit, holdingPoint, heading)
     end
 
     if ship and point then
-      DebugFlow.teleport(ship.guid, { latitude = point.latitude, longitude = point.longitude })
+      Leg.catchUp(ship, point, true)
       ship.heading = heading
       positioned = positioned + 1
     else

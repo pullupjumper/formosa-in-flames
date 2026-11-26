@@ -127,11 +127,9 @@ local function sendToFront(amphibOps, breachers, beachLane)
       local slotPoint = RoutePlanner.buildSlotPoint(beachLane, entry.slot, amphibOps.route)
       entry.phase = PHASE.TO_FRONT
 
-      if DebugFlow.isLandingTeleport(amphibOps) then
-        Leg.jump(breacher.unit, slotPoint)
-      else
-        Leg.move(breacher.unit, { beachLane.shorePoint, slotPoint })
-      end
+      Leg.move(breacher.unit, { beachLane.shorePoint, slotPoint }, {
+        isTeleport = DebugFlow.isLandingTeleport(amphibOps),
+      })
     end
   end
 end
@@ -268,11 +266,7 @@ function Breacher.launch(amphibOps, zoneState, unit, seat)
     phase = beachLane.phase == LANE_PHASES.BLOCKED and PHASE.TO_SHORE or PHASE.TO_FRONT,
   }
 
-  if DebugFlow.isLandingTeleport(amphibOps) then
-    Leg.jump(unit, course[#course])
-  else
-    Leg.move(unit, course)
-  end
+  Leg.move(unit, course, { isTeleport = DebugFlow.isLandingTeleport(amphibOps) })
 end
 
 ---Advance every beach lane that is not open yet: seal it when its breachers are gone, breach its obstacles

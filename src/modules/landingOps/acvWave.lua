@@ -106,11 +106,7 @@ local function routeACV(amphibOps, zone, zoneState, unit)
     return nil
   end
 
-  if DebugFlow.isLandingTeleport(amphibOps) then
-    Leg.jump(unit, plan.course[#plan.course])
-  else
-    Leg.move(unit, plan.course)
-  end
+  Leg.move(unit, plan.course, { isTeleport = DebugFlow.isLandingTeleport(amphibOps) })
 
   return plan
 end

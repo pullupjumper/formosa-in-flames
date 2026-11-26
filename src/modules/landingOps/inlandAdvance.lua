@@ -57,11 +57,7 @@ local function advanceLane(amphibOps, zoneState, beachLane, acvSet)
       end
 
       local rallyPoint = RoutePlanner.buildRallySlotPoint(beachLane, rallySlot, routeConfig)
-      if DebugFlow.isLandingTeleport(amphibOps) then
-        Leg.jump(unit, rallyPoint)
-      else
-        Leg.move(unit, { beachLane.endPoint, rallyPoint })
-      end
+      Leg.move(unit, { beachLane.endPoint, rallyPoint }, { isTeleport = DebugFlow.isLandingTeleport(amphibOps) })
 
       LaneSlots.removeHolder(zoneState.parkingSlots, unit.guid)
       LaneSlots.setHolder(zoneState.rallySlots, beachLane.id, rallySlot, unit.guid)

@@ -123,7 +123,7 @@ describe("Leg", function()
     end)
   end)
 
-  describe("jump", function()
+  describe("catchUp", function()
     it("should teleport the unit with no course and keep its speed", function()
       local setUnit = stub(GameApi, "ScenEdit_SetUnit")
       local unit = buildUnit(-10 * NM)
@@ -131,11 +131,23 @@ describe("Leg", function()
       unit.manualSpeed = 10
       local point = buildPoint(-2 * NM)
 
-      Leg.jump(unit, point)
+      Leg.catchUp(unit, point, true)
 
       assert.stub(setUnit).was.called_with({ guid = "SHIP-1", latitude = point.latitude, longitude = point.longitude })
       assert.is_nil(unit.course)
       assert.are.equal(10, unit.manualSpeed)
+    end)
+
+    it("should leave the unit on its course when it does not teleport", function()
+      local setUnit = stub(GameApi, "ScenEdit_SetUnit")
+      local unit = buildUnit(-10 * NM)
+      local course = { buildPoint(-4 * NM) }
+      unit.course = course
+
+      Leg.catchUp(unit, buildPoint(-2 * NM), false)
+
+      assert.stub(setUnit).was_not.called()
+      assert.are.equal(course, unit.course)
     end)
   end)
 

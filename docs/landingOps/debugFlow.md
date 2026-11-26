@@ -46,7 +46,8 @@
 |---|---|
 | `isFastForward(amphibOps, phase)` | 該階段是否快轉。`debug` 缺失或 `enabled = false` 一律回 `false` |
 | `isLandingTeleport(amphibOps)` | 氣墊船與 ACV 是否瞬移 |
-| `teleport(guid, location)` | 瞬移單位 |
+
+這裡只回答 yes/no，不移動單位。結果交給 [leg](leg.md) 的 `move` 的 `isTeleport` 或 `catchUp`。
 
 ---
 

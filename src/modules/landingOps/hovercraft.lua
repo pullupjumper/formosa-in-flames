@@ -73,8 +73,8 @@ end
 ---@param craft CMO__Unit
 ---@param entry SBJ__HovercraftState
 local function updateHovercraftPhase(amphibOps, craft, entry)
-  if entry.phase == CargoRun.PHASE.ENROUTE and DebugFlow.isLandingTeleport(amphibOps) then
-    Leg.jump(craft, entry.finalPoint)
+  if entry.phase == CargoRun.PHASE.ENROUTE then
+    Leg.catchUp(craft, entry.finalPoint, DebugFlow.isLandingTeleport(amphibOps))
   end
 
   CargoRun.step(craft, entry, entry.finalPoint, amphibOps.route.arrivalNm)

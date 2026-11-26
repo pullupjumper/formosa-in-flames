@@ -16,9 +16,12 @@
 
 ## 公開 API
 
+瞬移只在這裡做。呼叫端只把 [debugFlow](debugFlow.md) 的判斷結果傳進來，不自己選 jump 或 move。
+
 | 函式 | 說明 |
 |---|---|
 | `move(unit, course, opts)` | 解除 hold、設航線（含減速點）與 `manualSpeed`；`opts.isTeleport` 時直接瞬移到最後航點，清掉航線、`manualSpeed = 0` |
+| `catchUp(unit, point, isTeleport)` | 給已經上路的單位用（上一輪才 launch 的舟艇、SAG 裡的船）。`isTeleport` 時瞬移到 `point`、清掉航線，速度不變；否則不動。還在母艦上的單位不能瞬移，所以 launch 那一輪只能 `move`，下一輪才補這一步 |
 | `isAt(zoneState, guid, finalPoint, arrivalNm)` | 單位還在且在 `arrivalNm` 內 |
 | `logMissedArrival(unit, finalPoint)` | 航線已走完卻沒到點時，記一筆 `course_ended_short` 與實際距離 `rangeNm`（`shipMovement` tag），調減速值用 |
 | `hold(unit)` | 清掉航線、`manualSpeed = 0`、`holdposition = true` |

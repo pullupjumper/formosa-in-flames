@@ -463,6 +463,22 @@ describe("AssaultBoat", function()
       assert.stub(setUnit).was.called_with({ guid = "BOAT-1", latitude = 25.0, longitude = 121.0 })
     end)
 
+    it("should not teleport a boat that is still aboard its carrier during fast-forward", function()
+      stubUnits({ ["BOAT-1"] = { guid = "BOAT-1" } })
+      local setUnit = stub(GameApi, "ScenEdit_SetUnit")
+      local config = buildConfig()
+      config.debug = { enabled = true }
+      local zoneState = ZoneStateFixture({
+        phase = constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT,
+        assaultBoats = { ["BOAT-1"] = { beachLaneId = "W1-B1", phase = "pending" } },
+      })
+
+      AssaultBoat.updateBoats(config, zoneState)
+
+      assert.stub(setUnit).was.called(0)
+      assert.are.equal("pending", zoneState.assaultBoats["BOAT-1"].phase)
+    end)
+
     it("should clear the course of a live boat that is moved to its final point in fast-forward", function()
       local boat = { guid = "BOAT-1", course = { { latitude = 25.1, longitude = 121.1 } } }
       stubUnits({ ["BOAT-1"] = boat })

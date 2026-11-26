@@ -292,18 +292,14 @@ function AssaultBoat.updateBoats(amphibOps, zoneState)
   local arrivalNm = amphibOps.assaultBoat.arrivalNm
 
   for guid, entry in pairs(zoneState.assaultBoats) do
-    if entry.phase == PHASE.PENDING or entry.phase == PHASE.LAUNCHED then
-      local boat = TrackedUnits.findUnit(zoneState, guid)
-      if boat and DebugFlow.isFastForward(amphibOps, zoneState.phase) then
-        Leg.jump(boat, entry.finalPoint)
-      end
+    local boat = entry.phase == PHASE.LAUNCHED and TrackedUnits.findUnit(zoneState, guid)
+    if boat then
+      Leg.catchUp(boat, entry.finalPoint, DebugFlow.isFastForward(amphibOps, zoneState.phase))
 
-      if boat and entry.finalPoint then
-        if Leg.isAt(boat, entry.finalPoint, arrivalNm) then
-          entry.phase = PHASE.ARRIVED
-        else
-          Leg.logMissedArrival(boat, entry.finalPoint)
-        end
+      if Leg.isAt(boat, entry.finalPoint, arrivalNm) then
+        entry.phase = PHASE.ARRIVED
+      else
+        Leg.logMissedArrival(boat, entry.finalPoint)
       end
     end
   end
