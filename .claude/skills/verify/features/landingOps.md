@@ -6,7 +6,7 @@ Amphibious assault, logistics, and ship movement.
 See `docs/landingOps/` for the list.
 
 ## How to get to it (user POV)
-The player starts the scenario in CMO. `src/scripts/red/amphibiousOps/landingCheck.lua` runs `LandingOps.process` every 5 minutes. `launchACV`, `offloadVehicles`, `attackAirlandingZone` fire on unit-enters-area events. Registered in `src/core/init.lua`. Nothing to click.
+The player starts the scenario in CMO. `src/scripts/red/amphibiousOps/landingCheck.lua` runs `LandingOps.process` every 5 minutes. `launchACV`, `offloadVehicles`, `directFirePrep` fire on unit-enters-area events. Registered in `src/core/init.lua`. Nothing to click.
 
 ## Driving it with busted + CMO logs
 - Tier 1: `bash .claude/skills/verify/scripts/verify.sh spec/modules/landingOps`
