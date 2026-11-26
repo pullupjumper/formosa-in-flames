@@ -17,8 +17,8 @@
 | `heliWave.transport.currentWave`、`heliWave.attackHelis`、`heliWave.airlift.currentWave` | [heliWave](heliWave.md) | 刪 key |
 | `breachers` | [breacher](breacher.md) | 刪 key |
 | `breacherSeats` | [breacher](breacher.md) | 刪 key（船沉了，船上的座位一起消失） |
-| `parkingSlots[beachLaneId]` | [routePlanner](routePlanner.md) | `LaneSlots.removeHolder` 寫 `false`，保持陣列連續 |
-| `rallySlots[beachLaneId]` | [inlandAdvance](breacher.md) | `LaneSlots.removeHolder` 寫 `false`，保持陣列連續 |
+| `parkingSlots[beachLaneId]` | [routePlanner](routePlanner.md) | `Lanes.removeSlotHolder` 寫 `false`，保持陣列連續 |
+| `rallySlots[beachLaneId]` | [inlandAdvance](breacher.md) | `Lanes.removeSlotHolder` 寫 `false`，保持陣列連續 |
 
 同一個單位可能同時在兩個登記表（例如衝鋒舟和它預約的停車位），全部都刪。
 

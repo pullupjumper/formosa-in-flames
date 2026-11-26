@@ -1,5 +1,5 @@
 local GameApi = require("src.utils.gameApi")
-local LaneSlots = require("src.modules.landingOps.laneSlots")
+local Lanes = require("src.modules.landingOps.lanes")
 
 ---Own the rule for units that landingOps tracks and that are destroyed: remove the GUID from every record of the zone.
 ---The kill event calls remove. Each poll looks units up through findUnit, so a unit that the event missed
@@ -11,12 +11,14 @@ local TrackedUnits = {}
 ---@return boolean # True if a record held the GUID
 local function removeFromMaps(unitMaps, guid)
   local isRemoved = false
+
   for _, unitMap in ipairs(unitMaps) do
     if unitMap[guid] then
       unitMap[guid] = nil
       isRemoved = true
     end
   end
+
   return isRemoved
 end
 
@@ -32,6 +34,7 @@ local function removeACV(acvGuidMap, guid)
       end
     end
   end
+
   return false
 end
 
@@ -62,8 +65,8 @@ end
 function TrackedUnits.remove(zoneState, guid)
   local isMapRemoved = removeFromMaps(listUnitMaps(zoneState), guid)
   local isACVRemoved = removeACV(zoneState.acvWave.guids, guid)
-  local isSlotRemoved = LaneSlots.removeHolder(zoneState.parkingSlots, guid)
-  local isRallySlotRemoved = LaneSlots.removeHolder(zoneState.rallySlots, guid)
+  local isSlotRemoved = Lanes.removeSlotHolder(zoneState.parkingSlots, guid)
+  local isRallySlotRemoved = Lanes.removeSlotHolder(zoneState.rallySlots, guid)
 
   return isMapRemoved or isACVRemoved or isSlotRemoved or isRallySlotRemoved
 end

@@ -35,8 +35,7 @@
 | [heliWave](heliWave.md) | `heliWave.lua` | 直升機機波：放飛、左右翼航線、卸貨、返航 |
 | [adminOffloading](adminOffloading.md) | `adminOffloading/` | 駁船與 RORO 泊位、下卸車輛 |
 | [laneGeometry](laneGeometry.md) | `laneGeometry.lua` | 通道幾何（純函式） |
-| — | `lanes.lua` | 通道拓撲：走訪灘際通道、用 id 取通道、是否已過障礙。進入 MINE_CLEARING 後 `zoneState.lanes` 一定存在，`Lanes.getPlan` 直接取用 |
-| — | `laneSlots.lua` | 停車位與集結位表的唯一寫入者，保持陣列連續（空格寫 `false`） |
+| — | `lanes.lua` | 通道拓撲：走訪灘際通道、用 id 取通道、是否已過障礙。進入 MINE_CLEARING 後 `zoneState.lanes` 一定存在，`Lanes.getPlan` 直接取用。也是停車位與集結位表的唯一寫入者，保持陣列連續（空格寫 `false`） |
 | [routePlanner](routePlanner.md) | `routePlanner.lua` | 走通道的航線與停車位 |
 | [mineClearing](mineClearing.md) | `mineClearing.lua` | 佈雷（除錯用）、Type 082 掃雷 |
 | [assaultBoat](assaultBoat.md) | `assaultBoat.lua` | 衝鋒舟配對、放出、到達追蹤 |
@@ -70,7 +69,7 @@ flowchart TB
 
 - **事件腳本**：`landingCheck.lua`（每 5 分鐘）呼叫 `process`。SAG 艦砲和兩棲車都由 coordinator 每 tick 處理，沒有獨立事件。
 - **階段模組**：shipMovement、amphibiousLogistics、mineClearing、assaultBoat、obstacleClearing、acvWave、hovercraft、adminOffloading、directFirePrep。
-- **通道模組**：[laneGeometry](laneGeometry.md)、`lanes.lua`、`laneSlots.lua` 與 [routePlanner](routePlanner.md)，被 mineClearing、assaultBoat、obstacleClearing、hovercraft 和 acvWave 共用；它們不碰遊戲 API。
+- **通道模組**：[laneGeometry](laneGeometry.md)、`lanes.lua` 與 [routePlanner](routePlanner.md)，被 mineClearing、assaultBoat、obstacleClearing、hovercraft 和 acvWave 共用；它們不碰遊戲 API。
 - **外部模組**：coordinator 把 `missileSystem` 的 SRBM 庫存查詢交給 fireSupportGate；directFirePrep 用 `strikePlanner` 排 GJ-11 偵察、用 `attackManager` 指揮 SAG 射擊。
 - 除錯開關 [debugFlow](debugFlow.md) 被多數階段模組讀取，圖上省略。
 

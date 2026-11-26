@@ -1,7 +1,6 @@
 local constants = require("src.core.constants")
 local LogFormat = require("src.utils.logFormat")
 local DebugFlow = require("src.modules.landingOps.debugFlow")
-local LaneSlots = require("src.modules.landingOps.laneSlots")
 local Lanes = require("src.modules.landingOps.lanes")
 local Leg = require("src.modules.landingOps.leg")
 local RoutePlanner = require("src.modules.landingOps.routePlanner")
@@ -15,11 +14,13 @@ local InlandAdvance = {}
 ---@return table<string, true>
 local function buildACVSet(zoneState)
   local set = {}
+
   for _, guids in pairs(zoneState.acvWave.guids) do
     for _, guid in ipairs(guids) do
       set[guid] = true
     end
   end
+
   return set
 end
 
@@ -33,6 +34,7 @@ local function findFreeRallySlot(beachLane, rallyMap, routeConfig)
       return slot
     end
   end
+
   return nil
 end
 
@@ -48,8 +50,8 @@ local function advanceLane(amphibOps, zoneState, beachLane, acvSet)
 
   for slot, holder in ipairs(slotMap) do
     local slotPoint = RoutePlanner.buildSlotPoint(beachLane, slot, routeConfig)
-
     local unit = holder and acvSet[holder] and TrackedUnits.findUnit(zoneState, holder)
+
     if unit and Leg.isAt(unit, slotPoint, routeConfig.arrivalNm) then
       local rallySlot = findFreeRallySlot(beachLane, zoneState.rallySlots[beachLane.id], routeConfig)
       if not rallySlot then
@@ -59,8 +61,8 @@ local function advanceLane(amphibOps, zoneState, beachLane, acvSet)
       local rallyPoint = RoutePlanner.buildRallySlotPoint(beachLane, rallySlot, routeConfig)
       Leg.move(unit, { beachLane.endPoint, rallyPoint }, { isTeleport = DebugFlow.isLandingTeleport(amphibOps) })
 
-      LaneSlots.removeHolder(zoneState.parkingSlots, unit.guid)
-      LaneSlots.setHolder(zoneState.rallySlots, beachLane.id, rallySlot, unit.guid)
+      Lanes.removeSlotHolder(zoneState.parkingSlots, unit.guid)
+      Lanes.setSlotHolder(zoneState.rallySlots, beachLane.id, rallySlot, unit.guid)
       moved = moved + 1
     end
   end

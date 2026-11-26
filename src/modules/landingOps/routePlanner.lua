@@ -1,6 +1,5 @@
 local constants = require("src.core.constants")
 local LaneGeometry = require("src.modules.landingOps.laneGeometry")
-local LaneSlots = require("src.modules.landingOps.laneSlots")
 local Lanes = require("src.modules.landingOps.lanes")
 local TrackedUnits = require("src.modules.landingOps.trackedUnits")
 
@@ -26,6 +25,7 @@ local SAME_POINT_M = 1
 local function sortByMeasure(waterLanes, loadMap, tieM, measure)
   local entries = {}
   local nearest = math.huge
+
   for _, waterLane in ipairs(waterLanes) do
     local distance = measure(waterLane)
     nearest = math.min(nearest, distance)
@@ -35,15 +35,23 @@ local function sortByMeasure(waterLanes, loadMap, tieM, measure)
   local tieLimit = nearest + tieM
   table.sort(entries, function(a, b)
     local aTied, bTied = a.distance <= tieLimit, b.distance <= tieLimit
-    if aTied ~= bTied then return aTied end
-    if aTied and a.load ~= b.load then return a.load < b.load end
+    if aTied ~= bTied then
+      return aTied
+    end
+
+    if aTied and a.load ~= b.load then
+      return a.load < b.load
+    end
+
     return a.distance < b.distance
   end)
 
   local sorted = {}
+
   for _, entry in ipairs(entries) do
     table.insert(sorted, entry.waterLane)
   end
+
   return sorted
 end
 
@@ -124,14 +132,16 @@ local function buildSideApproach(waterLane, k, params)
 
   local entryAlong = shipAlong - calculateBackoffM(k, params.routeConfig)
   entryAlong = math.max(deployAlong, math.min(entryAlong, assaultAlong))
-
   local approach = { LaneGeometry.buildPoint(frame, entryAlong, laneLateral) }
+
   if launchAlong > entryAlong + SAME_POINT_M then
     table.insert(approach, waterLane.launchPoint)
   end
+
   if assaultAlong > entryAlong + SAME_POINT_M then
     table.insert(approach, waterLane.assaultPoint)
   end
+
   return approach
 end
 
@@ -199,7 +209,7 @@ end
 ---@param slotMap table<integer, string|false>|nil
 ---@param params SBJ__BuildRouteParams
 ---@return integer|nil
-function RoutePlanner.findFreeSlot(beachLane, slotMap, params)
+local function findFreeSlot(beachLane, slotMap, params)
   slotMap = slotMap or {}
   for slot = (beachLane.breacherSlots or 0) + 1, countSlots(beachLane, params.routeConfig) do
     local holder = slotMap[slot]
@@ -214,13 +224,14 @@ end
 ---The boat stays at S_lane after it lands, so the slot nearest to it is not free for other units.
 ---@param beachLaneId string
 ---@param params SBJ__AssignShoreSlotParams
-function RoutePlanner.assignShoreSlot(beachLaneId, params)
+local function assignShoreSlot(beachLaneId, params)
   local _, beachLane = Lanes.getBeachLane(params.lanes, beachLaneId)
   local shoreToEndM = LaneGeometry.calculateDistanceM(beachLane.endPoint, beachLane.shorePoint)
   local slot = math.min(
     math.floor(shoreToEndM / params.routeConfig.queueSpacingM + 0.5) + 1,
-    countSlots(beachLane, params.routeConfig))
-  LaneSlots.setHolder(params.parkingSlots, beachLaneId, slot, params.guid)
+    countSlots(beachLane, params.routeConfig)
+  )
+  Lanes.setSlotHolder(params.parkingSlots, beachLaneId, slot, params.guid)
 end
 
 -- ============================================================================
@@ -235,9 +246,11 @@ end
 local function buildSlotCourse(approach, beachLane, slot)
   local course = { table.unpack(approach) }
   table.insert(course, beachLane.assaultPoint)
+
   if slot.backoffM < LaneGeometry.calculateDistanceM(beachLane.endPoint, beachLane.shorePoint) then
     table.insert(course, beachLane.shorePoint)
   end
+
   table.insert(course, slot.point)
   return course
 end
@@ -257,6 +270,7 @@ end
 ---@return SBJ__BeachLaneEntry[]
 local function buildRotatedClearedBeachLanes(waterLane, k, lanesAwaitingBreachers)
   local cleared = {}
+
   for _, beachLane in ipairs(waterLane.beachLanes) do
     if isEnterable(beachLane, lanesAwaitingBreachers) then
       table.insert(cleared, beachLane)
@@ -264,9 +278,11 @@ local function buildRotatedClearedBeachLanes(waterLane, k, lanesAwaitingBreacher
   end
 
   local rotated = {}
+
   for i = 1, #cleared do
     table.insert(rotated, cleared[(k + i - 1) % #cleared + 1])
   end
+
   return rotated
 end
 
@@ -279,6 +295,7 @@ local function hasClearedBeachLane(waterLane, lanesAwaitingBreachers)
       return true
     end
   end
+
   return false
 end
 
@@ -290,6 +307,7 @@ local function buildInWaterLane(waterLane, params, opts)
   local k = updateQueueIndex(waterLane, params.waterLaneLoads)
   local isFromDeployLine = opts and opts.isFromDeployLine
   local approach
+
   if isFromDeployLine then
     approach = buildDeployApproach(waterLane, k, params.routeConfig)
   else
@@ -297,16 +315,17 @@ local function buildInWaterLane(waterLane, params, opts)
   end
 
   for _, beachLane in ipairs(buildRotatedClearedBeachLanes(waterLane, k, params.lanesAwaitingBreachers)) do
-    local slot = RoutePlanner.findFreeSlot(beachLane, params.parkingSlots[beachLane.id], params)
+    local slot = findFreeSlot(beachLane, params.parkingSlots[beachLane.id], params)
     if slot then
       local slotPoint, backoffM = RoutePlanner.buildSlotPoint(beachLane, slot, params.routeConfig)
       local course = buildSlotCourse(approach, beachLane, { point = slotPoint, backoffM = backoffM })
+
       if isFromDeployLine then
         table.insert(course, 1, waterLane.deployPoint)
       end
 
       if LaneGeometry.isRouteClear(course, params.cells) then
-        LaneSlots.setHolder(params.parkingSlots, beachLane.id, slot, params.guid)
+        Lanes.setSlotHolder(params.parkingSlots, beachLane.id, slot, params.guid)
         return { course = course, waterLaneId = waterLane.id, beachLaneId = beachLane.id, slot = slot }
       end
     end
@@ -320,8 +339,9 @@ end
 ---@param params SBJ__BuildRouteParams
 ---@param opts? SBJ__BuildRouteOpts
 ---@return SBJ__RoutePlanResult|nil # nil when no cleared lane has a free slot
-function RoutePlanner.buildRoute(params, opts)
+local function buildRoute(params, opts)
   local candidates = {}
+
   for _, waterLane in ipairs(params.lanes.waterLanes) do
     if hasClearedBeachLane(waterLane, params.lanesAwaitingBreachers) then
       table.insert(candidates, waterLane)
@@ -351,7 +371,7 @@ end
 ---@param beachLaneId string
 ---@param params SBJ__SideApproachParams launchPos is where the boat is released
 ---@return CMO__Location[]
-function RoutePlanner.buildBoatRoute(beachLaneId, params)
+local function buildBoatRoute(beachLaneId, params)
   local waterLane, beachLane = Lanes.getBeachLane(params.lanes, beachLaneId)
   local k = updateQueueIndex(waterLane, params.waterLaneLoads)
   local course = buildSideApproach(waterLane, k, params)
@@ -370,6 +390,7 @@ end
 ---@return table<string, true> # Beach lane ids
 function RoutePlanner.findLanesAwaitingBreachers(zoneState)
   local lanes = {}
+
   for shipGuid, seats in pairs(zoneState.breacherSeats) do
     if #seats > 0 and TrackedUnits.findUnit(zoneState, shipGuid) then
       for _, seat in ipairs(seats) do
@@ -377,6 +398,7 @@ function RoutePlanner.findLanesAwaitingBreachers(zoneState)
       end
     end
   end
+
   return lanes
 end
 
@@ -397,7 +419,7 @@ end
 ---@param opts? SBJ__BuildRouteOpts
 ---@return SBJ__RoutePlanResult|nil # nil when no cleared lane has a free slot
 function RoutePlanner.reserveCourse(zoneState, request, opts)
-  return RoutePlanner.buildRoute({
+  return buildRoute({
     lanes = Lanes.getPlan(zoneState),
     launchPos = request.launchPos,
     guid = request.guid,
@@ -418,17 +440,18 @@ end
 function RoutePlanner.reserveBreacherCourse(zoneState, seat, request)
   local lanes = Lanes.getPlan(zoneState)
   local _, beachLane = Lanes.getBeachLane(lanes, seat.beachLaneId)
-  local course = RoutePlanner.buildBoatRoute(seat.beachLaneId, {
+  local course = buildBoatRoute(seat.beachLaneId, {
     lanes = lanes,
     launchPos = request.launchPos,
     routeConfig = request.routeConfig,
     waterLaneLoads = zoneState.waterLaneLoads,
   })
+
   if beachLane.phase ~= constants.BEACH_LANE_PHASES.BLOCKED then
     table.insert(course, (RoutePlanner.buildSlotPoint(beachLane, seat.slot, request.routeConfig)))
   end
 
-  LaneSlots.setHolder(zoneState.parkingSlots, seat.beachLaneId, seat.slot, request.guid)
+  Lanes.setSlotHolder(zoneState.parkingSlots, seat.beachLaneId, seat.slot, request.guid)
 
   return course
 end
@@ -441,14 +464,14 @@ end
 ---@return CMO__Location[]
 function RoutePlanner.reserveBoatCourse(zoneState, beachLaneId, request)
   local lanes = Lanes.getPlan(zoneState)
-  local course = RoutePlanner.buildBoatRoute(beachLaneId, {
+  local course = buildBoatRoute(beachLaneId, {
     lanes = lanes,
     launchPos = request.launchPos,
     routeConfig = request.routeConfig,
     waterLaneLoads = zoneState.waterLaneLoads,
   })
 
-  RoutePlanner.assignShoreSlot(beachLaneId, {
+  assignShoreSlot(beachLaneId, {
     lanes = lanes,
     routeConfig = request.routeConfig,
     parkingSlots = zoneState.parkingSlots,
