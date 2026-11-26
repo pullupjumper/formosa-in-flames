@@ -1068,7 +1068,12 @@ config.red.recon.queue = {
     endTime = "2027-06-09 11:25:00",
   },
 }
-config.red.recon.isTesting = true
+-- Live-test shortcuts; leave enabled = false for a real run
+config.red.recon.debug = {
+  enabled = true,
+  skipTransit = true, -- 無人機起飛後直接跳到航線第 2 點，再飛剩下的航線
+  skipEndTime = true, -- 飛完航線就結算，不等 endTime
+}
 
 
 -- ============================================================================

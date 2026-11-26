@@ -150,6 +150,14 @@ end
 -- Recon Flight Management
 -- ============================================================================
 
+---@param reconConfig SBJ__ReconConfig
+---@param shortcut "skipTransit"|"skipEndTime"
+---@return boolean # True if debug is on and the shortcut is set
+local function isDebugShortcut(reconConfig, shortcut)
+  local debug = reconConfig.debug
+  return debug ~= nil and debug.enabled == true and debug[shortcut] == true
+end
+
 ---Run phase 1 of an entry: send its aircraft up once takeoff time has passed
 ---@param entry SBJ__ReconUAVEntry Queue entry to process (UAV only)
 ---@return SBJ__LogResult # Launch outcome row
@@ -284,10 +292,11 @@ local function resolvePostCourseUAVAction(entry, reconUnit)
 end
 
 ---Process a single UAV reconnaissance queue entry through its full lifecycle
+---@param reconConfig SBJ__ReconConfig
 ---@param completed SBJ__ReconQueueEntry[] Entries settled successfully for the first time this tick
 ---@param entry SBJ__ReconUAVEntry
 ---@return SBJ__LogResult|nil # Outcome row, or nil if no logging needed
-local function processUAVEntry(completed, entry)
+local function processUAVEntry(reconConfig, completed, entry)
   if not entry.hasLaunched then
     return startLaunchPhase(entry)
   end
@@ -312,7 +321,7 @@ local function processUAVEntry(completed, entry)
     }
   end
 
-  if not isEndTimeReached then
+  if not isEndTimeReached and not isDebugShortcut(reconConfig, "skipEndTime") then
     return {
       tag = "SKIP",
       fields = { unit = reconUnit.name, state = "waiting_end_time", endTime = entry.endTime }
@@ -439,9 +448,10 @@ end
 
 ---Process reconnaissance queue managing UAV launch, flight monitoring, and mission completion
 ---Success requires UAV to complete course and reach endTime; failure if destroyed before endTime
+---@param reconConfig SBJ__ReconConfig
 ---@param reconState SBJ__ReconState
 ---@return SBJ__ReconQueueEntry[] completed Entries settled successfully for the first time this tick
-function Recon.processQueue(reconState)
+function Recon.processQueue(reconConfig, reconState)
   local completed = {}
   local report = LogFormat.report(constants.TAGS.RECON, "reconQueue", "Process queue")
 
@@ -449,7 +459,7 @@ function Recon.processQueue(reconState)
     local result
 
     if entry.type == ENTRY_TYPE.UAV then
-      result = processUAVEntry(completed, entry)
+      result = processUAVEntry(reconConfig, completed, entry)
     elseif entry.type == ENTRY_TYPE.SATELLITE or entry.type == ENTRY_TYPE.SIGINT then
       result = processPassiveEntry(completed, entry)
     end
@@ -462,6 +472,32 @@ function Recon.processQueue(reconState)
 
   report.emit()
   return completed
+end
+
+---Jump a debug-mode UAV that just took off past its transit leg: it lands on its second waypoint and flies the rest
+---of its course, so it still sweeps the recon area. Only the unsettled entry is matched, since a settled entry may
+---still hold this airframe's GUID from an earlier sortie
+---@param reconConfig SBJ__ReconConfig
+---@param reconState SBJ__ReconState
+---@param unit CMO__Unit The aircraft that just took off
+function Recon.skipTransit(reconConfig, reconState, unit)
+  if not isDebugShortcut(reconConfig, "skipTransit") then
+    return
+  end
+
+  for _, entry in ipairs(reconState.queue) do
+    if entry.type == ENTRY_TYPE.UAV and entry.unitGUID == unit.guid and not entry.isFinished then
+      if #entry.course < 2 then
+        return
+      end
+
+      local course = Utils.deepCopy(entry.course)
+      table.remove(course, 1)
+      GameUtils.teleport(unit, course[1], course)
+
+      return
+    end
+  end
 end
 
 ---Assign UAV to track a specific target contact

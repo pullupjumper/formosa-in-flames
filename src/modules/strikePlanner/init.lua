@@ -54,7 +54,7 @@ local function processRecon(config, plannerState)
       LogFormat.line("RESUME", LogFormat.merge({ scope = "frontlineRedirect" }, activationFields)))
   end
 
-  for _, entry in ipairs(Recon.processQueue(plannerState.recon)) do
+  for _, entry in ipairs(Recon.processQueue(config.red.recon, plannerState.recon)) do
     OperationScheduler.schedule(config, plannerState, entry)
   end
 
@@ -102,6 +102,14 @@ end
 ---@return CMO__Unit|nil # The launched WZ-8, or nil when no entry is flying this H-6N or the launch failed
 function StrikePlanner.launchWZ8(reconState, h6n)
   return Recon.launchWZ8(reconState, h6n)
+end
+
+---Debug shortcut: jump a recon UAV that just took off past its transit leg
+---@param config SBJ__Config
+---@param reconState SBJ__ReconState
+---@param unit CMO__Unit The aircraft that just took off
+function StrikePlanner.skipReconTransit(config, reconState, unit)
+  Recon.skipTransit(config.red.recon, reconState, unit)
 end
 
 ---Insert a UAV reconnaissance entry from a template if no equivalent entry covers the window

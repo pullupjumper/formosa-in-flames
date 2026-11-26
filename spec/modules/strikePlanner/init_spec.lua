@@ -237,7 +237,7 @@ describe("StrikePlanner", function()
 
         runProcess(config, plannerState, {})
 
-        assert.stub(processQueueStub).was.called_with(plannerState.recon)
+        assert.stub(processQueueStub).was.called_with(config.red.recon, plannerState.recon)
         assert.stub(scheduleStub).was.called(2)
         assert.stub(scheduleStub).was.called_with(config, plannerState, firstEntry)
         assert.stub(scheduleStub).was.called_with(config, plannerState, secondEntry)

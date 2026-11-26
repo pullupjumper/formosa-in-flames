@@ -279,10 +279,16 @@ function ScenEdit_DeleteMine(params) end
 ---@field queue SBJ__ReconQueueDescriptor[] Reconnaissance queue as authored in config; initQueue turns each plan into its SBJ__ReconQueueEntry form
 ---@field strikeMappings table<string, SBJ__ReconStrikeMapping[]> Strike mappings indexed by reconnaissance objective ID
 ---@field frontlineRedirect SBJ__FrontlineRedirectConfig Frontline strike redirect configuration
----@field isTesting boolean Whether system is in test mode
+---@field debug SBJ__ReconDebugConfig Live-test shortcuts
 ---@field observationWindowSec number Dynamic operation observation window in seconds, shared by air and ground (window starts at recon trigger time; operations re-evaluate every tick within it, and are dropped from their batch once it expires)
 ---@field fsemStaleAfterSec number Age in seconds after which an active unfinished FSEM is retired by FsemBuilder, releasing its launchers back to the assignable pool
 ---@field wz8ExtraSortieChance number Chance (0-1) per strike planner tick of queueing one extra WZ-8 island sortie
+
+---Live-test shortcuts for recon UAVs
+---@class SBJ__ReconDebugConfig: table
+---@field enabled boolean Master switch; false disables every shortcut
+---@field skipTransit boolean A UAV that takes off jumps to its second waypoint and flies the rest of its course
+---@field skipEndTime boolean A UAV that finished its course settles without waiting for endTime
 
 ---Air package timing configuration
 ---@class SBJ__AirTimingConfig: table
