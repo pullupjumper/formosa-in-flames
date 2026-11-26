@@ -924,6 +924,17 @@ function ScenEdit_DeleteMine(params) end
 ---@field heliConfig SBJ__HeliWaveConfig
 ---@field flightPath SBJ__HeliFlightPathConfig
 
+---Build one wing's course of an air wave from its start position
+---@alias SBJ__AirWaveCourseBuilder fun(flightCtx: SBJ__AirWaveFlightContext, startPos: CMO__Location, wing: SBJ__HeliWingType): CMO__Waypoint[]
+
+---One wave to launch from a group of ready aircraft
+---@class SBJ__AirWaveLaunch: table
+---@field aircraft CMO__Unit[] Ready aircraft to pick the wave from
+---@field size integer Aircraft per wave
+---@field role SBJ__HeliRoleType
+---@field courseOf fun(aircraft: CMO__Unit, wing: SBJ__HeliWingType): CMO__Waypoint[]
+---@field holdReason string HOLD reason logged while no aircraft is ready
+
 ---One aircraft of the current wave (transport helicopter, attack helicopter or transport aircraft)
 ---@class SBJ__WaveAircraftState: table
 ---@field role SBJ__HeliRoleType
