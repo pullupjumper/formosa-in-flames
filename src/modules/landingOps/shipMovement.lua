@@ -5,6 +5,7 @@ local LogFormat = require("src.utils.logFormat")
 local Logger = require("src.utils.logger")
 local DebugFlow = require("src.modules.landingOps.debugFlow")
 local LaneGeometry = require("src.modules.landingOps.laneGeometry")
+local Lanes = require("src.modules.landingOps.lanes")
 local Leg = require("src.modules.landingOps.leg")
 local TrackedUnits = require("src.modules.landingOps.trackedUnits")
 
@@ -81,13 +82,7 @@ end
 ---@return string|nil # Row key, or nil if no row matches the unit
 local function findShipRowKey(unit)
   for _, shipRow in ipairs(SHIP_ROWS) do
-    if not shipRow.name and unit.dbid == shipRow.dbid then
-      return shipRow.key
-    end
-  end
-
-  for _, shipRow in ipairs(SHIP_ROWS) do
-    if shipRow.name == unit.name then
+    if shipRow.name == unit.name or (not shipRow.name and shipRow.dbid == unit.dbid) then
       return shipRow.key
     end
   end
@@ -192,6 +187,29 @@ local function teleportSagToFormation(sagUnit, holdingPoint, heading)
   return positioned, skipped
 end
 
+---Send a SAG down its route. In fast-forward its ships jump straight into formation at the route's end
+---@param amphibOps SBJ__AmphibOpsConfig
+---@param sagUnit CMO__Unit
+---@param move {route: CMO__Location[], heading: number, phase: string} Heading the SAG faces at the end, phase that fast-forwards it
+---@param fields table<string, any> Log fields of the OK result
+---@return SBJ__LogResult # Deferred log result describing the outcome
+local function moveSagAlong(amphibOps, sagUnit, move, fields)
+  Leg.move(sagUnit, move.route, { brake = amphibOps.formation.brake })
+
+  if not DebugFlow.isFastForward(amphibOps, move.phase) then
+    return { tag = "OK", fields = fields }
+  end
+
+  if not sagUnit.group or not sagUnit.group.unitlist then
+    return { tag = "FAIL", fields = { sag = fields.sag, reason = "sag_unitlist_missing" } }
+  end
+
+  sagUnit.course = nil
+  fields.positioned, fields.skipped = teleportSagToFormation(sagUnit, move.route[#move.route], move.heading)
+
+  return { tag = "OK", fields = fields }
+end
+
 ---@param sag SBJ__SAGDescriptor
 ---@param heading number Zone heading the SAG faces at its holding area
 ---@param amphibOps SBJ__AmphibOpsConfig
@@ -212,23 +230,12 @@ local function moveSag(sag, heading, amphibOps)
     return { tag = "FAIL", fields = { sag = sag.groupName, reason = "sag_group_not_found" } }
   end
 
-  Leg.move(sagUnit, holdingArea, { brake = amphibOps.formation.brake })
-
-  if not DebugFlow.isFastForward(amphibOps, constants.AMPHIBIOUS_PHASES.MOVING) then
-    return { tag = "OK", fields = { sag = sag.groupName, action = "course_set" } }
-  end
-
-  if not sagUnit.group or not sagUnit.group.unitlist then
-    return { tag = "FAIL", fields = { sag = sag.groupName, reason = "sag_unitlist_missing" } }
-  end
-
-  sagUnit.course = nil
-  local positioned, skipped = teleportSagToFormation(sagUnit, holdingPoint, heading)
-
-  return {
-    tag = "OK",
-    fields = { sag = sag.groupName, action = "course_set", positioned = positioned, skipped = skipped }
-  }
+  return moveSagAlong(
+    amphibOps,
+    sagUnit,
+    { route = holdingArea, heading = heading, phase = constants.AMPHIBIOUS_PHASES.MOVING },
+    { sag = sag.groupName, action = "course_set" }
+  )
 end
 
 -- ============================================================================
@@ -394,21 +401,16 @@ local function setCourseForSAG(amphibOps, descriptor, heading)
     return { tag = "FAIL", fields = { sag = descriptor.groupName, reason = "sag_unit_not_found" } }
   end
 
-  local route = descriptor.to.amphibiousVehicleStagingArea
-  local fields = { sag = descriptor.groupName, dest = "amphibious_vehicle_staging_area" }
-
-  Leg.move(unit, route, { brake = amphibOps.formation.brake })
-
-  if DebugFlow.isFastForward(amphibOps, constants.AMPHIBIOUS_PHASES.MINE_CLEARING) then
-    if not unit.group or not unit.group.unitlist then
-      return { tag = "FAIL", fields = { sag = descriptor.groupName, reason = "sag_unitlist_missing" } }
-    end
-
-    unit.course = nil
-    fields.positioned, fields.skipped = teleportSagToFormation(unit, route[#route], heading)
-  end
-
-  return { tag = "OK", fields = fields }
+  return moveSagAlong(
+    amphibOps,
+    unit,
+    {
+      route = descriptor.to.amphibiousVehicleStagingArea,
+      heading = heading,
+      phase = constants.AMPHIBIOUS_PHASES.MINE_CLEARING,
+    },
+    { sag = descriptor.groupName, dest = "amphibious_vehicle_staging_area" }
+  )
 end
 
 ---@param zone SBJ__OperationalZoneDescriptor
@@ -438,12 +440,7 @@ end
 ---@return boolean success True when the formation fits the band
 ---@return SBJ__LogResult[] results Deferred log results in emission order
 local function moveZoneLSTsToLaunchStations(amphibOps, zone, zoneState, ships)
-  local center = GameUtils.findAreaLocations(constants.SIDES.RED, zone.landing.laneCenter)[1]
-  if not center then
-    return false, { { tag = "FAIL", fields = { reason = "lane_center_not_set" } } }
-  end
-
-  local frame = { origin = center, bearing = zone.heading }
+  local frame = LaneGeometry.buildFrame(Lanes.getPlan(zoneState))
   local entries = findDeployLineLSTs(zone, frame, ships)
 
   if #entries == 0 then

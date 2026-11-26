@@ -1306,7 +1306,7 @@ describe("ShipMovement moveToLaunchStations", function()
   end)
 
   describe("moveToLaunchStations", function()
-    local stubGetUnit, stubGetReferencePoints
+    local stubGetUnit
     -- degrees of latitude per nautical mile (laneGeometry flat-earth scale)
     local NM = constants.METERS_PER_NM / constants.METERS_PER_DEGREE
 
@@ -1322,6 +1322,13 @@ describe("ShipMovement moveToLaunchStations", function()
     ---@return table
     local function buildNorthZone()
       return buildZone({ heading = 0 })
+    end
+
+    ---Create a zone state whose lane plan is centered on `center` and faces the zone heading
+    ---@param zone table
+    ---@return SBJ__ZoneState
+    local function buildLaneZoneState(zone)
+      return ZoneStateFixture({ lanes = { origin = center, bearing = zone.heading } })
     end
 
     ---Create an LST at the given distance offshore
@@ -1345,7 +1352,6 @@ describe("ShipMovement moveToLaunchStations", function()
 
     before_each(function()
       stubGetUnit = stub(GameApi, "ScenEdit_GetUnit")
-      stubGetReferencePoints = stub(GameApi, "ScenEdit_GetReferencePoints").returns({ center })
     end)
 
     it("should move the formation to the middle of the 2-4 nm band keeping its shape", function()
@@ -1353,7 +1359,7 @@ describe("ShipMovement moveToLaunchStations", function()
       local rear = buildLST(zone, 12, { guid = "SHIP-001", name = "SHIP-001" })
       local front = buildLST(zone, 11.2, { guid = "SHIP-002", name = "SHIP-002" })
 
-      local result = ShipMovement.moveToLaunchStations(amphibOps, zone, ZoneStateFixture(), { rear, front })
+      local result = ShipMovement.moveToLaunchStations(amphibOps, zone, buildLaneZoneState(zone), { rear, front })
 
       assert.is_true(result)
       local rearStation, frontStation = rear.course[#rear.course], front.course[#front.course]
@@ -1367,7 +1373,7 @@ describe("ShipMovement moveToLaunchStations", function()
     it("should record each LST's launch station by GUID", function()
       local zone = buildNorthZone()
       local unit = buildLST(zone, 12)
-      local zoneState = ZoneStateFixture()
+      local zoneState = buildLaneZoneState(zone)
 
       ShipMovement.moveToLaunchStations(amphibOps, zone, zoneState, { unit })
 
@@ -1376,7 +1382,7 @@ describe("ShipMovement moveToLaunchStations", function()
 
     it("should record no launch station for a RORO", function()
       local zone = buildNorthZone()
-      local zoneState = ZoneStateFixture()
+      local zoneState = buildLaneZoneState(zone)
 
       ShipMovement.moveToLaunchStations(amphibOps, zone, zoneState, { buildLST(zone, 12, { name = "RORO" }) })
 
@@ -1387,7 +1393,7 @@ describe("ShipMovement moveToLaunchStations", function()
       local zone = buildNorthZone()
       local unit = buildLST(zone, 12, { longitude = center.longitude + 0.01 })
 
-      ShipMovement.moveToLaunchStations(amphibOps, zone, ZoneStateFixture(), { unit })
+      ShipMovement.moveToLaunchStations(amphibOps, zone, buildLaneZoneState(zone), { unit })
 
       local station = unit.course[#unit.course]
       assert.is_near(center.longitude + 0.01, station.longitude, 1e-6)
@@ -1399,28 +1405,18 @@ describe("ShipMovement moveToLaunchStations", function()
       local rear = buildLST(zone, 12, { guid = "SHIP-001", name = "SHIP-001" })
       local front = buildLST(zone, 9.5, { guid = "SHIP-002", name = "SHIP-002" })
 
-      local result = ShipMovement.moveToLaunchStations(amphibOps, zone, ZoneStateFixture(), { rear, front })
+      local result = ShipMovement.moveToLaunchStations(amphibOps, zone, buildLaneZoneState(zone), { rear, front })
 
       assert.is_false(result)
       assert.are.same({}, rear.course)
       assert.are.same({}, front.course)
     end)
 
-    -- No lane center means no reference to measure the band from
-    it("should return false when the lane center is not set", function()
-      stubGetReferencePoints.returns({})
-      local zone = buildNorthZone()
-
-      local result = ShipMovement.moveToLaunchStations(amphibOps, zone, ZoneStateFixture(), { buildLST(zone, 12) })
-
-      assert.is_false(result)
-    end)
-
     it("should not set course for RORO ships even when in holding area", function()
       local zone = buildNorthZone()
       local unit = buildLST(zone, 12, { name = "RORO" })
 
-      ShipMovement.moveToLaunchStations(amphibOps, zone, ZoneStateFixture(), { unit })
+      ShipMovement.moveToLaunchStations(amphibOps, zone, buildLaneZoneState(zone), { unit })
 
       assert.are.same({}, unit.course)
       assert.are.equal(0, unit.manualSpeed)
@@ -1430,7 +1426,7 @@ describe("ShipMovement moveToLaunchStations", function()
       local zone = buildNorthZone()
       local unit = buildLST(zone, 12, { name = "Barge" })
 
-      ShipMovement.moveToLaunchStations(amphibOps, zone, ZoneStateFixture(), { unit })
+      ShipMovement.moveToLaunchStations(amphibOps, zone, buildLaneZoneState(zone), { unit })
 
       assert.are.same({}, unit.course)
     end)
@@ -1440,7 +1436,7 @@ describe("ShipMovement moveToLaunchStations", function()
       local sweepCourse = { { latitude = 24.0, longitude = 120.0 } }
       local unit = buildLST(zone, 12, { name = "Type 529", dbid = constants.PLATFORMS.TYPE_082, course = sweepCourse })
 
-      local result = ShipMovement.moveToLaunchStations(amphibOps, zone, ZoneStateFixture(), { unit })
+      local result = ShipMovement.moveToLaunchStations(amphibOps, zone, buildLaneZoneState(zone), { unit })
 
       assert.is_true(result)
       assert.are.same(sweepCourse, unit.course)
@@ -1462,7 +1458,7 @@ describe("ShipMovement moveToLaunchStations", function()
         },
       }
 
-      local result = ShipMovement.moveToLaunchStations(amphibOps, zone, ZoneStateFixture(), {})
+      local result = ShipMovement.moveToLaunchStations(amphibOps, zone, buildLaneZoneState(zone), {})
 
       assert.is_true(result)
       assert.are.same(sagCourse[1], sagUnit.course[#sagUnit.course])
@@ -1488,7 +1484,7 @@ describe("ShipMovement moveToLaunchStations", function()
       local zone = buildZone()
       zone.sags = { { groupName = "SAG Alpha", to = { amphibiousVehicleStagingArea = sagCourse } } }
 
-      assert.is_true(ShipMovement.moveToLaunchStations(ffConfig, zone, ZoneStateFixture(), {}))
+      assert.is_true(ShipMovement.moveToLaunchStations(ffConfig, zone, buildLaneZoneState(zone), {}))
 
       assert.stub(setUnit).was.called_with({ guid = "D-1", latitude = 24.0, longitude = 120.0 })
       assert.stub(setUnit).was.called_with({ guid = "F-1", latitude = 24.01, longitude = 120.01 })
@@ -1506,7 +1502,7 @@ describe("ShipMovement moveToLaunchStations", function()
         },
       }
 
-      local result = ShipMovement.moveToLaunchStations(amphibOps, zone, ZoneStateFixture(), {})
+      local result = ShipMovement.moveToLaunchStations(amphibOps, zone, buildLaneZoneState(zone), {})
 
       assert.is_false(result)
     end)
@@ -1520,7 +1516,7 @@ describe("ShipMovement moveToLaunchStations", function()
         end,
       })
 
-      ShipMovement.moveToLaunchStations(amphibOps, zone, ZoneStateFixture(), { unit })
+      ShipMovement.moveToLaunchStations(amphibOps, zone, buildLaneZoneState(zone), { unit })
 
       assert.are.same({}, unit.course)
     end)
@@ -1532,7 +1528,7 @@ describe("ShipMovement moveToLaunchStations", function()
 
       local zone = buildNorthZone()
 
-      ShipMovement.moveToLaunchStations(amphibOps, zone, ZoneStateFixture(), { unit })
+      ShipMovement.moveToLaunchStations(amphibOps, zone, buildLaneZoneState(zone), { unit })
 
       assert.are.same({}, unit.course)
     end)
