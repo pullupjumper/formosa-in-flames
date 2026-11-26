@@ -49,7 +49,7 @@ flowchart TD
 | `MOVING` | 到達 `triggers.amphibiousOps.startTime` | `ShipMovement.moveToHoldingAreas` 發出全部命令 |
 | `WAITING_ARRIVAL` | `ShipMovement.findArrivedFleet`：還活著的艦都在待命點 `holding.arrivalNm` 內，或第一艘到達後過了 `holding.timeoutSec` | 轉移貨物；Taoyuan 另有特例 |
 | `WAITING_ASSAULT` | 接觸數 < `contactThreshold`，或等待達 `periodSec` | `MineClearing.startMineClearing` + 記錄機降開始時間 |
-| `MINE_CLEARING` | `updateMineClearing` 回報 082 全部完成 | `AssaultBoat.pairBoats` + `Breacher.assignSeats` + `ObstacleClearing.buildCells` + `ShipMovement.moveToLaunchStations` + `HeliWave.schedule`（估第一波放飛時間） |
+| `MINE_CLEARING` | `updateMineClearing` 回報 082 全部完成 | `AssaultBoat.pairBoats` + `AcvWave.assignBreacherSeats` + `ObstacleClearing.buildCells` + `ShipMovement.moveToLaunchStations` + `HeliWave.schedule`（估第一波放飛時間） |
 | `BOAT_ASSAULT` | 第一艘衝鋒舟登岸（`findLandedLaneIdSet` 非空） | — |
 | `OBSTACLE_CLEARING` | 第一條灘際通道破好（`ObstacleClearing.hasClearedLane`） | — |
 | `ASSAULT_LANDING` | `air.attackHelicopter.zone` 內 ZBD-05 + ZTD-05 ≥ `landing.beachheadVehicles`，或泛水出發線內已沒有船載著 ACV（船被擊沉或車被打掉時不會卡住） | — |
@@ -59,7 +59,7 @@ flowchart TD
 
 `DirectFirePrep.attackAirlandingZone` 每區每 tick 執行，在 `BOAT_ASSAULT` 到 `ASSAULT_LANDING` 讓到位的 052D 壓制空/機降區，見 [directFirePrep](directFirePrep.md)。
 
-從 `BOAT_ASSAULT` 起，每 tick 在階段 step 之後跑灘際通道：`launchBoats`、`updateBoats`、`Breacher.update`（每條通道各自破障、排雷）、`InlandAdvance.update`。換階段只看條件，不等每艘舟。`ASSAULT_LANDING`、`WAITING_ADMIN_OFFLOADING`、`COMPLETED`（`Phase.isAtOrAfter(phase, ASSAULT_LANDING)`）每 tick 另跑氣墊船，見 [hovercraft](hovercraft.md)。
+從 `BOAT_ASSAULT` 起，每 tick 在階段 step 之後跑灘際通道：`launchBoats`、`updateBoats`、`ObstacleClearing.update`（每條通道各自破障、排雷）、`InlandAdvance.update`。換階段只看條件，不等每艘舟。`ASSAULT_LANDING`、`WAITING_ADMIN_OFFLOADING`、`COMPLETED`（`Phase.isAtOrAfter(phase, ASSAULT_LANDING)`）每 tick 另跑氣墊船，見 [hovercraft](hovercraft.md)。
 
 ### 為什麼一個 tick 能跨好幾個階段？
 

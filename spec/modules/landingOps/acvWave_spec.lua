@@ -1,8 +1,8 @@
 ---@diagnostic disable: need-check-nil, assign-type-mismatch, cast-local-type, param-type-mismatch, inject-field, missing-fields
 -- LandingOps AcvWave Unit Tests
 local AcvWave = require("src.modules.landingOps.acvWave")
-local Breacher = require("src.modules.landingOps.breacher")
 local GameApi = require("src.utils.gameApi")
+local LaneGeometry = require("src.modules.landingOps.laneGeometry")
 local Logger = require("src.utils.logger")
 local RoutePlanner = require("src.modules.landingOps.routePlanner")
 local TrackedUnits = require("src.modules.landingOps.trackedUnits")
@@ -371,26 +371,13 @@ describe("AcvWave", function()
       assert.is_nil(units["ACV-1"].course)
     end)
 
-    it("should launch the ship's marked breachers first, even when the wave quota is spent", function()
-      local stubLaunch = stub(Breacher, "launch").returns({ { latitude = 25.5, longitude = 121.5 } })
-      local ship, deleted = buildCargoShip(3, 0)
-      local seats = { { beachLaneId = "W1-B1", slot = 1 }, { beachLaneId = "W1-B1", slot = 2 } }
-      local zoneState = ZoneStateFixture({
-        phase = constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING,
-        breacherSeats = { ["SHIP-001"] = seats },
-      })
-
-      update({ ships = { ship }, zone = buildZoneWithCapacity({ zbd05 = 0, ztd05 = 0 }), zoneState = zoneState })
-
-      assert.are.equal(2, #deleted)
-      assert.are.equal("ZBD-05-BREACH", stubAddUnit.calls[1].vals[1].name)
-      assert.stub(stubLaunch).was.called(2)
-      assert.are.same({ "ACV-1", "ACV-2" }, zoneState.acvWave.guids.zbd05)
-      assert.is_nil(zoneState.breacherSeats["SHIP-001"])
-    end)
-
-    describe("breacher launch report", function()
+    describe("breachers", function()
       local SEATS = { { beachLaneId = "W1-B1", slot = 1 }, { beachLaneId = "W1-B2", slot = 4 } }
+      local ROUTE_CONFIG = {
+        deployLineNm = 12, launchLineNm = 3, assaultLineNm = 2,
+        waterLaneSpacingM = 750, beachLaneOffsetsM = { -180, -60, 60, 180 }, shoreStandoffM = 100,
+        columnSpacingM = 100, queueDepth = 5, queueSpacingM = 50, laneTieNm = 0.5, laneTieM = 100, arrivalNm = 0.1,
+      }
 
       ---@param seats table[]
       ---@return table
@@ -398,13 +385,76 @@ describe("AcvWave", function()
         return ZoneStateFixture({
           phase = constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING,
           breacherSeats = { ["SHIP-001"] = seats },
+          lanes = LaneGeometry.buildLanes({
+            origin = { latitude = 25.0, longitude = 121.0 }, bearing = 150, count = 1,
+            inlandDepthM = 400, exitDepthM = 700, rallyDepthM = 1700,
+            areaMarginM = 60, routeConfig = ROUTE_CONFIG,
+          }),
         })
       end
 
-      it("should report each launched breacher with its seat lane and slot under a Launch breachers header", function()
-        stub(Breacher, "launch").returns({})
+      ---@return table
+      local function buildBreacherAmphibOps()
+        local amphibOps = buildAmphibOps()
+        amphibOps.route = ROUTE_CONFIG
+        return amphibOps
+      end
+
+      ---@param zoneState table
+      ---@param index integer
+      ---@return table
+      local function beachLane(zoneState, index)
+        return zoneState.lanes.waterLanes[1].beachLanes[index]
+      end
+
+      it("should launch the ship's marked breachers first, even when the wave quota is spent", function()
+        local ship, deleted = buildCargoShip(3, 0)
+        local zoneState = buildBreacherZoneState({ { beachLaneId = "W1-B1", slot = 1 }, { beachLaneId = "W1-B1", slot = 2 } })
 
         update({
+          ships = { ship }, zone = buildZoneWithCapacity({ zbd05 = 0, ztd05 = 0 }),
+          zoneState = zoneState, amphibOps = buildBreacherAmphibOps(),
+        })
+
+        assert.are.equal(2, #deleted)
+        assert.are.equal("ZBD-05-BREACH", stubAddUnit.calls[1].vals[1].name)
+        assert.are.same({ "ACV-1", "ACV-2" }, zoneState.acvWave.guids.zbd05)
+        assert.are.same({ beachLaneId = "W1-B1", slot = 2, phase = "toShore" }, zoneState.breachers["ACV-2"])
+        assert.is_nil(zoneState.breacherSeats["SHIP-001"])
+      end)
+
+      it("should stop a breacher at S_lane when its lane is still blocked", function()
+        local zoneState = buildBreacherZoneState({ SEATS[1] })
+
+        update({
+          ships = { (buildCargoShip(1, 0)) }, zone = buildZoneWithCapacity({ zbd05 = 0, ztd05 = 0 }),
+          zoneState = zoneState, amphibOps = buildBreacherAmphibOps(),
+        })
+
+        local course = units["ACV-1"].course
+        assert.are.same(beachLane(zoneState, 1).shorePoint, course[#course])
+        assert.are.equal("toShore", zoneState.breachers["ACV-1"].phase)
+        assert.are.equal("ACV-1", zoneState.parkingSlots["W1-B1"][1])
+      end)
+
+      it("should drive a breacher to its front slot when the lane's obstacles are cleared", function()
+        local zoneState = buildBreacherZoneState({ { beachLaneId = "W1-B1", slot = 2 } })
+        beachLane(zoneState, 1).phase = constants.BEACH_LANE_PHASES.OBSTACLE_CLEARED
+
+        update({
+          ships = { (buildCargoShip(1, 0)) }, zone = buildZoneWithCapacity({ zbd05 = 0, ztd05 = 0 }),
+          zoneState = zoneState, amphibOps = buildBreacherAmphibOps(),
+        })
+
+        local course = units["ACV-1"].course
+        assert.are.same(RoutePlanner.buildSlotPoint(beachLane(zoneState, 1), 2, ROUTE_CONFIG), course[#course])
+        assert.are.equal("toFront", zoneState.breachers["ACV-1"].phase)
+        assert.are.same({ false, "ACV-1" }, zoneState.parkingSlots["W1-B1"])
+      end)
+
+      it("should report each launched breacher with its seat lane and slot under a Launch breachers header", function()
+        update({
+          amphibOps = buildBreacherAmphibOps(),
           ships = { (buildCargoShip(2, 0)) },
           zone = buildZoneWithCapacity({ zbd05 = 0, ztd05 = 0 }),
           zoneState = buildBreacherZoneState(SEATS),
@@ -418,9 +468,10 @@ describe("AcvWave", function()
       end)
 
       it("should count a launched breacher against the zone's ZBD-05 guids and the wave quota", function()
-        stub(Breacher, "launch").returns({})
+        planCourse({ course = DESTINATION })
 
         local zoneState = update({
+          amphibOps = buildBreacherAmphibOps(),
           ships = { (buildCargoShip(3, 0)) },
           zone = buildZoneWithCapacity({ zbd05 = 3, ztd05 = 0 }),
           zoneState = buildBreacherZoneState({ SEATS[1] }),
@@ -433,7 +484,6 @@ describe("AcvWave", function()
       end)
 
       it("should log a failed breacher spawn and still try the next seat", function()
-        stub(Breacher, "launch").returns({})
         stubAddUnit.returns(nil)
 
         update({
@@ -451,10 +501,9 @@ describe("AcvWave", function()
       end)
 
       it("should log a breacher whose doctrine could not be set", function()
-        local stubLaunch = stub(Breacher, "launch").returns({})
         stubSetDoctrine.returns(nil)
 
-        update({
+        local zoneState = update({
           ships = { (buildCargoShip(1, 0)) },
           zone = buildZoneWithCapacity({ zbd05 = 0, ztd05 = 0 }),
           zoneState = buildBreacherZoneState({ SEATS[1] }),
@@ -462,14 +511,14 @@ describe("AcvWave", function()
 
         assert.stub(errorStub).was.called(1)
         assert.truthy(string.find(errorStub.calls[1].vals[1], "unit=ZBD%-05%-BREACH reason=set_doctrine_failed"))
-        assert.stub(stubLaunch).was.not_called()
+        assert.are.same({}, zoneState.breachers)
       end)
 
       it("should warn when the ship holds fewer ZBD-05 than marked seats", function()
-        stub(Breacher, "launch").returns({})
         local warnStub = stub(Logger, "warn")
 
         update({
+          amphibOps = buildBreacherAmphibOps(),
           ships = { (buildCargoShip(1, 0)) },
           zone = buildZoneWithCapacity({ zbd05 = 0, ztd05 = 0 }),
           zoneState = buildBreacherZoneState(SEATS),
@@ -673,5 +722,122 @@ describe("AcvWave", function()
     it("should ignore a loaded ship that is not an LST or ferry", function()
       assert.is_false(hasUnreleasedACV(buildCargoShip(1, 1, { dbid = 1, name = "Destroyer" }), true))
     end)
+  end)
+end)
+
+describe("AcvWave.assignBreacherSeats", function()
+  autoRevert(before_each, after_each)
+
+  local LANE_PHASES = constants.BEACH_LANE_PHASES
+  local ORIGIN = { latitude = 25.0, longitude = 121.0 }
+  local BEARING = 150
+  local frame = { origin = ORIGIN, bearing = BEARING }
+  local zone = { name = "Sishu", movement = { holdingAreas = { deployLine = { "RP-LST" }, mothership = { "RP-ANC" } } } }
+
+  local logStub
+  ---@type table<string, table>
+  local units
+
+  ---@return SBJ__RouteConfig
+  local function buildRouteConfig()
+    return {
+      deployLineNm = 12, launchLineNm = 3, assaultLineNm = 2,
+      waterLaneSpacingM = 750, beachLaneOffsetsM = { -180, -60, 60, 180 }, shoreStandoffM = 100,
+      columnSpacingM = 100, queueDepth = 5, queueSpacingM = 50, laneTieNm = 0.5, laneTieM = 100, arrivalNm = 0.1,
+    }
+  end
+
+  ---@return table
+  local function buildConfig()
+    return {
+      route = buildRouteConfig(),
+      obstacle = { cellSizeM = 50, clearSec = 600 },
+      landMine = { breachersPerLane = 2, clearSec = 900 },
+    }
+  end
+
+  ---@return SBJ__ZoneState
+  local function buildZoneState()
+    return ZoneStateFixture({
+      lanes = LaneGeometry.buildLanes({
+        origin = ORIGIN, bearing = BEARING, count = 1,
+        inlandDepthM = 400, exitDepthM = 700, rallyDepthM = 1700,
+        areaMarginM = 60, routeConfig = buildRouteConfig(),
+      }),
+      obstacle = { cells = {} },
+    })
+  end
+
+  ---@param zoneState SBJ__ZoneState
+  ---@param index integer
+  ---@return SBJ__BeachLaneEntry
+  local function beachLane(zoneState, index)
+    return zoneState.lanes.waterLanes[1].beachLanes[index]
+  end
+
+  ---@param guid string
+  ---@param lateral number
+  ---@param zbd integer ZBD-05 cargo aboard
+  ---@return table
+  local function addShip(guid, lateral, zbd)
+    local pos = LaneGeometry.buildPoint(frame, -20000, lateral)
+    local cargo = {}
+    for i = 1, zbd do table.insert(cargo, { guid = guid .. "-ZBD-" .. i, dbid = constants.PLATFORMS.ZBD05 }) end
+    units[guid] = {
+      guid = guid, latitude = pos.latitude, longitude = pos.longitude,
+      cargo = { [1] = { cargo = cargo } },
+      inArea = function() return true end,
+    }
+    return units[guid]
+  end
+
+  ---@param text string
+  ---@return boolean
+  local function hasLog(text)
+    for _, call in ipairs(logStub.calls) do
+      if type(call.vals[2]) == "string" and call.vals[2]:find(text, 1, true) then
+        return true
+      end
+    end
+    return false
+  end
+
+  before_each(function()
+    units = {}
+    logStub = stub(Logger, "log")
+    stub(Logger, "error")
+    stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid) return units[guid] end)
+  end)
+
+  describe("assignBreacherSeats", function()
+    it("should seat each lane's breachers aboard the ship nearest the lane", function()
+      local zoneState = buildZoneState()
+      local ships = { addShip("LST-L", -300, 4), addShip("LST-R", 300, 4) }
+
+      AcvWave.assignBreacherSeats(buildConfig(), zone, zoneState, ships)
+
+      assert.are.same({
+        { beachLaneId = "W1-B1", slot = 1 }, { beachLaneId = "W1-B1", slot = 2 },
+        { beachLaneId = "W1-B2", slot = 1 }, { beachLaneId = "W1-B2", slot = 2 },
+      }, zoneState.breacherSeats["LST-L"])
+      assert.are.equal(4, #zoneState.breacherSeats["LST-R"])
+      assert.are.equal(2, beachLane(zoneState, 4).breacherSlots)
+      assert.are.equal(LANE_PHASES.BLOCKED, beachLane(zoneState, 4).phase)
+    end)
+
+    it("should seal lanes left without a seat when the ships carry too few ZBD-05s, and warn", function()
+      local zoneState = buildZoneState()
+
+      AcvWave.assignBreacherSeats(buildConfig(), zone, zoneState, { addShip("LST-L", -300, 3) })
+
+      assert.are.equal(2, beachLane(zoneState, 1).breacherSlots)
+      assert.are.equal(1, beachLane(zoneState, 2).breacherSlots)
+      assert.are.equal(LANE_PHASES.BLOCKED, beachLane(zoneState, 2).phase)
+      assert.are.equal(LANE_PHASES.SEALED, beachLane(zoneState, 3).phase)
+      assert.are.equal(LANE_PHASES.SEALED, beachLane(zoneState, 4).phase)
+      assert.is_true(hasLog("breachers_short"))
+      assert.is_true(hasLog("beachLane=W1-B3 event=sealed"))
+    end)
+
   end)
 end)

@@ -4,15 +4,27 @@ local GameUtils = require("src.utils.gameUtils")
 local LogFormat = require("src.utils.logFormat")
 local Logger = require("src.utils.logger")
 local AmphibiousLogistics = require("src.modules.landingOps.amphibiousLogistics")
-local Breacher = require("src.modules.landingOps.breacher")
 local DebugFlow = require("src.modules.landingOps.debugFlow")
+local LaneGeometry = require("src.modules.landingOps.laneGeometry")
+local Lanes = require("src.modules.landingOps.lanes")
 local Leg = require("src.modules.landingOps.leg")
 local RoutePlanner = require("src.modules.landingOps.routePlanner")
+local TrackedUnits = require("src.modules.landingOps.trackedUnits")
 
 ---Everything about the amphibious combat vehicles (ZBD-05, ZTD-05): ship cargo, spawning and lane courses.
 ---Limit each zone's living ACVs to the brigade size per type. Release the ACVs in waves.
 ---Record launched GUIDs at once, so ships that trigger in the same tick share the quota.
+---Breacher ZBD-05s get seats marked aboard the ships and leave ahead of the wave. A seat sunk with its ship
+---or a breacher killed is never replaced.
 local AcvWave = {}
+
+---@enum SBJ__BreacherPhaseType
+AcvWave.BREACHER_PHASE = {
+  TO_SHORE = "toShore",
+  TO_FRONT = "toFront",
+}
+
+local BREACHER_PHASE = AcvWave.BREACHER_PHASE
 
 local BREACHER_NAME_SUFFIX = "-BREACH"
 
@@ -201,6 +213,79 @@ local function hasQuotaForCargo(ship, quota)
   return false
 end
 
+---@param zone SBJ__OperationalZoneDescriptor
+---@param frame SBJ__LaneFrame
+---@param ships CMO__Unit[]
+---@return {guid: string, lateral: number, capacity: integer}[]
+local function findBreacherCarriers(zone, frame, ships)
+  local holdingAreas = zone.movement.holdingAreas
+  local carriers = {}
+
+  for _, ship in ipairs(ships) do
+    if (ship:inArea(holdingAreas.deployLine) or ship:inArea(holdingAreas.mothership)) then
+      local capacity = AmphibiousLogistics.countCargo(ship, constants.PLATFORMS.ZBD05)
+      if capacity > 0 then
+        local _, lateral = LaneGeometry.projectPoint(frame, ship)
+        table.insert(carriers, { guid = ship.guid, lateral = lateral, capacity = capacity })
+      end
+    end
+  end
+
+  return carriers
+end
+
+---@param carriers {guid: string, lateral: number, capacity: integer}[]
+---@param lateral number
+---@return {guid: string, lateral: number, capacity: integer}|nil # Nearest carrier with a ZBD-05 left
+local function selectNearestCarrier(carriers, lateral)
+  local best
+
+  for _, carrier in ipairs(carriers) do
+    if carrier.capacity > 0 and (not best or math.abs(carrier.lateral - lateral) < math.abs(best.lateral - lateral)) then
+      best = carrier
+    end
+  end
+
+  return best
+end
+
+---@param zoneState SBJ__ZoneState
+---@param beachLaneId string
+---@return {unit: CMO__Unit, entry: SBJ__BreacherState}[] # Living breachers of the lane
+local function findLaneBreachers(zoneState, beachLaneId)
+  local found = {}
+
+  for guid, entry in pairs(zoneState.breachers) do
+    local unit = entry.beachLaneId == beachLaneId and TrackedUnits.findUnit(zoneState, guid)
+    if unit then
+      table.insert(found, { unit = unit, entry = entry })
+    end
+  end
+
+  return found
+end
+
+---Send a freshly spawned breacher to its lane and record it
+---@param amphibOps SBJ__AmphibOpsConfig
+---@param zoneState SBJ__ZoneState
+---@param unit CMO__Unit
+---@param seat SBJ__BreacherSeat
+local function launchBreacher(amphibOps, zoneState, unit, seat)
+  local course = RoutePlanner.reserveBreacherCourse(zoneState, seat, {
+    guid = unit.guid,
+    launchPos = { latitude = unit.latitude, longitude = unit.longitude },
+    routeConfig = amphibOps.route,
+  })
+  local _, beachLane = Lanes.getBeachLane(Lanes.getPlan(zoneState), seat.beachLaneId)
+  zoneState.breachers[unit.guid] = {
+    beachLaneId = seat.beachLaneId,
+    slot = seat.slot,
+    phase = beachLane.phase == constants.BEACH_LANE_PHASES.BLOCKED and BREACHER_PHASE.TO_SHORE or BREACHER_PHASE.TO_FRONT,
+  }
+
+  Leg.move(unit, course, { isTeleport = DebugFlow.isLandingTeleport(amphibOps) })
+end
+
 ---Release the breacher seats marked aboard a ship, ahead of any other ACV and outside the wave quota.
 ---A seat with no ZBD-05 left aboard is lost
 ---@param amphibOps SBJ__AmphibOpsConfig
@@ -208,7 +293,9 @@ end
 ---@param zoneState SBJ__ZoneState
 ---@param ship CMO__Unit
 local function releaseBreachers(amphibOps, zone, zoneState, ship)
-  local seats = Breacher.takeSeats(zoneState, ship.guid)
+  local seats = zoneState.breacherSeats[ship.guid] or {}
+  zoneState.breacherSeats[ship.guid] = nil
+
   if #seats == 0 then
     return
   end
@@ -237,7 +324,7 @@ local function releaseBreachers(amphibOps, zone, zoneState, ship)
 
     if unit then
       addACV(zoneState, BREACHER_TYPE.key, unit.guid)
-      Breacher.launch(amphibOps, zoneState, unit, seat)
+      launchBreacher(amphibOps, zoneState, unit, seat)
       report.addAll({ launchedResult(BREACHER_TYPE, unit, seat.beachLaneId, seat.slot) })
     else
       report.addAll({ failure })
@@ -350,6 +437,100 @@ local function recallShip(zone, ship)
   })
   if hosted then
     Leg.recall(ship, zone.landing.lst.speed)
+  end
+end
+
+---Mark breacher seats aboard the ships once, breachersPerLane per beach lane. Each seat goes to the ship
+---nearest the lane by lateral position that still carries a ZBD-05. A lane left without a seat is sealed at once.
+---@param amphibOps SBJ__AmphibOpsConfig
+---@param zone SBJ__OperationalZoneDescriptor
+---@param zoneState SBJ__ZoneState
+---@param ships CMO__Unit[]
+function AcvWave.assignBreacherSeats(amphibOps, zone, zoneState, ships)
+  local lanes = Lanes.getPlan(zoneState)
+  local frame = LaneGeometry.buildFrame(lanes)
+  local carriers = findBreacherCarriers(zone, frame, ships)
+  local perLane = amphibOps.landMine.breachersPerLane
+  local report = LogFormat.report(constants.TAGS.AMPHIBIOUS_ASSAULT, "zone=" .. zone.name, "Mark breachers")
+  local seated, wanted = 0, 0
+  zoneState.breacherSeats = {}
+  zoneState.breachers = {}
+
+  Lanes.forEachBeachLane(lanes, function(beachLane)
+    local _, lateral = LaneGeometry.projectPoint(frame, beachLane.endPoint)
+    beachLane.breacherSlots = 0
+
+    for slot = 1, perLane do
+      local carrier = selectNearestCarrier(carriers, lateral)
+      if not carrier then
+        break
+      end
+
+      carrier.capacity = carrier.capacity - 1
+      zoneState.breacherSeats[carrier.guid] = zoneState.breacherSeats[carrier.guid] or {}
+      table.insert(zoneState.breacherSeats[carrier.guid], { beachLaneId = beachLane.id, slot = slot })
+      beachLane.breacherSlots = slot
+      report.add("OK", { beachLane = beachLane.id, slot = slot, ship = carrier.guid })
+    end
+
+    seated, wanted = seated + beachLane.breacherSlots, wanted + perLane
+
+    if beachLane.breacherSlots == 0 then
+      beachLane.phase = constants.BEACH_LANE_PHASES.SEALED
+
+      report.add("WARN", { beachLane = beachLane.id, event = "sealed" })
+    end
+  end)
+
+  if seated < wanted then
+    report.add("WARN", { reason = "breachers_short", breachers = seated, wanted = wanted })
+  end
+
+  report.emit()
+end
+
+---@param zoneState SBJ__ZoneState
+---@param beachLaneId string
+---@return boolean # True if a breacher of the lane is still alive ashore
+function AcvWave.hasLaneBreachers(zoneState, beachLaneId)
+  return #findLaneBreachers(zoneState, beachLaneId) > 0
+end
+
+---@param amphibOps SBJ__AmphibOpsConfig
+---@param zoneState SBJ__ZoneState
+---@param beachLane SBJ__BeachLaneEntry
+---@param phase SBJ__BreacherPhaseType toShore: at S_lane; toFront: at its slot at the minefield front
+---@return boolean # True if a breacher of the lane in this phase has reached its point
+function AcvWave.isBreacherAt(amphibOps, zoneState, beachLane, phase)
+  for _, breacher in ipairs(findLaneBreachers(zoneState, beachLane.id)) do
+    local entry = breacher.entry
+    if entry.phase == phase then
+      local point = phase == BREACHER_PHASE.TO_SHORE and beachLane.shorePoint or
+          RoutePlanner.buildSlotPoint(beachLane, entry.slot, amphibOps.route)
+      if Leg.isAt(breacher.unit, point, amphibOps.route.arrivalNm) then
+        return true
+      end
+    end
+  end
+
+  return false
+end
+
+---Send the lane's breachers waiting at S_lane on to their slots at the minefield front
+---@param amphibOps SBJ__AmphibOpsConfig
+---@param zoneState SBJ__ZoneState
+---@param beachLane SBJ__BeachLaneEntry
+function AcvWave.sendBreachersToFront(amphibOps, zoneState, beachLane)
+  for _, breacher in ipairs(findLaneBreachers(zoneState, beachLane.id)) do
+    local entry = breacher.entry
+    if entry.phase == BREACHER_PHASE.TO_SHORE then
+      local slotPoint = RoutePlanner.buildSlotPoint(beachLane, entry.slot, amphibOps.route)
+      entry.phase = BREACHER_PHASE.TO_FRONT
+
+      Leg.move(breacher.unit, { beachLane.shorePoint, slotPoint }, {
+        isTeleport = DebugFlow.isLandingTeleport(amphibOps),
+      })
+    end
   end
 end
 

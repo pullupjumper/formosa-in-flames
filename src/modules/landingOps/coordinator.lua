@@ -6,7 +6,6 @@ local AcvWave = require("src.modules.landingOps.acvWave")
 local AdminOffloading = require("src.modules.landingOps.adminOffloading.init")
 local AmphibiousLogistics = require("src.modules.landingOps.amphibiousLogistics")
 local AssaultBoat = require("src.modules.landingOps.assaultBoat")
-local Breacher = require("src.modules.landingOps.breacher")
 local DebugFlow = require("src.modules.landingOps.debugFlow")
 local DirectFirePrep = require("src.modules.landingOps.directFirePrep")
 local FireSupportGate = require("src.modules.landingOps.fireSupportGate")
@@ -124,7 +123,7 @@ local function stepMineClearing(tickCtx, zone, zoneState)
   end
 
   AssaultBoat.pairBoats(zone, zoneState, tickCtx.ships)
-  Breacher.assignSeats(amphibOps, zone, zoneState, tickCtx.ships)
+  AcvWave.assignBreacherSeats(amphibOps, zone, zoneState, tickCtx.ships)
   ObstacleClearing.buildCells(amphibOps, zone, zoneState)
 
   if ShipMovement.moveToLaunchStations(amphibOps, zone, zoneState, tickCtx.ships) then
@@ -197,7 +196,7 @@ local function stepBeachLanes(tickCtx, zone, zoneState)
   local amphibOps = tickCtx.config.red.amphibOps
   AssaultBoat.launchBoats(amphibOps, zone, zoneState)
   AssaultBoat.updateBoats(amphibOps, zoneState)
-  Breacher.update(amphibOps, zone, zoneState, tickCtx.currentTime)
+  ObstacleClearing.update(amphibOps, zone, zoneState, tickCtx.currentTime)
   InlandAdvance.update(amphibOps, zone, zoneState)
 end
 

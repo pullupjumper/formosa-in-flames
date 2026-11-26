@@ -55,7 +55,7 @@ flowchart TD
 - 不在區內：假設載艦先以 `formation.shipSpeedKt` 航到就位帶外緣（`launchStationFarNm`）再放；已比外緣靠岸就原地放。
 - 沒有 `pending` 的舟：回傳現在。
 
-`findLandedLaneIdSet` 回傳「舟已到達且仍存活」的灘際通道（查不到的舟同樣刪掉），`Breacher.update` 用它判斷哪些通道有舟在場、可以計時破障（見 [breacher](breacher.md)）。
+`findLandedLaneIdSet` 回傳「舟已到達且仍存活」的灘際通道（查不到的舟同樣刪掉），`ObstacleClearing.update` 用它判斷哪些通道有舟在場、可以計時破障（見 [breacher](breacher.md)）。
 
 ---
 

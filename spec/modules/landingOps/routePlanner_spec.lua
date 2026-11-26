@@ -420,6 +420,17 @@ describe("RoutePlanner", function()
       assert.are.equal(1, zoneState.waterLaneLoads.W1)
     end)
 
+    it("should not route new ACVs into a sealed lane", function()
+      local zoneState = ZoneStateFixture({ lanes = buildLanes(1) })
+      local beachLanes = zoneState.lanes.waterLanes[1].beachLanes
+      beachLanes[1].phase = constants.BEACH_LANE_PHASES.SEALED
+      beachLanes[2].phase = constants.BEACH_LANE_PHASES.OBSTACLE_CLEARED
+
+      local plan = RoutePlanner.reserveCourse(zoneState, buildRequest("ACV-1"))
+
+      assert.are.equal("W1-B2", plan.beachLaneId)
+    end)
+
   end)
 
   describe("lanes awaiting breachers", function()

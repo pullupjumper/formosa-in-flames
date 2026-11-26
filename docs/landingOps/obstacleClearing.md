@@ -2,7 +2,7 @@
 
 > 原始碼：`src/modules/landingOps/obstacleClearing.lua`
 
-**職責**：鋪設障礙方塊、清掉一條通道的方塊，並回報有沒有通道已經破好。每條通道何時破障由 [breacher](breacher.md) 的 `Breacher.update` 決定。
+**職責**：鋪設障礙方塊、清掉一條通道的方塊，並回報有沒有通道已經破好。每條通道何時破障由本模組的 `ObstacleClearing.update` 決定。
 
 ---
 
@@ -17,7 +17,7 @@ CMO 沒有破障機制，所以用「障礙方塊」表示。玩家事先在 con
 ## 流程
 
 1. `buildCells`（`MINE_CLEARING` 結束、進 `BOAT_ASSAULT` 時）：以 `obstacle.cellSizeM` 鋪滿障礙範圍，全部 `intact`。沒有 `zoneState.lanes` 時回 `false`。
-2. 每條通道各自計時（`Breacher.update`）：這條通道已登岸的衝鋒舟，或它的破障車停在 S_lane，就開始計時。沒人在場就歸零。待滿 `obstacle.clearSec` 就呼叫 `clearLane`。快轉 `OBSTACLE_CLEARING` 時不用等。
+2. 每條通道各自計時（`ObstacleClearing.update`）：這條通道已登岸的衝鋒舟，或它的破障車停在 S_lane，就開始計時。沒人在場就歸零。待滿 `obstacle.clearSec` 就呼叫 `clearLane`。快轉 `OBSTACLE_CLEARING` 時不用等。
 3. `clearLane`：把通道內陸線（A_lane 到 E_lane）碰到的方塊設為 `cleared`，通道 `phase` 從 `blocked` 改成 `obstacleCleared`。已封死的通道維持 `sealed`。
 4. `hasClearedLane`：有任何一條通道是 `obstacleCleared` 或 `open` 就回 `true`。[coordinator](coordinator.md) 用它從 `OBSTACLE_CLEARING` 進到 `ASSAULT_LANDING`。
 
