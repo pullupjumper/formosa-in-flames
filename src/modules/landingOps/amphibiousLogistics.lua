@@ -73,17 +73,7 @@ end
 ---@param toUnit CMO__Unit
 ---@param cargoItem SBJ__CargoDescriptor
 local function transferCargoItem(fromUnit, toUnit, cargoItem)
-  if not fromUnit then
-    return
-  end
-
-  local guids = findMatchingCargos(AmphibiousLogistics.getCargo(fromUnit), cargoItem.dbid, cargoItem.num)
-
-  for _, guid in ipairs(guids) do
-    fromUnit:deleteUnitCargo(guid)
-  end
-
-  for _ = 1, #guids do
+  for _ = 1, AmphibiousLogistics.removeCargo(fromUnit, cargoItem) do
     toUnit:createUnitCargo(cargoItem.type, cargoItem.dbid)
   end
 end

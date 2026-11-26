@@ -69,7 +69,7 @@ describe("AmphibiousLogistics", function()
       },
       embarkedUnits = { Aircraft = {}, Boats = {} },
       loadoutdbid = 100,
-      deleteUnitCargo = function() end,
+      deleteUnitCargo = function() return true end,
       createUnitCargo = function() end,
       inArea = function() return false end,
     }
@@ -237,7 +237,8 @@ describe("AmphibiousLogistics", function()
     end)
 
     it("should return 0 when fromUnit cargo is nil", function()
-      local fromUnit = buildUnit({ cargo = nil })
+      local fromUnit = buildUnit()
+      fromUnit.cargo = nil
       local cargoItem = buildCargoItem()
 
       local result = AmphibiousLogistics.removeCargo(fromUnit, cargoItem)
@@ -431,7 +432,7 @@ describe("AmphibiousLogistics", function()
     it("should move matching cargo from the base onto a matching aircraft", function()
       local aircraft = buildAircraft()
       local base = buildAirBase({ aircraft })
-      local stubDelete = stub(base, "deleteUnitCargo")
+      local stubDelete = stub(base, "deleteUnitCargo").returns(true)
       local stubCreate = stub(aircraft, "createUnitCargo")
       local item = buildTransportAircraftItem()
 
@@ -444,10 +445,21 @@ describe("AmphibiousLogistics", function()
       assert.are.same({ 1, 1001 }, { stubCreate.calls[1].vals[2], stubCreate.calls[1].vals[3] })
     end)
 
+    it("should not create cargo on the aircraft when the base fails to delete it", function()
+      local aircraft = buildAircraft()
+      local base = buildAirBase({ aircraft })
+      stub(base, "deleteUnitCargo").returns(false)
+      local stubCreate = stub(aircraft, "createUnitCargo")
+
+      AmphibiousLogistics.transferTransportAircraftCargo(buildTransportAircraftItem())
+
+      assert.stub(stubCreate).was_not.called()
+    end)
+
     it("should only transfer up to the requested quantity", function()
       local aircraft = buildAircraft()
       local base = buildAirBase({ aircraft })
-      local stubDelete = stub(base, "deleteUnitCargo")
+      local stubDelete = stub(base, "deleteUnitCargo").returns(true)
       local stubCreate = stub(aircraft, "createUnitCargo")
 
       AmphibiousLogistics.transferTransportAircraftCargo(
@@ -471,7 +483,7 @@ describe("AmphibiousLogistics", function()
           },
         },
       })
-      local stubDelete = stub(base, "deleteUnitCargo")
+      local stubDelete = stub(base, "deleteUnitCargo").returns(true)
       local stubCreate = stub(aircraft, "createUnitCargo")
 
       AmphibiousLogistics.transferTransportAircraftCargo(
@@ -589,7 +601,7 @@ describe("AmphibiousLogistics", function()
       local base = buildAirBase({ aircraft }, {
         cargo = { [1] = { cargo = { buildCargoElement({ guid = "C-ONLY", dbid = 1001 }) } } },
       })
-      local stubDelete = stub(base, "deleteUnitCargo")
+      local stubDelete = stub(base, "deleteUnitCargo").returns(true)
       local stubCreate = stub(aircraft, "createUnitCargo")
 
       AmphibiousLogistics.transferTransportAircraftCargo(
