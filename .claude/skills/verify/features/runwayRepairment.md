@@ -3,7 +3,7 @@
 Repairs damaged runways.
 
 ## Sub-features
-See `docs/(none)` if present, else `src/modules/runwayRepairment*`.
+`docs/features.md` (runwayRepairment section) and `src/modules/runwayRepairment.lua`.
 
 ## How to get to it (user POV)
 Timer script `src/scripts/scheduledRunwayRepairment.lua` (`repairSide`) and event script `runwayIsDamaged.lua` (`processRunwayDamage`).

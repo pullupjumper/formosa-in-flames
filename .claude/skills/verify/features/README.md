@@ -5,7 +5,7 @@
 | [strikePlanner](strikePlanner.md) | `spec/modules/strikePlanner` | `[ground] fireSupportPlan`, `[air] airTaskingOrder` |
 | [missileSystem](missileSystem.md) | `spec/modules/missileSystem` | `[missileSystem]` |
 | [landingOps](landingOps.md) | `spec/modules/landingOps` | `[amphibiousAssault]` `scope=phase` and `scope=landingOpsProcess` (check: `landing-check.sh`) |
-| [ew](ew.md) | `spec/modules/ew` | `[gnssJamming]`, `[commsJamming]` (check: `comms-check.sh`); `[sigint]` (check: `sigint-check.sh`, needs verbose=true) |
+| [ew](ew.md) | `spec/modules/ew` | `[gnssJamming]`, `[commsJamming]` (checks: `gnss-check.sh`; `comms-check.sh`, needs verbose=true); `[sigint]` (check: `sigint-check.sh`, needs verbose=true) |
 | [runwayRepairment](runwayRepairment.md) | `spec/modules/runwayRepairment_spec.lua` | none (no logging) |
 | [integratedAirDefenseSystem](integratedAirDefenseSystem.md) | `spec/modules/integratedAirDefenseSystem_spec.lua` | `[integratedAirDefenseSystem]` (verbose=false) |
 | [unitStatusUI](unitStatusUI.md) | `spec/modules/unitStatusUI_spec.lua` | none |
