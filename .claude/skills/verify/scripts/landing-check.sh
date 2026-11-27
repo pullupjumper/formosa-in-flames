@@ -25,10 +25,12 @@
 #       an obstacle_cleared on a lane with neither a launched assault boat nor a launched breacher,
 #       a mines_cleared on a lane with no launched breacher, mines_cleared before the
 #       lane's obstacles were cleared or twice, any lane event after the lane was sealed, an open lane sealed,
-#       an ACV, breacher or hovercraft routed into a lane after it was sealed, a "Cross land minefield" row for a lane not open.
+#       an ACV, breacher or hovercraft routed into a lane after it was sealed, a "Cross land minefield" or
+#       "March to airfield" row for a lane not open.
+#       "Start obstacle clearing" and "Clear obstacles" are pre-split markers no current build writes; the fixtures still use them.
 # WARN: a zone whose first phase line does not start at the first phase (state carried in from a loaded save),
 #       a RESUME without a HOLD in this run, a launch in a zone whose phase this run never saw, breachers_short,
-#       a heartbeat elapsedSec above 1.0 (prints the max).
+#       a heartbeat elapsedSec above 1.0 (prints the max), a "March to airfield" no_airfield_reference_points row.
 dir=$(cd "$(dirname "$0")" && pwd)
 . "$dir/render.sh"
 echo "TITLE landing"
@@ -104,7 +106,7 @@ awk -v order="$order" -v full="$full" -v zoneNames="$zoneNames" -v offloadZones=
     sub(/\r$/, "")
     if ($0 ~ /^\[ERROR\]/) {
       ctx = ""
-      if ($0 ~ /(Transfer|Lay minefield|Start mine clearing|Pair assault boats|Launch assault boats|Move to launch stations|Launch ACV|Launch hovercraft|Start obstacle clearing|Clear obstacles|Move to holding areas|Admin offloading|Offload vehicles|launchWave|Mark breachers|Launch breachers|Breach lanes|Cross land minefield)/ ||
+      if ($0 ~ /(Transfer|Lay minefield|Start mine clearing|Pair assault boats|Launch assault boats|Move to launch stations|Launch ACV|Launch hovercraft|Start obstacle clearing|Clear obstacles|Move to holding areas|Admin offloading|Offload vehicles|launchWave|Mark breachers|Launch breachers|Breach lanes|Cross land minefield|March to airfield|Build obstacle cells)/ ||
           $0 ~ /scope=(landingOps|phase|heliWave|fireSupportGate)/ || $0 ~ /reason=(contacts_missing|ships_missing)/) {
         fail("landingOps error: " $0)
       }
@@ -167,9 +169,10 @@ awk -v order="$order" -v full="$full" -v zoneNames="$zoneNames" -v offloadZones=
       else if (line ~ /: Launch breachers \|/)                { ctx = "brLaunch"; seenZone[zone] = 1; needPhase(zone, "ASSAULT_LANDING", "breacher launch") }
       else if (line ~ /: Breach lanes \|/)                    { ctx = "breach"; seenZone[zone] = 1 }
       else if (line ~ /: Cross land minefield \|/)            { ctx = "cross"; seenZone[zone] = 1 }
+      else if (line ~ /: March to airfield \|/)              { ctx = "march"; seenZone[zone] = 1 }
       else if (line ~ /\] zone=[^ :]+: Admin offloading \|/)  { ctx = "admin"; needPhase(zone, "WAITING_ADMIN_OFFLOADING", "admin offloading report"); adminReports[zone]++ }
-      else if (line ~ /: (Lay minefield|Move to launch stations|Move to holding areas) \|/) { seenZone[zone] = 1 }
-      if (ctx != "" || line ~ /: (Lay minefield|Move to launch stations|Move to holding areas|launchWave) \|/) data = 1
+      else if (line ~ /: (Lay minefield|Move to launch stations|Move to holding areas|Build obstacle cells) \|/) { seenZone[zone] = 1 }
+      if (ctx != "" || line ~ /: (Lay minefield|Move to launch stations|Move to holding areas|Build obstacle cells|launchWave) \|/) data = 1
       if (ctx == "acv" || ctx == "hover") {
         if (zone == "") fail("launch report without zone: " line)
         else needPhase(zone, "ASSAULT_LANDING", ctx == "acv" ? "ACV launch" : "hovercraft launch")
@@ -179,6 +182,10 @@ awk -v order="$order" -v full="$full" -v zoneNames="$zoneNames" -v offloadZones=
     }
     if ($0 !~ /^  \[/ || ctx == "") { if ($0 !~ /^  /) ctx = ""; next }
     tag = substr($0, 4, index($0, "]") - 4)
+    if (tag == "WARN" && ctx == "march") {
+      if (field($0, "event") == "no_airfield_reference_points") warn("zone " curZone ": March to airfield has no airfield reference points")
+      next
+    }
     if (tag == "WARN" && (ctx == "mark" || ctx == "breach")) {
       b = field($0, "beachLane"); lk = curZone SUBSEP b
       if (field($0, "reason") == "breachers_short") warn("zone " curZone ": breachers_short " field($0, "breachers") "/" field($0, "wanted"))
@@ -190,7 +197,7 @@ awk -v order="$order" -v full="$full" -v zoneNames="$zoneNames" -v offloadZones=
       next
     }
     if (tag != "OK") next
-    if (ctx == "mark" || ctx == "brLaunch" || ctx == "breach" || ctx == "cross") {
+    if (ctx == "mark" || ctx == "brLaunch" || ctx == "breach" || ctx == "cross" || ctx == "march") {
       b = field($0, "beachLane"); lk = curZone SUBSEP b; sk = lk SUBSEP field($0, "slot")
       if (ctx == "mark") {
         if (++seat[sk] == 2) fail("zone " curZone ": breacher seat " b " slot " field($0, "slot") " marked twice")
@@ -213,6 +220,9 @@ awk -v order="$order" -v full="$full" -v zoneNames="$zoneNames" -v offloadZones=
           if (++openLane[lk] == 2) fail("zone " curZone ": beach lane " b " mines_cleared twice")
           opened[curZone]++
         } else fail("zone " curZone ": unknown breach event " ev)
+      } else if (ctx == "march") {
+        if (!(lk in openLane)) fail("zone " curZone ": vehicles marched to the airfield on beach lane " b " that is not open")
+        marched[curZone] += field($0, "vehicles")
       } else {
         if (!(lk in openLane)) fail("zone " curZone ": vehicles crossed the minefield on beach lane " b " that is not open")
         crossed[curZone] += field($0, "vehicles")
@@ -279,8 +289,8 @@ awk -v order="$order" -v full="$full" -v zoneNames="$zoneNames" -v offloadZones=
     if (maxElapsed > 1.0) warn(sprintf("heartbeat elapsedSec max %.4f > 1.0", maxElapsed))
     for (i = 1; i <= nf; i++) print failures[i]
     for (i = 1; i <= nw; i++) print warnings[i]
-    for (z in phase) printf "ROW zones|zone=%s phase=%s hops=%d paired=%d launched=%d cleared=%d acv=%d hovercraft=%d seats=%d breachers=%d opened=%d sealed=%d crossed=%d\n",
-      z, phase[z], hops[z], paired[z] + 0, launched[z] + 0, cleared[z] + 0, acvs[z] + 0, hovers[z] + 0, seats[z] + 0, breachers[z] + 0, opened[z] + 0, sealedCount[z] + 0, crossed[z] + 0
+    for (z in phase) printf "ROW zones|zone=%s phase=%s hops=%d paired=%d launched=%d cleared=%d acv=%d hovercraft=%d seats=%d breachers=%d opened=%d sealed=%d crossed=%d marched=%d\n",
+      z, phase[z], hops[z], paired[z] + 0, launched[z] + 0, cleared[z] + 0, acvs[z] + 0, hovers[z] + 0, seats[z] + 0, breachers[z] + 0, opened[z] + 0, sealedCount[z] + 0, crossed[z] + 0, marched[z] + 0
     printf "STAT run|phaseLines=%d heartbeats=%d maxElapsedSec=%.4f lastTime=\"%s\" gate=%s\n", phaseLines, beats, maxElapsed, lastTime, (lastGate == "" ? "none" : lastGate)
     exit bad
   }

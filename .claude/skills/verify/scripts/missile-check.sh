@@ -3,7 +3,7 @@
 # Usage: missile-check.sh [side] [loop]   (side defaults to China; loop = repeat count that counts as a loop, default 4)
 # Output: a rendered report (see render.awk); RAW=1 prints the line protocol it reads.
 # Exit: 0 PASS, 1 FAIL, 2 no run marker (see latest-session.sh).
-# FAIL: a Lua script execution error, an [ERROR] row, a unit that repeats one move action <loop> times,
+# FAIL: a Lua script execution error, a FAIL/ERROR row (logged under "[ERROR] side=X: <missile action>"), a unit that repeats one move action <loop> times,
 #       or a step the flow table missile-flows.txt does not allow (the table documents the correct flows).
 # OPEN rows (a reload or transload still running when the log ends) and WARN rows are printed but do not fail.
 side=${1:-China}
@@ -30,6 +30,8 @@ awk -v side="$side" -v loop="$loop" -v flows="$dir/missile-flows.txt" '
     return ""
   }
   BEGIN {
+    # LogFormat.report sends FAIL/ERROR rows to "[ERROR] side=X: <action>"; GNSS and SIGINT share that prefix
+    errScopes = ": (Reload cycle|Position event|Initialize missile system|Add missile systems|Cleanup missile system)"
     while ((getline line < flows) > 0) {
       if (line ~ /^#/ || line !~ /:/) continue
       from = line; sub(/:.*/, "", from)
@@ -39,9 +41,11 @@ awk -v side="$side" -v loop="$loop" -v flows="$dir/missile-flows.txt" '
       for (i = 1; i <= n; i++) allowed[from SUBSEP to[i]] = 1
     }
   }
-  index($0, "[LOG] [missileSystem] side=" side ":") == 1 { inBlock = 1; report++; next }
+  index($0, "[LOG] [missileSystem] side=" side ":") == 1 { inBlock = 1; errBlock = 0; report++; next }
+  index($0, "[ERROR] side=" side ": ") == 1 && $0 ~ errScopes { inBlock = 1; errBlock = 1; next }
   /^\[/ { inBlock = 0 }
   !inBlock || !/unit=/ { next }
+  errBlock { errs[++ne] = $1 " " field($0, "unit") " " field($0, "action") " reason=" field($0, "reason"); next }
   {
     unit = field($0, "unit"); action = field($0, "action")
     tag = $1
