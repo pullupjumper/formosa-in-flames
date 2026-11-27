@@ -5,6 +5,9 @@ local Utils = require("src.utils.utils")
 ---positions near the lane center convert to meters along and across the landing bearing.
 local LaneGeometry = {}
 
+-- Cap on how far a sharp turn pushes an offset vertex, as a multiple of the offset distance
+local MAX_OFFSET_SCALE = 2
+
 -- ============================================================================
 -- Coordinate Conversion
 -- ============================================================================
@@ -74,6 +77,79 @@ function LaneGeometry.interpolate(a, b, fraction)
     latitude = aLat + (Utils.toNumber(b.latitude) - aLat) * fraction,
     longitude = aLon + (Utils.toNumber(b.longitude) - aLon) * fraction,
   }
+end
+
+---@param a CMO__Location
+---@param b CMO__Location
+---@return number x Unit vector east, 0 if a and b coincide
+---@return number y Unit vector north, 0 if a and b coincide
+local function calculateDirection(a, b)
+  local x, y = convertToLocalXY({ origin = a, bearing = 0 }, b)
+  local lengthM = math.sqrt(x * x + y * y)
+
+  if lengthM == 0 then
+    return 0, 0
+  end
+
+  return x / lengthM, y / lengthM
+end
+
+---Calculate the right-hand direction to shift a path vertex. The shift runs along the bisector of the two legs,
+---so a turn keeps the offset distance on both legs.
+---@param path CMO__Location[]
+---@param i integer
+---@return number x East component of the unit shift direction
+---@return number y North component of the unit shift direction
+---@return number scale Distance factor of the shift, capped at MAX_OFFSET_SCALE
+local function calculateShiftDirection(path, i)
+  local inX, inY = 0, 0
+  local outX, outY = 0, 0
+
+  if i > 1 then
+    inX, inY = calculateDirection(path[i - 1], path[i])
+  end
+
+  if i < #path then
+    outX, outY = calculateDirection(path[i], path[i + 1])
+  end
+
+  if inX == 0 and inY == 0 then
+    inX, inY = outX, outY
+  end
+
+  if outX == 0 and outY == 0 then
+    outX, outY = inX, inY
+  end
+
+  local sumX, sumY = inY + outY, -inX - outX
+  local sumLength = math.sqrt(sumX * sumX + sumY * sumY)
+
+  if sumLength < 1e-9 then
+    return inY, -inX, 1
+  end
+
+  local bisectorX, bisectorY = sumX / sumLength, sumY / sumLength
+  local cosHalfTurn = bisectorX * inY - bisectorY * inX
+
+  return bisectorX, bisectorY, math.min(1 / math.max(cosHalfTurn, 1e-9), MAX_OFFSET_SCALE)
+end
+
+---Build a path that runs lateralM to the right of the given path
+---@param path CMO__Location[]
+---@param lateralM number Meters to the right of the travel direction (negative = left)
+---@return CMO__Location[]
+function LaneGeometry.offsetPath(path, lateralM)
+  local frame = { origin = path[1], bearing = 0 }
+  local offsetPoints = {}
+
+  for i, point in ipairs(path) do
+    local dirX, dirY, scale = calculateShiftDirection(path, i)
+    local x, y = convertToLocalXY(frame, point)
+
+    table.insert(offsetPoints, convertToGeo(frame, x + dirX * lateralM * scale, y + dirY * lateralM * scale))
+  end
+
+  return offsetPoints
 end
 
 -- ============================================================================

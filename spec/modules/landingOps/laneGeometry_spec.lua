@@ -470,4 +470,57 @@ describe("LaneGeometry", function()
       assert.is_true(LaneGeometry.isRouteClear(route, cells))
     end)
   end)
+
+  describe("offsetPath", function()
+    local FRAME = { origin = ORIGIN, bearing = 0 }
+
+    it("should keep lateralM to the right of a straight path", function()
+      local path = { LaneGeometry.buildPoint(FRAME, 0, 0), LaneGeometry.buildPoint(FRAME, 2000, 0) }
+
+      local shifted = LaneGeometry.offsetPath(path, 100)
+
+      for i, point in ipairs(shifted) do
+        local along, lateral = LaneGeometry.projectPoint(FRAME, point)
+        assert.is_near((i - 1) * 2000, along, 0.5)
+        assert.is_near(100, lateral, 0.5)
+      end
+    end)
+
+    it("should shift to the left for a negative lateralM", function()
+      local path = { LaneGeometry.buildPoint(FRAME, 0, 0), LaneGeometry.buildPoint(FRAME, 2000, 0) }
+
+      local _, lateral = LaneGeometry.projectPoint(FRAME, LaneGeometry.offsetPath(path, -100)[2])
+
+      assert.is_near(-100, lateral, 0.5)
+    end)
+
+    it("should keep the distance on both legs of a right-angle turn", function()
+      local path = {
+        LaneGeometry.buildPoint(FRAME, 0, 0),
+        LaneGeometry.buildPoint(FRAME, 1000, 0),
+        LaneGeometry.buildPoint(FRAME, 1000, 1000),
+      }
+
+      local shifted = LaneGeometry.offsetPath(path, 100)
+
+      local along, lateral = LaneGeometry.projectPoint(FRAME, shifted[2])
+      assert.is_near(900, along, 0.5)
+      assert.is_near(100, lateral, 0.5)
+      along, lateral = LaneGeometry.projectPoint(FRAME, shifted[3])
+      assert.is_near(900, along, 0.5)
+      assert.is_near(1000, lateral, 0.5)
+    end)
+
+    it("should cap how far a sharp turn throws a vertex", function()
+      local path = {
+        LaneGeometry.buildPoint(FRAME, 0, 0),
+        LaneGeometry.buildPoint(FRAME, 1000, 0),
+        LaneGeometry.buildPoint(FRAME, 0, 10),
+      }
+
+      local shifted = LaneGeometry.offsetPath(path, 100)
+
+      assert.is_true(LaneGeometry.calculateDistanceM(path[2], shifted[2]) <= 200.5)
+    end)
+  end)
 end)

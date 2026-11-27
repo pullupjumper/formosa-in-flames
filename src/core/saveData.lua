@@ -95,6 +95,7 @@ local function newZoneState()
     waterLaneLoads = {},
     parkingSlots = {},
     rallySlots = {},
+    objectiveSlots = {},
     minesweepers = {},
     assaultBoats = {},
     breacherSeats = {},

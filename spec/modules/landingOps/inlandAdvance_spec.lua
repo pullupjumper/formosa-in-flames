@@ -5,6 +5,7 @@ local LaneGeometry = require("src.modules.landingOps.laneGeometry")
 local RoutePlanner = require("src.modules.landingOps.routePlanner")
 local GameApi = require("src.utils.gameApi")
 local Logger = require("src.utils.logger")
+local Utils = require("src.utils.utils")
 local constants = require("src.core.constants")
 local autoRevert = require("spec.support.autoRevert")
 local ZoneStateFixture = require("spec.support.zoneStateFixture")
@@ -14,7 +15,12 @@ describe("InlandAdvance", function()
 
   local ORIGIN = { latitude = 25.0, longitude = 121.0 }
   local BEARING = 150
-  local zone = { name = "Sishu" }
+  local AIRFIELD_AREA = { "AF-1", "AF-2" }
+  local zone = {
+    name = "Sishu",
+    air = { transportHelicopter = { zone = {} } },
+    landing = {},
+  }
 
   ---@type table<string, table>
   local units
@@ -130,5 +136,134 @@ describe("InlandAdvance", function()
       assert.are.same({ "BR-1", "BR-2", "ACV-3", "HC-4" }, zoneState.parkingSlots["W1-B1"])
       assert.is_nil(units["BR-1"].course)
     end
+  end)
+
+  describe("march to the airfield", function()
+    local FRAME = { origin = ORIGIN, bearing = BEARING }
+    local routeConfig = buildRouteConfig()
+    local marchZone
+    ---@type table<string, CMO__Location>
+    local referencePoints
+
+    before_each(function()
+      referencePoints = {
+        ["AF-1"] = LaneGeometry.buildPoint(FRAME, 6000, 1900),
+        ["AF-2"] = LaneGeometry.buildPoint(FRAME, 6000, 2100),
+        ["WP-A"] = LaneGeometry.buildPoint(FRAME, 3000, 0),
+        ["WP-B"] = LaneGeometry.buildPoint(FRAME, 4500, 600),
+      }
+      stub(GameApi, "ScenEdit_GetReferencePoints").invokes(function(opts)
+        local points = {}
+        for _, name in ipairs(opts.area) do
+          table.insert(points, referencePoints[name])
+        end
+        return points
+      end)
+      stub(GameApi, "ScenEdit_GetReferencePoint").invokes(function(opts) return referencePoints[opts.name] end)
+      marchZone = {
+        name = "Sishu",
+        air = { transportHelicopter = { zone = AIRFIELD_AREA } },
+        landing = { inlandRoute = { "WP-A", "WP-B" } },
+      }
+    end)
+
+    ---@return SBJ__ZoneState
+    local function buildMarchState()
+      local zoneState = buildZoneState(constants.BEACH_LANE_PHASES.OPEN)
+      zoneState.parkingSlots["W1-B1"] = { "HC-4" }
+      zoneState.rallySlots["W1-B1"] = { "BR-1", "BR-2", "ACV-3" }
+      return zoneState
+    end
+
+    it("should send a vehicle at its rally slot along the route to its objective slot", function()
+      local zoneState = buildMarchState()
+
+      InlandAdvance.update(amphibOps, marchZone, zoneState)
+
+      assert.are.same({ "BR-1", "BR-2", "ACV-3" }, zoneState.objectiveSlots["W1-B1"])
+      assert.are.same({ false, false, false }, zoneState.rallySlots["W1-B1"])
+      local course = units["BR-1"].course
+      assert.are.equal(3, #course)
+      assert.is_true(LaneGeometry.calculateDistanceM(course[1], referencePoints["WP-A"]) < 400)
+      assert.is_true(LaneGeometry.calculateDistanceM(course[2], referencePoints["WP-B"]) < 400)
+      local queueGap = LaneGeometry.calculateDistanceM(units["BR-1"].course[3], units["BR-2"].course[3])
+      assert.is_near(routeConfig.queueSpacingM, queueGap, 0.5)
+    end)
+
+    it("should leave a vehicle that has not reached its rally slot", function()
+      local zoneState = buildMarchState()
+      ranges["ACV-3"] = 2
+
+      InlandAdvance.update(amphibOps, marchZone, zoneState)
+
+      assert.are.same({ false, false, "ACV-3" }, zoneState.rallySlots["W1-B1"])
+      assert.is_nil(units["ACV-3"].course)
+    end)
+
+    it("should not order a marched vehicle again", function()
+      local zoneState = buildMarchState()
+      InlandAdvance.update(amphibOps, marchZone, zoneState)
+      units["BR-1"].course = nil
+
+      InlandAdvance.update(amphibOps, marchZone, zoneState)
+
+      assert.is_nil(units["BR-1"].course)
+      assert.are.same({ "BR-1", "BR-2", "ACV-3" }, zoneState.objectiveSlots["W1-B1"])
+    end)
+
+    it("should free the rally slot so the next parked vehicle crosses the minefield on the same tick", function()
+      local zoneState = buildMarchState()
+      zoneState.parkingSlots["W1-B1"] = { false, false, false, "ACV-5" }
+      units["ACV-5"] = { guid = "ACV-5" }
+      ranges["ACV-5"] = 0
+      zoneState.acvWave.guids.ztd05 = { "ACV-3", "ACV-5" }
+
+      InlandAdvance.update(amphibOps, marchZone, zoneState)
+
+      assert.are.equal("ACV-5", zoneState.rallySlots["W1-B1"][1])
+    end)
+
+    it("should keep the columns of two lanes side by side along a route that turns", function()
+      local zoneState = buildMarchState()
+      local lanes = zoneState.lanes.waterLanes[1].beachLanes
+      lanes[4].phase = constants.BEACH_LANE_PHASES.OPEN
+      zoneState.rallySlots["W1-B1"] = { "BR-1" }
+      zoneState.rallySlots["W1-B4"] = { "BR-2" }
+
+      InlandAdvance.update(amphibOps, marchZone, zoneState)
+
+      local left, right = units["BR-1"].course, units["BR-2"].course
+      assert.are.equal(#left, #right)
+      for i = 1, #left do
+        assert.is_true(LaneGeometry.calculateDistanceM(left[i], right[i]) > 300)
+      end
+      local lastLegBearing = math.deg(Utils.atan2(
+        (referencePoints["AF-1"].longitude - referencePoints["WP-B"].longitude) * math.cos(math.rad(25)),
+        referencePoints["AF-1"].latitude - referencePoints["WP-B"].latitude))
+      local lastLegFrame = { origin = ORIGIN, bearing = lastLegBearing }
+      local _, leftLateral = LaneGeometry.projectPoint(lastLegFrame, left[#left])
+      local _, rightLateral = LaneGeometry.projectPoint(lastLegFrame, right[#right])
+      assert.is_true(leftLateral < rightLateral)
+      assert.is_near(360, rightLateral - leftLateral, 20)
+    end)
+
+    it("should march straight to the airfield when the zone has no route", function()
+      marchZone.landing.inlandRoute = nil
+      local zoneState = buildMarchState()
+
+      InlandAdvance.update(amphibOps, marchZone, zoneState)
+
+      assert.are.equal(1, #units["BR-1"].course)
+    end)
+
+    it("should leave the vehicles where they are when the airfield has no reference points", function()
+      marchZone.air.transportHelicopter.zone = {}
+      local zoneState = buildMarchState()
+
+      InlandAdvance.update(amphibOps, marchZone, zoneState)
+
+      assert.are.same({ "BR-1", "BR-2", "ACV-3" }, zoneState.rallySlots["W1-B1"])
+      assert.is_nil(units["BR-1"].course)
+    end)
   end)
 end)

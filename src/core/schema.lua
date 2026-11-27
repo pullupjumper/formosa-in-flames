@@ -751,6 +751,7 @@ function ScenEdit_DeleteMine(params) end
 ---@field waterLaneLoads table<string, integer> Units routed per water lane id
 ---@field parkingSlots SBJ__LaneSlotsState Parking slot holders per beach lane
 ---@field rallySlots SBJ__LaneSlotsState Rally slot holders past the land minefield per beach lane
+---@field objectiveSlots SBJ__LaneSlotsState Holders of the slots at the zone's airfield per beach lane; a holder was sent there and is never ordered again
 ---@field minesweepers table<string, SBJ__MinesweeperState> Type 082 progress indexed by GUID
 ---@field assaultStartedAt? number Amphibious assault start timestamp
 ---@field assaultBoats table<string, SBJ__AssaultBoatState> Assault boat pairing and progress indexed by boat GUID
@@ -847,6 +848,14 @@ function ScenEdit_DeleteMine(params) end
 ---@field beachLaneId string
 ---@field slot integer Front parking slot the breacher holds
 ---@field phase SBJ__BreacherPhaseType toShore: breaching the obstacles at S_lane; toFront: at the minefield front
+
+---Per-tick inputs of the march to the airfield, shared by every beach lane of a zone
+---@class SBJ__InlandMarchContext: table
+---@field zone SBJ__OperationalZoneDescriptor
+---@field frame SBJ__LaneFrame
+---@field acvSet table<string, true> GUIDs of the zone's ZBD-05 and ZTD-05
+---@field report SBJ__LogReport
+---@field centerPath? CMO__Location[]|false Zone-wide path, built on first use; false when the airfield has no reference points
 
 ---Slot holders per beach lane id, shared by ACVs and hovercraft so no two units take the same slot
 ---@alias SBJ__LaneSlotsState table<string, table<integer, string|false>>
@@ -1097,6 +1106,7 @@ function ScenEdit_DeleteMine(params) end
 ---@field laneCenter string[] Reference point name of the lane center on the shore (one point)
 ---@field obstacleArea string[] Beach obstacle polygon reference point names (BLUE side)
 ---@field landMinefieldArea string[] Land minefield polygon behind the obstacle area, reference point names (BLUE side)
+---@field inlandRoute? string[] RED reference point names in march order between the rally row and the airfield (air.transportHelicopter.zone); nil or empty = straight line
 ---@field minefield SBJ__MinefieldDescriptor BLUE offshore minefield the zone's sweepers clear
 ---@field sweeper SBJ__SweeperDescriptor
 

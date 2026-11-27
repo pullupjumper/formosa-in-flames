@@ -67,8 +67,9 @@ function TrackedUnits.remove(zoneState, guid)
   local isACVRemoved = removeACV(zoneState.acvWave.guids, guid)
   local isSlotRemoved = Lanes.removeSlotHolder(zoneState.parkingSlots, guid)
   local isRallySlotRemoved = Lanes.removeSlotHolder(zoneState.rallySlots, guid)
+  local isObjectiveSlotRemoved = Lanes.removeSlotHolder(zoneState.objectiveSlots, guid)
 
-  return isMapRemoved or isACVRemoved or isSlotRemoved or isRallySlotRemoved
+  return isMapRemoved or isACVRemoved or isSlotRemoved or isRallySlotRemoved or isObjectiveSlotRemoved
 end
 
 ---Remove every recorded unit that no longer exists, for kills the destroyed event missed.
@@ -89,7 +90,7 @@ function TrackedUnits.prune(zoneState)
     end
   end
 
-  for _, slotsState in ipairs({ zoneState.parkingSlots, zoneState.rallySlots }) do
+  for _, slotsState in ipairs({ zoneState.parkingSlots, zoneState.rallySlots, zoneState.objectiveSlots }) do
     for _, slotMap in pairs(slotsState) do
       for _, holder in ipairs(slotMap) do
         if holder then

@@ -195,6 +195,23 @@ function RoutePlanner.buildRallySlotPoint(beachLane, slot, routeConfig)
   return (buildRowSlotPoint(beachLane.rallyPoint, beachLane.endPoint, slot, routeConfig))
 end
 
+---Build the position of an objective slot on a lane's path to the airfield: slot 1 at the path's last point,
+---each next slot queueSpacingM further back along the last leg. The row has no end, so there is no slot cap.
+---@param path CMO__Location[] Path of the beach lane, at least two points
+---@param slot integer
+---@param routeConfig SBJ__RouteConfig
+---@return CMO__Location
+function RoutePlanner.buildObjectiveSlotPoint(path, slot, routeConfig)
+  local previous, last = path[#path - 1], path[#path]
+  local lengthM = LaneGeometry.calculateDistanceM(previous, last)
+
+  if lengthM == 0 then
+    return last
+  end
+
+  return LaneGeometry.interpolate(previous, last, 1 - (slot - 1) * routeConfig.queueSpacingM / lengthM)
+end
+
 ---Count the rally slots from the rally point back to one spacing short of E_lane, which stays the breachers' slot
 ---@param beachLane SBJ__BeachLaneEntry
 ---@param routeConfig SBJ__RouteConfig

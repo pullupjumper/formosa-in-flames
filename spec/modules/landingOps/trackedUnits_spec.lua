@@ -70,6 +70,7 @@ describe("TrackedUnits", function()
       acvWave = function(zoneState, guid) zoneState.acvWave.guids.zbd05 = { guid } end,
       parkingSlots = function(zoneState, guid) zoneState.parkingSlots["W1-B1"] = { guid } end,
       rallySlots = function(zoneState, guid) zoneState.rallySlots["W1-B1"] = { guid } end,
+      objectiveSlots = function(zoneState, guid) zoneState.objectiveSlots["W1-B1"] = { guid } end,
     }
 
     ---Records of a fresh zone state that hold no unit GUID TrackedUnits should clear
@@ -139,6 +140,15 @@ describe("TrackedUnits", function()
       TrackedUnits.prune(zoneState)
 
       assert.are.same({ false }, zoneState.rallySlots["W1-B1"])
+    end)
+
+    it("should free an objective slot held by a lost unit", function()
+      stub(GameApi, "ScenEdit_GetUnit").returns(nil)
+      local zoneState = ZoneStateFixture({ objectiveSlots = { ["W1-B1"] = { "ACV-DEAD" } } })
+
+      TrackedUnits.prune(zoneState)
+
+      assert.are.same({ false }, zoneState.objectiveSlots["W1-B1"])
     end)
   end)
 end)
