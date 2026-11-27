@@ -1,8 +1,8 @@
-# obstacleClearing — 岸上障礙方塊
+# obstacleClearing — 岸上障礙方塊與陸上雷區
 
 > 原始碼：`src/modules/landingOps/obstacleClearing.lua`
 
-**職責**：鋪設障礙方塊、清掉一條通道的方塊，並回報有沒有通道已經破好。每條通道何時破障由本模組的 `ObstacleClearing.update` 決定。
+**職責**：鋪設障礙方塊、清掉一條通道的方塊，並回報有沒有通道已經破好。每條灘際通道何時破障、何時排完陸上雷區，由本模組的 `ObstacleClearing.update` 決定。
 
 ---
 
@@ -12,14 +12,31 @@ CMO 沒有破障機制，所以用「障礙方塊」表示。玩家事先在 con
 
 方塊的鋪設與碰撞判斷見 [laneGeometry](laneGeometry.md)。每塊方塊有兩種狀態（`constants.OBSTACLE_CELL_STATES`）：`intact`、`cleared`。清掉的方塊會記下所屬灘際通道 `beachLaneId`。
 
+CMO 也只有水雷，沒有反裝甲地雷。陸上雷區用藍方參考點畫的多邊形（`landing.landMinefieldArea`）表示，位置在障礙範圍後方。雷區不畫在地圖上，只存在每條灘際通道的 `phase` 裡。
+
+### 灘際通道的進度
+
+每條灘際通道的 `phase`（`constants.BEACH_LANE_PHASES`）只會往前走：
+
+```mermaid
+stateDiagram-v2
+    blocked --> obstacleCleared: 衝鋒舟或破障車在 S_lane 待滿 obstacle.clearSec
+    obstacleCleared --> open: 破障車在雷區前緣待滿 landMine.clearSec
+    blocked --> sealed: 破障車全滅
+    obstacleCleared --> sealed: 破障車全滅
+```
+
+`sealed` 是終點。車隊留在雷區前緣承受敵火，新上岸的車改走其他通道。`open` 之後，[inlandAdvance](inlandAdvance.md) 把車隊送過雷區、開往機場。破障車怎麼標記、下水，見 [acvWave](acvWave.md#破障車)。
+
 ---
 
 ## 流程
 
 1. `buildCells`（`MINE_CLEARING` 結束、進 `BOAT_ASSAULT` 時）：以 `obstacle.cellSizeM` 鋪滿障礙範圍，全部 `intact`。沒有 `zoneState.lanes` 時回 `false`。
-2. 每條通道各自計時（`ObstacleClearing.update`）：這條通道已登岸的衝鋒舟，或它的破障車停在 S_lane，就開始計時。沒人在場就歸零。待滿 `obstacle.clearSec` 就呼叫 `clearLane`。快轉 `OBSTACLE_CLEARING` 時不用等。
+2. 破障，每條通道各自計時（`ObstacleClearing.update`，從 `BOAT_ASSAULT` 起每 tick）：這條通道已登岸的衝鋒舟，或它的破障車停在 S_lane，就開始計時。沒人在場就歸零。待滿 `obstacle.clearSec` 就呼叫 `clearLane`。快轉 `OBSTACLE_CLEARING` 時不用等。
 3. `clearLane`：把通道內陸線（A_lane 到 E_lane）碰到的方塊設為 `cleared`，通道 `phase` 從 `blocked` 改成 `obstacleCleared`。已封死的通道維持 `sealed`。
-4. `hasClearedLane`：有任何一條通道是 `obstacleCleared` 或 `open` 就回 `true`。[coordinator](coordinator.md) 用它從 `OBSTACLE_CLEARING` 進到 `ASSAULT_LANDING`。
+4. 排雷，一樣每條通道各自計時：`obstacleCleared` 的通道，它的破障車停在雷區前緣（E_lane）就開始計時，沒人在場就歸零。待滿 `landMine.clearSec`，通道改成 `open`。
+5. `hasClearedLane`：有任何一條通道是 `obstacleCleared` 或 `open` 就回 `true`。[coordinator](coordinator.md) 用它從 `OBSTACLE_CLEARING` 進到 `ASSAULT_LANDING`。
 
 ### 為什麼每條通道各自計時？
 
@@ -48,12 +65,17 @@ CMO 沒有破障機制，所以用「障礙方塊」表示。玩家事先在 con
 | `obstacle.cellSizeM` | 方塊邊長 |
 | `obstacle.clearSec` | 破障耗時 |
 | `zones[].landing.obstacleArea` | 障礙範圍（藍方參考點） |
+| `landMine.clearSec` | 排雷秒數 |
+| `landMine.frontStandoffM` | E_lane 離雷區前緣 |
+| `zones[].landing.landMinefieldArea` | 陸上雷區（藍方參考點） |
 
 ---
 
 ## 相關模組
 
 - [assaultBoat](assaultBoat.md) — 提供登岸的舟
+- [acvWave](acvWave.md#破障車) — 提供破障車
+- [inlandAdvance](inlandAdvance.md) — 通道 `open` 後越過雷區
 - [laneGeometry](laneGeometry.md) — 方塊與碰撞
 - [acvWave](acvWave.md)、[hovercraft](hovercraft.md) — 下一階段使用 cleared 通道
 - [系統架構](README.md)

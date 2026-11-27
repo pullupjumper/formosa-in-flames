@@ -15,10 +15,11 @@
 | `hovercraft` | [hovercraft](hovercraft.md) | 刪 key |
 | `minesweepers` | [mineClearing](mineClearing.md) | 刪 key |
 | `heliWave.transport.currentWave`、`heliWave.attackHelis`、`heliWave.airlift.currentWave` | [heliWave](heliWave.md) | 刪 key |
-| `breachers` | [breacher](breacher.md) | 刪 key |
-| `breacherSeats` | [breacher](breacher.md) | 刪 key（船沉了，船上的座位一起消失） |
+| `breachers` | [acvWave](acvWave.md#破障車) | 刪 key |
+| `breacherSeats` | [acvWave](acvWave.md#破障車) | 刪 key（船沉了，船上的座位一起消失） |
 | `parkingSlots[beachLaneId]` | [routePlanner](routePlanner.md) | `Lanes.removeSlotHolder` 寫 `false`，保持陣列連續 |
-| `rallySlots[beachLaneId]` | [inlandAdvance](breacher.md) | `Lanes.removeSlotHolder` 寫 `false`，保持陣列連續 |
+| `rallySlots[beachLaneId]` | [inlandAdvance](inlandAdvance.md) | `Lanes.removeSlotHolder` 寫 `false`，保持陣列連續 |
+| `objectiveSlots[beachLaneId]` | [inlandAdvance](inlandAdvance.md) | `Lanes.removeSlotHolder` 寫 `false`，保持陣列連續 |
 
 同一個單位可能同時在兩個登記表（例如衝鋒舟和它預約的停車位），全部都刪。
 

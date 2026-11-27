@@ -16,7 +16,7 @@
 | 裝載 | [amphibiousLogistics](amphibiousLogistics.md) | 貨物轉移 |
 | 反水雷 | [mineClearing](mineClearing.md) | 算通道、派 Type 082 掃雷 |
 | 空降 | [heliWave](heliWave.md) | 運輸直升機機波與攻擊直升機護航 |
-| 突擊 | [assaultBoat](assaultBoat.md)、[obstacleClearing](obstacleClearing.md)、[shipMovement](shipMovement.md)、[acvWave](acvWave.md)、[hovercraft](hovercraft.md) | 衝鋒舟破障，之後兩棲車分波、氣墊船走通道 |
+| 突擊 | [assaultBoat](assaultBoat.md)、[obstacleClearing](obstacleClearing.md)、[shipMovement](shipMovement.md)、[acvWave](acvWave.md)、[hovercraft](hovercraft.md)、[inlandAdvance](inlandAdvance.md) | 衝鋒舟破障，之後兩棲車分波、氣墊船走通道，車隊越過雷區開往機場 |
 | 卸載 | [adminOffloading](adminOffloading.md) | 駁船與 RORO 泊位下卸 |
 
 階段機的轉換條件與每個 tick 的執行順序見 [coordinator](coordinator.md)。階段設計的來源與取捨見 [assaultTimeline](assaultTimeline.md)。
@@ -39,9 +39,9 @@
 | [routePlanner](routePlanner.md) | `routePlanner.lua` | 走通道的航線與停車位 |
 | [mineClearing](mineClearing.md) | `mineClearing.lua` | 佈雷（除錯用）、Type 082 掃雷 |
 | [assaultBoat](assaultBoat.md) | `assaultBoat.lua` | 衝鋒舟配對、放出、到達追蹤 |
-| [obstacleClearing](obstacleClearing.md) | `obstacleClearing.lua` | 岸上障礙方塊與破障計時 |
-| [breacher](breacher.md) | `acvWave.lua`、`obstacleClearing.lua`、`inlandAdvance.lua` | 破障車、陸上雷區排雷、車隊越過雷區 |
-| [acvWave](acvWave.md) | `acvWave.lua` | 哪艘船可以放兩棲車；生成、航線、存活上限與分波 |
+| [obstacleClearing](obstacleClearing.md) | `obstacleClearing.lua` | 岸上障礙方塊、破障與陸上雷區排雷計時 |
+| [inlandAdvance](inlandAdvance.md) | `inlandAdvance.lua` | 車隊越過陸上雷區、並排開往機場 |
+| [acvWave](acvWave.md) | `acvWave.lua` | 哪艘船可以放兩棲車；破障車；生成、航線、存活上限與分波 |
 | [hovercraft](hovercraft.md) | `hovercraft.lua` | 氣墊船走通道、到點標記 |
 | [cargoRun](cargoRun.md) | `cargoRun.lua` | 載運階段：找有貨的載具、到點卸貨、返航 |
 | [zoneCount](zoneCount.md) | `zoneCount.lua` | 數空/機降區敵人、各區已登陸單位 |
@@ -67,8 +67,8 @@ flowchart TB
 ```
 
 - **事件腳本**：`landingCheck.lua`（每 5 分鐘）呼叫 `process`。SAG 艦砲和兩棲車都由 coordinator 每 tick 處理，沒有獨立事件。
-- **階段模組**：shipMovement、amphibiousLogistics、mineClearing、assaultBoat、obstacleClearing、acvWave、hovercraft、adminOffloading、fireSupport。
-- **通道模組**：[laneGeometry](laneGeometry.md)、`lanes.lua` 與 [routePlanner](routePlanner.md)，被 mineClearing、assaultBoat、obstacleClearing、hovercraft 和 acvWave 共用；它們不碰遊戲 API。
+- **階段模組**：shipMovement、amphibiousLogistics、mineClearing、assaultBoat、obstacleClearing、acvWave、inlandAdvance、hovercraft、adminOffloading、fireSupport。
+- **通道模組**：[laneGeometry](laneGeometry.md)、`lanes.lua` 與 [routePlanner](routePlanner.md)，被 mineClearing、assaultBoat、obstacleClearing、hovercraft、acvWave 和 inlandAdvance 共用；它們不碰遊戲 API。
 - **外部模組**：coordinator 把 `missileSystem` 的 SRBM 庫存查詢交給 fireSupport；fireSupport 也用 `strikePlanner` 排 GJ-11 偵察、用 `attackManager` 指揮 SAG 射擊。
 - 除錯開關 [debugFlow](debugFlow.md) 被多數階段模組讀取，圖上省略。
 
@@ -110,7 +110,7 @@ flowchart TB
 |---|---|
 | `config.red.amphibOps.debug` | 實測快轉開關，見 [debugFlow](debugFlow.md)；**正式跑必須 `enabled = false`** |
 | `config.red.amphibOps.zones[]` | 作戰區描述：`fleet`、`sags`、`movement`、`air`、`landing` |
-| `config.red.amphibOps.route`、`mineClearing`、`obstacle`、`acvWave`、`heliWave` | 通道與波次參數 |
+| `config.red.amphibOps.route`、`mineClearing`、`obstacle`、`landMine`、`acvWave`、`heliWave` | 通道與波次參數 |
 | `config.red.amphibOps.formation` | 艦艇排列間距、各類艦艇速度 |
 | `config.red.amphibOps.adminOffloading`、`fireSupport` | 行政下卸、火力支援參數 |
 | `config.red.triggers.amphibiousOps.startTime` | 艦隊開始移動的時間 |

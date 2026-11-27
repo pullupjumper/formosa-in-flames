@@ -122,7 +122,7 @@ flowchart TD
 ## 相關模組
 
 - [acvWave](acvWave.md) — 前置：灘頭由 ACV 建立
-- [breacher](breacher.md) — 灘際通道到 `OPEN` 的流程
+- [obstacleClearing](obstacleClearing.md) — 灘際通道到 `OPEN` 的流程
 - [laneGeometry](laneGeometry.md) — lane 座標
 - [coordinator](coordinator.md) — 每 tick 的呼叫時機
 - [系統架構](README.md)

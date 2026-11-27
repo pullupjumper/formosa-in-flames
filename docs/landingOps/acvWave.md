@@ -77,6 +77,19 @@ ACV 的航線要走已掃出的通道：`buildACVRouter` 對每輛新生成的�
 
 ---
 
+## 破障車
+
+每條灘際通道配幾台 ZBD-05 當破障車，負責破障與排除陸上雷區（計時規則見 [obstacleClearing](obstacleClearing.md)）。
+
+1. **標記**（`MINE_CLEARING` 結束、配對衝鋒舟時）：`assignBreacherSeats` 為每條灘際通道配 `landMine.breachersPerLane` 個名額，選左右位置最近、艙內還有 ZBD-05 的船。記在 `zoneState.breacherSeats[shipGuid]`。沒配到名額的通道直接 `sealed`。
+2. **船沉了**：[trackedUnits](trackedUnits.md) 刪掉該船的名額。不補位。
+3. **下水**：船放車時，`release` 先放破障車（名稱 `ZBD-05-BREACH`），不受波次配額限制。破障車記在 `zoneState.breachers`，佔該通道前幾格停車位（第 1 格在 E_lane，即雷區前緣）。通道還是 `blocked` 時，先停在 S_lane 破障；破完障，`sendBreachersToFront` 把它們送到雷區前緣排雷。
+4. **破障車先走**：一條通道的破障車名額還在任何一艘活著的船上時，這條通道不收其他車（`RoutePlanner.findLanesAwaitingBreachers`）。一般 ACV 和氣墊船只會選別條通道。如果整個 zone 都沒有通道可以進，船會把 ACV 留在艙內（`isPaused`），等下一次觸發再放。載破障車的船沉了，名額跟著消失，通道就不用再等。
+
+通道 `open` 後，破障車和一般 ACV 一起由 [inlandAdvance](inlandAdvance.md) 送過雷區、開往機場。
+
+---
+
 ## 氣墊船放行
 
 `isFirstWaveFull` 回傳 `true` 的條件（滿足一次即鎖定，之後恆為 `true`）：
@@ -97,6 +110,10 @@ ACV 的航線要走已掃出的通道：`buildACVRouter` 對每輛新生成的�
 | 函式 | 說明 |
 |---|---|
 | `update(amphibOps, zone, zoneState, params)` | 每 tick 從到站的渡輪或 LST 各放一批 ACV；空船回港 |
+| `assignBreacherSeats(amphibOps, zone, zoneState, ships)` | 為每條灘際通道在船上標記破障車名額 |
+| `hasLaneBreachers(zoneState, beachLaneId)` | 這條通道是否還有破障車 |
+| `isBreacherAt(amphibOps, zoneState, beachLane, phase)` | 破障車是否停在 S_lane 或雷區前緣 |
+| `sendBreachersToFront(amphibOps, zoneState, beachLane)` | 破完障後把破障車送到雷區前緣 |
 | `hasUnreleasedACV(zoneState, ships)` | 有泛水站位的渡輪或 LST 是否還載著 ACV |
 | `isFirstWaveFull(amphibOps, zone, zoneState, currentTime)` | 氣墊船是否可放行 |
 | `ACV_TYPES` | 車種清單（名稱、DBID、額度 key） |
@@ -120,6 +137,8 @@ ACV 的航線要走已掃出的通道：`buildACVRouter` 對每輛新生成的�
 | `hovercraftWaitSec` | 氣墊船等第一波放滿的上限 |
 | `shipArrivalNm` | 登陸艦離泛水站位多近才算到達、開始放車 |
 
+破障車名額用 `config.red.amphibOps.landMine.breachersPerLane`（每條灘際通道的破障車數）。
+
 ---
 
 ## 相關模組
@@ -127,5 +146,7 @@ ACV 的航線要走已掃出的通道：`buildACVRouter` 對每輛新生成的�
 - [amphibiousLogistics](amphibiousLogistics.md) — `removeCargo`
 - [routePlanner](routePlanner.md) — `reserveCourse`
 - [hovercraft](hovercraft.md) — 受 `isFirstWaveFull` 限制
+- [obstacleClearing](obstacleClearing.md) — 破障車破障、排雷的計時
+- [inlandAdvance](inlandAdvance.md) — 車隊越過雷區、開往機場
 - [assaultTimeline](assaultTimeline.md) — 各區預計波次
 - [系統架構](README.md)

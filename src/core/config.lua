@@ -1644,7 +1644,7 @@ config.red.amphibOps.obstacle = {
   cellSizeM = 50,
   clearSec = 20 * 60,
 }
--- Land minefield behind the obstacle area, cleared by breacher ZBD-05s (docs/landingOps/breacher.md)
+-- Land minefield behind the obstacle area, cleared by breacher ZBD-05s (docs/landingOps/obstacleClearing.md)
 config.red.amphibOps.landMine = {
   breachersPerLane = 2, -- 每條灘際通道的破障車數量，在船上就標記
   clearSec = 10 * 60,   -- 雷區前緣有破障車在場，排雷所需秒數
