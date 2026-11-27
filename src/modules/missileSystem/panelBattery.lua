@@ -1,5 +1,6 @@
 local constants = require("src.core.constants")
 local Utils = require("src.utils.utils")
+local GameApi = require("src.utils.gameApi")
 local GameUtils = require("src.utils.gameUtils")
 local GroundStateStore = require("src.modules.missileSystem.groundStateStore")
 
@@ -202,6 +203,25 @@ local function buildBatteryStatus(systemConfig, systemState, launcherDescriptor,
   }
 end
 
+---Farthest reach of a launcher's missiles in NM: SAMs against aircraft, every other system against land
+---@param missileSystemType string
+---@param weaponDBID integer|integer[]
+---@return number # 0 when no missile has a range in the database
+local function findLauncherRange(missileSystemType, weaponDBID)
+  local domain = missileSystemType == constants.MISSILE_SYSTEM_TYPES.SAM and "air" or "land"
+  local farthest = 0
+  ---@type integer[]
+  local dbids = type(weaponDBID) == "table" and weaponDBID or { weaponDBID }
+
+  for _, dbid in ipairs(dbids) do
+    local weaponInfo = GameApi.ScenEdit_QueryDB("weapon", dbid)
+    local range = weaponInfo and weaponInfo.ranges and weaponInfo.ranges[domain]
+    farthest = math.max(farthest, tonumber(range and range.max) or 0)
+  end
+
+  return farthest
+end
+
 ---Build the batteries the control panel lists, each placed where it is now
 ---@param missileSystemConfigMap table<string, SBJ__MissileSystemConfig>
 ---@param groundState SBJ__GroundState
@@ -221,7 +241,7 @@ function PanelBattery.buildPanelBatteries(missileSystemConfigMap, groundState, s
         name = descriptor.name,
         missileSystem = descriptor.missileSystem,
         missileSystemType = missileSystemType,
-        weaponRange = GameUtils.findWeaponRange(descriptor.weaponDBID) or 0,
+        weaponRange = findLauncherRange(missileSystemType, descriptor.weaponDBID),
         placement = PanelBattery.buildPlacement(sideName, operationalArea),
         status = systemState and buildBatteryStatus(systemConfig, systemState, descriptor, currentTime)
       })

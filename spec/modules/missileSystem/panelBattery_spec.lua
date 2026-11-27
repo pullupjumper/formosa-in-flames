@@ -90,6 +90,7 @@ describe("MissileSystem PanelBattery", function()
           ["FU-1"] = {
             name = "FU-1",
             missileSystem = "HF-3",
+            weaponDBID = 1,
             transloader = "RS-1",
             operationalArea = makeOperationalArea(overrides)
           }
@@ -308,6 +309,25 @@ describe("MissileSystem PanelBattery", function()
       assert.are.equal("srbm", batteries[1].missileSystemType)
       assert.are.equal(150, batteries[1].weaponRange)
       assert.are.same({ VERTICES["rp-1"] }, batteries[1].placement.tacticalAreas.HA[1])
+    end)
+
+    it("should draw a SAM at the farthest air range of its missiles", function()
+      queryDbStub:revert()
+      local rangesByDbid = {
+        [1150] = { air = { max = 40 }, land = { max = 0 } },
+        [642] = { air = { max = 55 }, land = { max = 0 } },
+      }
+      stub(GameApi, "ScenEdit_QueryDB").invokes(function(_, dbid)
+        return { ranges = rangesByDbid[dbid] }
+      end)
+      local configMap = makeMissileSystemConfigMap()
+      configMap.sam = configMap.srbm
+      configMap.srbm = nil
+      configMap.sam.launchers["FU-1"].weaponDBID = { 1150, 642 }
+
+      local batteries = PanelBattery.buildPanelBatteries(configMap, emptyGroundState(), "Taiwan", 0)
+
+      assert.are.equal(55, batteries[1].weaponRange)
     end)
 
     it("should leave out the status before the battery's first deploy", function()

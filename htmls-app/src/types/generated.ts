@@ -96,7 +96,7 @@ export interface PlacedBattery {
 export interface PanelBattery extends PlacedBattery {
   /** Missile system designation (e.g. "HF-3") */
   missileSystem: string;
-  /** Weapon range in NM, drives the range circle on the map; 0 without a land range */
+  /** Weapon range in NM, drives the range circle on the map: air range for SAMs, land range otherwise, farthest of its missiles; 0 without one */
   weaponRange: number;
   /** Absent before the battery's first deploy */
   status?: BatteryStatus;

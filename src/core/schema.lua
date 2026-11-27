@@ -2379,7 +2379,7 @@ function ScenEdit_DeleteMine(params) end
 ---One battery the control panel lists: where it is placed and, once deployed, how it is doing
 ---@class SBJ__PanelBattery: SBJ__PlacedBattery
 ---@field missileSystem string Missile system designation (e.g. "HF-3")
----@field weaponRange number Weapon range in NM, drives the range circle on the map; 0 without a land range
+---@field weaponRange number Weapon range in NM, drives the range circle on the map: air range for SAMs, land range otherwise, farthest of its missiles; 0 without one
 ---@field status? SBJ__BatteryStatus Absent before the battery's first deploy
 
 ---A battery's launcher, transloader and canister stock as the control panel shows them
