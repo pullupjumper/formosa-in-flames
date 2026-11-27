@@ -20,6 +20,7 @@ const INJECT_KEYS = [
   '__INJECT_IS_EDIT_MODE__',
   '__INJECT_IS_DEPLOY_LOCKED__',
   '__INJECT_SCHEDULE__',
+  '__INJECT_LANDING_ZONES__',
 ] as const;
 
 afterEach(() => {
@@ -49,6 +50,23 @@ describe('readControlPanelPayload', () => {
     expect(payload.sideName).toBe('China');
     expect(payload.mode).toEqual({ isEditMode: false, isDeployLocked: true });
     expect(payload.addUnitActions).toEqual([{ id: 'a', label: 'A' }]);
+  });
+
+  it('reads a landing zone whose empty lanes Lua wrote as an object back as an array', () => {
+    window.__INJECT_LANDING_ZONES__ =
+      '[{"name":"Alpha","obstacleArea":[{"rpName":"RP-1","latitude":25,"longitude":121}],' +
+      '"landMinefieldArea":{},"lanes":{}}]';
+
+    const { landingZones } = readControlPanelPayload();
+
+    expect(landingZones).toEqual([
+      {
+        name: 'Alpha',
+        obstacleArea: [{ rpName: 'RP-1', latitude: 25, longitude: 121 }],
+        landMinefieldArea: [],
+        lanes: [],
+      },
+    ]);
   });
 
   it('reads empty schedule lists that Lua wrote as objects back as arrays', () => {

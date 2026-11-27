@@ -8,6 +8,7 @@ import type {
   EmconResult,
   GNSSJammerDescriptor,
   LandingUnitCountSet,
+  LandingZoneOverlay,
   PanelBattery,
   ScheduleDebugData,
   Signal,
@@ -17,6 +18,7 @@ import {
   JAMMERS_DATA,
   BATTERIES_DATA,
   AMPHIBIOUS_LOCATION_DATA,
+  LANDING_ZONES_DATA,
   MOCK_ADD_UNIT_ACTIONS,
 } from '@/data/controlPanelData';
 import { LIVE_STATUS_DATA } from '@/data/liveStatusData';
@@ -53,6 +55,7 @@ declare global {
     __INJECT_IS_EDIT_MODE__?: string;
     __INJECT_IS_DEPLOY_LOCKED__?: string;
     __INJECT_SCHEDULE__?: string;
+    __INJECT_LANDING_ZONES__?: string;
   }
 }
 
@@ -72,6 +75,8 @@ export interface ControlPanelPayload {
   addUnitActions: AddUnitOption[];
   /** Edit mode only; play mode injects nothing and gets the mock */
   schedule: ScheduleDebugData;
+  /** Obstacle and land minefield areas per zone; lanes only once mine clearing has built them */
+  landingZones: LandingZoneOverlay[];
 }
 
 export function readControlPanelPayload(): ControlPanelPayload {
@@ -119,6 +124,7 @@ export function readControlPanelPayload(): ControlPanelPayload {
       'ADD_UNIT_ACTIONS'
     ),
     schedule: readSchedule(),
+    landingZones: readLandingZones(),
   };
 }
 
@@ -148,6 +154,21 @@ function readSchedule(): ScheduleDebugData {
       tasks: toArray(matrix.tasks),
     })),
   };
+}
+
+/** Lua's JSON writer turns an empty `lanes` array into `{}`, so lanes are re-read as arrays here */
+function readLandingZones(): LandingZoneOverlay[] {
+  const zones = parseInjectedJSON<LandingZoneOverlay[]>(
+    window.__INJECT_LANDING_ZONES__,
+    LANDING_ZONES_DATA,
+    'LANDING_ZONES'
+  );
+  return toArray(zones).map((zone) => ({
+    ...zone,
+    obstacleArea: toArray(zone.obstacleArea),
+    landMinefieldArea: toArray(zone.landMinefieldArea),
+    lanes: toArray(zone.lanes),
+  }));
 }
 
 function toArray<T>(value: T[] | object | undefined): T[] {

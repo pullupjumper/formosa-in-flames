@@ -4,6 +4,7 @@ local GameApi = require("src.utils.gameApi")
 local LogFormat = require("src.utils.logFormat")
 local Logger = require("src.utils.logger")
 local Coordinator = require("src.modules.landingOps.coordinator")
+local MapOverlay = require("src.modules.landingOps.mapOverlay")
 local ShipMovement = require("src.modules.landingOps.shipMovement")
 local TrackedUnits = require("src.modules.landingOps.trackedUnits")
 local ZoneCount = require("src.modules.landingOps.zoneCount")
@@ -79,6 +80,15 @@ end
 ---@return SBJ__LandingUnitCountSet # Unit counts keyed by zone name, then by unit type label
 function LandingOps.countUnitsInEachArea(config)
   return ZoneCount.countUnitsInEachArea(config.red.amphibOps.zones)
+end
+
+---Build the landing zone areas and lanes the control panel map draws
+---@param config SBJ__Config
+---@param saveData SBJ__SaveData
+---@param includesLanes boolean Whether to include lanes; a zone has none until mine clearing builds them
+---@return SBJ__LandingZoneOverlay[]
+function LandingOps.buildMapOverlay(config, saveData, includesLanes)
+  return MapOverlay.build(config, saveData, includesLanes)
 end
 
 return LandingOps

@@ -2389,6 +2389,26 @@ function ScenEdit_DeleteMine(params) end
 ---@field name string Amphibious zone name
 ---@field waypoints CMO__Location[] Staging point, then boat zone; a point missing from the scenario is left out
 
+---One reference point of a landing zone area, named so a later resize can move it
+---@class SBJ__LandingAreaPoint: table
+---@field rpName string CMO reference point name
+---@field latitude number
+---@field longitude number
+
+---One water or beach lane drawn as a rectangle
+---@class SBJ__LandingLaneOverlay: table
+---@field id string Lane id ("W1", "W1-B2")
+---@field kind "water"|"beach"
+---@field corners CMO__Location[] 4 corners
+---@field phase? string constants.BEACH_LANE_PHASES value, beach lanes only
+
+---A landing zone's obstacle and land minefield areas, and its lanes once mine clearing has built them
+---@class SBJ__LandingZoneOverlay: table
+---@field name string Zone name
+---@field obstacleArea SBJ__LandingAreaPoint[]
+---@field landMinefieldArea SBJ__LandingAreaPoint[]
+---@field lanes SBJ__LandingLaneOverlay[] Empty until mine clearing builds them, always empty for Taiwan
+
 ---C2 nodes the control panel shows, keyed by node GUID
 ---@alias SBJ__C2NodeSet table<string, SBJ__C2Node>
 

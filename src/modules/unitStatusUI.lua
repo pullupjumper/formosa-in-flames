@@ -230,15 +230,17 @@ local STATUS_UI_SIDES = {
   [constants.SIDES.RED] = {
     signalSide = constants.SIDES.RED,
     c2Types = { "c2" },
-    showsLandedUnits = true
+    showsLandedUnits = true,
+    showsLanes = true
   },
   [constants.SIDES.BLUE] = {
     signalSide = constants.SIDES.ALLY,
     c2Types = { "rocc", "taaoc" },
-    showsLandedUnits = false
+    showsLandedUnits = false,
+    showsLanes = false
   }
 }
----@cast STATUS_UI_SIDES table<string, {signalSide: string, c2Types: SBJ__C2TypeKey[], showsLandedUnits: boolean}>
+---@cast STATUS_UI_SIDES table<string, {signalSide: string, c2Types: SBJ__C2TypeKey[], showsLandedUnits: boolean, showsLanes: boolean}>
 
 
 ---Apply the control panel's submitted deployments: GNSS jammers, then aircraft, then missile batteries
@@ -478,7 +480,8 @@ function UnitStatusUI.createControlPanel(config, sideName)
       landingUnitsString,
       tostring(isEditMode),
       tostring(isLocked),
-      scheduleString
+      scheduleString,
+      gKH.json.stringify(LandingOps.buildMapOverlay(config, saveData, view.showsLanes))
     )
   end)
 

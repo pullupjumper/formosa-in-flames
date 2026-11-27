@@ -1,4 +1,9 @@
-import type { AirbaseDeploymentDescriptor, GNSSJammerDescriptor, Signal } from '@/types/generated';
+import type {
+  AirbaseDeploymentDescriptor,
+  GNSSJammerDescriptor,
+  LandingZoneOverlay,
+  Signal,
+} from '@/types/generated';
 import type { Coordinate } from '@/types/geo';
 import type { DeployedBattery } from '@/types/deployment';
 import {
@@ -15,6 +20,7 @@ import {
 import type { RelocatingArea } from '@/types/deployment';
 import type { C2MapLayers } from '../../logic/c2Nodes';
 import type { DeploymentPreview } from '../../hooks/useDeploymentPreviews';
+import { LandingZoneLayers } from './LandingZoneLayers';
 
 // ============================================================================
 // DeploymentMap — the map layer stack for the Deployment tab
@@ -30,6 +36,8 @@ interface DeploymentMapProps {
   signals: Signal[];
   /** C2 operating zones and C2 / SAM / radar markers */
   c2Layers: C2MapLayers;
+  /** Landing zone areas and lanes, drawn under the units */
+  landingZones: LandingZoneOverlay[];
 
   /** True while some mode owns the next map click; drives cursor and hover */
   isPlacementActive: boolean;
@@ -63,6 +71,7 @@ export function DeploymentMap({
   deployedJammers,
   signals,
   c2Layers,
+  landingZones,
   isPlacementActive,
   mousePosition,
   relocatingArea,
@@ -85,6 +94,7 @@ export function DeploymentMap({
       cursorStyle={isPlacementActive ? 'crosshair' : undefined}
       sideName={sideName}
     >
+      <LandingZoneLayers zones={landingZones} />
       <C2Layers layers={c2Layers} />
       <AirbaseMarkers airbases={airbases} />
       <DeployedBatteries

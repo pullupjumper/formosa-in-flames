@@ -270,7 +270,7 @@ export function RangeCircle({ center, radiusNm, color, variant = 'range' }: Rang
 }
 
 // ============================================================================
-// ZonePolygon — operating zone outline, never interactive
+// ZonePolygon — zone outline; a tooltip only shows on hover, clicks still reach the map
 // ============================================================================
 const ZONE_STYLE: L.PathOptions = {
   color: '#f59e0b',
@@ -283,12 +283,14 @@ const ZONE_STYLE: L.PathOptions = {
 interface ZonePolygonProps {
   vertices: Coordinate[];
   tooltip?: ReactNode;
+  /** Defaults to the operating zone look */
+  pathOptions?: L.PathOptions;
 }
 
-export function ZonePolygon({ vertices, tooltip }: ZonePolygonProps) {
+export function ZonePolygon({ vertices, tooltip, pathOptions = ZONE_STYLE }: ZonePolygonProps) {
   const positions = useMemo(() => toLeafletPositions(vertices), [vertices]);
   return (
-    <Polygon positions={positions} interactive={Boolean(tooltip)} pathOptions={ZONE_STYLE}>
+    <Polygon positions={positions} interactive={Boolean(tooltip)} pathOptions={pathOptions}>
       {tooltip && <Tooltip sticky>{tooltip}</Tooltip>}
     </Polygon>
   );

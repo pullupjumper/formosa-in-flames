@@ -3,6 +3,7 @@ import type {
   AirbaseDeploymentDescriptor,
   AmphibiousLocation,
   GNSSJammerDescriptor,
+  LandingZoneOverlay,
   PanelBattery,
 } from '@/types/generated';
 
@@ -1061,4 +1062,59 @@ export const MOCK_ADD_UNIT_ACTIONS: AddUnitOption[] = [
   { id: 'addACs', label: 'Add aircraft' },
   { id: 'addSAGs', label: 'Add SAGs' },
   { id: 'addMissileSystems', label: 'Add missile systems' },
+];
+
+// ============================================================================
+// LANDING ZONES DATA
+// ============================================================================
+export const LANDING_ZONES_DATA: LandingZoneOverlay[] = [
+  {
+    name: 'Taoyuan',
+    obstacleArea: [
+      { rpName: 'RP-1', latitude: 25.06, longitude: 121.0 },
+      { rpName: 'RP-2', latitude: 25.06, longitude: 121.02 },
+      { rpName: 'RP-3', latitude: 25.03, longitude: 121.02 },
+      { rpName: 'RP-4', latitude: 25.03, longitude: 121.0 },
+    ],
+    landMinefieldArea: [
+      { rpName: 'RP-5', latitude: 25.06, longitude: 121.02 },
+      { rpName: 'RP-6', latitude: 25.06, longitude: 121.04 },
+      { rpName: 'RP-7', latitude: 25.03, longitude: 121.04 },
+      { rpName: 'RP-8', latitude: 25.03, longitude: 121.02 },
+    ],
+    lanes: [
+      {
+        id: 'W1',
+        kind: 'water',
+        corners: [
+          { latitude: 25.0475, longitude: 120.8 },
+          { latitude: 25.0525, longitude: 120.8 },
+          { latitude: 25.0525, longitude: 120.97 },
+          { latitude: 25.0475, longitude: 120.97 },
+        ],
+      },
+      {
+        id: 'W1-B1',
+        kind: 'beach',
+        corners: [
+          { latitude: 25.0465, longitude: 120.97 },
+          { latitude: 25.0485, longitude: 120.97 },
+          { latitude: 25.0485, longitude: 121.03 },
+          { latitude: 25.0465, longitude: 121.03 },
+        ],
+        phase: 'obstacleCleared',
+      },
+      {
+        id: 'W1-B2',
+        kind: 'beach',
+        corners: [
+          { latitude: 25.0515, longitude: 120.97 },
+          { latitude: 25.0535, longitude: 120.97 },
+          { latitude: 25.0535, longitude: 121.03 },
+          { latitude: 25.0515, longitude: 121.03 },
+        ],
+        phase: 'blocked',
+      },
+    ],
+  },
 ];

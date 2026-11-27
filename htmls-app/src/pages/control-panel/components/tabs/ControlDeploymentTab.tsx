@@ -41,7 +41,7 @@ export function ControlDeploymentTab({
   shouldShowLandingUnits,
   isDeploymentLocked,
 }: ControlDeploymentTabProps) {
-  const { jammers, sideName, signals, landingUnits } = payload;
+  const { jammers, sideName, signals, landingUnits, landingZones } = payload;
   const {
     airbases,
     budget,
@@ -196,6 +196,7 @@ export function ControlDeploymentTab({
           deployedJammers={deployedJammers}
           signals={signals}
           c2Layers={c2.layers}
+          landingZones={landingZones}
           isPlacementActive={isPlacementActive}
           mousePosition={deployment.mousePosition}
           relocatingArea={deployment.relocatingArea}

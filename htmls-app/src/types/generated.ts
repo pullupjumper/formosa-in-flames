@@ -132,6 +132,35 @@ export interface AmphibiousLocation {
   waypoints: Coordinate[];
 }
 
+/** One reference point of a landing zone area, named so a later resize can move it */
+export interface LandingAreaPoint {
+  /** CMO reference point name */
+  rpName: string;
+  latitude: number;
+  longitude: number;
+}
+
+/** One water or beach lane drawn as a rectangle */
+export interface LandingLaneOverlay {
+  /** Lane id ("W1", "W1-B2") */
+  id: string;
+  kind: 'water' | 'beach';
+  /** 4 corners */
+  corners: Coordinate[];
+  /** constants.BEACH_LANE_PHASES value, beach lanes only */
+  phase?: string;
+}
+
+/** A landing zone's obstacle and land minefield areas, and its lanes once mine clearing has built them */
+export interface LandingZoneOverlay {
+  /** Zone name */
+  name: string;
+  obstacleArea: LandingAreaPoint[];
+  landMinefieldArea: LandingAreaPoint[];
+  /** Empty until mine clearing builds them, always empty for Taiwan */
+  lanes: LandingLaneOverlay[];
+}
+
 /** C2 nodes the control panel shows, keyed by node GUID */
 export type C2NodeSet = Record<string, C2Node>;
 
