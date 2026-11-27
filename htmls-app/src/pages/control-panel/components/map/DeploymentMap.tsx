@@ -20,6 +20,7 @@ import {
 import type { RelocatingArea } from '@/types/deployment';
 import type { C2MapLayers } from '../../logic/c2Nodes';
 import type { DeploymentPreview } from '../../hooks/useDeploymentPreviews';
+import { JAMMER_RANGE_LAYER, type RangeLayerKey } from '../../logic/rangeLayers';
 import { LandingZoneLayers } from './LandingZoneLayers';
 
 // ============================================================================
@@ -31,6 +32,8 @@ interface DeploymentMapProps {
   jammers: GNSSJammerDescriptor[];
   deployedBatteries: Map<string, DeployedBattery>;
   weaponRanges: ReadonlyMap<string, number>;
+  /** Range layers switched off in the layer menu */
+  hiddenRangeLayers: ReadonlySet<RangeLayerKey>;
   deployedJammers: Map<number, Coordinate>;
   /** Detected signals shown as suspected C2 markers */
   signals: Signal[];
@@ -68,6 +71,7 @@ export function DeploymentMap({
   jammers,
   deployedBatteries,
   weaponRanges,
+  hiddenRangeLayers,
   deployedJammers,
   signals,
   c2Layers,
@@ -100,6 +104,7 @@ export function DeploymentMap({
       <DeployedBatteries
         deployedBatteries={deployedBatteries}
         weaponRanges={weaponRanges}
+        hiddenRangeTypes={hiddenRangeLayers}
         onAreaClick={onAreaClick}
         onRotateClick={onRotateClick}
         relocatingArea={relocatingArea}
@@ -110,6 +115,7 @@ export function DeploymentMap({
         jammers={jammers}
         deployedPositions={deployedJammers}
         relocatingIndex={relocatingJammerIndex}
+        isRangeShown={!hiddenRangeLayers.has(JAMMER_RANGE_LAYER)}
         onRelocateClick={onJammerRelocateClick}
       />
 

@@ -109,6 +109,7 @@ interface BatteryMarkerProps {
   data: DeployedBattery;
   /** Weapon range of this unit's launcher, in NM */
   rangeNm: number;
+  isRangeShown: boolean;
   onAreaClick?: (area: RelocatingArea) => void;
   onRotateClick?: (batteryName: string) => void;
   /** Only the relocatingArea relevant to THIS unit (or null) */
@@ -122,6 +123,7 @@ export const BatteryMarker = memo(function BatteryMarker({
   batteryName,
   data,
   rangeNm,
+  isRangeShown,
   onAreaClick,
   onRotateClick,
   relocatingArea,
@@ -190,7 +192,9 @@ export const BatteryMarker = memo(function BatteryMarker({
   if (!tacticalAreas.uShapeVertices || tacticalAreas.uShapeVertices.length === 0) {
     return (
       <>
-        <RangeCircle center={data.center} radiusNm={rangeNm} color={WEAPON_RANGE_COLOR} />
+        {isRangeShown && (
+          <RangeCircle center={data.center} radiusNm={rangeNm} color={WEAPON_RANGE_COLOR} />
+        )}
         <CircleMarker
           center={toLeafletLatLng(data.center)}
           radius={8}
@@ -253,7 +257,9 @@ export const BatteryMarker = memo(function BatteryMarker({
               <strong>{name}</strong>
             </Tooltip>
           </Marker>
-          <RangeCircle center={hideCenter} radiusNm={rangeNm} color={WEAPON_RANGE_COLOR} />
+          {isRangeShown && (
+            <RangeCircle center={hideCenter} radiusNm={rangeNm} color={WEAPON_RANGE_COLOR} />
+          )}
         </>
       )}
 
@@ -375,6 +381,8 @@ interface DeployedBatteriesProps {
   deployedBatteries: Map<string, DeployedBattery>;
   /** Weapon range in NM by battery name; units without an entry draw no range circle */
   weaponRanges: ReadonlyMap<string, number>;
+  /** Missile system types whose range circles are hidden */
+  hiddenRangeTypes: ReadonlySet<string>;
   onAreaClick?: (area: RelocatingArea) => void;
   onRotateClick?: (batteryName: string) => void;
   relocatingArea?: RelocatingArea | null;
@@ -384,6 +392,7 @@ interface DeployedBatteriesProps {
 export function DeployedBatteries({
   deployedBatteries,
   weaponRanges,
+  hiddenRangeTypes,
   onAreaClick,
   onRotateClick,
   relocatingArea,
@@ -399,6 +408,7 @@ export function DeployedBatteries({
           batteryName={batteryName}
           data={data}
           rangeNm={weaponRanges.get(batteryName) ?? 0}
+          isRangeShown={!hiddenRangeTypes.has(data.missileSystemType)}
           onAreaClick={onAreaClick}
           onRotateClick={onRotateClick}
           relocatingArea={relocatingArea?.batteryName === batteryName ? relocatingArea : null}

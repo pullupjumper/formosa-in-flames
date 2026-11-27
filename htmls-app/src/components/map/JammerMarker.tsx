@@ -16,6 +16,7 @@ interface JammerMarkerProps {
   index: number;
   position: Coordinate;
   isRelocating?: boolean;
+  isRangeShown: boolean;
   onRelocateClick?: (index: number) => void;
 }
 
@@ -24,6 +25,7 @@ export const JammerMarker = memo(function JammerMarker({
   index,
   position,
   isRelocating = false,
+  isRangeShown,
   onRelocateClick,
 }: JammerMarkerProps) {
   const handleClick = useCallback(() => {
@@ -37,12 +39,14 @@ export const JammerMarker = memo(function JammerMarker({
 
   return (
     <>
-      <RangeCircle
-        center={position}
-        radiusNm={jammer.radiusNm}
-        color={JAMMER_RANGE_COLOR}
-        variant={isRelocating ? 'relocating' : 'range'}
-      />
+      {isRangeShown && (
+        <RangeCircle
+          center={position}
+          radiusNm={jammer.radiusNm}
+          color={JAMMER_RANGE_COLOR}
+          variant={isRelocating ? 'relocating' : 'range'}
+        />
+      )}
       <Marker
         position={toLeafletLatLng(position)}
         icon={EW_ICON}
@@ -93,6 +97,7 @@ interface DeployedJammersProps {
   jammers: GNSSJammerDescriptor[];
   deployedPositions: Map<number, Coordinate>;
   relocatingIndex?: number | null;
+  isRangeShown: boolean;
   onRelocateClick?: (index: number) => void;
 }
 
@@ -100,6 +105,7 @@ export function DeployedJammers({
   jammers,
   deployedPositions,
   relocatingIndex = null,
+  isRangeShown,
   onRelocateClick,
 }: DeployedJammersProps) {
   return (
@@ -115,6 +121,7 @@ export function DeployedJammers({
             index={index}
             position={position}
             isRelocating={relocatingIndex === index}
+            isRangeShown={isRangeShown}
             onRelocateClick={onRelocateClick}
           />
         );

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { DeploymentMap } from '@pages/control-panel/components/map/DeploymentMap';
 import { toControlPanelResult } from '@/pages/control-panel/logic/deploymentPayload';
 import { submitDeployment, type ControlPanelPayload } from '../../logic/controlPanelPayload';
@@ -10,6 +10,12 @@ import { Panel } from '@pages/control-panel/components/shared/Panel';
 import { JammerSection } from '@pages/control-panel/components/sections/JammerSection';
 import { LandingUnitsSection } from '@pages/control-panel/components/sections/LandingUnitsSection';
 import { MapStatusBar } from '@pages/control-panel/components/map/MapStatusBar';
+import { RangeLayerMenu } from '@pages/control-panel/components/map/RangeLayerMenu';
+import {
+  buildRangeLayerOptions,
+  toggleRangeLayer,
+  type RangeLayerKey,
+} from '@pages/control-panel/logic/rangeLayers';
 import { SubmitBar } from '@pages/control-panel/components/shared/SubmitBar';
 import { SignalSection } from '@pages/control-panel/components/sections/SignalSection';
 import { C2NodesSection } from '@pages/control-panel/components/sections/C2NodesSection';
@@ -96,6 +102,14 @@ export function ControlDeploymentTab({
   };
 
   const [sidebarWidth, setSidebarWidth] = useState(DEFAULT_SIDEBAR_WIDTH);
+
+  const rangeLayerOptions = useMemo(
+    () => buildRangeLayerOptions(payload.batteries, jammers.length > 0),
+    [payload.batteries, jammers.length]
+  );
+  const [hiddenRangeLayers, setHiddenRangeLayers] = useState<ReadonlySet<RangeLayerKey>>(
+    () => new Set()
+  );
 
   return (
     <div className="flex h-full">
@@ -187,12 +201,18 @@ export function ControlDeploymentTab({
       {/* Map */}
       <div className="relative min-w-0 flex-1">
         <MapStatusBar status={status} coordinates={coordinates} />
+        <RangeLayerMenu
+          options={rangeLayerOptions}
+          hiddenLayers={hiddenRangeLayers}
+          onToggle={(key) => setHiddenRangeLayers((hidden) => toggleRangeLayer(hidden, key))}
+        />
         <DeploymentMap
           sideName={sideName}
           airbases={airbases}
           jammers={jammers}
           deployedBatteries={deployedBatteries}
           weaponRanges={batteries.weaponRanges}
+          hiddenRangeLayers={hiddenRangeLayers}
           deployedJammers={deployedJammers}
           signals={signals}
           c2Layers={c2.layers}
