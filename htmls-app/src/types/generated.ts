@@ -157,8 +157,18 @@ export interface LandingZoneOverlay {
   name: string;
   obstacleArea: LandingAreaPoint[];
   landMinefieldArea: LandingAreaPoint[];
+  /** Empty for China, which does not know where Taiwan laid it */
+  seaMinefieldArea: LandingAreaPoint[];
   /** Empty until mine clearing builds them, always empty for Taiwan */
   lanes: LandingLaneOverlay[];
+}
+
+/** Which landing zone layers a side's control panel map draws */
+export interface LandingMapLayers {
+  /** Water and beach lanes, once mine clearing has built them */
+  lanes: boolean;
+  /** The sea minefield area */
+  seaMinefield: boolean;
 }
 
 /** C2 nodes the control panel shows, keyed by node GUID */

@@ -4,7 +4,7 @@ local Utils = require("src.utils.utils")
 local LaneGeometry = require("src.modules.landingOps.laneGeometry")
 
 ---Build what the control panel map draws for the landing zones: the obstacle and land minefield areas,
----and the water and beach lanes once mine clearing has built them.
+---the sea minefield for the side that laid it, and the water and beach lanes once mine clearing has built them.
 local MapOverlay = {}
 
 ---Resolve reference point names to named points; a point missing from the scenario is left out
@@ -83,20 +83,21 @@ end
 
 ---@param config SBJ__Config
 ---@param saveData SBJ__SaveData
----@param includesLanes boolean Whether to draw lanes; they are drawn only once mine clearing has built them
+---@param layers SBJ__LandingMapLayers
 ---@return SBJ__LandingZoneOverlay[]
-function MapOverlay.build(config, saveData, includesLanes)
+function MapOverlay.build(config, saveData, layers)
   local amphibOps = config.red.amphibOps
   local overlays = {}
 
   for _, zone in ipairs(amphibOps.zones) do
     local zoneState = saveData.red.amphibOps.zoneStates[zone.name]
-    local lanes = includesLanes and zoneState and zoneState.lanes
+    local lanes = layers.lanes and zoneState and zoneState.lanes
 
     table.insert(overlays, {
       name = zone.name,
       obstacleArea = buildAreaPoints(zone.landing.obstacleArea),
       landMinefieldArea = buildAreaPoints(zone.landing.landMinefieldArea),
+      seaMinefieldArea = layers.seaMinefield and buildAreaPoints(zone.landing.minefield.area) or {},
       lanes = lanes and buildLaneOverlays(amphibOps, lanes) or {},
     })
   end

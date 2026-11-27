@@ -85,10 +85,10 @@ end
 ---Build the landing zone areas and lanes the control panel map draws
 ---@param config SBJ__Config
 ---@param saveData SBJ__SaveData
----@param includesLanes boolean Whether to include lanes; a zone has none until mine clearing builds them
+---@param layers SBJ__LandingMapLayers
 ---@return SBJ__LandingZoneOverlay[]
-function LandingOps.buildMapOverlay(config, saveData, includesLanes)
-  return MapOverlay.build(config, saveData, includesLanes)
+function LandingOps.buildMapOverlay(config, saveData, layers)
+  return MapOverlay.build(config, saveData, layers)
 end
 
 return LandingOps

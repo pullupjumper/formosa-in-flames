@@ -2417,7 +2417,13 @@ function ScenEdit_DeleteMine(params) end
 ---@field name string Zone name
 ---@field obstacleArea SBJ__LandingAreaPoint[]
 ---@field landMinefieldArea SBJ__LandingAreaPoint[]
+---@field seaMinefieldArea SBJ__LandingAreaPoint[] Empty for China, which does not know where Taiwan laid it
 ---@field lanes SBJ__LandingLaneOverlay[] Empty until mine clearing builds them, always empty for Taiwan
+
+---Which landing zone layers a side's control panel map draws
+---@class SBJ__LandingMapLayers: table
+---@field lanes boolean Water and beach lanes, once mine clearing has built them
+---@field seaMinefield boolean The sea minefield area
 
 ---C2 nodes the control panel shows, keyed by node GUID
 ---@alias SBJ__C2NodeSet table<string, SBJ__C2Node>

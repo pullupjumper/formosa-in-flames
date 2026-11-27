@@ -1082,6 +1082,12 @@ export const LANDING_ZONES_DATA: LandingZoneOverlay[] = [
       { rpName: 'RP-7', latitude: 25.03, longitude: 121.04 },
       { rpName: 'RP-8', latitude: 25.03, longitude: 121.02 },
     ],
+    seaMinefieldArea: [
+      { rpName: 'RP-9', latitude: 25.08, longitude: 120.9 },
+      { rpName: 'RP-10', latitude: 25.08, longitude: 120.96 },
+      { rpName: 'RP-11', latitude: 25.01, longitude: 120.96 },
+      { rpName: 'RP-12', latitude: 25.01, longitude: 120.9 },
+    ],
     lanes: [
       {
         id: 'W1',

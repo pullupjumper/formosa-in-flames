@@ -55,7 +55,7 @@ describe('readControlPanelPayload', () => {
   it('reads a landing zone whose empty lanes Lua wrote as an object back as an array', () => {
     window.__INJECT_LANDING_ZONES__ =
       '[{"name":"Alpha","obstacleArea":[{"rpName":"RP-1","latitude":25,"longitude":121}],' +
-      '"landMinefieldArea":{},"lanes":{}}]';
+      '"landMinefieldArea":{},"seaMinefieldArea":{},"lanes":{}}]';
 
     const { landingZones } = readControlPanelPayload();
 
@@ -64,6 +64,7 @@ describe('readControlPanelPayload', () => {
         name: 'Alpha',
         obstacleArea: [{ rpName: 'RP-1', latitude: 25, longitude: 121 }],
         landMinefieldArea: [],
+        seaMinefieldArea: [],
         lanes: [],
       },
     ]);

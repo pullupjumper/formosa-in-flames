@@ -75,7 +75,7 @@ export interface ControlPanelPayload {
   addUnitActions: AddUnitOption[];
   /** Edit mode only; play mode injects nothing and gets the mock */
   schedule: ScheduleDebugData;
-  /** Obstacle and land minefield areas per zone; lanes only once mine clearing has built them */
+  /** Obstacle, land and sea minefield areas per zone; lanes only once mine clearing has built them */
   landingZones: LandingZoneOverlay[];
 }
 
@@ -167,6 +167,7 @@ function readLandingZones(): LandingZoneOverlay[] {
     ...zone,
     obstacleArea: toArray(zone.obstacleArea),
     landMinefieldArea: toArray(zone.landMinefieldArea),
+    seaMinefieldArea: toArray(zone.seaMinefieldArea),
     lanes: toArray(zone.lanes),
   }));
 }

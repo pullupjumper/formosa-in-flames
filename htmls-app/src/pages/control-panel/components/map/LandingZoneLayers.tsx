@@ -20,6 +20,13 @@ const LAND_MINEFIELD_AREA_STYLE: L.PathOptions = {
   weight: 1.5,
   dashArray: '2, 4',
 };
+const SEA_MINEFIELD_AREA_STYLE: L.PathOptions = {
+  color: '#a855f7',
+  fillColor: '#a855f7',
+  fillOpacity: 0.12,
+  weight: 1.5,
+  dashArray: '2, 4',
+};
 const WATER_LANE_STYLE: L.PathOptions = {
   color: '#38bdf8',
   fillColor: '#38bdf8',
@@ -57,6 +64,11 @@ export function LandingZoneLayers({ zones }: LandingZoneLayersProps) {
             vertices={zone.landMinefieldArea}
             pathOptions={LAND_MINEFIELD_AREA_STYLE}
             tooltip={`${zone.name} land minefield area`}
+          />
+          <ZonePolygon
+            vertices={zone.seaMinefieldArea}
+            pathOptions={SEA_MINEFIELD_AREA_STYLE}
+            tooltip={`${zone.name} sea minefield area`}
           />
           {zone.lanes.map((lane) => (
             <ZonePolygon

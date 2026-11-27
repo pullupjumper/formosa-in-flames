@@ -13,6 +13,7 @@ describe("MapOverlay", function()
   local BEARING = 90
   local WATER_WIDTH_M = 300
   local BEACH_WIDTH_M = 50
+  local LANES_ONLY = { lanes = true, seaMinefield = false }
 
   ---@type table<string, {latitude: string, longitude: string}>
   local referencePoints
@@ -22,6 +23,7 @@ describe("MapOverlay", function()
       ["OB-1"] = { latitude = "25.10", longitude = "121.10" },
       ["OB-2"] = { latitude = "25.20", longitude = "121.20" },
       ["LM-1"] = { latitude = "25.30", longitude = "121.30" },
+      ["SM-1"] = { latitude = "25.40", longitude = "120.90" },
     }
     stub(GameApi, "ScenEdit_GetReferencePoint", function(opts)
       assert.are.equal(constants.SIDES.BLUE, opts.side)
@@ -39,7 +41,7 @@ describe("MapOverlay", function()
           zones = {
             {
               name = "Alpha",
-              landing = { obstacleArea = { "OB-1", "OB-MISSING", "OB-2" }, landMinefieldArea = { "LM-1" } },
+              landing = { obstacleArea = { "OB-1", "OB-MISSING", "OB-2" }, landMinefieldArea = { "LM-1" }, minefield = { area = { "SM-1" } } },
             },
           },
         },
@@ -79,7 +81,7 @@ describe("MapOverlay", function()
   end
 
   it("carries each area point's reference point name and numeric coordinates, skipping missing points", function()
-    local overlays = MapOverlay.build(buildConfig(), buildSaveData(), true)
+    local overlays = MapOverlay.build(buildConfig(), buildSaveData(), LANES_ONLY)
 
     assert.are.equal(1, #overlays)
     assert.are.equal("Alpha", overlays[1].name)
@@ -91,20 +93,28 @@ describe("MapOverlay", function()
   end)
 
   it("returns no lanes before mine clearing has built them", function()
-    local overlays = MapOverlay.build(buildConfig(), buildSaveData(nil), true)
+    local overlays = MapOverlay.build(buildConfig(), buildSaveData(nil), LANES_ONLY)
 
     assert.same({}, overlays[1].lanes)
   end)
 
   it("returns no lanes when the side does not see them", function()
-    local overlays = MapOverlay.build(buildConfig(), buildSaveData(buildLanes()), false)
+    local overlays = MapOverlay.build(buildConfig(), buildSaveData(buildLanes()), { lanes = false, seaMinefield = false })
 
     assert.same({}, overlays[1].lanes)
     assert.are.equal(2, #overlays[1].obstacleArea)
   end)
 
+  it("draws the sea minefield only for the side that sees it", function()
+    local hidden = MapOverlay.build(buildConfig(), buildSaveData(), LANES_ONLY)
+    local shown = MapOverlay.build(buildConfig(), buildSaveData(), { lanes = false, seaMinefield = true })
+
+    assert.same({}, hidden[1].seaMinefieldArea)
+    assert.same({ { rpName = "SM-1", latitude = 25.40, longitude = 120.90 } }, shown[1].seaMinefieldArea)
+  end)
+
   it("draws a water lane and its beach lanes as four-corner rectangles, beach lanes carrying their phase", function()
-    local overlays = MapOverlay.build(buildConfig(), buildSaveData(buildLanes()), true)
+    local overlays = MapOverlay.build(buildConfig(), buildSaveData(buildLanes()), LANES_ONLY)
     local lanes = overlays[1].lanes
 
     assert.are.equal(2, #lanes)
@@ -130,7 +140,7 @@ describe("MapOverlay", function()
   end
 
   it("stops a beach lane short of the land minefield until its mines are cleared", function()
-    local lanes = MapOverlay.build(buildConfig(), buildSaveData(buildLanes()), true)[1].lanes
+    local lanes = MapOverlay.build(buildConfig(), buildSaveData(buildLanes()), LANES_ONLY)[1].lanes
 
     assert.is_near(400, calculateFarAlongM(lanes[2].corners), 0.01)
   end)
@@ -138,13 +148,13 @@ describe("MapOverlay", function()
   it("extends an open beach lane across the land minefield to its rally row", function()
     local plan = buildLanes()
     plan.waterLanes[1].beachLanes[1].phase = constants.BEACH_LANE_PHASES.OPEN
-    local lanes = MapOverlay.build(buildConfig(), buildSaveData(plan), true)[1].lanes
+    local lanes = MapOverlay.build(buildConfig(), buildSaveData(plan), LANES_ONLY)[1].lanes
 
     assert.is_near(900, calculateFarAlongM(lanes[2].corners), 0.01)
   end)
 
   it("sizes lanes by their configured widths", function()
-    local lanes = MapOverlay.build(buildConfig(), buildSaveData(buildLanes()), true)[1].lanes
+    local lanes = MapOverlay.build(buildConfig(), buildSaveData(buildLanes()), LANES_ONLY)[1].lanes
     local frame = { origin = ORIGIN, bearing = BEARING }
 
     local _, waterLeft = LaneGeometry.projectPoint(frame, lanes[1].corners[1])
