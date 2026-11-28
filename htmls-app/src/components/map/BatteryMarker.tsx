@@ -382,7 +382,7 @@ interface DeployedBatteriesProps {
   /** Weapon range in NM by battery name; units without an entry draw no range circle */
   weaponRanges: ReadonlyMap<string, number>;
   /** Missile system types whose range circles are hidden */
-  hiddenRangeTypes: ReadonlySet<string>;
+  shownRangeTypes: ReadonlySet<string>;
   onAreaClick?: (area: RelocatingArea) => void;
   onRotateClick?: (batteryName: string) => void;
   relocatingArea?: RelocatingArea | null;
@@ -392,7 +392,7 @@ interface DeployedBatteriesProps {
 export function DeployedBatteries({
   deployedBatteries,
   weaponRanges,
-  hiddenRangeTypes,
+  shownRangeTypes,
   onAreaClick,
   onRotateClick,
   relocatingArea,
@@ -408,7 +408,7 @@ export function DeployedBatteries({
           batteryName={batteryName}
           data={data}
           rangeNm={weaponRanges.get(batteryName) ?? 0}
-          isRangeShown={!hiddenRangeTypes.has(data.missileSystemType)}
+          isRangeShown={shownRangeTypes.has(data.missileSystemType)}
           onAreaClick={onAreaClick}
           onRotateClick={onRotateClick}
           relocatingArea={relocatingArea?.batteryName === batteryName ? relocatingArea : null}

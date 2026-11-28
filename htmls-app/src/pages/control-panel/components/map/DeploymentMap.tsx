@@ -36,7 +36,7 @@ interface DeploymentMapProps {
   deployedBatteries: Map<string, DeployedBattery>;
   weaponRanges: ReadonlyMap<string, number>;
   /** Range layers switched off in the layer menu */
-  hiddenRangeLayers: ReadonlySet<RangeLayerKey>;
+  shownRangeLayers: ReadonlySet<RangeLayerKey>;
   deployedJammers: Map<number, Coordinate>;
   /** Detected signals shown as suspected C2 markers */
   signals: Signal[];
@@ -80,7 +80,7 @@ export function DeploymentMap({
   jammers,
   deployedBatteries,
   weaponRanges,
-  hiddenRangeLayers,
+  shownRangeLayers,
   deployedJammers,
   signals,
   c2Layers,
@@ -117,7 +117,7 @@ export function DeploymentMap({
       <DeployedBatteries
         deployedBatteries={deployedBatteries}
         weaponRanges={weaponRanges}
-        hiddenRangeTypes={hiddenRangeLayers}
+        shownRangeTypes={shownRangeLayers}
         onAreaClick={onAreaClick}
         onRotateClick={onRotateClick}
         relocatingArea={relocatingArea}
@@ -128,7 +128,7 @@ export function DeploymentMap({
         jammers={jammers}
         deployedPositions={deployedJammers}
         relocatingIndex={relocatingJammerIndex}
-        isRangeShown={!hiddenRangeLayers.has(JAMMER_RANGE_LAYER)}
+        isRangeShown={shownRangeLayers.has(JAMMER_RANGE_LAYER)}
         onRelocateClick={onJammerRelocateClick}
       />
 

@@ -166,7 +166,7 @@ export function ControlDeploymentTab({
   };
   const isBarrierEditable = !isDeploymentLocked && !isPlacementActive;
 
-  const [hiddenRangeLayers, setHiddenRangeLayers] = useState<ReadonlySet<RangeLayerKey>>(
+  const [shownRangeLayers, setShownRangeLayers] = useState<ReadonlySet<RangeLayerKey>>(
     () => new Set()
   );
 
@@ -279,8 +279,8 @@ export function ControlDeploymentTab({
         <MapStatusBar status={status} coordinates={coordinates} />
         <RangeLayerMenu
           options={rangeLayerOptions}
-          hiddenLayers={hiddenRangeLayers}
-          onToggle={(key) => setHiddenRangeLayers((hidden) => toggleRangeLayer(hidden, key))}
+          shownLayers={shownRangeLayers}
+          onToggle={(key) => setShownRangeLayers((shown) => toggleRangeLayer(shown, key))}
         />
         <DeploymentMap
           sideName={sideName}
@@ -288,7 +288,7 @@ export function ControlDeploymentTab({
           jammers={jammers}
           deployedBatteries={deployedBatteries}
           weaponRanges={batteries.weaponRanges}
-          hiddenRangeLayers={hiddenRangeLayers}
+          shownRangeLayers={shownRangeLayers}
           deployedJammers={deployedJammers}
           signals={signals}
           c2Layers={c2.layers}

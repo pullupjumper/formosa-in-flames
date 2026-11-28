@@ -28,12 +28,12 @@ describe('buildRangeLayerOptions', () => {
 });
 
 describe('toggleRangeLayer', () => {
-  it('hides a shown layer and shows a hidden one, leaving the input untouched', () => {
-    const shown = new Set<string>();
-    const hidden = toggleRangeLayer(shown, 'sam');
+  it('shows a hidden layer and hides a shown one, leaving the input untouched', () => {
+    const none = new Set<string>();
+    const shown = toggleRangeLayer(none, 'sam');
 
-    expect(hidden.has('sam')).toBe(true);
-    expect(toggleRangeLayer(hidden, 'sam').has('sam')).toBe(false);
-    expect(shown.size).toBe(0);
+    expect(shown.has('sam')).toBe(true);
+    expect(toggleRangeLayer(shown, 'sam').has('sam')).toBe(false);
+    expect(none.size).toBe(0);
   });
 });

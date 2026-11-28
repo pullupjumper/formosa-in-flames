@@ -6,12 +6,12 @@ import type { RangeLayerKey, RangeLayerOption } from '../../logic/rangeLayers';
 // ============================================================================
 interface RangeLayerMenuProps {
   options: RangeLayerOption[];
-  hiddenLayers: ReadonlySet<RangeLayerKey>;
+  shownLayers: ReadonlySet<RangeLayerKey>;
   onToggle: (key: RangeLayerKey) => void;
 }
 
 /** Top-left of the map, right of the coordinate search; the list opens below without moving the button */
-export function RangeLayerMenu({ options, hiddenLayers, onToggle }: RangeLayerMenuProps) {
+export function RangeLayerMenu({ options, shownLayers, onToggle }: RangeLayerMenuProps) {
   const [isOpen, setIsOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -26,7 +26,7 @@ export function RangeLayerMenu({ options, hiddenLayers, onToggle }: RangeLayerMe
 
   if (options.length === 0) return null;
 
-  const shownCount = options.filter((option) => !hiddenLayers.has(option.key)).length;
+  const shownCount = options.filter((option) => shownLayers.has(option.key)).length;
 
   return (
     <div ref={menuRef} className="absolute top-2.5 left-80 z-1100 text-xs text-map-control-text">
@@ -43,7 +43,7 @@ export function RangeLayerMenu({ options, hiddenLayers, onToggle }: RangeLayerMe
             <label key={key} className="flex cursor-pointer items-center gap-2 whitespace-nowrap">
               <input
                 type="checkbox"
-                checked={!hiddenLayers.has(key)}
+                checked={shownLayers.has(key)}
                 onChange={() => onToggle(key)}
               />
               {label}

@@ -24,11 +24,12 @@ export function buildRangeLayerOptions(
   return hasJammers ? [...options, { key: JAMMER_RANGE_LAYER, label: 'GPS Jammer' }] : options;
 }
 
+/** Show a hidden layer or hide a shown one. Every layer starts hidden. */
 export function toggleRangeLayer(
-  hiddenLayers: ReadonlySet<RangeLayerKey>,
+  shownLayers: ReadonlySet<RangeLayerKey>,
   key: RangeLayerKey
 ): ReadonlySet<RangeLayerKey> {
-  const next = new Set(hiddenLayers);
+  const next = new Set(shownLayers);
   if (!next.delete(key)) next.add(key);
   return next;
 }
