@@ -756,6 +756,7 @@ function ScenEdit_DeleteMine(params) end
 ---@field assaultStartedAt? number Amphibious assault start timestamp
 ---@field assaultBoats table<string, SBJ__AssaultBoatState> Assault boat pairing and progress indexed by boat GUID
 ---@field obstacle? SBJ__ObstacleState Beach obstacle cells, built when the boat assault begins
+---@field landMinefieldDepthM? number Depth of the land minefield along the lanes, set when mine clearing starts
 ---@field breacherSeats table<string, SBJ__BreacherSeat[]> Breacher seats still aboard, indexed by ship GUID
 ---@field breachers table<string, SBJ__BreacherState> Launched breachers indexed by GUID
 ---@field hovercraft table<string, SBJ__HovercraftState> Routed hovercraft indexed by GUID
@@ -838,6 +839,7 @@ function ScenEdit_DeleteMine(params) end
 
 ---@class SBJ__ObstacleState: table
 ---@field cells SBJ__ObstacleCellEntry[]
+---@field depthM number Depth of the obstacle area along the lanes
 
 ---Breacher seat marked aboard a ship
 ---@class SBJ__BreacherSeat: table
@@ -1200,6 +1202,7 @@ function ScenEdit_DeleteMine(params) end
 ---@field formation SBJ__AmphibFormationConfig Ship formation layout configuration
 ---@field route SBJ__RouteConfig Lane layout and routing through swept lanes
 ---@field seaMine SBJ__SeaMineConfig Offshore minefield clearing by Type 082
+---@field breachPassDepthM number Depth one breach pass opens through the obstacles or the land minefield (m)
 ---@field obstacle SBJ__ObstacleConfig Beach obstacle settings
 ---@field landMine SBJ__LandMineConfig Land minefield and breacher settings
 ---@field assaultBoat SBJ__AssaultBoatConfig Assault boat speeds and landing check
@@ -1289,11 +1292,11 @@ function ScenEdit_DeleteMine(params) end
 
 ---@class SBJ__ObstacleConfig: table
 ---@field cellSizeM number Obstacle cell edge length
----@field clearSec number Seconds after all boats land before obstacles are cleared
+---@field clearSec number Seconds per breach pass through the obstacles
 
 ---@class SBJ__LandMineConfig: table
 ---@field breachersPerLane integer Breacher ZBD-05s marked aboard per beach lane
----@field clearSec number Seconds a breacher must wait at the minefield front to clear it
+---@field clearSec number Seconds per breach pass a breacher waits at the minefield front
 ---@field frontStandoffM number Distance from E_lane to the minefield front
 ---@field exitMarginM number Distance from the minefield back edge to the rally row
 

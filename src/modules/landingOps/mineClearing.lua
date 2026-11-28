@@ -187,6 +187,7 @@ function MineClearing.startMineClearing(amphibOps, zone, zoneState, ships)
     routeConfig = amphibOps.route,
   })
   zoneState.lanes = lanes
+  zoneState.landMinefieldDepthM = LaneGeometry.calculateCrossingM(frame, landMinefield)
   zoneState.minesweepers = {}
   local mission = GameApi.ScenEdit_GetMission(constants.SIDES.RED, zone.landing.sweeper.missionName)
 

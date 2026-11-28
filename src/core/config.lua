@@ -1640,14 +1640,16 @@ config.red.amphibOps.seaMine = {
   transitSpeedKt = 25,                       -- 掃雷艦開往掃雷航線起點的航速（節）
   brake = { distanceNm = 0.2, speedKt = 3 }, -- 掃雷艦離掃雷航線終點這麼遠開始減速（海浬、節）
 }
+-- 破障車一次開出 100 公尺深、4 公尺寬的破口，剛好一條灘際通道；障礙區、陸上雷區都用此標準，越深要開越多次
+config.red.amphibOps.breachPassDepthM = 100
 config.red.amphibOps.obstacle = {
   cellSizeM = 50,
-  clearSec = 20 * 60,
+  clearSec = 4 * 60, -- 每開一次破口（breachPassDepthM）所需秒數
 }
 -- Land minefield behind the obstacle area, cleared by breacher ZBD-05s (docs/landingOps/obstacleClearing.md)
 config.red.amphibOps.landMine = {
   breachersPerLane = 2, -- 每條灘際通道的破障車數量，在船上就標記
-  clearSec = 10 * 60,   -- 雷區前緣有破障車在場，排雷所需秒數
+  clearSec = 4 * 60,    -- 雷區前緣有破障車在場，每開一次破口（breachPassDepthM）所需秒數
   frontStandoffM = 50,  -- E_lane（停車位 1）離雷區前緣的距離
   exitMarginM = 100,    -- 越過雷區後，雷區後緣到雷區後停車列的距離（停車列長度由 landing.beachheadVehicles 推算）
 }

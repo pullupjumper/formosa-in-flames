@@ -312,6 +312,38 @@ describe("LaneGeometry", function()
     end)
   end)
 
+  describe("calculateCrossingM", function()
+    ---Rectangle `widthM` x `depthM` centered `centerM` inland, turned `rotationDeg` clockwise off the bearing
+    local function buildRectangle(centerM, widthM, depthM, rotationDeg)
+      local theta = math.rad(rotationDeg)
+      local corners = {}
+      for _, local_ in ipairs({ { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } }) do
+        local l, a = local_[1] * widthM / 2, local_[2] * depthM / 2
+        local along = centerM + a * math.cos(theta) - l * math.sin(theta)
+        local lateral = a * math.sin(theta) + l * math.cos(theta)
+        table.insert(corners, LaneGeometry.buildPoint(frame, along, lateral))
+      end
+      return corners
+    end
+
+    it("should equal the depth of an area squared to the bearing", function()
+      assert.is_near(120, LaneGeometry.calculateCrossingM(frame, buildRectangle(300, 4000, 120, 0)), 0.5)
+    end)
+
+    it("should be the slanted path through a turned strip, not the whole span it covers", function()
+      local strip = buildRectangle(300, 4000, 120, 30)
+
+      -- 120 / cos(30) = 138.6, while its span along the bearing is over 2 km
+      assert.is_near(138.6, LaneGeometry.calculateCrossingM(frame, strip), 0.5)
+      local nearM, farM = LaneGeometry.calculateDepthRangeM(frame, strip)
+      assert.is_true(farM - nearM > 2000)
+    end)
+
+    it("should be 0 without an area", function()
+      assert.are.equal(0, LaneGeometry.calculateCrossingM(frame, {}))
+    end)
+  end)
+
   describe("isSegmentIntersecting", function()
     ---@param x number
     ---@param y number

@@ -49,6 +49,17 @@ local function runSiteTimer(beachLane, key, isOnSite, params)
   return params.currentTime - beachLane[key] >= params.durationSec
 end
 
+---Seconds to breach an area: one pass of clearSec per breachPassDepthM of depth, at least one pass
+---@param amphibOps SBJ__AmphibOpsConfig
+---@param clearSec number
+---@param depthM number|nil
+---@return number
+local function calculateBreachSec(amphibOps, clearSec, depthM)
+  local passes = math.ceil((depthM or 0) / amphibOps.breachPassDepthM - 1e-6)
+
+  return math.max(1, passes) * clearSec
+end
+
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@param zoneState SBJ__ZoneState
 ---@param beachLane SBJ__BeachLaneEntry
@@ -68,7 +79,10 @@ local function updateLane(amphibOps, zoneState, beachLane, tick)
     local isFastForward = DebugFlow.isFastForward(amphibOps, constants.AMPHIBIOUS_PHASES.OBSTACLE_CLEARING)
     local isExceeded = runSiteTimer(beachLane, "obstacleStartedAt", isOnSite, {
       currentTime = tick.currentTime,
-      durationSec = isFastForward and 0 or amphibOps.obstacle.clearSec
+      durationSec = isFastForward and 0 or calculateBreachSec(
+        amphibOps,
+        amphibOps.obstacle.clearSec,
+        zoneState.obstacle and zoneState.obstacle.depthM)
     })
 
     if isExceeded then
@@ -81,7 +95,7 @@ local function updateLane(amphibOps, zoneState, beachLane, tick)
     local isOnSite = AcvWave.isBreacherAt(amphibOps, zoneState, beachLane, BREACHER_PHASE.TO_FRONT)
     local isExceeded = runSiteTimer(beachLane, "mineClearStartedAt", isOnSite, {
       currentTime = tick.currentTime,
-      durationSec = amphibOps.landMine.clearSec
+      durationSec = calculateBreachSec(amphibOps, amphibOps.landMine.clearSec, zoneState.landMinefieldDepthM)
     })
 
     if isExceeded then
@@ -112,11 +126,12 @@ end
 function ObstacleClearing.buildCells(amphibOps, zone, zoneState)
   local lanes = Lanes.getPlan(zoneState)
   local polygon = GameUtils.findAreaLocations(constants.SIDES.BLUE, zone.landing.obstacleArea)
-  local cells = LaneGeometry.buildObstacleCells(LaneGeometry.buildFrame(lanes), polygon, amphibOps.obstacle.cellSizeM)
-  zoneState.obstacle = { cells = cells }
+  local frame = LaneGeometry.buildFrame(lanes)
+  local cells = LaneGeometry.buildObstacleCells(frame, polygon, amphibOps.obstacle.cellSizeM)
+  zoneState.obstacle = { cells = cells, depthM = LaneGeometry.calculateCrossingM(frame, polygon) }
 
   local report = LogFormat.report(constants.TAGS.AMPHIBIOUS_ASSAULT, "zone=" .. zone.name, "Build obstacle cells")
-  report.add("OK", { cells = #cells })
+  report.add("OK", { cells = #cells, depthM = math.floor(zoneState.obstacle.depthM) })
   report.emit()
 end
 

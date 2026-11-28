@@ -384,6 +384,37 @@ function LaneGeometry.findMineCell(frame, corridors, pos)
   return nil
 end
 
+---How far a vehicle drives through the polygon heading along the frame bearing, on the line through
+---its lateral center. Equals the depth for an area squared to the bearing, longer when it sits at an angle
+---@param frame SBJ__LaneFrame
+---@param polygon CMO__Location[]
+---@return number # Meters, 0 for fewer than 3 points
+function LaneGeometry.calculateCrossingM(frame, polygon)
+  if #polygon < 3 then
+    return 0
+  end
+
+  local points, lateralSum = {}, 0
+  for i, pos in ipairs(polygon) do
+    local along, lateral = LaneGeometry.projectPoint(frame, pos)
+    points[i] = { along = along, lateral = lateral }
+    lateralSum = lateralSum + lateral
+  end
+
+  local centerLateral = lateralSum / #points
+  local nearM, farM = math.huge, -math.huge
+
+  for i, a in ipairs(points) do
+    local b = points[i % #points + 1]
+    if a.lateral ~= b.lateral and (a.lateral - centerLateral) * (b.lateral - centerLateral) <= 0 then
+      local along = a.along + (b.along - a.along) * (centerLateral - a.lateral) / (b.lateral - a.lateral)
+      nearM, farM = math.min(nearM, along), math.max(farM, along)
+    end
+  end
+
+  return farM > nearM and farM - nearM or 0
+end
+
 ---@param frame SBJ__LaneFrame
 ---@param polygon CMO__Location[]
 ---@return number nearM Shallowest point of the polygon, meters toward shore from the origin

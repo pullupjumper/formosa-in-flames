@@ -78,6 +78,14 @@ describe("ObstacleClearing", function()
     assert.truthy(logStub.calls[1].vals[2]:find("zone=Penghu: Build obstacle cells", 1, true))
   end)
 
+  it("should measure the obstacle area's depth along the lanes", function()
+    local zoneState = buildZoneState()
+
+    ObstacleClearing.buildCells(CONFIG, zone, zoneState)
+
+    assert.is_true(math.abs(zoneState.obstacle.depthM - 300) < 1)
+  end)
+
   it("should clear only the cleared lane's cells and let a route through it", function()
     local zoneState = buildZoneState()
     ObstacleClearing.buildCells(CONFIG, zone, zoneState)
@@ -143,6 +151,7 @@ describe("ObstacleClearing.update", function()
   local function buildConfig()
     return {
       route = buildRouteConfig(),
+      breachPassDepthM = 100,
       obstacle = { cellSizeM = 50, clearSec = 600 },
       landMine = { breachersPerLane = 2, clearSec = 900 },
     }
@@ -247,6 +256,21 @@ describe("ObstacleClearing.update", function()
         assert.are.same({ lane.shorePoint, lane.endPoint }, units["BR-1"].course)
       end)
 
+    it("should take one obstacle pass per breachPassDepthM of depth", function()
+      local config = buildConfig()
+      local zoneState = buildLaneWithBreachers(LANE_PHASES.BLOCKED, "toShore")
+      zoneState.obstacle.depthM = 250
+      ranges["BR-1"] = 0
+
+      ObstacleClearing.update(config, zone, zoneState, 1000)
+      ObstacleClearing.update(config, zone, zoneState, 2799)
+      assert.are.equal(LANE_PHASES.BLOCKED, beachLane(zoneState, 1).phase)
+
+      ObstacleClearing.update(config, zone, zoneState, 2800)
+
+      assert.are.equal(LANE_PHASES.OBSTACLE_CLEARED, beachLane(zoneState, 1).phase)
+    end)
+
     ---Lanes 1 and 2 blocked with their breachers still aboard; boat 1 is ashore and boat 2 is stuck at sea
     ---@return SBJ__ZoneState
     local function buildLanesWithBoats()
@@ -329,6 +353,26 @@ describe("ObstacleClearing.update", function()
 
       assert.are.equal(LANE_PHASES.OPEN, beachLane(zoneState, 1).phase)
       assert.is_true(hasLog("event=mines_cleared"))
+    end)
+
+    it("should clear a land minefield exactly breachPassDepthM deep in one pass and a deeper one in two", function()
+      local config = buildConfig()
+      local oneDeep = buildLaneWithBreachers(LANE_PHASES.OBSTACLE_CLEARED, "toFront")
+      oneDeep.landMinefieldDepthM = 100
+      ranges["BR-2"] = 0
+      ObstacleClearing.update(config, zone, oneDeep, 1000)
+      ObstacleClearing.update(config, zone, oneDeep, 1900)
+      assert.are.equal(LANE_PHASES.OPEN, beachLane(oneDeep, 1).phase)
+
+      local twoDeep = buildLaneWithBreachers(LANE_PHASES.OBSTACLE_CLEARED, "toFront")
+      twoDeep.landMinefieldDepthM = 150
+      ObstacleClearing.update(config, zone, twoDeep, 1000)
+      ObstacleClearing.update(config, zone, twoDeep, 2799)
+      assert.are.equal(LANE_PHASES.OBSTACLE_CLEARED, beachLane(twoDeep, 1).phase)
+
+      ObstacleClearing.update(config, zone, twoDeep, 2800)
+
+      assert.are.equal(LANE_PHASES.OPEN, beachLane(twoDeep, 1).phase)
     end)
 
     it("should seal the lane for good when both breachers are killed while clearing mines", function()

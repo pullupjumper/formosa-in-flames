@@ -20,11 +20,13 @@ CMO 也只有水雷，沒有反裝甲地雷。陸上雷區用藍方參考點畫�
 
 ```mermaid
 stateDiagram-v2
-    blocked --> obstacleCleared: 衝鋒舟或破障車在 S_lane 待滿 obstacle.clearSec
-    obstacleCleared --> open: 破障車在雷區前緣待滿 landMine.clearSec
+    blocked --> obstacleCleared: 衝鋒舟或破障車在 S_lane 待滿障礙破口時間
+    obstacleCleared --> open: 破障車在雷區前緣待滿雷區破口時間
     blocked --> sealed: 破障車全滅
     obstacleCleared --> sealed: 破障車全滅
 ```
+
+破口時間：破障車一次開出 `breachPassDepthM`（100 公尺）深、4 公尺寬的破口，剛好一條通道。區域每深 `breachPassDepthM` 就多開一次，時間 = 次數 × `clearSec`，至少一次。所以寬度不影響時間，深度才會。深度是車子沿登陸方向、穿過區域橫向中心時實際要開的距離（`LaneGeometry.calculateCrossingM`）：區域正對登陸方向時就是它的縱深，斜放時會長一些（縱深 ÷ cos 轉角）。障礙區與陸上雷區用同一個標準。
 
 `sealed` 是終點。車隊留在雷區前緣承受敵火，新上岸的車改走其他通道。`open` 之後，[inlandAdvance](inlandAdvance.md) 把車隊送過雷區、開往機場。破障車怎麼標記、下水，見 [acvWave](acvWave.md#破障車)。
 
@@ -32,10 +34,10 @@ stateDiagram-v2
 
 ## 流程
 
-1. `buildCells`（`MINE_CLEARING` 結束、進 `BOAT_ASSAULT` 時）：以 `obstacle.cellSizeM` 鋪滿障礙範圍，全部 `intact`。沒有 `zoneState.lanes` 時回 `false`。
-2. 破障，每條通道各自計時（`ObstacleClearing.update`，從 `BOAT_ASSAULT` 起每 tick）：這條通道已登岸的衝鋒舟，或它的破障車停在 S_lane，就開始計時。沒人在場就歸零。待滿 `obstacle.clearSec` 就呼叫 `clearLane`。快轉 `OBSTACLE_CLEARING` 時不用等。
+1. `buildCells`（`MINE_CLEARING` 結束、進 `BOAT_ASSAULT` 時）：以 `obstacle.cellSizeM` 鋪滿障礙範圍，全部 `intact`，並記下穿過障礙範圍的距離（`zoneState.obstacle.depthM`）。沒有 `zoneState.lanes` 時回 `false`。
+2. 破障，每條通道各自計時（`ObstacleClearing.update`，從 `BOAT_ASSAULT` 起每 tick）：這條通道已登岸的衝鋒舟，或它的破障車停在 S_lane，就開始計時。沒人在場就歸零。待滿障礙破口時間就呼叫 `clearLane`。快轉 `OBSTACLE_CLEARING` 時不用等。
 3. `clearLane`：把通道內陸線（A_lane 到 E_lane）碰到的方塊設為 `cleared`，通道 `phase` 從 `blocked` 改成 `obstacleCleared`。已封死的通道維持 `sealed`。
-4. 排雷，一樣每條通道各自計時：`obstacleCleared` 的通道，它的破障車停在雷區前緣（E_lane）就開始計時，沒人在場就歸零。待滿 `landMine.clearSec`，通道改成 `open`。
+4. 排雷，一樣每條通道各自計時：`obstacleCleared` 的通道，它的破障車停在雷區前緣（E_lane）就開始計時，沒人在場就歸零。待滿雷區破口時間（深度是 `startMineClearing` 記下的 `zoneState.landMinefieldDepthM`），通道改成 `open`。
 5. `hasClearedLane`：有任何一條通道是 `obstacleCleared` 或 `open` 就回 `true`。[coordinator](coordinator.md) 用它從 `OBSTACLE_CLEARING` 進到 `ASSAULT_LANDING`。
 
 ### 為什麼每條通道各自計時？
@@ -63,9 +65,10 @@ stateDiagram-v2
 | 路徑 | 用途 |
 |---|---|
 | `obstacle.cellSizeM` | 方塊邊長 |
-| `obstacle.clearSec` | 破障耗時 |
+| `breachPassDepthM` | 破障車一次破口的深度 |
+| `obstacle.clearSec` | 每次障礙破口秒數 |
 | `zones[].landing.obstacleArea` | 障礙範圍（藍方參考點） |
-| `landMine.clearSec` | 排雷秒數 |
+| `landMine.clearSec` | 每次雷區破口秒數 |
 | `landMine.frontStandoffM` | E_lane 離雷區前緣 |
 | `zones[].landing.landMinefieldArea` | 陸上雷區（藍方參考點） |
 
