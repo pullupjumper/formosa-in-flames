@@ -2,6 +2,7 @@ import type { Coordinate } from '@/types/geo';
 import type { RelocatingArea, SelectedUnit } from '@/types/deployment';
 import { getAreaLabel } from '@/constants/deployment';
 import type { PreviewOffsets, RelocateFailure } from '@/utils/deploymentGeometry';
+import type { BarrierEditAction } from './barrierSizing';
 
 /**
  * The Deployment tab's map click has exactly one owner at a time. Modelling
@@ -19,7 +20,9 @@ export type DeploymentMode =
   | { kind: 'relocateArea'; area: RelocatingArea }
   | { kind: 'rotate'; batteryName: string; center: Coordinate; previewAngle: number | null }
   /** Deploy and relocate share the same commit path, so they are one mode */
-  | { kind: 'placeJammer'; index: number; isRelocate: boolean };
+  | { kind: 'placeJammer'; index: number; isRelocate: boolean }
+  /** An obstacle area or land minefield moves, turns or resizes with the cursor until the next click */
+  | { kind: 'editBarrier'; key: string; action: BarrierEditAction };
 
 export interface DeploymentModeState {
   mode: DeploymentMode;
@@ -33,6 +36,7 @@ export type DeploymentAction =
   | { type: 'relocateArea'; area: RelocatingArea }
   | { type: 'rotate'; batteryName: string; center: Coordinate }
   | { type: 'placeJammer'; index: number; isRelocate: boolean }
+  | { type: 'editBarrier'; key: string; action: BarrierEditAction }
   /** `rotationAngle` is ignored unless the rotate mode is active */
   | { type: 'hover'; position: Coordinate; rotationAngle?: number };
 
@@ -72,6 +76,12 @@ export function deploymentModeReducer(
     case 'placeJammer':
       return {
         mode: { kind: 'placeJammer', index: action.index, isRelocate: action.isRelocate },
+        mousePosition: null,
+      };
+
+    case 'editBarrier':
+      return {
+        mode: { kind: 'editBarrier', key: action.key, action: action.action },
         mousePosition: null,
       };
 
@@ -124,6 +134,13 @@ export function selectSelectedJammerIndex(mode: DeploymentMode): number | null {
   return mode.kind === 'placeJammer' && !mode.isRelocate ? mode.index : null;
 }
 
+/** Obstacle area or land minefield following the cursor, and what the cursor does to it */
+export function selectEditingBarrier(
+  mode: DeploymentMode
+): { key: string; action: BarrierEditAction } | null {
+  return mode.kind === 'editBarrier' ? { key: mode.key, action: mode.action } : null;
+}
+
 /** Jammer being moved on the map */
 export function selectRelocatingJammerIndex(mode: DeploymentMode): number | null {
   return mode.kind === 'placeJammer' && mode.isRelocate ? mode.index : null;
@@ -156,6 +173,29 @@ export function formatRelocateFailure(failure: RelocateFailure): string {
   }
 }
 
+/** Status line while an obstacle area or land minefield follows the cursor */
+export const BARRIER_EDIT_PROMPT: Record<BarrierEditAction, string> = {
+  move: 'Move the mouse to place it, click to confirm. ESC to cancel',
+  rotate: 'Move the mouse to turn it, click to confirm. ESC to cancel',
+  resize: 'Move the mouse to set its corner, click to confirm. ESC to cancel',
+};
+
+const BARRIER_EDIT_CANCELLED: Record<BarrierEditAction, string> = {
+  move: 'Relocation cancelled',
+  rotate: 'Rotation cancelled',
+  resize: 'Resize cancelled',
+};
+
+const BARRIER_EDIT_DONE: Record<BarrierEditAction, string> = {
+  move: 'moved',
+  rotate: 'turned',
+  resize: 'resized',
+};
+
+export function formatBarrierEditDone(key: string, action: BarrierEditAction): string {
+  return `Done: ${key} ${BARRIER_EDIT_DONE[action]}`;
+}
+
 /** Status line shown when ESC drops the given mode */
 export function formatCancellationMessage(mode: DeploymentMode): string {
   switch (mode.kind) {
@@ -163,6 +203,8 @@ export function formatCancellationMessage(mode: DeploymentMode): string {
       return 'Rotation cancelled';
     case 'relocateArea':
       return 'Relocation cancelled';
+    case 'editBarrier':
+      return BARRIER_EDIT_CANCELLED[mode.action];
     case 'placeJammer':
       return mode.isRelocate ? 'Relocation cancelled' : 'Selection cancelled';
     default:

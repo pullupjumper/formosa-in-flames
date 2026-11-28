@@ -242,8 +242,7 @@ local STATUS_UI_SIDES = {
 }
 ---@cast STATUS_UI_SIDES table<string, {signalSide: string, c2Types: SBJ__C2TypeKey[], showsLandedUnits: boolean, mapLayers: SBJ__LandingMapLayers}>
 
-
----Apply the control panel's submitted deployments: GNSS jammers, then aircraft, then missile batteries
+---Apply the control panel's submitted deployments: GNSS jammers, aircraft, missile batteries, then barrier sizes
 ---@param config SBJ__Config
 ---@param saveData SBJ__SaveData
 ---@param sideName string
@@ -252,6 +251,7 @@ local function updateFromControlPanelResult(config, saveData, sideName, result)
   local jammerDescriptors = result.jammers
   local airbaseDeploymentDescriptors = result.airbases
   local batteryRedeployments = result.batteries
+  local barrierPoints = result.barriers
 
   if jammerDescriptors and #jammerDescriptors > 0 then
     GnssJamming.replaceJammers(sideName, jammerDescriptors, false)
@@ -273,6 +273,10 @@ local function updateFromControlPanelResult(config, saveData, sideName, result)
       table.insert(rebuiltNames, redeployment.name)
     end
     IntegratedAirDefenseSystem.relinkRebuiltUnits(PersistentState.iads(saveData, sideName), sideName, rebuiltNames)
+  end
+
+  if sideName == constants.SIDES.BLUE and barrierPoints and #barrierPoints > 0 then
+    LandingOps.placeBarriers(config, barrierPoints)
   end
 end
 

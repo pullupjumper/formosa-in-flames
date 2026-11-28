@@ -1,4 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
+import type { BarrierKind } from '@pages/control-panel/logic/barrierRules';
+import type { Coordinate } from '@/types/geo';
 import { DeploymentMap } from '@pages/control-panel/components/map/DeploymentMap';
 import { toControlPanelResult } from '@/pages/control-panel/logic/deploymentPayload';
 import { submitDeployment, type ControlPanelPayload } from '../../logic/controlPanelPayload';
@@ -21,6 +23,17 @@ import { SignalSection } from '@pages/control-panel/components/sections/SignalSe
 import { C2NodesSection } from '@pages/control-panel/components/sections/C2NodesSection';
 import { AircraftBasesSection } from '@pages/control-panel/components/sections/AircraftBasesSection';
 import { BatterySection } from '@pages/control-panel/components/sections/BatterySection';
+import { BarrierSection } from '@pages/control-panel/components/sections/BarrierSection';
+import {
+  applyBarrierPreview,
+  buildBarrierShapes,
+  calculateSpentPoints,
+  applyBarrierEdit,
+  commitBarrierEdit,
+  getBarrierKey,
+  toBarrierPlacements,
+  type BarrierEditAction,
+} from '@pages/control-panel/logic/barrierSizing';
 import { ResizeHandle } from '@pages/control-panel/components/shared/ResizeHandle';
 
 const MIN_SIDEBAR_WIDTH = 300;
@@ -47,17 +60,33 @@ export function ControlDeploymentTab({
   shouldShowLandingUnits,
   isDeploymentLocked,
 }: ControlDeploymentTabProps) {
-  const { jammers, sideName, signals, landingUnits, landingZones } = payload;
+  const { jammers, sideName, signals, landingUnits, landingZones, barrierPlan } = payload;
   const {
     airbases,
     budget,
     deployedBatteries,
     injectedBatteries,
     deployedJammers,
+    barrierPlacements,
+    setBarrierPlacements,
     setBudget: onBudgetChange,
     updateAirbase: onUpdateAirbase,
   } = session;
   const shouldValidateTaiwanBoundary = sideName === 'Taiwan';
+  const barrierAreaByKey = useMemo(
+    () => new Map(barrierPlan.areas.map((area) => [getBarrierKey(area), area])),
+    [barrierPlan]
+  );
+  const handleEditBarrier = useCallback(
+    (key: string, action: BarrierEditAction, position: Coordinate) => {
+      const area = barrierAreaByKey.get(key);
+      if (!area) return;
+      setBarrierPlacements((placements) =>
+        commitBarrierEdit(barrierPlan, placements, area, action, position)
+      );
+    },
+    [barrierPlan, barrierAreaByKey, setBarrierPlacements]
+  );
   const batteries = useBatteryGroups(payload, deployedBatteries);
   const c2 = useC2Nodes(payload, batteries.samBatteries);
   const deployment = useDeploymentState({
@@ -71,6 +100,7 @@ export function ControlDeploymentTab({
     onUndeploySystem: session.undeployBattery,
     onDeployJammer: session.deployJammer,
     onUndeployJammer: session.undeployJammer,
+    onEditBarrier: handleEditBarrier,
   });
   const { isPlacementActive, coordinates, status } = deployment;
 
@@ -82,6 +112,7 @@ export function ControlDeploymentTab({
     deployedJammers,
     deployedBatteries,
     c2.samWeaponsFreeChoice,
+    barrierPlacements,
   ];
   const [submittedInputs, setSubmittedInputs] = useState<unknown[] | null>(null);
   const isSubmitted =
@@ -95,6 +126,7 @@ export function ControlDeploymentTab({
       deployedJammers,
       deployedBatteries,
       injectedBatteries,
+      barriers: toBarrierPlacements(buildBarrierShapes(barrierPlan, barrierPlacements)),
     });
     const doctrine = c2.buildEmconResult();
     console.log('Export data:', result, doctrine);
@@ -107,6 +139,33 @@ export function ControlDeploymentTab({
     () => buildRangeLayerOptions(payload.batteries, jammers.length > 0),
     [payload.batteries, jammers.length]
   );
+  // While an area follows the cursor, draw it there; it only lands on the next map click
+  const { editingBarrier, mousePosition } = deployment;
+  const editingArea = editingBarrier && barrierAreaByKey.get(editingBarrier.key);
+  const shownPlacements =
+    editingArea && editingBarrier && mousePosition
+      ? applyBarrierEdit(
+          barrierPlan,
+          barrierPlacements,
+          editingArea,
+          editingBarrier.action,
+          mousePosition
+        )
+      : barrierPlacements;
+  const barrierShapes = useMemo(
+    () => buildBarrierShapes(barrierPlan, shownPlacements),
+    [barrierPlan, shownPlacements]
+  );
+  const previewLandingZones = useMemo(
+    () => applyBarrierPreview(landingZones, barrierShapes),
+    [landingZones, barrierShapes]
+  );
+  const handleBarrierClick = (zoneName: string, kind: BarrierKind) => {
+    const key = getBarrierKey({ zoneName, kind });
+    if (barrierAreaByKey.has(key)) deployment.handleBarrierEdit(key, 'move');
+  };
+  const isBarrierEditable = !isDeploymentLocked && !isPlacementActive;
+
   const [hiddenRangeLayers, setHiddenRangeLayers] = useState<ReadonlySet<RangeLayerKey>>(
     () => new Set()
   );
@@ -188,6 +247,23 @@ export function ControlDeploymentTab({
           />
         </Panel>
 
+        {barrierPlan.areas.length > 0 && (
+          <Panel
+            title="Barriers"
+            locked={isDeploymentLocked}
+            badge={`Points ${barrierPlan.points - calculateSpentPoints(barrierPlan.areas, barrierPlacements)}`}
+          >
+            <BarrierSection
+              plan={barrierPlan}
+              shapes={barrierShapes}
+              placements={barrierPlacements}
+              onPlacementsChange={setBarrierPlacements}
+              onError={deployment.handleAircraftError}
+              isReadOnly={isDeploymentLocked}
+            />
+          </Panel>
+        )}
+
         <SubmitBar onSubmit={handleSubmit} isSubmitted={isSubmitted} />
       </div>
 
@@ -216,7 +292,10 @@ export function ControlDeploymentTab({
           deployedJammers={deployedJammers}
           signals={signals}
           c2Layers={c2.layers}
-          landingZones={landingZones}
+          landingZones={previewLandingZones}
+          barrierShapes={isBarrierEditable ? barrierShapes : []}
+          onBarrierEdit={deployment.handleBarrierEdit}
+          onBarrierClick={isBarrierEditable ? handleBarrierClick : undefined}
           isPlacementActive={isPlacementActive}
           mousePosition={deployment.mousePosition}
           relocatingArea={deployment.relocatingArea}

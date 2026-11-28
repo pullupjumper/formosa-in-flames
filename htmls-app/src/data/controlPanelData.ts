@@ -1070,6 +1070,8 @@ export const MOCK_ADD_UNIT_ACTIONS: AddUnitOption[] = [
 export const LANDING_ZONES_DATA: LandingZoneOverlay[] = [
   {
     name: 'Taoyuan',
+    origin: { latitude: 25.045, longitude: 121.0 },
+    bearing: 90,
     obstacleArea: [
       { rpName: 'RP-1', latitude: 25.06, longitude: 121.0 },
       { rpName: 'RP-2', latitude: 25.06, longitude: 121.02 },

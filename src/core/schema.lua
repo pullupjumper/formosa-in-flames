@@ -2415,9 +2415,13 @@ function ScenEdit_DeleteMine(params) end
 ---@field corners CMO__Location[] 4 corners
 ---@field phase? string constants.BEACH_LANE_PHASES value, beach lanes only
 
----A landing zone's obstacle and land minefield areas, and its lanes once mine clearing has built them
+---A landing zone's obstacle and land minefield areas, and its lanes once mine clearing has built them. Its lane frame
+---(along = meters inland on the landing bearing, lateral = meters to its right) is what the control panel reads
+---each barrier area on as a rectangle
 ---@class SBJ__LandingZoneOverlay: table
 ---@field name string Zone name
+---@field origin? CMO__Location Lane frame origin, the lane center; missing when the scenario lacks its reference point
+---@field bearing number Landing bearing (degrees)
 ---@field obstacleArea SBJ__LandingAreaPoint[]
 ---@field landMinefieldArea SBJ__LandingAreaPoint[]
 ---@field seaMinefieldArea SBJ__LandingAreaPoint[] Empty for China, which does not know where Taiwan laid it
@@ -2509,6 +2513,7 @@ function ScenEdit_DeleteMine(params) end
 ---@field jammers SBJ__GNSSJammerDescriptor[] GNSS jammer deployment configurations
 ---@field airbases SBJ__AirbaseDeploymentDescriptor[] Airbase deployment configurations
 ---@field batteries SBJ__PlacedBattery[] Batteries the player moved; unmoved batteries are left out
+---@field barriers SBJ__LandingAreaPoint[] Reference points of the obstacle areas and land minefields that moved or changed size; unchanged areas are left out
 
 ---Add-units menu result containing the ticked action ids
 ---@class SBJ__AddUnitsMenuResult: table

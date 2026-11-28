@@ -91,4 +91,11 @@ function LandingOps.buildMapOverlay(config, saveData, layers)
   return MapOverlay.build(config, saveData, layers)
 end
 
+---Move the obstacle area and land minefield reference points the player placed
+---@param config SBJ__Config
+---@param points SBJ__LandingAreaPoint[]
+function LandingOps.placeBarriers(config, points)
+  MapOverlay.placeBarriers(config, points)
+end
+
 return LandingOps

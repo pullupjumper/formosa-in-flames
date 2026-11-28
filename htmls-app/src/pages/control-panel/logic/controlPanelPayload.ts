@@ -21,6 +21,7 @@ import {
   LANDING_ZONES_DATA,
   MOCK_ADD_UNIT_ACTIONS,
 } from '@/data/controlPanelData';
+import { buildBarrierPlan, type BarrierPlan } from '@pages/control-panel/logic/barrierSizing';
 import { LIVE_STATUS_DATA } from '@/data/liveStatusData';
 import { SCHEDULE_DATA } from '@/data/scheduleData';
 import {
@@ -77,11 +78,15 @@ export interface ControlPanelPayload {
   schedule: ScheduleDebugData;
   /** Obstacle, land and sea minefield areas per zone; lanes only once mine clearing has built them */
   landingZones: LandingZoneOverlay[];
+  /** Engineer points and the obstacle areas and land minefields this side can resize */
+  barrierPlan: BarrierPlan;
 }
 
 export function readControlPanelPayload(): ControlPanelPayload {
+  const sideName = readInjectedString(window.__INJECT_SIDE_NAME__, 'Taiwan');
+  const landingZones = readLandingZones();
   return {
-    sideName: readInjectedString(window.__INJECT_SIDE_NAME__, 'Taiwan'),
+    sideName,
     // Unfilled placeholders mean local dev: edit mode, nothing locked
     mode: {
       isEditMode: readInjectedBoolean(window.__INJECT_IS_EDIT_MODE__, true),
@@ -124,7 +129,8 @@ export function readControlPanelPayload(): ControlPanelPayload {
       'ADD_UNIT_ACTIONS'
     ),
     schedule: readSchedule(),
-    landingZones: readLandingZones(),
+    landingZones,
+    barrierPlan: buildBarrierPlan(landingZones, sideName),
   };
 }
 
@@ -172,6 +178,7 @@ function readLandingZones(): LandingZoneOverlay[] {
   }));
 }
 
+/** Lua writes China's empty `areas` as `{}`, so it is re-read as an array here */
 function toArray<T>(value: T[] | object | undefined): T[] {
   return Array.isArray(value) ? value : [];
 }

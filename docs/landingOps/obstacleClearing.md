@@ -60,6 +60,23 @@ stateDiagram-v2
 
 ---
 
+## 戰前調整大小、位置與方向
+
+台灣在控制面板的 Barriers 面板移動、縮放、旋轉各區障礙區與陸上雷區（Lua 端是 `MapOverlay`，facade 為 `LandingOps.buildMapOverlay` / `placeBarriers`）。
+
+- 每個區域是通道座標系上的長方形：中心 `alongM`（往內陸幾公尺）、`lateralM`（往右幾公尺）、`widthM`（橫跨）、`depthM`（縱深），再順時針轉 `rotationDeg`。轉 0 度時縱深沿登陸方向。只有剛好 4 個參考點的區域可以調整。
+- Lua 只送座標：地圖 overlay 的參考點，加上每區的通道座標系（原點、登陸方向）。只有台灣可以調整。區域本身由面板從 overlay 的參考點讀出來（`buildBarrierPlan`）：四條邊依長度投票決定轉角（折到 ±45 度內，讓寬度是比較橫的那一邊），所以劇本畫得不太方正時，轉角由長邊決定，不會被短邊帶歪。再在轉過的軸上取邊界得到大小與中心，並記下每個角是哪個參考點（`cornerRpNames`）；移動時每個參考點都放回自己的角。
+- 操作跟飛彈陣地一樣：點一下開始，移動滑鼠看預覽，再點一下地圖確定，ESC 取消。
+  - 移動：點區域本身，區域中心跟著滑鼠。不收點數。
+  - 旋轉：點區域內陸邊中間的圓點，區域的縱深朝向滑鼠，每 5 度一格，最多偏離登陸方向 `maxRotationDeg`。不收點數。
+  - 縮放：點區域內陸右側的方塊，那個角跟著滑鼠，對角（靠海左側）不動。
+- 面板上的 −/+ 可以微調寬度、深度、轉角。
+- 寬度、深度各有步距、最小公尺數與最大倍數（`stepM`、`minM`、`maxScale`，各分 `widthM` / `depthM`）。劇本原始大小比 `minM` 小時，以原始大小為下限。
+- 比原始面積多的部分，每公頃收 `pointsPerHa` 點；縮小的部分用同樣價錢退點。總花費不能超過 `points`；點數不夠時，只長到付得起的大小。
+- 確定障礙區的改動後（地圖上第二次點擊，或面板 −/+），同區陸上雷區自動對齊到它後面：轉角相同、中心線相同、靠海邊緣在障礙區內陸邊緣後 `frontStandoffM`（破障車等候的位置）。雷區大小不變，不收點數。預覽時雷區不動。單獨調整雷區時不會影響障礙區，兩區可以重疊；清障礙是整條通道一次清完，重疊不影響流程。
+- 規則和幾何全部在面板（`barrierSizing.ts`）。按 Done 後送回每個有改動區域（包含被對齊的雷區）4 個參考點的名字和新經緯度，Lua 只把它們移過去。不屬於任何障礙區或陸上雷區的參考點會被拒絕。
+- 編輯模式在劇本開始前可以重複送出，每次都以目前狀態為基準重新給點數。遊戲模式第一次送出就鎖定。
+
 ## 設定
 
 | 路徑 | 用途 |
@@ -71,6 +88,7 @@ stateDiagram-v2
 | `landMine.clearSec` | 每次雷區破口秒數 |
 | `landMine.frontStandoffM` | E_lane 離雷區前緣 |
 | `zones[].landing.landMinefieldArea` | 陸上雷區（藍方參考點） |
+| `BARRIER_RULES`（`htmls-app/src/pages/control-panel/logic/barrierRules.ts`） | 工兵點數；寬度、深度的步距、最小公尺數、最大倍數；最大轉角；每公頃點數。`passDepthM`、`frontStandoffM` 是 Lua `breachPassDepthM`、`landMine.frontStandoffM` 的複本，`spec/modules/landingOps/barrierRules_spec.lua` 確保兩邊一致 |
 
 ---
 

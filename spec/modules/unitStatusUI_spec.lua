@@ -251,6 +251,25 @@ describe("UnitStatusUI", function()
       )
     end)
 
+    it("should place the barriers Taiwan submitted and ignore China's", function()
+      local resizeStub = stub(LandingOps, "placeBarriers")
+      local form = {
+        summaryData = "'{\"barriers\":[{\"rpName\":\"RP-O1\",\"latitude\":23.5,\"longitude\":120.1}]}'",
+      }
+      submit(form)
+      UnitStatusUI.createControlPanel(configFor(true), constants.SIDES.RED)
+      assert.stub(resizeStub).was_not.called()
+
+      submit(form)
+      UnitStatusUI.createControlPanel(configFor(true), constants.SIDES.BLUE)
+
+      assert.stub(resizeStub).was.called(1)
+      assert.are.same(
+        { { rpName = "RP-O1", latitude = 23.5, longitude = 120.1 } },
+        resizeStub.calls[1].vals[2]
+      )
+    end)
+
     it("should leave the IADS alone when the submission has no C2 nodes", function()
       local reassignStub = stub(IntegratedAirDefenseSystem, "reassignSamUnits")
       submit({ summaryData = AIRCRAFT_FORM.summaryData, emconData = "'{\"c2Nodes\":[]}'" })

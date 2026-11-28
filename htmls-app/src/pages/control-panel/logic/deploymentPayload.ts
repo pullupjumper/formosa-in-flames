@@ -2,6 +2,7 @@ import type {
   AirbaseDeploymentDescriptor,
   ControlPanelResult,
   GNSSJammerDescriptor,
+  LandingAreaPoint,
   MovementPath,
   MovementPathSet,
   PanelBattery,
@@ -92,6 +93,8 @@ export interface ToControlPanelResultParams {
   deployedBatteries: Map<string, DeployedBattery>;
   /** The scenario's own placements; a unit still holding its entry was not moved */
   injectedBatteries: ReadonlyMap<string, DeployedBattery>;
+  /** Reference points of moved or resized obstacle areas and land minefields, see `toBarrierPlacements` */
+  barriers: LandingAreaPoint[];
 }
 
 export function toControlPanelResult({
@@ -101,6 +104,7 @@ export function toControlPanelResult({
   deployedJammers,
   deployedBatteries,
   injectedBatteries,
+  barriers,
 }: ToControlPanelResultParams): ControlPanelResult {
   return {
     budget: { initial: budget.total, used: budget.used, remaining: budget.current },
@@ -127,5 +131,6 @@ export function toControlPanelResult({
           paths: toExportPaths(deployment.paths),
         },
       })),
+    barriers,
   };
 }

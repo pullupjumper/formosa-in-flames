@@ -3,6 +3,7 @@ import {
   Circle,
   LayersControl,
   MapContainer,
+  Marker,
   Polygon,
   Polyline,
   TileLayer,
@@ -269,6 +270,20 @@ export function RangeCircle({ center, radiusNm, color, variant = 'range' }: Rang
   );
 }
 
+/** Leaflet handlers that take a click instead of letting it through to the map */
+function useClickHandler(onClick: (() => void) | undefined) {
+  return useMemo(
+    () =>
+      onClick && {
+        click: (event: L.LeafletMouseEvent) => {
+          L.DomEvent.stop(event);
+          onClick();
+        },
+      },
+    [onClick]
+  );
+}
+
 // ============================================================================
 // ZonePolygon — zone outline; a tooltip only shows on hover, clicks still reach the map
 // ============================================================================
@@ -285,12 +300,25 @@ interface ZonePolygonProps {
   tooltip?: ReactNode;
   /** Defaults to the operating zone look */
   pathOptions?: L.PathOptions;
+  /** Takes the click instead of letting it through to the map */
+  onClick?: () => void;
 }
 
-export function ZonePolygon({ vertices, tooltip, pathOptions = ZONE_STYLE }: ZonePolygonProps) {
+export function ZonePolygon({
+  vertices,
+  tooltip,
+  pathOptions = ZONE_STYLE,
+  onClick,
+}: ZonePolygonProps) {
   const positions = useMemo(() => toLeafletPositions(vertices), [vertices]);
+  const eventHandlers = useClickHandler(onClick);
   return (
-    <Polygon positions={positions} interactive={Boolean(tooltip)} pathOptions={pathOptions}>
+    <Polygon
+      positions={positions}
+      interactive={Boolean(tooltip || onClick)}
+      pathOptions={pathOptions}
+      eventHandlers={eventHandlers}
+    >
       {tooltip && <Tooltip sticky>{tooltip}</Tooltip>}
     </Polygon>
   );
@@ -309,4 +337,44 @@ interface LinkLineProps {
 export function LinkLine({ from, to }: LinkLineProps) {
   const positions = useMemo(() => toLeafletPositions([from, to]), [from, to]);
   return <Polyline positions={positions} interactive={false} pathOptions={LINK_STYLE} />;
+}
+
+// ============================================================================
+// HandleMarker — a small square or circle the player clicks to start an edit
+// ============================================================================
+export type HandleMarkerVariant = 'resize' | 'rotate';
+
+interface HandleMarkerProps {
+  position: Coordinate;
+  color: string;
+  tooltip: string;
+  /** A square for resizing, a circle for turning */
+  variant: HandleMarkerVariant;
+  onClick: () => void;
+}
+
+const HANDLE_MARKER_SIZE = 14;
+const HANDLE_MARKER_SHAPE: Record<HandleMarkerVariant, string> = {
+  resize: '',
+  rotate: 'border-radius:50%;',
+};
+
+export function HandleMarker({ position, color, tooltip, variant, onClick }: HandleMarkerProps) {
+  const icon = useMemo(
+    () =>
+      L.divIcon({
+        className: '',
+        html: `<div style="width:${HANDLE_MARKER_SIZE}px;height:${HANDLE_MARKER_SIZE}px;background:${color};border:2px solid #fff;cursor:pointer;${HANDLE_MARKER_SHAPE[variant]}"></div>`,
+        iconSize: [HANDLE_MARKER_SIZE, HANDLE_MARKER_SIZE],
+        iconAnchor: [HANDLE_MARKER_SIZE / 2, HANDLE_MARKER_SIZE / 2],
+      }),
+    [color, variant]
+  );
+  const eventHandlers = useClickHandler(onClick);
+
+  return (
+    <Marker position={toLeafletLatLng(position)} icon={icon} eventHandlers={eventHandlers}>
+      <Tooltip direction="top">{tooltip}</Tooltip>
+    </Marker>
+  );
 }

@@ -90,6 +90,7 @@ describe('toControlPanelResult', () => {
     airbases: [],
     jammers: JAMMERS_DATA,
     deployedJammers: new Map(),
+    barriers: [],
   };
 
   it('leaves out scenario-placed units the player did not move', () => {
@@ -143,9 +144,11 @@ describe('toControlPanelResult', () => {
       deployedJammers: new Map([[0, { latitude: 24, longitude: 121 }]]),
       deployedBatteries: new Map([['k', generated!]]),
       injectedBatteries: new Map(),
+      barriers: [{ rpName: 'RP-O1', latitude: 23.5, longitude: 120.1 }],
     });
 
     expect(result.budget).toEqual({ initial: 1000, used: 0, remaining: 1000 });
+    expect(result.barriers).toEqual([{ rpName: 'RP-O1', latitude: 23.5, longitude: 120.1 }]);
     expect(result.jammers[0]).toMatchObject({
       zoneName: JAMMERS_DATA[0].zoneName,
       pos: { latitude: 24, longitude: 121 },

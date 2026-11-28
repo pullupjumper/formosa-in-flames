@@ -21,6 +21,7 @@ const MODES: Record<string, DeploymentMode> = {
   rotate: { kind: 'rotate', batteryName: UNIT.name, center: CENTER, previewAngle: null },
   placeJammer: { kind: 'placeJammer', index: 2, isRelocate: false },
   relocateJammer: { kind: 'placeJammer', index: 3, isRelocate: true },
+  editBarrier: { kind: 'editBarrier', key: 'Sishu/obstacle', action: 'rotate' },
 };
 
 describe('selectors', () => {

@@ -151,10 +151,18 @@ export interface LandingLaneOverlay {
   phase?: string;
 }
 
-/** A landing zone's obstacle and land minefield areas, and its lanes once mine clearing has built them */
+/**
+ * A landing zone's obstacle and land minefield areas, and its lanes once mine clearing has built them. Its lane frame
+ * (along = meters inland on the landing bearing, lateral = meters to its right) is what the control panel reads
+ * each barrier area on as a rectangle
+ */
 export interface LandingZoneOverlay {
   /** Zone name */
   name: string;
+  /** Lane frame origin, the lane center; missing when the scenario lacks its reference point */
+  origin?: Coordinate;
+  /** Landing bearing (degrees) */
+  bearing: number;
   obstacleArea: LandingAreaPoint[];
   landMinefieldArea: LandingAreaPoint[];
   /** Empty for China, which does not know where Taiwan laid it */
@@ -307,6 +315,8 @@ export interface ControlPanelResult {
   airbases: AirbaseDeploymentDescriptor[];
   /** Batteries the player moved; unmoved batteries are left out */
   batteries: PlacedBattery[];
+  /** Reference points of the obstacle areas and land minefields that moved or changed size; unchanged areas are left out */
+  barriers: LandingAreaPoint[];
 }
 
 /** Add-units menu result containing the ticked action ids */

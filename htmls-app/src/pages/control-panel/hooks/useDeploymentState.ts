@@ -32,7 +32,11 @@ import {
   selectSelectedBatteryName,
   selectSelectedJammerIndex,
   selectRelocatingJammerIndex,
+  selectEditingBarrier,
+  BARRIER_EDIT_PROMPT,
+  formatBarrierEditDone,
 } from '../logic/deploymentMode';
+import type { BarrierEditAction } from '../logic/barrierSizing';
 import type { DeploymentMode } from '../logic/deploymentMode';
 import { useDeploymentPreviews } from './useDeploymentPreviews';
 
@@ -80,6 +84,8 @@ export interface UseDeploymentStateParams {
   onUndeploySystem: (key: string) => void;
   onDeployJammer: (index: number, position: Coordinate) => void;
   onUndeployJammer: (index: number) => void;
+  /** Finish moving, turning or resizing the obstacle area or land minefield `key` toward `position` */
+  onEditBarrier: (key: string, action: BarrierEditAction, position: Coordinate) => void;
   /**
    * Defaults to `Math.random`. Pass a seeded source to make the generated
    * layouts reproducible; the reference must be stable across renders.
@@ -101,6 +107,7 @@ export function useDeploymentState({
   onUndeploySystem,
   onDeployJammer,
   onUndeployJammer,
+  onEditBarrier,
   rng = Math.random,
 }: UseDeploymentStateParams) {
   const [{ mode, mousePosition }, dispatch] = useReducer(deploymentModeReducer, IDLE_STATE);
@@ -315,9 +322,21 @@ export function useDeploymentState({
           return commitAreaRelocation(mode.area, position);
         case 'deploy':
           return commitDeployment(mode.unit, position);
+        case 'editBarrier':
+          onEditBarrier(mode.key, mode.action, position);
+          setStatus(formatBarrierEditDone(mode.key, mode.action));
+          dispatch({ type: 'reset' });
+          return;
       }
     },
-    [mode, commitJammerPlacement, commitRotation, commitAreaRelocation, commitDeployment]
+    [
+      mode,
+      commitJammerPlacement,
+      commitRotation,
+      commitAreaRelocation,
+      commitDeployment,
+      onEditBarrier,
+    ]
   );
 
   const handleMouseMove = useCallback((position: Coordinate) => {
@@ -463,6 +482,12 @@ export function useDeploymentState({
     [onUndeploySystem]
   );
 
+  // Clicking an obstacle area or one of its handles starts an edit; the next map click finishes it
+  const handleBarrierEdit = useCallback((key: string, action: BarrierEditAction) => {
+    dispatch({ type: 'editBarrier', key, action });
+    setStatus(`${key}: ${BARRIER_EDIT_PROMPT[action]}`);
+  }, []);
+
   const handleAircraftError = useCallback((message: string) => {
     setStatus(message);
   }, []);
@@ -500,6 +525,7 @@ export function useDeploymentState({
   const selectedBatteryName = selectSelectedBatteryName(mode);
   const selectedJammerIndex = selectSelectedJammerIndex(mode);
   const relocatingJammerIndex = selectRelocatingJammerIndex(mode);
+  const editingBarrier = selectEditingBarrier(mode);
 
   return {
     // Mode machine
@@ -519,6 +545,7 @@ export function useDeploymentState({
     selectedBatteryName,
     selectedJammerIndex,
     relocatingJammerIndex,
+    editingBarrier,
     placingJammerUnit,
     previewData,
     relocatePreviewVertices,
@@ -533,6 +560,7 @@ export function useDeploymentState({
     handleJammerSelect: isLocked ? noop : handleJammerSelect,
     handleJammerRelocateClick: isLocked ? noop : handleJammerRelocateClick,
     handleUndeployJammer: isLocked ? noop : handleUndeployJammer,
+    handleBarrierEdit: isLocked ? noop : handleBarrierEdit,
 
     // Always live
     handleMouseMove,

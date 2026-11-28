@@ -1,10 +1,15 @@
 local constants = require("src.core.constants")
 local GameApi = require("src.utils.gameApi")
+local GameUtils = require("src.utils.gameUtils")
+local LogFormat = require("src.utils.logFormat")
 local Utils = require("src.utils.utils")
 local LaneGeometry = require("src.modules.landingOps.laneGeometry")
 
 ---Build what the control panel map draws for the landing zones: the obstacle and land minefield areas,
 ---the sea minefield for the side that laid it, and the water and beach lanes once mine clearing has built them.
+---Taiwan also moves, resizes and turns the obstacle areas and land minefields there before the war, paid in
+---engineer points. The panel owns that geometry and its rules: it reads each area off this overlay, holds edits to
+---the limits and the point budget, and sends back where each reference point goes; Lua only moves the points.
 local MapOverlay = {}
 
 ---Resolve reference point names to named points; a point missing from the scenario is left out
@@ -77,6 +82,23 @@ local function buildLaneOverlays(amphibOps, lanes)
   return overlays
 end
 
+---Reference point names the panel may move: every zone's obstacle area and land minefield, and nothing else
+---@param config SBJ__Config
+---@return table<string, true>
+local function collectBarrierRpNames(config)
+  local names = {}
+
+  for _, zone in ipairs(config.red.amphibOps.zones) do
+    for _, rpNames in ipairs({ zone.landing.obstacleArea or {}, zone.landing.landMinefieldArea or {} }) do
+      for _, rpName in ipairs(rpNames) do
+        names[rpName] = true
+      end
+    end
+  end
+
+  return names
+end
+
 -- ============================================================================
 -- Public API
 -- ============================================================================
@@ -95,6 +117,8 @@ function MapOverlay.build(config, saveData, layers)
 
     table.insert(overlays, {
       name = zone.name,
+      origin = GameUtils.findAreaLocations(constants.SIDES.RED, zone.landing.laneCenter)[1],
+      bearing = zone.heading,
       obstacleArea = buildAreaPoints(zone.landing.obstacleArea),
       landMinefieldArea = buildAreaPoints(zone.landing.landMinefieldArea),
       seaMinefieldArea = layers.seaMinefield and buildAreaPoints(zone.landing.minefield.area) or {},
@@ -103,6 +127,31 @@ function MapOverlay.build(config, saveData, layers)
   end
 
   return overlays
+end
+
+---Move each barrier reference point the panel placed. A point that belongs to no barrier area is refused, so a bad
+---submission cannot move other reference points
+---@param config SBJ__Config
+---@param points SBJ__LandingAreaPoint[]
+function MapOverlay.placeBarriers(config, points)
+  local report = LogFormat.report(constants.TAGS.AMPHIBIOUS_ASSAULT, "side=" .. constants.SIDES.BLUE, "Place barriers")
+  local barrierRpNames = collectBarrierRpNames(config)
+
+  for _, point in ipairs(points) do
+    if not barrierRpNames[point.rpName] then
+      report.add("FAIL", { rp = point.rpName, reason = "not_a_barrier_point" })
+    else
+      GameApi.ScenEdit_SetReferencePoint({
+        side = constants.SIDES.BLUE,
+        name = point.rpName,
+        latitude = point.latitude,
+        longitude = point.longitude,
+      })
+      report.add("OK", { rp = point.rpName, latitude = point.latitude, longitude = point.longitude })
+    end
+  end
+
+  report.emit()
 end
 
 return MapOverlay

@@ -66,6 +66,7 @@ let handlers: {
   onUndeploySystem: ReturnType<typeof vi.fn>;
   onDeployJammer: ReturnType<typeof vi.fn>;
   onUndeployJammer: ReturnType<typeof vi.fn>;
+  onEditBarrier: ReturnType<typeof vi.fn>;
 };
 
 beforeEach(() => {
@@ -74,6 +75,7 @@ beforeEach(() => {
     onUndeploySystem: vi.fn(),
     onDeployJammer: vi.fn(),
     onUndeployJammer: vi.fn(),
+    onEditBarrier: vi.fn(),
   };
 });
 
@@ -733,5 +735,35 @@ describe('undeploy', () => {
     act(() => result.current.handleUndeployJammer(1));
 
     expect(expectMode(result.current.mode, 'placeJammer').index).toBe(0);
+  });
+});
+
+// ============================================================================
+// EDIT BARRIER
+// ============================================================================
+describe('edit barrier', () => {
+  it('finishes the edit where the map is clicked next', () => {
+    const { result } = setup();
+    act(() => result.current.handleBarrierEdit('Sishu/obstacle', 'rotate'));
+    expect(result.current.editingBarrier).toEqual({ key: 'Sishu/obstacle', action: 'rotate' });
+
+    act(() => result.current.handleMapClick(INLAND));
+
+    expect(handlers.onEditBarrier).toHaveBeenCalledWith('Sishu/obstacle', 'rotate', INLAND);
+    expect(result.current.status).toBe('Done: Sishu/obstacle turned');
+    expectIdle(result.current.mode);
+  });
+
+  it('leaves the area as it was on ESC', () => {
+    const { result } = setup();
+    act(() => result.current.handleBarrierEdit('Sishu/obstacle', 'move'));
+
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    });
+
+    expect(handlers.onEditBarrier).not.toHaveBeenCalled();
+    expect(result.current.status).toBe('Relocation cancelled');
+    expectIdle(result.current.mode);
   });
 });

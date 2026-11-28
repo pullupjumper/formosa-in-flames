@@ -1,6 +1,7 @@
 import { Fragment } from 'react';
 import type L from 'leaflet';
 import type { LandingLaneOverlay, LandingZoneOverlay } from '@/types/generated';
+import type { BarrierKind } from '@pages/control-panel/logic/barrierRules';
 import { ZonePolygon } from '@/components/map/primitives';
 
 // ============================================================================
@@ -48,9 +49,11 @@ function resolveLaneStyle(lane: LandingLaneOverlay): L.PathOptions {
 
 interface LandingZoneLayersProps {
   zones: LandingZoneOverlay[];
+  /** Clicking an obstacle area or land minefield picks it up; leave unset to let clicks through */
+  onBarrierClick?: (zoneName: string, kind: BarrierKind) => void;
 }
 
-export function LandingZoneLayers({ zones }: LandingZoneLayersProps) {
+export function LandingZoneLayers({ zones, onBarrierClick }: LandingZoneLayersProps) {
   return (
     <>
       {zones.map((zone) => (
@@ -59,11 +62,13 @@ export function LandingZoneLayers({ zones }: LandingZoneLayersProps) {
             vertices={zone.obstacleArea}
             pathOptions={OBSTACLE_AREA_STYLE}
             tooltip={`${zone.name} obstacle area`}
+            onClick={onBarrierClick && (() => onBarrierClick(zone.name, 'obstacle'))}
           />
           <ZonePolygon
             vertices={zone.landMinefieldArea}
             pathOptions={LAND_MINEFIELD_AREA_STYLE}
             tooltip={`${zone.name} land minefield area`}
+            onClick={onBarrierClick && (() => onBarrierClick(zone.name, 'land-minefield'))}
           />
           <ZonePolygon
             vertices={zone.seaMinefieldArea}

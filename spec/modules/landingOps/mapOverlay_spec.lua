@@ -3,6 +3,8 @@
 local MapOverlay = require("src.modules.landingOps.mapOverlay")
 local LaneGeometry = require("src.modules.landingOps.laneGeometry")
 local GameApi = require("src.utils.gameApi")
+local GameUtils = require("src.utils.gameUtils")
+local Logger = require("src.utils.logger")
 local constants = require("src.core.constants")
 local autoRevert = require("spec.support.autoRevert")
 
@@ -164,5 +166,50 @@ describe("MapOverlay", function()
 
     assert.is_near(WATER_WIDTH_M, waterRight - waterLeft, 0.01)
     assert.is_near(BEACH_WIDTH_M, beachRight - beachLeft, 0.01)
+  end)
+  it("gives each zone its lane frame, leaving the origin out when the lane center is missing", function()
+    local config = buildConfig()
+    config.red.amphibOps.zones[1].heading = BEARING
+    config.red.amphibOps.zones[1].landing.laneCenter = { "LC-1" }
+    stub(GameUtils, "findAreaLocations").invokes(function(sideName, rpNames)
+      assert.are.equal(constants.SIDES.RED, sideName)
+      return rpNames[1] == "LC-1" and { ORIGIN } or {}
+    end)
+
+    local zone = MapOverlay.build(config, buildSaveData(), LANES_ONLY)[1]
+    assert.are.same(ORIGIN, zone.origin)
+    assert.are.equal(BEARING, zone.bearing)
+
+    config.red.amphibOps.zones[1].landing.laneCenter = { "LC-MISSING" }
+    assert.is_nil(MapOverlay.build(config, buildSaveData(), LANES_ONLY)[1].origin)
+  end)
+
+  describe("barriers", function()
+    local setStub
+    local errorStub
+
+    before_each(function()
+      stub(Logger, "log")
+      errorStub = stub(Logger, "error")
+      setStub = stub(GameApi, "ScenEdit_SetReferencePoint").returns({})
+    end)
+
+    it("moves each barrier reference point where the panel placed it", function()
+      MapOverlay.placeBarriers(buildConfig(), {
+        { rpName = "OB-1", latitude = 25.11, longitude = 121.11 },
+        { rpName = "LM-1", latitude = 25.31, longitude = 121.31 },
+      })
+
+      assert.stub(setStub).was.called(2)
+      assert.stub(setStub).was.called_with({ side = constants.SIDES.BLUE, name = "OB-1", latitude = 25.11, longitude = 121.11 })
+      assert.stub(setStub).was.called_with({ side = constants.SIDES.BLUE, name = "LM-1", latitude = 25.31, longitude = 121.31 })
+    end)
+
+    it("refuses to move a reference point that belongs to no barrier area", function()
+      MapOverlay.placeBarriers(buildConfig(), { { rpName = "SM-1", latitude = 0, longitude = 0 } })
+
+      assert.stub(setStub).was_not.called()
+      assert.truthy(errorStub.calls[1].vals[1]:find("rp=SM-1 reason=not_a_barrier_point", 1, true))
+    end)
   end)
 end)

@@ -52,6 +52,15 @@ describe('readControlPanelPayload', () => {
     expect(payload.addUnitActions).toEqual([{ id: 'a', label: 'A' }]);
   });
 
+  it('reads every barrier area off the landing zones, for a side that may edit them', () => {
+    const { barrierPlan } = readControlPanelPayload();
+
+    expect(barrierPlan.areas.map((area) => `${area.zoneName}/${area.kind}`)).toEqual([
+      'Taoyuan/obstacle',
+      'Taoyuan/land-minefield',
+    ]);
+  });
+
   it('reads a landing zone whose empty lanes Lua wrote as an object back as an array', () => {
     window.__INJECT_LANDING_ZONES__ =
       '[{"name":"Alpha","obstacleArea":[{"rpName":"RP-1","latitude":25,"longitude":121}],' +

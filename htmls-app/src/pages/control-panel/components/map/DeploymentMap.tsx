@@ -5,6 +5,7 @@ import type {
   Signal,
 } from '@/types/generated';
 import type { Coordinate } from '@/types/geo';
+import type { BarrierKind } from '@pages/control-panel/logic/barrierRules';
 import type { DeployedBattery } from '@/types/deployment';
 import {
   BaseMap,
@@ -22,6 +23,8 @@ import type { C2MapLayers } from '../../logic/c2Nodes';
 import type { DeploymentPreview } from '../../hooks/useDeploymentPreviews';
 import { JAMMER_RANGE_LAYER, type RangeLayerKey } from '../../logic/rangeLayers';
 import { LandingZoneLayers } from './LandingZoneLayers';
+import { BarrierHandles } from './BarrierHandles';
+import type { BarrierEditAction, BarrierShape } from '../../logic/barrierSizing';
 
 // ============================================================================
 // DeploymentMap — the map layer stack for the Deployment tab
@@ -41,6 +44,12 @@ interface DeploymentMapProps {
   c2Layers: C2MapLayers;
   /** Landing zone areas and lanes, drawn under the units */
   landingZones: LandingZoneOverlay[];
+  /** Obstacle areas and land minefields showing resize and turn handles; empty once locked or while one moves */
+  barrierShapes: BarrierShape[];
+  /** A rotate or resize handle was clicked */
+  onBarrierEdit: (key: string, action: BarrierEditAction) => void;
+  /** Picks an obstacle area or land minefield up; unset while something else owns the map click */
+  onBarrierClick?: (zoneName: string, kind: BarrierKind) => void;
 
   /** True while some mode owns the next map click; drives cursor and hover */
   isPlacementActive: boolean;
@@ -76,6 +85,9 @@ export function DeploymentMap({
   signals,
   c2Layers,
   landingZones,
+  barrierShapes,
+  onBarrierEdit,
+  onBarrierClick,
   isPlacementActive,
   mousePosition,
   relocatingArea,
@@ -98,7 +110,8 @@ export function DeploymentMap({
       cursorStyle={isPlacementActive ? 'crosshair' : undefined}
       sideName={sideName}
     >
-      <LandingZoneLayers zones={landingZones} />
+      <LandingZoneLayers zones={landingZones} onBarrierClick={onBarrierClick} />
+      <BarrierHandles shapes={barrierShapes} onEdit={onBarrierEdit} />
       <C2Layers layers={c2Layers} />
       <AirbaseMarkers airbases={airbases} />
       <DeployedBatteries

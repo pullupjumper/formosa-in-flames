@@ -5,6 +5,7 @@ import type { DeployedBattery } from '@/types/deployment';
 import { CONFIG } from '@/constants/controlPanel';
 import { buildInjectedBatteries } from '@/pages/control-panel/logic/deploymentPayload';
 import { createBudgetState } from '@/pages/control-panel/logic/budgetLedger';
+import type { BarrierPlacementState } from '@/pages/control-panel/logic/barrierSizing';
 import type { ControlPanelPayload } from '../logic/controlPanelPayload';
 
 /**
@@ -19,6 +20,9 @@ export function useDeploymentSession(payload: ControlPanelPayload) {
   // is read once, so seeding state here replaces a setState-in-effect.
   const [injectedBatteries] = useState(() => buildInjectedBatteries(payload.batteries));
   const [deployedBatteries, setDeployedBatteries] = useState(() => new Map(injectedBatteries));
+  const [barrierPlacements, setBarrierPlacements] = useState<BarrierPlacementState>(
+    () => new Map()
+  );
 
   const updateAirbase = useCallback(
     (
@@ -68,6 +72,8 @@ export function useDeploymentSession(payload: ControlPanelPayload) {
     injectedBatteries,
     deployBattery,
     undeployBattery,
+    barrierPlacements,
+    setBarrierPlacements,
   };
 }
 
