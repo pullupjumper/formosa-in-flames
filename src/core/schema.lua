@@ -1936,7 +1936,7 @@ function ScenEdit_DeleteMine(params) end
 ---@field course CMO__Waypoint[] Waypoints for the reconnaissance route
 ---@field speed number Cruise speed in knots of the launched unit; also drives flight-time estimation
 ---@field trackingSpeed? number Desired speed in knots while shadowing a contact; falls back to speed when the tracking airframe is the launched one
----@field isTracking? boolean Whether this mission may be handed a tracking target
+---@field isTracking boolean Whether this mission may be handed a tracking target
 
 ---UAV blueprint plus resolved timings, as authored directly in config.red.recon.queue
 ---Recon.addEntry produces this shape too, by computing the timings from the course.

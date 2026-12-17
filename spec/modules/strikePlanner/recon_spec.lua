@@ -208,6 +208,10 @@ describe("Recon", function()
       assert.are.equal(constants.BASES.LONGTIAN_AAB, setCall.base)
 
       assert.stub(setEMCONStub).was.called_with("Unit", "WZ8-001", "Radar=Active")
+      assert.is_true(hasLogCall("recon", "action=launch_wz8"))
+      assert.is_true(hasLogCall("recon", "guid=WZ8%-001"))
+      assert.is_true(hasLogCall("recon", "carrierGuid=H6N%-001"))
+      assert.is_true(hasLogCall("recon", "scope=launchWZ8"))
     end)
 
     it("should delete the WZ-8 and leave the H-6N alone when add_sensor fails", function()
@@ -305,6 +309,11 @@ describe("Recon", function()
   -- ============================================================================
 
   describe("processQueue", function()
+    before_each(function()
+      -- 2026-02-14 08:00:00 UTC
+      stub(GameApi, "ScenEdit_CurrentTime").returns(1771056000)
+    end)
+
     -- ========================================================================
     -- UAV Phase 1: Launch
     -- ========================================================================
@@ -312,7 +321,7 @@ describe("Recon", function()
     it("should launch UAV when takeoff time has been reached", function()
       local uav = makeUnit({ guid = "UAV-001" })
       local base = makeBase({ embarkedUnits = { Aircraft = { "UAV-001" } } })
-      local entry = makeUAVEntry()
+      local entry = makeUAVEntry({ templateId = "BZK005_RECON_1" })
 
       stub(GameUtils, "isAfterStartTime").returns(true)
       stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
@@ -327,6 +336,10 @@ describe("Recon", function()
 
       assert.is_true(entry.hasLaunched)
       assert.are.equal("UAV-001", entry.unitGUID)
+      assert.is_true(hasLogCall("recon", 'time="2026%-02%-14 08:00:00"'))
+      assert.is_true(hasLogCall("recon", "guid=UAV%-001"))
+      assert.is_true(hasLogCall("recon", 'endTime="2026%-02%-14 08:00:00"'))
+      assert.is_true(hasLogCall("recon", "template=BZK005_RECON_1"))
     end)
 
     it("should not launch UAV before takeoff time", function()
@@ -910,6 +923,9 @@ describe("Recon", function()
 
       assert.is_true(queueEntry.isTracking)
       assert.are.equal("CONTACT-001", queueEntry.trackingTargetGUID)
+      assert.is_true(hasLogCall("recon", "action=assign_tracking"))
+      assert.is_true(hasLogCall("recon", "guid=UAV%-001"))
+      assert.is_true(hasLogCall("recon", "target=CONTACT%-001"))
     end)
 
     it("should sweep the side once for several requests", function()
@@ -966,7 +982,8 @@ describe("Recon", function()
     it("should not track when the side has no aircraft", function()
       aircraft = nil
 
-      Recon.trackTargets(makeReconState({}), { makeRequest({ guid = "CONTACT-001" }), makeRequest({ guid = "CONTACT-002" }) })
+      Recon.trackTargets(makeReconState({}),
+        { makeRequest({ guid = "CONTACT-001" }), makeRequest({ guid = "CONTACT-002" }) })
 
       -- A nil aircraft list would reach the UAV search and fail on ipairs
       assert.stub(vpGetSideStub).was.called(1)
@@ -1416,6 +1433,7 @@ describe("Recon", function()
         unitDBID = constants.PLATFORMS.BZK005,
         course = { { latitude = 24.5, longitude = 120.5 } },
         speed = 200,
+        isTracking = false
       }
       if overrides then
         for k, v in pairs(overrides) do template[k] = v end

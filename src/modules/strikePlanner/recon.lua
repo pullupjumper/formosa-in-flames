@@ -120,6 +120,7 @@ local function createWZ8(h6n, course)
   end
 
   wz8.course = course
+  h6n.course = nil
   h6n:RTB(true)
   return wz8
 end
@@ -137,6 +138,15 @@ function Recon.launchWZ8(reconState, h6n)
 
       if wz8 then
         entry.unitGUID = wz8.guid
+
+        Logger.log(constants.TAGS.RECON, LogFormat.line("OK", {
+          scope = "launchWZ8",
+          unit = wz8.name,
+          guid = wz8.guid,
+          carrier = h6n.name,
+          carrierGuid = h6n.guid,
+          action = "launch_wz8"
+        }))
       end
 
       return wz8
@@ -180,7 +190,18 @@ local function startLaunchPhase(entry)
 
   entry.unitGUID = launchedUnit.guid
   entry.hasLaunched = true
-  return { tag = "OK", fields = { unit = launchedUnit.name, base = entry.baseGUID, action = "launch" } }
+
+  return {
+    tag = "OK",
+    fields = {
+      unit = launchedUnit.name,
+      guid = launchedUnit.guid,
+      base = entry.baseGUID,
+      template = entry.templateId,
+      endTime = entry.endTime,
+      action = "launch"
+    }
+  }
 end
 
 ---Point a shadowing UAV at its target's latest known position
@@ -197,7 +218,7 @@ local function updateTrackingCourse(entry, reconUnit)
   if not trackingSpeed then
     return false, {
       tag = "FAIL",
-      fields = { unit = reconUnit.name, reason = "speed_not_configured" }
+      fields = { unit = reconUnit.name, guid = reconUnit.guid, reason = "speed_not_configured" }
     }
   end
 
@@ -206,7 +227,12 @@ local function updateTrackingCourse(entry, reconUnit)
   if not target then
     return false, {
       tag = "FAIL",
-      fields = { target = entry.trackingTargetGUID, reason = "tracking_target_lost" }
+      fields = {
+        unit = reconUnit.name,
+        guid = reconUnit.guid,
+        target = entry.trackingTargetGUID,
+        reason = "tracking_target_lost"
+      }
     }
   end
 
@@ -221,6 +247,7 @@ local function updateTrackingCourse(entry, reconUnit)
     tag = "OK",
     fields = {
       unit = reconUnit.name,
+      guid = reconUnit.guid,
       target = entry.trackingTargetGUID,
       action = "update_tracking"
     }
@@ -280,6 +307,7 @@ local function resolvePostCourseUAVAction(entry, reconUnit)
     end
 
     trackingResult.fields.unit = trackingResult.fields.unit or reconUnit.name
+    trackingResult.fields.guid = trackingResult.fields.guid or reconUnit.guid
     trackingResult.fields.state = "tracking_failed"
     trackingResult.fields.missionStatus = "completed"
     return true, trackingResult
@@ -287,7 +315,7 @@ local function resolvePostCourseUAVAction(entry, reconUnit)
 
   return true, {
     tag = "OK",
-    fields = { unit = reconUnit.name, action = "complete_mission" }
+    fields = { unit = reconUnit.name, guid = reconUnit.guid, action = "complete_mission" }
   }
 end
 
@@ -317,14 +345,14 @@ local function processUAVEntry(reconConfig, completed, entry)
   if #reconUnit.course > 0 then
     return {
       tag = "SKIP",
-      fields = { unit = reconUnit.name, state = "in_flight", reason = "course_not_completed" }
+      fields = { unit = reconUnit.name, guid = reconUnit.guid, state = "in_flight", reason = "course_not_completed" }
     }
   end
 
   if not isEndTimeReached and not isDebugShortcut(reconConfig, "skipEndTime") then
     return {
       tag = "SKIP",
-      fields = { unit = reconUnit.name, state = "waiting_end_time", endTime = entry.endTime }
+      fields = { unit = reconUnit.name, guid = reconUnit.guid, state = "waiting_end_time", endTime = entry.endTime }
     }
   end
 
@@ -453,6 +481,7 @@ end
 ---@return SBJ__ReconQueueEntry[] completed Entries settled successfully for the first time this tick
 function Recon.processQueue(reconConfig, reconState)
   local completed = {}
+  local hasRows = false
   local report = LogFormat.report(constants.TAGS.RECON, "reconQueue", "Process queue")
 
   for _, entry in ipairs(reconState.queue) do
@@ -465,12 +494,18 @@ function Recon.processQueue(reconConfig, reconState)
     end
 
     if result then
+      hasRows = true
       result.fields.entryType = entry.type
       report.add(result.tag, result.fields)
     end
   end
 
-  report.emit()
+  if hasRows then
+    local currentTime = GameApi.ScenEdit_CurrentTime()
+    local totals = currentTime and { time = os.date(constants.UTC_DATE_FORMAT, currentTime) } or nil
+    report.emit(totals)
+  end
+
   return completed
 end
 
@@ -537,6 +572,7 @@ local function trackTarget(reconState, sideUnits, uavDBID, target)
   Logger.log(constants.TAGS.RECON, LogFormat.line("OK", {
     scope = "targetTracking",
     unit = uav.name,
+    guid = uav.guid,
     target = target.guid,
     action = "assign_tracking"
   }))
