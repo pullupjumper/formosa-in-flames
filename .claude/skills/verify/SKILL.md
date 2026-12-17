@@ -38,6 +38,7 @@ Then read logs with the helper (never hardcode `CMO_DIR`). `LuaHistory_<date>.tx
 - gnssJamming: `bash .claude/skills/verify/scripts/gnss-check.sh` must print `PASS` (details in `features/ew.md`).
 - sigint: `bash .claude/skills/verify/scripts/sigint-check.sh` must print `PASS` (needs `[sigint]` verbose=true; details in `features/ew.md`).
 - landingOps: `bash .claude/skills/verify/scripts/landing-check.sh` must print `PASS` (details in `features/landingOps.md`).
+- recon & tracking: `bash .claude/skills/verify/scripts/recon-check.sh` must print `PASS` (details in `features/strikePlanner.md`).
 - Before a Tier 3 build, check the committed debug shortcuts `config.red.amphibOps.debug` and `config.red.recon.debug`, and tell the user which mode they are playing.
 - Every `*-check.sh` prints one shared layout (title, FAIL/WARN/OPEN lists, stat sections, last line `RESULT: PASS` or `RESULT: FAIL (x fail, y warn)`). Quote the `RESULT:` line. `RAW=1` prints the plain line protocol instead.
 - See `features/` for the marker per feature.
