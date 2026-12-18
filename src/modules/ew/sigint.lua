@@ -1,21 +1,15 @@
-local GameApi = require("src.utils.gameApi")
-local GameUtils = require("src.utils.gameUtils")
-local Logger = require("src.utils.logger")
-local LogFormat = require("src.utils.logFormat")
 local constants = require("src.core.constants")
 local PersistentState = require("src.core.persistentState")
+local GameApi = require("src.utils.gameApi")
+local GameUtils = require("src.utils.gameUtils")
+local LogFormat = require("src.utils.logFormat")
+local Logger = require("src.utils.logger")
 local MissileSystem = require("src.modules.missileSystem.init")
 
 local Sigint = {}
 
-
--- ============================================================================
--- Enumerations & Constants
--- ============================================================================
-
 local SYSTEMS = constants.MISSILE_SYSTEM_TYPES
 
----Enemy units each SIGINT collector listens to, in collection order
 local SIGINT_TARGETS = {
   [constants.SIDES.RED] = {
     side = constants.SIDES.BLUE,
@@ -54,17 +48,9 @@ local SIGINT_RESULT_TAGS = {
   [DETECTION_STATUS.NO_CHANGE]    = "OK",
 }
 
-
-
--- ============================================================================
--- Detection Probability
--- ============================================================================
-
----Calculate signal deviation distance for SIGINT detection position randomization
----Uses complex formula to simulate signal triangulation error based on distance
----@param baseDistance number Base distance between detector and target (nautical miles)
+---@param baseDistance number
 ---@param config SBJ__SIGINTConfig
----@return number # Distance from actual position (nautical miles)
+---@return number
 local function calculateSignalDeviation(baseDistance, config)
   local consts = config.formulaConstants
   local randomFactor = consts.randomFactor
@@ -76,11 +62,9 @@ local function calculateSignalDeviation(baseDistance, config)
   return baseDeviation + randomDeviation
 end
 
----Calculate SIGINT detection probability based on distance
----Uses exponential decay model: P(x) = e^(-k*x^p) where k=1/450, p=0.8
----@param distance number Distance in nautical miles
+---@param distance number
 ---@param config SBJ__SIGINTConfig
----@return number # Value between 0 and 1
+---@return number
 local function calculateDetectionProbability(distance, config)
   local maxRange = config.maxDetectionRangeNm
   local consts = config.formulaConstants
@@ -94,23 +78,16 @@ local function calculateDetectionProbability(distance, config)
   end
 end
 
--- ============================================================================
--- Emission Status Check
--- ============================================================================
-
----Check if unit is emitting signal with enhanced logic
 ---@param unit CMO__Unit
----@param emitter SBJ__SigintEmitter C2 nodes always emit; launchers emit while leaving their RL zone
+---@param emitter SBJ__SigintEmitter
 ---@param enemySide string
----@return boolean isEmitting Whether unit is emitting signal
----@return string reason Reason for emission status
+---@return boolean isEmitting
+---@return string reason
 local function isUnitEmitting(unit, emitter, enemySide)
   if emitter.kind == UNIT_TYPE.C2 then
     return true, "C2 (always emitting)"
   end
 
-  -- For mobile Battery units: check movement status
-  -- Battery units are mobile missile launchers that emit signals when moving/repositioning
   local courseCount = #unit.course
   if courseCount == 0 then
     return false, "No course set"
@@ -120,38 +97,32 @@ local function isUnitEmitting(unit, emitter, enemySide)
     return false, "Unit not moving"
   end
 
-  -- Check if leaving restricted launch area (only for Battery units)
   if not emitter.operationalArea.RL[1].area or #emitter.operationalArea.RL[1].area == 0 then
     return false, "No RL area defined"
   end
 
   local lastCoursePoint = unit.course[courseCount]
   local isLeavingRL = not GameUtils.isInArea(enemySide, lastCoursePoint, emitter.operationalArea.RL[1].area)
+
   return isLeavingRL, isLeavingRL and "Leaving real point" or "Within reload point"
 end
 
-
--- ============================================================================
--- Signal Detection
--- ============================================================================
-
----Resolve actual unit from unit state
 ---@param emitter SBJ__SigintEmitter
 ---@param enemySide string
----@return CMO__Unit|nil # Resolved unit or nil if not found
+---@return CMO__Unit|nil
 local function resolveUnit(emitter, enemySide)
   if emitter.guid then
     return GameApi.ScenEdit_GetUnit(emitter.guid)
   end
+
   return GameApi.ScenEdit_GetUnit(emitter.name, enemySide)
 end
 
----Attempt SIGINT detection against an enemy unit using all airborne recon aircraft
 ---@param sigintState SBJ__SIGINTState
 ---@param enemy CMO__Unit
 ---@param isEmitting boolean
 ---@param config SBJ__SIGINTConfig
----@return SBJ__SIGINTResult|nil # Triangulated fix, or nil when no aircraft picked the unit up
+---@return SBJ__SIGINTResult|nil
 local function rollDetection(sigintState, enemy, isEmitting, config)
   if not isEmitting then
     return nil
@@ -169,20 +140,19 @@ local function rollDetection(sigintState, enemy, isEmitting, config)
     end
 
     local detectionProbability = calculateDetectionProbability(distance, config)
+    if math.random() >= detectionProbability then
+      goto continue
+    end
 
-    if math.random() < detectionProbability then
-      local deviation = calculateSignalDeviation(distance, config)
-      local pos = GameApi.World_GetPointFromBearing({
-        latitude = enemy.latitude,
-        longitude = enemy.longitude,
-        distance = deviation,
-        bearing = math.random(0, 359)
-      })
+    local deviation = calculateSignalDeviation(distance, config)
+    local pos = GameApi.World_GetPointFromBearing({
+      latitude = enemy.latitude,
+      longitude = enemy.longitude,
+      distance = deviation,
+      bearing = math.random(0, 359)
+    })
 
-      if not pos then
-        goto continue
-      end
-
+    if pos then
       return {
         longitude = pos.longitude,
         latitude = pos.latitude,
@@ -197,7 +167,6 @@ local function rollDetection(sigintState, enemy, isEmitting, config)
   return nil
 end
 
----Show detection notification on the map
 ---@param pos { latitude: number, longitude: number }
 ---@param notification string
 ---@param config SBJ__SIGINTConfig
@@ -217,13 +186,6 @@ local function createDetectionNotification(pos, notification, config)
   )
 end
 
-
--- ============================================================================
--- Transmission State Management
--- ============================================================================
-
----Update unit autodetectable state for SIGINT targets
----If unit is in a group, updates all group members; otherwise updates individual unit
 ---@param unit CMO__Unit
 ---@param isAutodetectable boolean
 local function updateAutodetectableState(unit, isAutodetectable)
@@ -236,14 +198,11 @@ local function updateAutodetectableState(unit, isAutodetectable)
   end
 end
 
----Update or create transmission record after successful SIGINT detection
----Creates new transmission record if first detection, otherwise updates existing record
----Increments currentDetectionLevel and checks autodetectable threshold
 ---@param sigintState SBJ__SIGINTState
 ---@param emitter SBJ__SigintEmitter
----@param hit SBJ__SIGINTHit Detected unit paired with its detection result
----@param maxCount integer Detection level above which the unit becomes autodetectable
----@return string # DETECTION_STATUS enum value
+---@param hit SBJ__SIGINTHit
+---@param maxCount integer
+---@return string
 local function updateTransmissionData(sigintState, emitter, hit, maxCount)
   local unit, result = hit.unit, hit.result
   local transmission = sigintState.transmissions[unit.guid]
@@ -283,16 +242,14 @@ local function updateTransmissionData(sigintState, emitter, hit, maxCount)
   if isAutodetectable then
     return DETECTION_STATUS.AUTO_ENABLED
   end
+
   return DETECTION_STATUS.DETECTED
 end
 
----Handle undetected case for SIGINT target
----Decrements currentDetectionLevel when unit is not detected, simulating signal fade
----Resets autodetectable state to false if currently autodetectable
 ---@param sigintState SBJ__SIGINTState
----@param unit CMO__Unit Unit object that was not detected this cycle
----@param maxCount integer Detection level above which the unit becomes autodetectable
----@return string # DETECTION_STATUS enum value
+---@param unit CMO__Unit
+---@param maxCount integer
+---@return string
 local function processUndetected(sigintState, unit, maxCount)
   local transmission = sigintState.transmissions[unit.guid]
   if not transmission then
@@ -306,14 +263,13 @@ local function processUndetected(sigintState, unit, maxCount)
   if transmission.autodetectable then
     updateAutodetectableState(unit, false)
     transmission.autodetectable = false
+
     return DETECTION_STATUS.DECAYED
   end
 
   return DETECTION_STATUS.NO_CHANGE
 end
 
-
----Enemy launchers and C2 nodes a SIGINT collector listens to, in collection order
 ---@param config SBJ__Config
 ---@param saveData SBJ__SaveData
 ---@param collectorSide string
@@ -322,6 +278,7 @@ local function collectEmitters(config, saveData, collectorSide)
   local targets = SIGINT_TARGETS[collectorSide]
   local emitters = MissileSystem.buildSigintEmitters(config, saveData, targets.side, targets.systems)
   local iadsState = PersistentState.iads(saveData, targets.side)
+
   for _, node in ipairs(targets.iadsNodes) do
     for _, c2State in pairs(iadsState[node]) do
       table.insert(emitters, { kind = UNIT_TYPE.C2, name = c2State.name, guid = c2State.guid, msg = c2State.msg })
@@ -331,10 +288,11 @@ local function collectEmitters(config, saveData, collectorSide)
   return emitters
 end
 
-
--- ============================================================================
--- Public API
--- ============================================================================
+---@param sigintConfig SBJ__SIGINTConfig
+---@return boolean
+local function rollThrottleSkip(sigintConfig)
+  return math.random() <= sigintConfig.detectionSkipProbability
+end
 
 ---Collect SIGINT for a collecting side when its SIGINT is enabled
 ---Rolls each enemy emitter against the side's recon aircraft and logs one report
@@ -364,9 +322,8 @@ function Sigint.processSide(config, saveData, sideName)
       goto continue
     end
 
-    -- Skip some units randomly for performance
-    if math.random() <= sigintConfig.detectionSkipProbability then
-      report.add(SIGINT_RESULT_TAGS[DETECTION_STATUS.SKIPPED], { unit = emitter.name, reason = "random_skip" })
+    if rollThrottleSkip(sigintConfig) then
+      report.add(SIGINT_RESULT_TAGS[DETECTION_STATUS.SKIPPED], { unit = emitter.name, reason = "throttled" })
       goto continue
     end
 
@@ -422,6 +379,7 @@ function Sigint.initSide(saveData, sideName)
     action = "init_recon_aircraft",
     count = initializedCount
   }))
+
   return initializedCount
 end
 

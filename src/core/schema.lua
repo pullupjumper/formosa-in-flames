@@ -2222,6 +2222,10 @@ function ScenEdit_DeleteMine(params) end
 ---@field aircraft table<string, SBJ__AircraftState> Taiwan land-based aircraft indexed by GUID
 ---@field aew table<string, SBJ__AircraftState> Taiwan AEW aircraft indexed by GUID
 
+---@class SBJ__CommsInfluencers: table
+---@field jammers CMO__Unit[]
+---@field aew CMO__Unit[]
+---@field singleROCC CMO__Unit|nil
 
 -- ============================================================================
 -- Command & Control (C2) and IADS
