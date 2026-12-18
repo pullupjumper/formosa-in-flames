@@ -8,24 +8,18 @@ local constants = require("src.core.constants")
 local DynamicPlan = {}
 
 -- ============================================================================
--- Internal Helpers
+-- Helpers
 -- ============================================================================
 
----Abbreviate a reconnaissance source for use in a dynamic instance tag
----Falls back to the uppercased reconType when the source is not mapped.
----@param reconType string Reconnaissance source (e.g., "satellite", "UAV", "SIGINT")
----@return string # Short uppercase source code (e.g., "SAT", "UAV", "SIGINT")
+---@param reconType string
+---@return string # Uppercase abbreviation for reconType
 local function formatReconSource(reconType)
   return constants.RECON_SOURCE_ABBREVIATIONS[reconType] or string.upper(reconType)
 end
 
----Generate a unique operation name by appending a dynamic instance tag to the template name.
----The template name (wave-stage number included) is kept verbatim as the prefix so downstream
----wave-number parsing stays intact; the appended "/DYN-<source>-NN" segment uses "-" separators
----to stay visually distinct from the "/" taxonomy path.
----Example: template "AIR/STRIKE/AB/W/2" + "satellite" -> "AIR/STRIKE/AB/W/2/DYN-SAT-01"
----@param templateName string Full operation template name, wave-stage number included (e.g. "AIR/STRIKE/AB/W/2")
----@param reconType string Reconnaissance source that triggered the operation (e.g., "satellite", "UAV", "SIGINT")
+---Build a unique operation name keeping templateName verbatim so wave-number parsing stays intact
+---@param templateName string
+---@param reconType string
 ---@param registrySet table<string, boolean>
 ---@param existingPlan table<string, any>|nil
 ---@return string # Generated unique operation name
@@ -42,15 +36,12 @@ local function buildUniqueOperationName(templateName, reconType, registrySet, ex
   return operationName
 end
 
----Evaluate targets for every package or task in an operation template
----An entry qualifies when it finds at least its minTargetCount targets.
----Recon tracking is requested for every entry that raised it, qualified or not.
 ---@param config SBJ__Config
 ---@param plannerState SBJ__StrikePlannerState
 ---@param contacts CMO__Contact[]
 ---@param operation SBJ__Operation
----@return table<integer, string[]> targetsByIndex Evaluated targets keyed by entry index, qualified entries only
----@return integer qualifiedCount Number of entries with enough targets
+---@return table<integer, string[]> targetsByIndex
+---@return integer qualifiedCount
 local function evaluateTargets(config, plannerState, contacts, operation)
   local template = operation.template
   local profile = OperationType.resolve(operation.type)
@@ -83,14 +74,11 @@ local function evaluateTargets(config, plannerState, contacts, operation)
   return targetsByIndex, qualifiedCount
 end
 
----Name, insert and register a generated plan in one step
----buildPlan receives the unique name and returns the wave or matrix to store under it.
----The name is registered in the same call, so a generated name can never go unregistered.
 ---@param plannerState SBJ__StrikePlannerState
 ---@param operationType SBJ__OperationType
 ---@param batchedOp SBJ__BatchedOperation
----@param buildPlan fun(planName: string): table Builds the plan entry for the generated name
----@return string # The generated plan name
+---@param buildPlan fun(planName: string): table
+---@return string # Generated plan name
 local function addPlan(plannerState, operationType, batchedOp, buildPlan)
   local registrySet = plannerState.dynamicOperations.generatedOperations[operationType]
   local plan = OperationType.resolve(operationType).resolvePlan(plannerState)
@@ -104,7 +92,6 @@ local function addPlan(plannerState, operationType, batchedOp, buildPlan)
   return planName
 end
 
----Turn one due operation into an inserted plan, or explain why not
 ---@param config SBJ__Config
 ---@param plannerState SBJ__StrikePlannerState
 ---@param tickCtx SBJ__DynamicPlanTickContext
@@ -130,17 +117,22 @@ local function tryInsert(config, plannerState, tickCtx, batchedOp)
   end
 
   local planName = addPlan(plannerState, builder.operationType, batchedOp, draft.buildPlan)
+
   return { success = true, tag = "OK", fields = draft.fields, details = draft.details, planName = planName }
 end
 
----Run one tick of recon-triggered operations of the builder's type
+-- ============================================================================
+-- Public API
+-- ============================================================================
+
 ---@param config SBJ__Config
 ---@param plannerState SBJ__StrikePlannerState
 ---@param contacts CMO__Contact[]
 ---@param builder SBJ__DynamicBuilder
----@return SBJ__OperationBatchRunResult # One entry per attempted operation
+---@return SBJ__OperationBatchRunResult
 function DynamicPlan.process(config, plannerState, contacts, builder)
   local tickCtx = { contacts = contacts, builder = builder }
+
   return OperationBatch.process(plannerState.dynamicOperations.reconTriggeredOperationBatches, builder.operationType, {
     currentTime = builder.currentTime,
     windowSec = config.red.recon.observationWindowSec,

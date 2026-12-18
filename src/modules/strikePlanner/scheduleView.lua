@@ -1,8 +1,12 @@
-local PackageRole = require("src.modules.strikePlanner.packageRole")
-local OperationBatch = require("src.modules.strikePlanner.operationBatch")
 local Utils = require("src.utils.utils")
+local OperationBatch = require("src.modules.strikePlanner.operationBatch")
+local PackageRole = require("src.modules.strikePlanner.packageRole")
 
 local ScheduleView = {}
+
+-- ============================================================================
+-- Helpers
+-- ============================================================================
 
 ---@param entry SBJ__ReconQueueEntry
 ---@return SBJ__ScheduleReconEntry
@@ -21,7 +25,7 @@ local function buildReconEntry(entry)
 end
 
 ---@param operationBatch SBJ__ReconTriggeredOperationBatch
----@param windowSec number
+---@param windowSec number Seconds
 ---@return SBJ__ScheduleOperationBatch
 local function buildOperationBatch(operationBatch, windowSec)
   local operations = {}
@@ -35,6 +39,7 @@ local function buildOperationBatch(operationBatch, windowSec)
   end
 
   local triggerTime = OperationBatch.resolveTriggerTime(operationBatch)
+
   return {
     type = operationBatch.type,
     reconTime = Utils.parseDatetimeToTimestamp(operationBatch.time),
@@ -51,6 +56,7 @@ end
 local function buildPackage(packageData, index)
   local roles = {}
   local label
+
   for _, role in ipairs(PackageRole.ALL) do
     local roleData = packageData[role]
     if roleData and roleData.startTime then
@@ -58,12 +64,14 @@ local function buildPackage(packageData, index)
       for _, missionCreationParams in ipairs(PackageRole.missions(role, roleData)) do
         table.insert(missionNames, missionCreationParams.name)
       end
+
       local missionName = #missionNames > 0 and table.concat(missionNames, ", ") or nil
       table.insert(roles, {
         role = role,
         missionName = missionName,
         startTime = Utils.parseDatetimeToTimestamp(roleData.startTime),
       })
+
       if role == "striker" then
         label = missionName
       end
@@ -124,23 +132,26 @@ local function buildMatrix(name, matrix, opts)
   }
 end
 
----Build one row per plan entry, earliest first; entries without any time sort last, by name
 ---@generic T
 ---@param plan table<string, T>
 ---@param generatedNames table<string, boolean>
 ---@param build fun(name: string, entry: T, opts?: SBJ__ScheduleRowOpts): table
 ---@param collectTimes fun(row: table): number[]
----@return table[]
+---@return table[] # Built rows sorted by earliest timestamp, then name
 local function buildSortedRows(plan, generatedNames, build, collectTimes)
   local rows = {}
   local earliestByName = {}
+
   for name, entry in pairs(plan) do
     local row = build(name, entry, { isGenerated = generatedNames[name] == true })
     local earliest = math.huge
+
     for _, time in ipairs(collectTimes(row)) do
       earliest = math.min(earliest, time)
     end
+
     earliestByName[name] = earliest
+
     table.insert(rows, row)
   end
 
@@ -149,13 +160,15 @@ local function buildSortedRows(plan, generatedNames, build, collectTimes)
     if aTime ~= bTime then
       return aTime < bTime
     end
+
     return a.name < b.name
   end)
+
   return rows
 end
 
 ---@param wave SBJ__ScheduleWave
----@return number[]
+---@return number[] # Role start Unix timestamps in seconds
 local function collectWaveTimes(wave)
   local times = {}
   for _, packageRow in ipairs(wave.packages) do
@@ -163,20 +176,25 @@ local function collectWaveTimes(wave)
       table.insert(times, roleStart.startTime)
     end
   end
+
   return times
 end
 
 ---@param matrix SBJ__ScheduleMatrix
----@return number[]
+---@return number[] # Task start Unix timestamps in seconds
 local function collectMatrixTimes(matrix)
   local times = {}
   for _, task in ipairs(matrix.tasks) do
     table.insert(times, task.startTime)
   end
+
   return times
 end
 
----Flatten the China recon queue, its triggered batches, the ATO and the fire support plan into timeline rows
+-- ============================================================================
+-- Public API
+-- ============================================================================
+
 ---@param params SBJ__ScheduleViewParams
 ---@return SBJ__ScheduleDebugData
 function ScheduleView.build(params)

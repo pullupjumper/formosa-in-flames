@@ -10,22 +10,18 @@ local FireSupportPlan = {}
 -- Launcher Deployment
 -- ============================================================================
 
----Deploy all launchers in a task and check if all are in position
----Destroyed units are removed from the task; a task emptied this way is closed
----so it never blocks the rest of the matrix waiting for a unit that cannot arrive.
 ---@param config SBJ__Config
 ---@param plannerState SBJ__StrikePlannerState
 ---@param task SBJ__FireSupportTask
----@return boolean allInPosition Whether all surviving launchers are at firing point
----@return string[] notReadyNames Unit names not yet at firing point
----@return string[] removedNames Destroyed unit names removed from the task
+---@return boolean allInPosition True if all surviving launchers are at firing point
+---@return string[] notReadyNames
+---@return string[] removedNames
 local function deployTaskLaunchers(config, plannerState, task)
   local allInPosition = true
   local notReadyNames = {}
   local removedNames = {}
 
-  -- Reverse iteration so table.remove never skips the next entry; names are
-  -- inserted at the head to preserve the original launcher order in logs.
+  -- Reverse loop so table.remove does not skip entries; insert at head to keep log order.
   for i = #task.launcherNames, 1, -1 do
     local launcherName = task.launcherNames[i]
     local inPosition, unitMissing = MissileSystem.sendToFiringPoint(
@@ -42,8 +38,7 @@ local function deployTaskLaunchers(config, plannerState, task)
     end
   end
 
-  -- An emptied task is closed without counting as not-ready, so sibling tasks
-  -- in the same matrix can still reach allLaunchersInPosition and fire.
+  -- Close emptied tasks so they do not block sibling tasks in the matrix.
   if #task.launcherNames == 0 then
     task.isFinished = true
   end
@@ -55,12 +50,10 @@ end
 -- Strike Execution
 -- ============================================================================
 
----Execute all Fire Support Tasks within a FSEM
----Launches attacks when start time reached and minimum target count met, marks tasks as finished
 ---@param config SBJ__Config
 ---@param plannerState SBJ__StrikePlannerState
 ---@param matrix SBJ__FireSupportExecutionMatrix
----@return {taskName: string, fired: integer}[] # Strike result records per task
+---@return {taskName: string, fired: integer}[]
 local function startFireSupportTasks(config, plannerState, matrix)
   local strikeResults = {}
 
@@ -73,7 +66,6 @@ local function startFireSupportTasks(config, plannerState, matrix)
           config, constants.SIDES.RED, task.missileSystemType, task.launcherNames
         ),
       })
-
       if fired > 0 then
         MissileSystem.completeFireTask(plannerState.ground, task.missileSystemType, task.launcherNames)
         task.isFinished = true
@@ -92,10 +84,8 @@ end
 -- Matrix Lifecycle
 -- ============================================================================
 
----Check if all Fire Support Tasks in a FSEM are finished
----Returns true only when all FSTs have completed their strikes
 ---@param matrix SBJ__FireSupportExecutionMatrix
----@return boolean # Returns true if all FSTs are finished, false otherwise
+---@return boolean # True if all tasks in matrix are finished
 local function isMatrixFinished(matrix)
   for _, task in ipairs(matrix.fireSupportTasks) do
     if not task.isFinished then
@@ -106,15 +96,12 @@ local function isMatrixFinished(matrix)
   return true
 end
 
----Process active matrix deployment phase
----Deploys launchers to firing points, tracks position status,
----and aggregates destroyed units removed from tasks for logging
 ---@param config SBJ__Config
 ---@param plannerState SBJ__StrikePlannerState
 ---@param matrix SBJ__FireSupportExecutionMatrix
----@return boolean allInPosition Whether all launchers across all tasks are in position
----@return {taskName: string, notReadyNames: string[]}[] pendingTasks Tasks with not-ready unit names
----@return {taskName: string, removedNames: string[], taskClosed: boolean}[] cleanedTasks Tasks that lost destroyed units
+---@return boolean allInPosition True if all launchers across tasks are in position
+---@return {taskName: string, notReadyNames: string[]}[] pendingTasks
+---@return {taskName: string, removedNames: string[], taskClosed: boolean}[] cleanedTasks
 local function processActiveMatrix(config, plannerState, matrix)
   local allInPosition = true
   local pendingTasks = {}
@@ -123,13 +110,10 @@ local function processActiveMatrix(config, plannerState, matrix)
   for _, task in ipairs(matrix.fireSupportTasks) do
     if not task.isFinished and GameUtils.isAfterStartTime(task.startTime) then
       local taskReady, notReadyNames, removedNames = deployTaskLaunchers(config, plannerState, task)
-
       if #removedNames > 0 then
         table.insert(cleanedTasks, {
           taskName = task.name,
           removedNames = removedNames,
-          -- deployTaskLaunchers closes a task it emptied, so isFinished here
-          -- means every unit of the task was destroyed.
           taskClosed = task.isFinished
         })
       end
@@ -145,6 +129,7 @@ local function processActiveMatrix(config, plannerState, matrix)
   end
 
   matrix.allLaunchersInPosition = allInPosition
+
   return allInPosition, pendingTasks, cleanedTasks
 end
 
@@ -152,8 +137,6 @@ end
 -- Public API
 -- ============================================================================
 
----Execute Fire Support Plan strikes for all active FSEMs
----Deploys launchers, removes destroyed ones, executes strikes when ready, marks FSEMs finished
 ---@param config SBJ__Config
 ---@param plannerState SBJ__StrikePlannerState
 function FireSupportPlan.process(config, plannerState)

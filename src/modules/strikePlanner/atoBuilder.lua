@@ -14,14 +14,10 @@ local LOG_ACTION = "Process operations"
 local TIMING_LOG_SCOPE = "dynamicAirTiming"
 local TIMING_LOG_ACTION = "Build ATO wave timing"
 
--- Failure reasons, written straight into reason=<token>. NO_VALID_PACKAGES also
--- drives the retry decision OperationBatch makes, so a log line is always
--- greppable back to the branch that produced it.
 local PROCESS_REASON = {
   NO_VALID_PACKAGES = "no_valid_packages",
 }
 
--- Reasons that keep an operation pending for a later tick inside the window.
 local RETRYABLE_REASON = {
   [PROCESS_REASON.NO_VALID_PACKAGES] = true
 }
@@ -30,22 +26,18 @@ local RETRYABLE_REASON = {
 -- Target Processing
 -- ============================================================================
 
----Build the reservation ledger key pairing one base with one airframe type
----Keyed per (base, DBID) so booking a base's fighters cannot hide its tankers.
 ---@param baseGUID string
 ---@param unitDBID number|nil
----@return string # Ledger key
+---@return string # Reservation key pairing baseGUID and unitDBID
 local function buildReservationKey(baseGUID, unitDBID)
   return baseGUID .. "#" .. tostring(unitDBID)
 end
 
----Accumulate reserved aircraft counts for a single package's roles
 ---@param packageData SBJ__Package
----@param reservedAircraftMap table<string, integer> Map of reservation key to reserved count
+---@param reservedAircraftMap table<string, integer>
 local function addPackageAircraft(packageData, reservedAircraftMap)
   for _, role in ipairs(PackageRole.ALL) do
     local roleData = packageData[role]
-
     if roleData then
       local key = buildReservationKey(roleData.baseGUID, roleData.unitDBID)
       reservedAircraftMap[key] = (reservedAircraftMap[key] or 0) + (roleData.unitCount or 0)
@@ -53,9 +45,8 @@ local function addPackageAircraft(packageData, reservedAircraftMap)
   end
 end
 
----Accumulate reserved aircraft counts for the not-yet-launched packages of a wave
 ---@param wave SBJ__Wave
----@param reservedAircraftMap table<string, integer> Map of reservation key to reserved count
+---@param reservedAircraftMap table<string, integer>
 local function addWaveAircraft(wave, reservedAircraftMap)
   for _, packageData in ipairs(wave.packages) do
     if not packageData.hasLaunched then
@@ -64,10 +55,8 @@ local function addWaveAircraft(wave, reservedAircraftMap)
   end
 end
 
----Collect the aircraft already committed by active ATO waves
----Counts them so a new wave cannot book the same airframes twice.
 ---@param plannerState SBJ__StrikePlannerState
----@return table<string, integer> # Map of reservation key to reserved aircraft count
+---@return table<string, integer> # Reserved aircraft count keyed by reservation key
 local function collectReservedAircraft(plannerState)
   local reservedAircraftMap = {}
 
@@ -80,8 +69,6 @@ local function collectReservedAircraft(plannerState)
   return reservedAircraftMap
 end
 
----Read one base's idle aircraft, counted per unit DBID
----One sweep answers every role, instead of re-reading the list once per DBID.
 ---@param baseGUID string
 ---@return table<number, integer> # Idle aircraft count keyed by unit DBID
 local function getBaseFreeAircraft(baseGUID)
@@ -94,9 +81,6 @@ local function getBaseFreeAircraft(baseGUID)
 
   for _, aircraftGUID in ipairs(baseUnit.embarkedUnits.Aircraft) do
     local aircraft = GameApi.ScenEdit_GetUnit(aircraftGUID)
-
-    -- dbid is guarded because it becomes a table key here; the equality check it
-    -- replaced tolerated a nil the way an index never would.
     if aircraft and aircraft.dbid and AssignMission.isIdleAircraft(aircraft) then
       freeByDBID[aircraft.dbid] = (freeByDBID[aircraft.dbid] or 0) + 1
     end
@@ -105,15 +89,12 @@ local function getBaseFreeAircraft(baseGUID)
   return freeByDBID
 end
 
----Count the mission-free aircraft of one type at one base
----Reads each base once per pass; a base that cannot be resolved caches as empty.
 ---@param freeAircraftCache table<string, table<number, integer>>
 ---@param baseGUID string
 ---@param requiredUnitDBID number
----@return integer # Mission-free aircraft of that type, before this pass's reservations
+---@return integer # Idle aircraft count for requiredUnitDBID at baseGUID
 local function getFreeAircraftCount(freeAircraftCache, baseGUID, requiredUnitDBID)
   local freeByDBID = freeAircraftCache[baseGUID]
-
   if not freeByDBID then
     freeByDBID = getBaseFreeAircraft(baseGUID)
     freeAircraftCache[baseGUID] = freeByDBID
@@ -122,14 +103,12 @@ local function getFreeAircraftCount(freeAircraftCache, baseGUID, requiredUnitDBI
   return freeByDBID[requiredUnitDBID] or 0
 end
 
----Select the first base, primary then fallback candidates, with enough spare aircraft for a role
----Reserves the role's aircraft at that base in context.reservedAircraft.
 ---@param roleData SBJ__MissionDeploymentDescriptor
----@param role SBJ__RoleKey Role name for error messages (e.g., "striker", "escort", "SEAD")
+---@param role SBJ__RoleKey
 ---@param packageIndex integer
 ---@param context SBJ__AircraftValidationContext
----@return string|nil baseGUID Selected base, nil when no candidate has enough aircraft
----@return table<string, any>|nil errorFields Log fields describing the best candidate on failure, nil on success
+---@return string|nil baseGUID Selected base GUID, or nil when no candidate has enough spare aircraft
+---@return table<string, any>|nil errorFields Failure log fields, or nil on success
 local function selectRoleBase(roleData, role, packageIndex, context)
   local requiredCount = roleData.unitCount or 0
   local requiredUnitDBID = roleData.unitDBID
@@ -152,6 +131,7 @@ local function selectRoleBase(roleData, role, packageIndex, context)
     if spareCount >= minimumCount then
       local reserveCount = math.min(spareCount, requiredCount)
       context.reservedAircraft[key] = reservedCount + reserveCount
+
       return baseGUID, nil
     end
 
@@ -170,11 +150,10 @@ local function selectRoleBase(roleData, role, packageIndex, context)
   }
 end
 
----Validate multi-mission tanker configuration
 ---@param tankerData SBJ__TankerMissionDeploymentDescriptor|nil
 ---@param packageIndex integer
----@return boolean success True when tanker mission configuration is valid
----@return table<string, any>|nil errorFields Validation log fields, nil on success
+---@return boolean success True if tanker mission configuration is valid
+---@return table<string, any>|nil errorFields Failure log fields, or nil on success
 local function validateTankerMissionConfig(tankerData, packageIndex)
   if not tankerData or not tankerData.missionCreationParams then
     return true, nil
@@ -219,13 +198,11 @@ local function validateTankerMissionConfig(tankerData, packageIndex)
   return true, nil
 end
 
----Select a base for every configured role of one package
----Commits staged aircraft reservations only when every configured role finds a base.
 ---@param packageData SBJ__PackageTemplate
 ---@param packageIndex integer
 ---@param context SBJ__AircraftValidationContext
----@return table<SBJ__RoleKey, string>|nil baseGUIDByRole Selected base per configured role, nil when the package cannot fly
----@return table<string, any>|nil errorFields Validation log fields, nil on success
+---@return table<SBJ__RoleKey, string>|nil baseGUIDByRole Selected base GUID per role, or nil when any role lacks a base
+---@return table<string, any>|nil errorFields Failure log fields, or nil on success
 local function selectPackageBases(packageData, packageIndex, context)
   local tankerValid, tankerError = validateTankerMissionConfig(packageData.tanker, packageIndex)
   if not tankerValid then
@@ -239,6 +216,7 @@ local function selectPackageBases(packageData, packageIndex, context)
     minimumStrengthRatio = context.minimumStrengthRatio
   }
   local baseGUIDByRole = {}
+
   for _, role in ipairs(PackageRole.ALL) do
     local roleData = packageData[role]
     if roleData then
@@ -246,6 +224,7 @@ local function selectPackageBases(packageData, packageIndex, context)
       if not baseGUID then
         return nil, errorFields
       end
+
       baseGUIDByRole[role] = baseGUID
     end
   end
@@ -261,15 +240,13 @@ end
 -- Package Assembly
 -- ============================================================================
 
----Build executable package templates from evaluated targets and aircraft validation
----Mutates copied package templates with target lists and resolved baseGUID values.
 ---@param plannerState SBJ__StrikePlannerState
 ---@param waveTemplate SBJ__WaveTemplate
 ---@param targetsByPackageIndex table<integer, string[]>
 ---@param passCtx SBJ__AtoPassContext
----@return SBJ__PackageTemplate[] validPackages Array of validated packages with assigned targets
----@return table<string, any> fields Package counters for the operation row
----@return SBJ__LogResult[] details One row per package rejected by validation
+---@return SBJ__PackageTemplate[] validPackages
+---@return table<string, any> fields
+---@return SBJ__LogResult[] details
 local function buildExecutablePackages(plannerState, waveTemplate, targetsByPackageIndex, passCtx)
   local validPackages = {}
   local context = {
@@ -283,14 +260,13 @@ local function buildExecutablePackages(plannerState, waveTemplate, targetsByPack
 
   for packageIndex, packageTemplate in ipairs(waveTemplate.packages) do
     local packageTargets = targetsByPackageIndex[packageIndex]
-
     if packageTargets then
       local baseGUIDByRole, errorFields = selectPackageBases(packageTemplate, packageIndex, context)
-
       if baseGUIDByRole then
         for role, baseGUID in pairs(baseGUIDByRole) do
           packageTemplate[role].baseGUID = baseGUID
         end
+
         packageTemplate.target.list = packageTargets
         local builtPackage = PackageTiming.createPackageWithTiming(
           passCtx.config,
@@ -319,11 +295,10 @@ end
 -- Wave Construction
 -- ============================================================================
 
----Build ATO wave structure from template and validated packages
 ---@param waveTemplate SBJ__WaveTemplate
 ---@param waveName string
 ---@param packages SBJ__Package[]
----@return SBJ__Wave # Wave structure with all packages and timing applied
+---@return SBJ__Wave
 local function buildATOWave(waveTemplate, waveName, packages)
   return {
     name = waveName,
@@ -335,17 +310,14 @@ local function buildATOWave(waveTemplate, waveName, packages)
   }
 end
 
----Collect package role timing results for the consolidated timing summary
----reconUAV is excluded: PackageTiming never schedules it, so it would read unknown.
 ---@param wave SBJ__Wave
----@return SBJ__LogResult[] # One result per configured package role
+---@return SBJ__LogResult[]
 local function collectWaveTimingResults(wave)
   local timingResults = {}
 
   for packageIndex, packageData in ipairs(wave.packages) do
     for _, role in ipairs(PackageRole.ALL) do
       local roleData = packageData[role]
-
       if roleData then
         table.insert(timingResults, {
           tag = "OK",
@@ -365,13 +337,12 @@ local function collectWaveTimingResults(wave)
   return timingResults
 end
 
----Fill a wave template copy with the packages that have targets and aircraft
 ---@param plannerState SBJ__StrikePlannerState
----@param waveTemplate SBJ__WaveTemplate Template copy owned by this attempt
+---@param waveTemplate SBJ__WaveTemplate
 ---@param targetsByPackageIndex table<integer, string[]>
 ---@param passCtx SBJ__AtoPassContext
----@return SBJ__DynamicPlanDraft|nil draft Wave ready to insert, nil when no package survived
----@return SBJ__OperationProcessResult|nil failure Why no wave was built
+---@return SBJ__DynamicPlanDraft|nil draft Wave draft, or nil when no package survived
+---@return SBJ__OperationProcessResult|nil failure Failure result, or nil on success
 local function buildWaveDraft(plannerState, waveTemplate, targetsByPackageIndex, passCtx)
   local validPackages, fields, details = buildExecutablePackages(
     plannerState,
@@ -379,7 +350,6 @@ local function buildWaveDraft(plannerState, waveTemplate, targetsByPackageIndex,
     targetsByPackageIndex,
     passCtx
   )
-
   if #validPackages == 0 then
     return nil, {
       success = false,
@@ -404,13 +374,11 @@ end
 -- Public API
 -- ============================================================================
 
----Main processing function for Dynamic ATO Insertion
 ---@param config SBJ__Config
 ---@param plannerState SBJ__StrikePlannerState
 ---@param contacts CMO__Contact[]
 function AtoBuilder.build(config, plannerState, contacts)
-  -- Must stay a local: base counts only hold still within one pass, so a module-level
-  -- table would keep counting aircraft destroyed or committed since an earlier tick.
+  -- Pass-scoped: base counts go stale across ticks.
   ---@type SBJ__AtoPassContext
   local passCtx = {
     config = config,
@@ -435,6 +403,7 @@ function AtoBuilder.build(config, plannerState, contacts)
 
   for _, entry in ipairs(result.entries) do
     opReport.add(entry.tag, entry.fields, entry.outcome.details)
+
     if entry.outcome.success then
       timingReport.addAll(collectWaveTimingResults(plannerState.air.airTaskingOrder[entry.outcome.planName]))
     end

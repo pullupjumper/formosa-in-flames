@@ -1,17 +1,16 @@
-local AttackManager = require("src.modules.attackManager")
+local constants = require("src.core.constants")
 local GameApi = require("src.utils.gameApi")
 local GameUtils = require("src.utils.gameUtils")
-local constants = require("src.core.constants")
+local AttackManager = require("src.modules.attackManager")
 
 local CruiseMissileSalvo = {}
 
----Fire the one-shot LACM salvo from the CSG Type 055s once its start time passes
 ---@param config SBJ__Config
 ---@param lacmState SBJ__LACMState
 function CruiseMissileSalvo.launchLACM(config, lacmState)
-  if not lacmState.isOnStation
-      or lacmState.hasLaunched
-      or not GameUtils.isAfterStartTime(config.red.triggers.launchLACM.startTime) then
+  if not lacmState.isOnStation or
+      lacmState.hasLaunched or
+      not GameUtils.isAfterStartTime(config.red.triggers.launchLACM.startTime) then
     return
   end
 
@@ -34,13 +33,12 @@ function CruiseMissileSalvo.launchLACM(config, lacmState)
   lacmState.hasLaunched = true
 end
 
----Surface the SLCM submarines to launch depth and fire the one-shot salvo
 ---@param config SBJ__Config
 ---@param slcmState SBJ__SLCMState
 function CruiseMissileSalvo.launchSLCM(config, slcmState)
-  if not slcmState.enabled
-      or slcmState.hasLaunched
-      or not GameUtils.isAfterStartTime(config.red.triggers.launchSLCM.startTime) then
+  if not slcmState.enabled or
+      slcmState.hasLaunched or
+      not GameUtils.isAfterStartTime(config.red.triggers.launchSLCM.startTime) then
     return
   end
 
@@ -49,7 +47,6 @@ function CruiseMissileSalvo.launchSLCM(config, slcmState)
 
   for _, submarine in pairs(slcmConfig.submarines) do
     local actualUnit = GameApi.ScenEdit_GetUnit(submarine.name)
-
     if actualUnit then
       table.insert(submarines, { name = submarine.name })
 

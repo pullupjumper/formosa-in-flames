@@ -10,10 +10,8 @@ local PackageTiming = {}
 -- Flight Time Calculation
 -- ============================================================================
 
----Get the operational reference point for one mission zone
----Reads patrolZone first and falls back to zone
 ---@param missionCreationParams SBJ__MissionCreationParams
----@return CMO__Location|nil # Zone reference point coordinates or nil if unavailable
+---@return CMO__Location|nil # nil if zone reference point is unavailable
 local function getMissionZonePoint(missionCreationParams)
   local opts = missionCreationParams and missionCreationParams.opts
   if not opts then
@@ -33,23 +31,22 @@ local function getMissionZonePoint(missionCreationParams)
   return { latitude = point.latitude, longitude = point.longitude }
 end
 
----Calculate flight time in seconds from distance in nautical miles
----@param distance number Distance in nautical miles
----@param role? SBJ__RoleKey Role name; "tanker" uses tanker cruise speed, others use fighter speed
+---@param distance number Nautical miles
+---@param role? SBJ__RoleKey
 ---@param timingConfig SBJ__AirTimingConfig
----@return integer # Flight time in seconds, rounded up
+---@return integer # Seconds
 local function calculateFlightTimeFromDistance(distance, role, timingConfig)
   local speed = role == "tanker" and
       timingConfig.cruiseSpeed.tanker or
       timingConfig.cruiseSpeed.combatAircraft
+
   return math.ceil((distance / speed) * 3600)
 end
 
----Estimate the longest flight time from a support role's base to its operational zones
 ---@param packageData SBJ__PackageTemplate
----@param role SBJ__RoleKey Role name ("escort", "wildWeasel", "jammer", "tanker")
+---@param role SBJ__RoleKey
 ---@param timingConfig SBJ__AirTimingConfig
----@return integer|nil # Flight time in seconds, or nil if role/base/zone/distance unavailable
+---@return integer|nil # Seconds, or nil if unavailable
 local function calculateSupportRoleFlightTime(packageData, role, timingConfig)
   local roleData = packageData[role]
   if not roleData or not roleData.baseGUID then
@@ -61,10 +58,8 @@ local function calculateSupportRoleFlightTime(packageData, role, timingConfig)
 
   for _, missionCreationParams in ipairs(missionParamsEntries) do
     local targetPoint = getMissionZonePoint(missionCreationParams)
-
     if targetPoint then
       local distance = GameApi.Tool_Range(roleData.baseGUID, targetPoint)
-
       if distance and distance > 0 then
         local flightTime = calculateFlightTimeFromDistance(distance, role, timingConfig)
         if not maxFlightTime or flightTime > maxFlightTime then
@@ -77,10 +72,9 @@ local function calculateSupportRoleFlightTime(packageData, role, timingConfig)
   return maxFlightTime
 end
 
----Estimate striker flight time to the weapon release point
 ---@param packageData SBJ__PackageTemplate
 ---@param timingConfig SBJ__AirTimingConfig
----@return integer|nil # Flight time in seconds, or nil when required range data is unavailable
+---@return integer|nil # Seconds, or nil if range data is unavailable
 local function calculateStrikerFlightTime(packageData, timingConfig)
   if not packageData.striker or not packageData.striker.baseGUID or
       not packageData.striker.weaponDBID or
@@ -89,19 +83,16 @@ local function calculateStrikerFlightTime(packageData, timingConfig)
   end
 
   local weaponRange = GameUtils.findWeaponRange(packageData.striker.weaponDBID)
-
   if not weaponRange then
     return nil
   end
 
   local targetRange = tonumber(GameApi.Tool_Range(packageData.striker.baseGUID, packageData.target.list[1]))
-
   if not targetRange then
     return nil
   end
 
   local distance = targetRange - weaponRange
-
   if not distance or distance <= 0 then
     return nil
   end
@@ -113,22 +104,21 @@ end
 -- Package Timing
 -- ============================================================================
 
----Add the configured safety margin to one flight-time estimate
----@param flightTime number Estimated flight time in seconds
+---@param flightTime number Seconds
 ---@param timingConfig SBJ__AirTimingConfig
----@return number # Conservative flight time in seconds
+---@return number # Seconds
 local function addFlightTimeSafetyMargin(flightTime, timingConfig)
   return flightTime + (timingConfig.flightTimeSafetyMargin or 0)
 end
 
----Resolve conservative flight time for one package role
 ---@param packageData SBJ__PackageTemplate
 ---@param role SBJ__RoleKey
 ---@param timingConfig SBJ__AirTimingConfig
----@return number # Conservative flight time in seconds
+---@return number # Seconds
 local function resolveRoleFlightTime(packageData, role, timingConfig)
   local estimatedFlightTime
   local fallbackFlightTime
+
   if role == "striker" then
     estimatedFlightTime = calculateStrikerFlightTime(packageData, timingConfig)
     fallbackFlightTime = timingConfig.unresolvedFlightTime.striker
@@ -140,10 +130,9 @@ local function resolveRoleFlightTime(packageData, role, timingConfig)
   return addFlightTimeSafetyMargin(estimatedFlightTime or fallbackFlightTime, timingConfig)
 end
 
----Find one tanker mission configuration by mission name
 ---@param packageData SBJ__PackageTemplate
 ---@param missionName string
----@return SBJ__MissionCreationParams|nil # Matching tanker mission parameters
+---@return SBJ__MissionCreationParams|nil # nil when no tanker mission matches missionName
 local function findTankerMissionParams(packageData, missionName)
   if not packageData.tanker then
     return nil
@@ -159,10 +148,9 @@ local function findTankerMissionParams(packageData, missionName)
   return nil
 end
 
----Select the earlier of the current and candidate arrival timestamps
----@param currentArrival number|nil Current earliest arrival timestamp
----@param candidateArrival number|nil Candidate arrival timestamp
----@return number|nil # Earlier arrival timestamp, or nil when both are unavailable
+---@param currentArrival number|nil Unix timestamp in seconds
+---@param candidateArrival number|nil Unix timestamp in seconds
+---@return number|nil # Earlier Unix timestamp in seconds, or nil when both are nil
 local function findEarlierArrival(currentArrival, candidateArrival)
   if candidateArrival and (not currentArrival or candidateArrival < currentArrival) then
     return candidateArrival
@@ -171,17 +159,17 @@ local function findEarlierArrival(currentArrival, candidateArrival)
   return currentArrival
 end
 
----Calculate one receiver's arrival at a named tanker mission zone
 ---@param timingConfig SBJ__AirTimingConfig
 ---@param packageData SBJ__PackageTemplate
 ---@param receiverCtx SBJ__ReceiverContext
 ---@param tankerMissionName string
----@return number|nil # Receiver arrival timestamp, or nil when range data is unavailable
+---@return number|nil # Unix timestamp in seconds, or nil when range data is unavailable
 local function calculateReceiverArrivalAtTankerMission(timingConfig, packageData, receiverCtx, tankerMissionName)
   local receiver = receiverCtx.receiver
   local role = receiverCtx.role
   local tankerMissionParams = findTankerMissionParams(packageData, tankerMissionName)
   local tankerZonePoint = tankerMissionParams and getMissionZonePoint(tankerMissionParams)
+
   if not tankerZonePoint then
     return nil
   end
@@ -192,25 +180,27 @@ local function calculateReceiverArrivalAtTankerMission(timingConfig, packageData
   end
 
   local transitTime = calculateFlightTimeFromDistance(distance, role, timingConfig)
+
   return receiverCtx.receiverTiming.startTime + addFlightTimeSafetyMargin(transitTime, timingConfig)
 end
 
----Calculate the earliest arrival for one receiver role across referenced tanker missions
 ---@param packageData SBJ__PackageTemplate
 ---@param roleTimingMap table<SBJ__RoleKey, SBJ__RoleTiming>
 ---@param role SBJ__RoleKey
 ---@param timingConfig SBJ__AirTimingConfig
----@return number|nil # Earliest receiver arrival timestamp, or nil when unresolved
+---@return number|nil # Unix timestamp in seconds, or nil when unresolved
 local function calculateEarliestRoleReceiverArrival(packageData, roleTimingMap, role, timingConfig)
   local receiver = packageData[role]
   local receiverTiming = roleTimingMap[role]
   local opts = receiver and receiver.missionCreationParams and receiver.missionCreationParams.opts
+
   if not receiver or not receiverTiming or not opts or not opts.TankerMissionList then
     return nil
   end
 
   local receiverCtx = { role = role, receiver = receiver, receiverTiming = receiverTiming }
   local earliestArrival = nil
+
   for _, tankerMissionName in ipairs(opts.TankerMissionList) do
     local arrivalTime = calculateReceiverArrivalAtTankerMission(timingConfig, packageData, receiverCtx, tankerMissionName)
     earliestArrival = findEarlierArrival(earliestArrival, arrivalTime)
@@ -219,11 +209,10 @@ local function calculateEarliestRoleReceiverArrival(packageData, roleTimingMap, 
   return earliestArrival
 end
 
----Calculate the earliest receiver arrival at any configured tanker zone
 ---@param packageData SBJ__PackageTemplate
 ---@param roleTimingMap table<SBJ__RoleKey, SBJ__RoleTiming>
 ---@param timingConfig SBJ__AirTimingConfig
----@return number|nil # Earliest receiver arrival timestamp, or nil when unresolved
+---@return number|nil # Unix timestamp in seconds, or nil when unresolved
 local function calculateEarliestReceiverArrival(packageData, roleTimingMap, timingConfig)
   local earliestArrival = nil
 
@@ -235,18 +224,18 @@ local function calculateEarliestReceiverArrival(packageData, roleTimingMap, timi
   return earliestArrival
 end
 
----Build one role timing from its planned on-station time
 ---@param roleData SBJ__MissionDeploymentDescriptor
----@param plannedTimeOnStation number Planned on-station timestamp
----@param flightTime number Conservative flight time in seconds
----@param duration number Mission duration in seconds
----@return SBJ__RoleTiming # Calculated role timing
+---@param plannedTimeOnStation number Unix timestamp in seconds
+---@param flightTime number Seconds
+---@param duration number Seconds
+---@return SBJ__RoleTiming
 local function buildRoleTiming(roleData, plannedTimeOnStation, flightTime, duration)
   local usesTakeoffTime = roleData.startTime ~= nil and roleData.timeOnStation == nil
   local startTime = usesTakeoffTime and
       Utils.parseDatetimeToTimestamp(roleData.startTime) or
       plannedTimeOnStation - flightTime
   local timeOnStation = nil
+
   if not usesTakeoffTime then
     timeOnStation = plannedTimeOnStation
   end
@@ -258,11 +247,10 @@ local function buildRoleTiming(roleData, plannedTimeOnStation, flightTime, durat
   }
 end
 
----Build role timings relative to one striker TOT anchor
 ---@param packageData SBJ__PackageTemplate
----@param strikerTimeOnTarget number Striker TOT timestamp
+---@param strikerTimeOnTarget number Unix timestamp in seconds
 ---@param timingConfig SBJ__AirTimingConfig
----@return table<SBJ__RoleKey, SBJ__RoleTiming> # Role timings indexed by role name
+---@return table<SBJ__RoleKey, SBJ__RoleTiming> # Role timings keyed by role
 local function buildRoleTimings(packageData, strikerTimeOnTarget, timingConfig)
   local roleTimingMap = {}
   local strikerDuration = packageData.tanker and
@@ -306,9 +294,8 @@ local function buildRoleTimings(packageData, strikerTimeOnTarget, timingConfig)
   return roleTimingMap
 end
 
----Shift all calculated package timings by one delta
 ---@param roleTimingMap table<SBJ__RoleKey, SBJ__RoleTiming>
----@param delta number Shift amount in seconds
+---@param delta number Seconds
 local function updateRoleTimings(roleTimingMap, delta)
   if delta <= 0 then
     return
@@ -317,15 +304,15 @@ local function updateRoleTimings(roleTimingMap, delta)
   for _, timing in pairs(roleTimingMap) do
     timing.startTime = timing.startTime + delta
     timing.endTime = timing.endTime + delta
+
     if timing.timeOnStation then
       timing.timeOnStation = timing.timeOnStation + delta
     end
   end
 end
 
----Get the earliest planned takeoff from calculated role timings
 ---@param roleTimingMap table<SBJ__RoleKey, SBJ__RoleTiming>
----@return number # Earliest planned takeoff timestamp
+---@return number # Unix timestamp in seconds
 local function getEarliestTakeoff(roleTimingMap)
   local earliestTakeoff = nil
   for _, timing in pairs(roleTimingMap) do
@@ -337,10 +324,9 @@ local function getEarliestTakeoff(roleTimingMap)
   return earliestTakeoff or GameApi.ScenEdit_CurrentTime()
 end
 
----Infer the striker TOT represented by one package schedule
 ---@param packageData SBJ__PackageTemplate
 ---@param timingConfig SBJ__AirTimingConfig
----@return number|nil # Striker TOT timestamp, or nil when no schedule exists
+---@return number|nil # Unix timestamp in seconds, or nil when unscheduled
 local function calculateStrikerTimeOnTarget(packageData, timingConfig)
   if packageData.striker.timeOnStation then
     return Utils.parseDatetimeToTimestamp(packageData.striker.timeOnStation)
@@ -354,7 +340,6 @@ local function calculateStrikerTimeOnTarget(packageData, timingConfig)
   return nil
 end
 
----Format and apply calculated role timing to a package descriptor
 ---@param roleData SBJ__MissionDeploymentDescriptor
 ---@param timing SBJ__RoleTiming
 local function setRoleTiming(roleData, timing)
@@ -364,16 +349,15 @@ local function setRoleTiming(roleData, timing)
   else
     roleData.timeOnStation = nil
   end
+
   roleData.endTime = os.date(constants.UTC_DATE_FORMAT, timing.endTime) --[[@as string]]
 end
 
----Create a single package with proper timing
----Converts package template to executable package with calculated timings for all roles
 ---@param config SBJ__Config
 ---@param packageData SBJ__PackageTemplate
----@param previousPackage SBJ__Package|nil Previous executable package for sequential timing, nil for first valid package
----@param strikeInterval integer Time interval in seconds between consecutive strikes
----@return SBJ__Package # Executable package with complete timing and loadout status
+---@param previousPackage SBJ__Package|nil
+---@param strikeInterval integer Seconds
+---@return SBJ__Package
 function PackageTiming.createPackageWithTiming(config, packageData, previousPackage, strikeInterval)
   local timingConfig = config.red.air.timing
   local strikerTimeOnTarget = calculateStrikerTimeOnTarget(packageData, timingConfig) or

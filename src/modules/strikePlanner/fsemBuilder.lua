@@ -9,7 +9,6 @@ local FsemBuilder = {}
 
 local READINESS = constants.MISSILE_SYSTEM_READINESS
 
--- Planner-side status; every other status is a missile system readiness.
 local ASSIGNED_STATUS = "assigned"
 
 local READINESS_COUNTERS = {
@@ -21,15 +20,12 @@ local READINESS_COUNTERS = {
   { status = READINESS.LOW_AMMO,       field = "launcherLowAmmo" },
 }
 
--- Failure reasons written straight into reason=<token>. INSUFFICIENT_TARGETS and
--- NO_AVAILABLE_LAUNCHERS also drive the retry decision OperationBatch makes.
 local PROCESS_REASON = {
   INSUFFICIENT_TARGETS = "insufficient_targets",
   NO_AVAILABLE_LAUNCHERS = "no_available_launchers",
   NO_VALID_TASKS = "no_valid_tasks"
 }
 
--- Reasons that keep an operation pending for a later tick inside the window.
 local RETRYABLE_REASON = {
   [PROCESS_REASON.INSUFFICIENT_TARGETS] = true,
   [PROCESS_REASON.NO_AVAILABLE_LAUNCHERS] = true
@@ -37,16 +33,13 @@ local RETRYABLE_REASON = {
 
 local LOG_SCOPE = "dynamicGroundOperations"
 local LOG_ACTION = "Process operations"
-
--- Stand-in counters for an outcome that never reached launcher evaluation.
 local NO_LAUNCHERS_FIELDS = { launchers = "none" }
 
 -- ============================================================================
 -- Launcher Readiness Count
 -- ============================================================================
 
----Create a readiness count with every outcome zeroed
----@return SBJ__LauncherReadinessCount # Zeroed readiness count
+---@return SBJ__LauncherReadinessCount
 local function createReadinessCount()
   local readinessCount = {}
 
@@ -57,7 +50,6 @@ local function createReadinessCount()
   return readinessCount
 end
 
----Increment the count for one readiness outcome
 ---@param readinessCount SBJ__LauncherReadinessCount
 ---@param status string
 local function updateReadinessCount(readinessCount, status)
@@ -66,9 +58,8 @@ local function updateReadinessCount(readinessCount, status)
   end
 end
 
----Format a readiness count into log fields, dropping zero counts
 ---@param readinessCount SBJ__LauncherReadinessCount
----@return table<string, any> # Status log fields, launchers=none when nothing was counted
+---@return table<string, any> # Non-zero readiness log fields, or NO_LAUNCHERS_FIELDS
 local function formatReadinessCount(readinessCount)
   local statusFields = {}
   local hasAnyCount = false
@@ -92,9 +83,8 @@ end
 -- Launcher Availability
 -- ============================================================================
 
----Collect launcher names already committed to active FSEMs
 ---@param plannerState SBJ__StrikePlannerState
----@return table<string, boolean> # Map of committed launcher name to true
+---@return table<string, boolean> # Assigned launcher names keyed by launcher name
 local function collectAssignedLauncherNames(plannerState)
   local assignedLauncherNameSet = {}
 
@@ -113,16 +103,13 @@ local function collectAssignedLauncherNames(plannerState)
   return assignedLauncherNameSet
 end
 
----Resolve a launcher through the pass-scoped cache
----ScenEdit_GetUnit costs two CMO round-trips per name and logs a full stack trace when
----the unit is gone, so a miss is cached as false to pay that once per pass.
 ---@param launcherCache table<string, CMO__Unit|false>
 ---@param launcherName string
----@return CMO__Unit|nil # Resolved unit, or nil when it no longer exists
+---@return CMO__Unit|nil # nil when unit no longer exists
 local function getCachedLauncher(launcherCache, launcherName)
   local actualUnit = launcherCache[launcherName]
-
   if actualUnit == nil then
+    -- Cache misses as false: ScenEdit_GetUnit logs a stack trace on every missing unit.
     actualUnit = GameApi.ScenEdit_GetUnit(launcherName) or false
     launcherCache[launcherName] = actualUnit
   end
@@ -130,7 +117,6 @@ local function getCachedLauncher(launcherCache, launcherName)
   return actualUnit or nil
 end
 
----Evaluate one launcher against assignment, then missile system readiness
 ---@param plannerState SBJ__StrikePlannerState
 ---@param missileSystemType string
 ---@param launcherName string
@@ -150,19 +136,18 @@ local function evaluateLauncherReadiness(plannerState, missileSystemType, launch
   })
 end
 
----Select the launchers of a task template that are free and ready to fire
 ---@param plannerState SBJ__StrikePlannerState
 ---@param taskTemplate SBJ__FireSupportTaskTemplate
 ---@param readinessCount SBJ__LauncherReadinessCount
 ---@param passCtx SBJ__FsemPassContext
----@return string[] # Names of the launchers ready for assignment
+---@return string[] # Ready launcher names
 local function filterAvailableLaunchers(plannerState, taskTemplate, readinessCount, passCtx)
   local availableLaunchers = {}
 
   for _, launcherName in ipairs(taskTemplate.launcherNames) do
     local status = evaluateLauncherReadiness(plannerState, taskTemplate.missileSystemType, launcherName, passCtx)
-
     updateReadinessCount(readinessCount, status)
+
     if status == READINESS.READY then
       table.insert(availableLaunchers, launcherName)
     end
@@ -175,16 +160,14 @@ end
 -- Task Construction
 -- ============================================================================
 
----Build the UTC start time string for one FST firing slot
----@param matrixStartTime integer Matrix base start time in unix timestamp
----@param strikeInterval integer Strike interval in seconds
+---@param matrixStartTime integer Unix timestamp in seconds
+---@param strikeInterval integer Seconds
 ---@param slotIndex integer
----@return string # UTC datetime string for task start time
+---@return string # UTC datetime string
 local function buildTaskStartTime(matrixStartTime, strikeInterval, slotIndex)
   return os.date(constants.UTC_DATE_FORMAT, matrixStartTime + (slotIndex * strikeInterval)) --[[@as string]]
 end
 
----Mark newly assigned launchers so a later task in the same pass cannot reuse them
 ---@param assignedLauncherNameSet table<string, boolean>
 ---@param availableLaunchers string[]
 local function setLaunchersAssigned(assignedLauncherNameSet, availableLaunchers)
@@ -193,14 +176,13 @@ local function setLaunchersAssigned(assignedLauncherNameSet, availableLaunchers)
   end
 end
 
----Build executable FSTs from evaluated targets and available launchers
 ---@param plannerState SBJ__StrikePlannerState
 ---@param matrixTemplate SBJ__FireSupportExecutionMatrixTemplate
----@param targetsByTaskIndex table<integer, string[]> Evaluated targets keyed by FST index
+---@param targetsByTaskIndex table<integer, string[]>
 ---@param passCtx SBJ__FsemPassContext
----@return SBJ__FireSupportTask[] fireSupportTasks Built executable tasks
----@return SBJ__LauncherReadinessCount readinessCount Launcher count per readiness outcome
----@return number launcherBlockedTaskCount Tasks dropped because no launcher was available
+---@return SBJ__FireSupportTask[] fireSupportTasks
+---@return SBJ__LauncherReadinessCount readinessCount
+---@return number launcherBlockedTaskCount
 local function buildExecutableTasks(plannerState, matrixTemplate, targetsByTaskIndex, passCtx)
   local fireSupportTasks = {}
   local readinessCount = createReadinessCount()
@@ -209,7 +191,6 @@ local function buildExecutableTasks(plannerState, matrixTemplate, targetsByTaskI
 
   for taskIndex, taskTemplate in ipairs(matrixTemplate.fireSupportTasks) do
     local targets = targetsByTaskIndex[taskIndex]
-
     if targets then
       slotIndex = slotIndex + 1
       local availableLaunchers = filterAvailableLaunchers(
@@ -227,6 +208,7 @@ local function buildExecutableTasks(plannerState, matrixTemplate, targetsByTaskI
         task.startTime = buildTaskStartTime(passCtx.currentTime, matrixTemplate.strikeInterval, slotIndex)
         task.isFinished = false
         task.target.list = targets
+
         setLaunchersAssigned(passCtx.assignedLauncherNames, availableLaunchers)
         table.insert(fireSupportTasks, task)
       end
@@ -240,12 +222,11 @@ end
 -- Operation Processing
 -- ============================================================================
 
----Assemble the FSEM structure that gets written into the fire support plan
 ---@param matrixTemplate SBJ__FireSupportExecutionMatrixTemplate
 ---@param matrixName string
 ---@param fireSupportTasks SBJ__FireSupportTask[]
----@param createdAt integer Creation unix timestamp used for stale retirement
----@return SBJ__FireSupportExecutionMatrix # Matrix structure ready for insertion
+---@param createdAt integer Unix timestamp in seconds
+---@return SBJ__FireSupportExecutionMatrix
 local function buildMatrix(matrixTemplate, matrixName, fireSupportTasks, createdAt)
   ---@type SBJ__FireSupportExecutionMatrix
   local matrix = {
@@ -256,20 +237,19 @@ local function buildMatrix(matrixTemplate, matrixName, fireSupportTasks, created
     allLaunchersInPosition = false,
     fireSupportTasks = fireSupportTasks,
     createdAt = createdAt,
-    -- Ground dynamic FSP uses TOT-oriented execution; interval is intentionally disabled after generation.
+    -- Ground dynamic FSP is TOT-oriented; interval is disabled after generation.
     strikeInterval = 0
   }
 
   return matrix
 end
 
----Fill a matrix template copy with the tasks that have targets and free launchers
 ---@param plannerState SBJ__StrikePlannerState
----@param matrixTemplate SBJ__FireSupportExecutionMatrixTemplate Template copy owned by this attempt
+---@param matrixTemplate SBJ__FireSupportExecutionMatrixTemplate
 ---@param targetsByTaskIndex table<integer, string[]>
 ---@param passCtx SBJ__FsemPassContext
----@return SBJ__DynamicPlanDraft|nil draft Matrix ready to insert, nil when no task survived
----@return SBJ__OperationProcessResult|nil failure Why no matrix was built
+---@return SBJ__DynamicPlanDraft|nil draft Matrix draft, or nil when no task survived
+---@return SBJ__OperationProcessResult|nil failure Failure result, or nil on success
 local function buildMatrixDraft(plannerState, matrixTemplate, targetsByTaskIndex, passCtx)
   local fireSupportTasks, readinessCount, launcherBlockedTaskCount = buildExecutableTasks(
     plannerState,
@@ -281,6 +261,7 @@ local function buildMatrixDraft(plannerState, matrixTemplate, targetsByTaskIndex
 
   if #fireSupportTasks == 0 then
     local isRetryable = launcherBlockedTaskCount > 0
+
     return nil, {
       success = false,
       tag = isRetryable and "SKIP" or "FAIL",
@@ -301,21 +282,17 @@ end
 -- Stale Matrix Retirement
 -- ============================================================================
 
----Check whether an active matrix has exceeded the stale timeout
 ---@param matrix SBJ__FireSupportExecutionMatrix
----@param currentTime integer
----@param staleAfterSec number
----@return boolean # True when the matrix age exceeds the timeout
+---@param currentTime integer Unix timestamp in seconds
+---@param staleAfterSec number Seconds
+---@return boolean # True if matrix age exceeds staleAfterSec
 local function isMatrixStale(matrix, currentTime, staleAfterSec)
   return (currentTime - matrix.createdAt) > staleAfterSec
 end
 
----Retire active matrices that exceeded the stale timeout
----Marking them finished releases their launchers to the assignable pool and stops
----FireSupportPlan.strike from commanding them, avoiding double command.
 ---@param plannerState SBJ__StrikePlannerState
----@param currentTime integer
----@param staleAfterSec number
+---@param currentTime integer Unix timestamp in seconds
+---@param staleAfterSec number Seconds
 ---@param opReport SBJ__LogReport
 local function retireStaleMatrices(plannerState, currentTime, staleAfterSec, opReport)
   for _, matrix in pairs(plannerState.ground.fireSupportPlan) do
@@ -341,7 +318,6 @@ end
 -- Public API
 -- ============================================================================
 
----Retire stale FSEMs, then process recon-triggered ground operations and insert new FSEMs
 ---@param config SBJ__Config
 ---@param plannerState SBJ__StrikePlannerState
 ---@param contacts CMO__Contact[]
@@ -349,16 +325,9 @@ function FsemBuilder.build(config, plannerState, contacts)
   local currentTime = GameApi.ScenEdit_CurrentTime()
   local opReport = LogFormat.report(constants.TAGS.DYNAMIC_OPERATIONS, LOG_SCOPE, LOG_ACTION)
 
-  -- Retirement deliberately runs before any pending operation is looked at. A matrix whose
-  -- targets are already gone never fires, so no task is ever marked finished and nothing
-  -- else releases its launchers; gating retirement on "another operation is waiting"
-  -- would leave those brigades deployed indefinitely on every quiet tick.
+  -- Retire before building so freed launchers are assignable on this tick and quiet ticks.
   retireStaleMatrices(plannerState, currentTime, config.red.recon.fsemStaleAfterSec, opReport)
 
-  -- Must stay a local: both caches only hold still within one pass. Promoting them to
-  -- module scope would let them survive across ticks (the module table becomes a global
-  -- after bundling) and hand out units destroyed or committed since an earlier tick.
-  -- Seeded after retirement so units released by a retired matrix are assignable now.
   ---@type SBJ__FsemPassContext
   local passCtx = {
     config = config,
@@ -382,7 +351,6 @@ function FsemBuilder.build(config, plannerState, contacts)
     opReport.add(entry.tag, entry.fields, entry.outcome.details)
   end
 
-  -- Retirement rows still have to reach the log on a tick with nothing to process.
   opReport.emit()
 end
 

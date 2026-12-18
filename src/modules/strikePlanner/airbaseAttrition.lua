@@ -4,15 +4,9 @@ local constants = require("src.core.constants")
 
 local AirbaseAttrition = {}
 
--- ============================================================================
--- Public API
--- ============================================================================
-
----Calculate aggregated aircraft attrition across multiple configured airbases
----Aircraft count as combat-capable iff both they and their home base are alive; destroyed base zeroes the wing.
 ---@param deployments SBJ__AirbaseDeploymentDescriptor[]
----@param baseNames string[] Airbase names to query (empty array yields a zero summary)
----@return SBJ__AirbaseAttritionResult # Per-base details and overall attrition summary
+---@param baseNames string[]
+---@return SBJ__AirbaseAttritionResult
 function AirbaseAttrition.calculate(deployments, baseNames)
   local descriptorByName = {}
   for _, descriptor in ipairs(deployments) do
@@ -34,7 +28,6 @@ function AirbaseAttrition.calculate(deployments, baseNames)
 
   ---@type table<string, table>
   local baseAcc = {}
-  -- Preserve query order so summary.bases output is deterministic.
   local orderedGUIDs = {}
 
   for _, baseName in ipairs(baseNames) do

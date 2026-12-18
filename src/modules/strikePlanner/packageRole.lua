@@ -10,7 +10,6 @@ PackageRole.RECEIVERS = { "striker", "escort", "wildWeasel", "jammer" }
 ---@type SBJ__RoleKey[]
 PackageRole.SUPPORT = { "escort", "wildWeasel", "jammer" }
 
----Mission parameters one role creates: a tanker flies several missions, every other role one
 ---@param role SBJ__RoleKey
 ---@param roleData SBJ__MissionDeploymentDescriptor|SBJ__TankerMissionDeploymentDescriptor
 ---@return SBJ__MissionCreationParams[]

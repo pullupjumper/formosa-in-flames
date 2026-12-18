@@ -18,9 +18,8 @@ local LOG_ACTION = "Execute packages"
 -- Loadout Timing
 -- ============================================================================
 
----Calculate the start time for weapon loading
 ---@param packageData SBJ__Package
----@return number|nil # Unix timestamp for when loadout should start, or nil if cannot be calculated
+---@return number|nil # Unix timestamp in seconds, or nil if no role has a startTime
 local function calculateLoadoutStartTime(packageData)
   local earliestStartTimestamp = nil
 
@@ -42,7 +41,6 @@ local function calculateLoadoutStartTime(packageData)
   return earliestStartTimestamp - packageData.timeToReady
 end
 
----Ensure loadout start time is calculated and cached
 ---@param packageData SBJ__Package
 local function ensureLoadoutStartTime(packageData)
   local loadoutStatus = packageData.loadoutStatus
@@ -51,10 +49,9 @@ local function ensureLoadoutStartTime(packageData)
   end
 end
 
----Check if it's time to start weapon loading
 ---@param packageData SBJ__Package
 ---@param assignmentSafetyMargin number Seconds reserved before planned takeoff
----@return boolean # True if current time has reached or passed the loadout start time
+---@return boolean # True if current time reached loadoutStartTime
 local function isTimeToStartLoadout(packageData, assignmentSafetyMargin)
   local loadoutStatus = packageData.loadoutStatus
   if not loadoutStatus.loadoutStartTime then
@@ -68,9 +65,8 @@ end
 -- Loadout Execution
 -- ============================================================================
 
----Set loadout for a single role's aircraft at their base
 ---@param roleData SBJ__MissionDeploymentDescriptor
----@param timeToReady number Time to ready in seconds
+---@param timeToReady number Seconds
 local function setLoadoutForRole(roleData, timeToReady)
   local loadoutID = roleData.loadoutID
   local unitCount = roleData.unitCount
@@ -107,7 +103,6 @@ local function setLoadoutForRole(roleData, timeToReady)
   end
 end
 
----Set weapon loadouts for all flight groups and update loadout status
 ---@param packageData SBJ__Package
 local function startLoadoutForPackage(packageData)
   local timeToReady = packageData.timeToReady
@@ -127,9 +122,8 @@ local function startLoadoutForPackage(packageData)
   loadoutStatus.expectedReadyTime = currentTime + timeToReady
 end
 
----Check if weapon loading is complete
 ---@param packageData SBJ__Package
----@return boolean # True if loadout has been initiated and expected ready time has passed
+---@return boolean # True if loadout was initiated and expectedReadyTime has passed
 local function isLoadoutReady(packageData)
   local loadoutStatus = packageData.loadoutStatus
   if not (loadoutStatus.isLoadoutInitiated and loadoutStatus.expectedReadyTime) then
@@ -143,10 +137,9 @@ end
 -- Mission Creation
 -- ============================================================================
 
----Create one unscheduled mission for a package role
 ---@param roleData SBJ__MissionDeploymentDescriptor
 ---@param missionCreationParams SBJ__MissionCreationParams
----@return CMO__Mission|nil # Created mission object, or nil on failure
+---@return CMO__Mission|nil # nil on failure
 local function createPackageMission(roleData, missionCreationParams)
   local mission = GameUtils.createMission(constants.SIDES.RED, missionCreationParams, { emcon = roleData.emcon })
 
@@ -160,20 +153,17 @@ local function createPackageMission(roleData, missionCreationParams)
   return mission
 end
 
----Create all missions for a package, abort if striker creation fails
 ---@param packageData SBJ__Package
----@return boolean success True if all critical missions created successfully
----@return table<string, CMO__Mission> createdMissionMap Created missions indexed by mission name
+---@return boolean success True if all critical missions were created
+---@return table<string, CMO__Mission> createdMissionMap
 local function createPackageMissions(packageData)
   local createdMissionMap = {}
 
   for _, role in ipairs(PackageRole.ALL) do
     local roleData = packageData[role]
-
     if roleData then
       for _, missionCreationParams in ipairs(PackageRole.missions(role, roleData)) do
         local mission = createPackageMission(roleData, missionCreationParams)
-
         if mission then
           createdMissionMap[missionCreationParams.name] = mission
         elseif role == "striker" then
@@ -190,7 +180,6 @@ end
 -- Mission Scheduling
 -- ============================================================================
 
----Apply one role schedule after aircraft assignment has completed
 ---@param mission CMO__Mission
 ---@param roleData SBJ__MissionDeploymentDescriptor
 local function setMissionSchedule(mission, roleData)
@@ -210,7 +199,6 @@ local function setMissionSchedule(mission, roleData)
   end
 end
 
----Apply schedules to all created missions after unit assignment
 ---@param packageData SBJ__Package
 ---@param createdMissionMap table<string, CMO__Mission>
 local function setPackageMissionSchedules(packageData, createdMissionMap)
@@ -232,9 +220,8 @@ end
 -- Target Assignment
 -- ============================================================================
 
----Validate package target data before lifecycle processing
 ---@param packageData SBJ__Package
----@return SBJ__LogResult|nil # Validation failure row, or nil when valid
+---@return SBJ__LogResult|nil # nil when valid
 local function validatePackageTargets(packageData)
   local targetList = packageData.target.list
 
@@ -253,15 +240,15 @@ local function validatePackageTargets(packageData)
   }
 end
 
----Assign targets to strike mission
 ---@param packageData SBJ__Package
----@return boolean # True if targets successfully assigned
+---@return boolean # True if targets were assigned
 local function assignTargetsToMission(packageData)
   local targetList = packageData.target.list
   local targetsAssigned = GameApi.ScenEdit_AssignUnitAsTarget(
     targetList,
     packageData.striker.missionCreationParams.name
   )
+
   return targetsAssigned ~= nil
 end
 
@@ -269,7 +256,6 @@ end
 -- Unit Assignment
 -- ============================================================================
 
----Assign one role's units evenly across its missions and prepare support flight plans
 ---@param role SBJ__RoleKey
 ---@param roleData SBJ__MissionDeploymentDescriptor
 ---@return boolean # True when striker units were assigned
@@ -303,9 +289,8 @@ local function assignUnitsForRole(role, roleData)
   return isStrikerAssigned
 end
 
----Assign all units in the package to their respective missions
 ---@param packageData SBJ__Package
----@return boolean # True if the primary striker units were successfully assigned
+---@return boolean # True if striker units were assigned
 local function assignPackageUnits(packageData)
   local isStrikerAssigned = false
 
@@ -324,11 +309,10 @@ end
 -- Recon UAV Scheduling
 -- ============================================================================
 
----Schedule reconnaissance UAV if configured in package
 ---@param config SBJ__Config
 ---@param plannerState SBJ__StrikePlannerState
 ---@param packageData SBJ__Package
----@return SBJ__ReconUAVEntry|nil # The inserted entry, or nil if no entry was inserted
+---@return SBJ__ReconUAVEntry|nil # nil if no entry was inserted
 local function scheduleReconUAV(config, plannerState, packageData)
   if not packageData.reconUAV then
     return
@@ -339,6 +323,7 @@ local function scheduleReconUAV(config, plannerState, packageData)
       config.red.ground.missileSystemTypes.srbm.reloadTime -
       flightTime
   local takeoffTimeStr = os.date(constants.UTC_DATE_FORMAT, takeoffTime) --[[@as string]]
+
   return Recon.addEntry(plannerState.recon, packageData.reconUAV, takeoffTimeStr)
 end
 
@@ -346,10 +331,9 @@ end
 -- Package Lifecycle
 -- ============================================================================
 
----Advance package preparation until mission assignment may begin
 ---@param packageData SBJ__Package
----@param assignmentSafetyMargin number Assignment safety margin in seconds
----@return boolean isReadyForAssignment Whether mission assignment may begin
+---@param assignmentSafetyMargin number Seconds
+---@return boolean isReadyForAssignment True if mission assignment may begin
 ---@return SBJ__LogResult|nil preparationResult Interim row, or nil while waiting
 local function updatePackagePreparation(packageData, assignmentSafetyMargin)
   ensureLoadoutStartTime(packageData)
@@ -376,15 +360,12 @@ local function updatePackagePreparation(packageData, assignmentSafetyMargin)
     return false, nil
   end
 
-  -- No separate pre-takeoff gate: isTimeToStartLoadout advances the loadout start by
-  -- assignmentSafetyMargin, so loadout readiness already lands that margin ahead of the
-  -- earliest planned takeoff, reserving it for the assignment performed next.
+  -- isTimeToStartLoadout advances start by assignmentSafetyMargin, so readiness already lands ahead of takeoff.
   return true, nil
 end
 
----Create missions and assign package targets and units
 ---@param packageData SBJ__Package
----@return table<string, CMO__Mission>|nil createdMissionMap Created missions, or nil on failure
+---@return table<string, CMO__Mission>|nil createdMissionMap Missions keyed by mission name, or nil on failure
 ---@return SBJ__LogResult|nil failureResult Failure row, or nil on success
 local function createAndAssignPackageMissions(packageData)
   local missionName = packageData.striker.missionCreationParams.name
@@ -419,12 +400,11 @@ local function createAndAssignPackageMissions(packageData)
   return createdMissionMap, nil
 end
 
----Apply schedules and build a successful package launch result
 ---@param config SBJ__Config
 ---@param plannerState SBJ__StrikePlannerState
 ---@param packageData SBJ__Package
 ---@param createdMissionMap table<string, CMO__Mission>
----@return SBJ__LogResult # Successful launch row
+---@return SBJ__LogResult
 local function completePackageLaunch(config, plannerState, packageData, createdMissionMap)
   setPackageMissionSchedules(packageData, createdMissionMap)
   local reconUAVEntry = scheduleReconUAV(config, plannerState, packageData)
@@ -446,13 +426,11 @@ local function completePackageLaunch(config, plannerState, packageData, createdM
   return launchResult
 end
 
----Processes a single strike package through its complete lifecycle
----Returns structured status for centralized logging in the public API
 ---@param config SBJ__Config
 ---@param plannerState SBJ__StrikePlannerState
 ---@param packageData SBJ__Package
----@return boolean launched Whether package was successfully launched
----@return SBJ__LogResult|nil result Processed package row, or nil when nothing should be logged
+---@return boolean launched True if packageData launched
+---@return SBJ__LogResult|nil result Outcome row, or nil while waiting
 local function processPackage(config, plannerState, packageData)
   local validationResult = validatePackageTargets(packageData)
   if validationResult then
@@ -463,7 +441,6 @@ local function processPackage(config, plannerState, packageData)
     packageData,
     config.red.air.timing.assignmentSafetyMargin
   )
-
   if not isReadyForAssignment then
     return false, preparationResult
   end
@@ -474,6 +451,7 @@ local function processPackage(config, plannerState, packageData)
   end
 
   local launchResult = completePackageLaunch(config, plannerState, packageData, createdMissionMap)
+
   return true, launchResult
 end
 
@@ -481,25 +459,23 @@ end
 -- Wave Management
 -- ============================================================================
 
----Checks if all packages in a wave have been launched
 ---@param waveData SBJ__Wave
----@return boolean # True if all packages in the wave have been launched
+---@return boolean # True if all packages in waveData have launched
 local function isWaveFinished(waveData)
   for _, packageData in ipairs(waveData.packages) do
     if not packageData.hasLaunched then
       return false
     end
   end
+
   return true
 end
 
----Process packages in a wave, launching at most one per tick
----Returns processed package results for centralized logging in the public API
 ---@param config SBJ__Config
 ---@param plannerState SBJ__StrikePlannerState
 ---@param waveName string
 ---@param waveData SBJ__Wave
----@return SBJ__LogResult[] # Processed package rows from this wave
+---@return SBJ__LogResult[]
 local function processWave(config, plannerState, waveName, waveData)
   ---@type SBJ__LogResult[]
   local processedResults = {}
@@ -530,8 +506,6 @@ end
 -- Public API
 -- ============================================================================
 
----The main entry point for air strikes
----Iterates through ATO waves and packages, processing each strike package sequentially
 ---@param config SBJ__Config
 ---@param plannerState SBJ__StrikePlannerState
 function AirTaskingOrder.process(config, plannerState)

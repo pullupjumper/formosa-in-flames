@@ -4,10 +4,8 @@ local Utils = require("src.utils.utils")
 
 local OperationBatch = {}
 
--- Written straight into reason=<token> when an operation outlives its observation window.
 local REASON_OBSERVATION_WINDOW_EXPIRED = "observation_window_expired"
 
----Observation window state of an operation inside its recon-triggered batch
 local OBSERVATION_STATE = {
   PRE_TRIGGER = "pre_trigger",
   IN_WINDOW   = "in_window",
@@ -18,7 +16,6 @@ local OBSERVATION_STATE = {
 -- Batch Traversal
 -- ============================================================================
 
----Iterate all operations across reconnaissance-triggered operation batches
 ---@param batches SBJ__ReconTriggeredOperationBatch[]
 ---@param callback fun(operation: SBJ__Operation, operationBatch: SBJ__ReconTriggeredOperationBatch)
 local function forEachOperation(batches, callback)
@@ -31,15 +28,17 @@ local function forEachOperation(batches, callback)
   end
 end
 
----Return the first operation across all batches that satisfies the predicate
 ---@param batches SBJ__ReconTriggeredOperationBatch[]
 ---@param predicate fun(operation: SBJ__Operation): boolean
----@return SBJ__Operation|nil # First matching operation, or nil when none matches
+---@return SBJ__Operation|nil # nil when none matches
 local function findFirstOperation(batches, predicate)
   local found
 
   forEachOperation(batches, function(operation)
-    if found then return end
+    if found then
+      return
+    end
+
     if predicate(operation) then
       found = operation
     end
@@ -48,21 +47,19 @@ local function findFirstOperation(batches, predicate)
   return found
 end
 
----Test whether an operation carries the given template name and type
 ---@param operation SBJ__Operation
 ---@param templateName string
 ---@param operationType string
----@return boolean # True when both the type and the template name match
+---@return boolean # True when both type and template name match
 local function isTemplateMatch(operation, templateName, operationType)
   return operation.type == operationType
       and operation.template ~= nil
       and operation.template.name == templateName
 end
 
----Collect the unexecuted operations of one type, each paired with its parent batch
 ---@param batches SBJ__ReconTriggeredOperationBatch[]
----@param operationType string Operation type to filter ("air" or "ground")
----@return SBJ__BatchedOperation[] # Matching operations paired with their parent batches
+---@param operationType string
+---@return SBJ__BatchedOperation[]
 local function filterOperationsByType(batches, operationType)
   local batchedOperations = {}
 
@@ -86,11 +83,8 @@ end
 -- Batch Status
 -- ============================================================================
 
----Close a batch once every operation in it has executed
----A batch emptied by abandonment counts as completed.
----Side effect: sets operationBatch.executed = true when completed.
 ---@param operationBatch SBJ__ReconTriggeredOperationBatch
----@return boolean # Whether all operations are completed
+---@return boolean # True if all operations in the batch are executed
 local function settleBatch(operationBatch)
   if not operationBatch.operations then
     return true
@@ -103,14 +97,13 @@ local function settleBatch(operationBatch)
   end
 
   operationBatch.executed = true
+
   return true
 end
 
----Mark operation as executed and update parent operation batch status
----Executed means the plan was inserted; failures go through abandonOperation instead.
 ---@param operationBatch SBJ__ReconTriggeredOperationBatch
 ---@param operation SBJ__Operation
----@param planName? string Name the builder inserted the wave or FSEM under
+---@param planName? string
 local function setOperationExecuted(operationBatch, operation, planName)
   operation.executed = true
   operation.planName = planName
@@ -118,22 +111,20 @@ local function setOperationExecuted(operationBatch, operation, planName)
   settleBatch(operationBatch)
 end
 
----Drop an operation the builder has given up on from its parent batch
----Removing rather than marking lets OperationScheduler re-open the same wave later.
 ---@param operationBatch SBJ__ReconTriggeredOperationBatch
 ---@param operation SBJ__Operation
----@return boolean # True when the operation was found and removed
+---@return boolean # True if operation was found and removed
 local function abandonOperation(operationBatch, operation)
   if not operationBatch.operations then
     return false
   end
 
-  -- Located by identity rather than a cached index: one pass may abandon several
-  -- operations of the same batch, and every removal shifts the ones behind it.
+  -- Remove instead of marking executed so OperationScheduler can re-open this wave.
   for index, candidate in ipairs(operationBatch.operations) do
     if candidate == operation then
       table.remove(operationBatch.operations, index)
       settleBatch(operationBatch)
+
       return true
     end
   end
@@ -141,24 +132,16 @@ local function abandonOperation(operationBatch, operation)
   return false
 end
 
----Unix time a recon-triggered batch opens its observation window
+---@param currentTime integer Unix timestamp in seconds
 ---@param operationBatch SBJ__ReconTriggeredOperationBatch
----@return integer
-function OperationBatch.resolveTriggerTime(operationBatch)
-  return Utils.parseDatetimeToTimestamp(operationBatch.time) + (operationBatch.delay or 0)
-end
-
----Evaluate the observation window state of a recon-triggered operation batch
----@param currentTime integer
----@param operationBatch SBJ__ReconTriggeredOperationBatch
----@param windowSec number
+---@param windowSec number Seconds
 ---@return string # Observation state from OBSERVATION_STATE
 local function evaluateObservationWindow(currentTime, operationBatch, windowSec)
   local triggerTime = OperationBatch.resolveTriggerTime(operationBatch)
-
   if currentTime < triggerTime then
     return OBSERVATION_STATE.PRE_TRIGGER
   end
+
   if currentTime > triggerTime + windowSec then
     return OBSERVATION_STATE.EXPIRED
   end
@@ -170,8 +153,6 @@ end
 -- Scheduling
 -- ============================================================================
 
----Append a batch of operations unlocked by one completed reconnaissance entry
----The batch is stamped with the entry's end time and type; builders label rows with type@time.
 ---@param batches SBJ__ReconTriggeredOperationBatch[]
 ---@param reconEntry SBJ__ReconQueueEntry
 ---@param operations SBJ__Operation[]
@@ -189,15 +170,10 @@ end
 -- Execution
 -- ============================================================================
 
----Run one tick over the pending operations of one type
----Each due operation is handed to params.tryInsert. Success marks it executed, a
----retryable reason keeps it pending inside the window, anything else drops it from its
----batch so OperationScheduler re-opens the same wave instead of advancing past it.
----Operations not yet due are skipped silently and produce no entry.
 ---@param batches SBJ__ReconTriggeredOperationBatch[]
 ---@param operationType SBJ__OperationType
----@param params SBJ__OperationBatchRunParams Tick inputs and the builder's insertion attempt
----@return SBJ__OperationBatchRunResult # One entry per attempted operation
+---@param params SBJ__OperationBatchRunParams
+---@return SBJ__OperationBatchRunResult
 function OperationBatch.process(batches, operationType, params)
   ---@type SBJ__OperationBatchRunResult
   local result = { entries = {} }
@@ -225,12 +201,8 @@ function OperationBatch.process(batches, operationType, params)
       if outcome.success then
         setOperationExecuted(operationBatch, operation, outcome.planName)
       elseif params.retryableReasonSet[outcome.reason] then
-        -- Retryable operations stay pending inside the window and re-report the
-        -- blocking counters every tick, so the log shows what is holding them back.
         fields.state = "observing"
       else
-        -- Everything else, including an unknown reason, is dropped from the batch so
-        -- OperationScheduler re-opens the same wave instead of advancing past it.
         abandonOperation(operationBatch, operation)
         fields.state = "abandoned"
       end
@@ -246,57 +218,59 @@ end
 -- Queries
 -- ============================================================================
 
----Check whether the exact template name is already in the batches, executed or not
+---@param operationBatch SBJ__ReconTriggeredOperationBatch
+---@return integer # Unix timestamp in seconds
+function OperationBatch.resolveTriggerTime(operationBatch)
+  return Utils.parseDatetimeToTimestamp(operationBatch.time) + (operationBatch.delay or 0)
+end
+
 ---@param batches SBJ__ReconTriggeredOperationBatch[]
 ---@param templateName string
----@param operationType string Operation type ("air" or "ground")
----@return boolean # True when the operation has been scheduled at some point
+---@param operationType string
+---@return boolean # True if the operation is in batches (executed or pending)
 function OperationBatch.isScheduled(batches, templateName, operationType)
   return findFirstOperation(batches, function(operation)
     return isTemplateMatch(operation, templateName, operationType)
   end) ~= nil
 end
 
----Check whether the exact template name is scheduled but has not executed yet
 ---@param batches SBJ__ReconTriggeredOperationBatch[]
 ---@param templateName string
----@param operationType string Operation type ("air" or "ground")
----@return boolean # True when a matching unexecuted operation is already queued
+---@param operationType string
+---@return boolean # True if a matching unexecuted operation is queued
 function OperationBatch.isPending(batches, templateName, operationType)
   return findFirstOperation(batches, function(operation)
     return not operation.executed and isTemplateMatch(operation, templateName, operationType)
   end) ~= nil
 end
 
----Split a numbered template name into its series prefix and wave number
----@param templateName string e.g. "AIR/STRIKE/AB/W/2"
----@return string|nil seriesPrefix e.g. "AIR/STRIKE/AB/W/"; nil when the name does not end in "/<digits>"
----@return integer|nil waveNumber
+---@param templateName string
+---@return string|nil seriesPrefix Series prefix ending with "/", or nil when templateName does not end in "/<digits>"
+---@return integer|nil waveNumber Wave number, or nil when templateName does not end in "/<digits>"
 function OperationBatch.parseWaveName(templateName)
   local seriesPrefix, digits = templateName:match("^(.+/)(%d+)$")
   if not seriesPrefix then
     return nil, nil
   end
+
   return seriesPrefix, tonumber(digits)
 end
 
----Find the highest-numbered executed operation of a numbered series
----Ties on wave number fall back to the later batch time.
 ---@param batches SBJ__ReconTriggeredOperationBatch[]
----@param seriesPrefix string Template name prefix ending with "/", e.g. "AIR/STRIKE/AB/W/"
----@param operationType string Operation type ("air" or "ground")
+---@param seriesPrefix string
+---@param operationType string
 ---@return SBJ__Operation|nil operation Latest executed operation, or nil when the series has none
----@return integer|nil waveNumber Wave number of that operation
+---@return integer|nil waveNumber Wave number, or nil when the series has none
 function OperationBatch.findLatestExecuted(batches, seriesPrefix, operationType)
   local bestOperation, bestBatch
-  -- Parsing a batch timestamp costs an os.time/os.date/os.difftime round trip, so
-  -- bestTimestamp stays nil until a wave-number tie actually forces the comparison.
+  -- Lazy-parse batch timestamps only on wave-number ties.
   local bestWaveNumber, bestTimestamp = -1, nil
 
   forEachOperation(batches, function(operation, operationBatch)
     if not operation.executed then
       return
     end
+
     if operation.type ~= operationType or not operation.template or not operation.template.name then
       return
     end
@@ -315,6 +289,7 @@ function OperationBatch.findLatestExecuted(batches, seriesPrefix, operationType)
     elseif waveNumber == bestWaveNumber then
       bestTimestamp = bestTimestamp or Utils.parseDatetimeToTimestamp(bestBatch.time)
       local batchTimestamp = Utils.parseDatetimeToTimestamp(operationBatch.time)
+
       if batchTimestamp > bestTimestamp then
         bestTimestamp = batchTimestamp
         bestOperation = operation
@@ -326,13 +301,12 @@ function OperationBatch.findLatestExecuted(batches, seriesPrefix, operationType)
   if not bestOperation then
     return nil, nil
   end
+
   return bestOperation, bestWaveNumber
 end
 
----Snapshot the most recent batch's operations by type and the next batch time
----Selects by elapsed batch time only; execution status is deliberately not consulted.
 ---@param batches SBJ__ReconTriggeredOperationBatch[]
----@return SBJ__OperationBatchSnapshot # Operations classified by type, next batch time, and most recent batch time
+---@return SBJ__OperationBatchSnapshot
 function OperationBatch.findMostRecentSnapshot(batches)
   ---@type SBJ__OperationBatchSnapshot
   local snapshot = {
@@ -354,7 +328,6 @@ function OperationBatch.findMostRecentSnapshot(batches)
   local mostRecentBatch, nextBatch = Utils.bracketByTime(batches, currentTimestamp, function(operationBatch)
     return Utils.parseDatetimeToTimestamp(operationBatch.time)
   end)
-
   if mostRecentBatch then
     snapshot.mostRecentTime = mostRecentBatch.time
     if mostRecentBatch.operations then

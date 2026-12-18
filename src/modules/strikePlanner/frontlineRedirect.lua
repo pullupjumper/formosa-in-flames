@@ -3,15 +3,9 @@ local Utils = require("src.utils.utils")
 
 local FrontlineRedirect = {}
 
--- ============================================================================
--- Mapping Rewrite
--- ============================================================================
-
----Apply mapping name rewrites for frontline redirect
----Returns a deep-copied list to avoid mutating shared strike mappings in config.
----@param strikeMappings SBJ__ReconStrikeMapping[] Original mapping list
+---@param strikeMappings SBJ__ReconStrikeMapping[]
 ---@param rules SBJ__StrikeMappingRewriteRule[]
----@return SBJ__ReconStrikeMapping[] # Copy with names rewritten where applicable
+---@return SBJ__ReconStrikeMapping[]
 local function buildRewrittenMappings(strikeMappings, rules)
   local result = Utils.deepCopy(strikeMappings)
 
@@ -23,14 +17,14 @@ local function buildRewrittenMappings(strikeMappings, rules)
       end
     end
   end
+
   return result
 end
 
----Apply configured frontline redirect mappings when sticky redirect is active
 ---@param config SBJ__Config
 ---@param reconState SBJ__ReconState
 ---@param strikeMappings SBJ__ReconStrikeMapping[]
----@return SBJ__ReconStrikeMapping[] # Original or rewritten mappings
+---@return SBJ__ReconStrikeMapping[]
 function FrontlineRedirect.updateMappings(config, reconState, strikeMappings)
   if reconState.frontlineRedirected and
       config.red.recon.frontlineRedirect and
@@ -41,15 +35,9 @@ function FrontlineRedirect.updateMappings(config, reconState, strikeMappings)
   return strikeMappings
 end
 
--- ============================================================================
--- Public API
--- ============================================================================
-
----Decide whether frontline strike packages should be redirected to rear bases with AAR
----Sticky: mutates reconState.frontlineRedirected on first trigger; skips recompute thereafter.
 ---@param config SBJ__Config
 ---@param reconState SBJ__ReconState
----@return table<string, any>|nil activationFields Non-nil only on the tick redirect just activated; caller should log it
+---@return table<string, any>|nil # Non-nil only on the tick redirect activates
 function FrontlineRedirect.evaluate(config, reconState)
   if reconState.frontlineRedirected then
     return nil

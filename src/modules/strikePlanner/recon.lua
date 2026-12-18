@@ -7,7 +7,6 @@ local constants = require("src.core.constants")
 
 local Recon = {}
 
-
 local ENTRY_TYPE = {
   UAV = "UAV",
   SATELLITE = "satellite",
@@ -23,15 +22,12 @@ local WZ8_INITIAL_SPEED = 3300
 -- Unit Launch
 -- ============================================================================
 
----Launch units from a base with specified parameters
 ---@param params SBJ__LaunchUnitsParams
----@return CMO__Unit[] # Returns array of launched unit objects (empty if none launched)
+---@return CMO__Unit[]
 local function launchUnits(params)
   local baseGUID, course, unitCount = params.baseGUID, params.course, params.unitCount
   local unitDBID, unitType = params.unitDBID, params.unitType
-  -- Single lookup: the wrapper already falls back to a name lookup on constants.SIDES.RED.
   local base = GameApi.ScenEdit_GetUnit(baseGUID)
-
   if not base then
     return {}
   end
@@ -39,8 +35,7 @@ local function launchUnits(params)
   local count = 0
   local launched = {}
 
-  -- An empty hangar may expose no embarkedUnits table; indexing it would throw, and
-  -- processQueue runs unprotected, so one bad base aborts the tick before saveData is saved.
+  -- Empty hangars may omit embarkedUnits; throwing aborts the tick before save.
   local embarked = base.embarkedUnits and base.embarkedUnits[unitType]
   if not embarked or #embarked == 0 then
     return {}
@@ -65,11 +60,9 @@ local function launchUnits(params)
   return launched
 end
 
----Remove a partially configured WZ-8 and report why it was abandoned
----A drone that never received its course would otherwise fly on at its spawn speed.
 ---@param wz8GUID string
 ---@param reason string
----@return nil # Always nil, so callers can tail-return it
+---@return nil
 local function abortWZ8Launch(wz8GUID, reason)
   GameApi.ScenEdit_DeleteUnit({ guid = wz8GUID })
   Logger.error(LogFormat.line("FAIL", {
@@ -79,14 +72,13 @@ local function abortWZ8Launch(wz8GUID, reason)
     action = "abort_launch",
     reason = reason
   }))
+
   return nil
 end
 
----Create a fully configured WZ-8 reconnaissance drone at the H-6N's position
----Any failure after the unit exists deletes it; the H-6N only hands off on success.
----@param h6n CMO__Unit The H-6N bomber unit to launch from
+---@param h6n CMO__Unit
 ---@param course CMO__Waypoint[]
----@return CMO__Unit|nil # Returns the WZ-8 unit if successfully launched, nil otherwise
+---@return CMO__Unit|nil # nil if spawning or configuring the WZ-8 failed
 local function createWZ8(h6n, course)
   local wz8 = GameApi.ScenEdit_AddUnit({
     side = constants.SIDES.RED,
@@ -100,7 +92,9 @@ local function createWZ8(h6n, course)
     heading = WZ8_INITIAL_HEADING,
     speed = WZ8_INITIAL_SPEED
   })
-  if not wz8 then return nil end
+  if not wz8 then
+    return nil
+  end
 
   local updatedUnit = GameApi.ScenEdit_UpdateUnit({
     guid = wz8.guid,
@@ -109,10 +103,11 @@ local function createWZ8(h6n, course)
     arc_detect = constants.SENSOR_ARCS,
     arc_track = constants.SENSOR_ARCS
   })
-  if not updatedUnit then return abortWZ8Launch(wz8.guid, "add_sensor_failed") end
+  if not updatedUnit then
+    return abortWZ8Launch(wz8.guid, "add_sensor_failed")
+  end
 
-  -- Return value deliberately unchecked: ScenEdit_SetUnit is a pass-through wrapper whose
-  -- success value is not guaranteed truthy, so gating deletion on it could bin a good drone.
+  -- ScenEdit_SetUnit return value is not guaranteed truthy; intentionally unchecked.
   GameApi.ScenEdit_SetUnit({ guid = wz8.guid, base = constants.BASES.LONGTIAN_AAB })
 
   if not GameApi.ScenEdit_SetEMCON("Unit", wz8.guid, "Radar=Active") then
@@ -122,38 +117,50 @@ local function createWZ8(h6n, course)
   wz8.course = course
   h6n.course = nil
   h6n:RTB(true)
+
   return wz8
 end
 
----Release a WZ-8 from an H-6N flying a recon entry and hand the entry over to it
----Only the unsettled entry is matched: a settled entry may still hold this airframe's
----GUID from an earlier sortie whose WZ-8 release failed.
----@param reconState SBJ__ReconState
----@param h6n CMO__Unit The H-6N bomber unit to launch from
----@return CMO__Unit|nil # The launched WZ-8, or nil when no entry is flying this H-6N or the launch failed
-function Recon.launchWZ8(reconState, h6n)
-  for _, entry in ipairs(reconState.queue) do
-    if entry.type == ENTRY_TYPE.UAV and entry.unitGUID == h6n.guid and not entry.isFinished then
-      local wz8 = createWZ8(h6n, constants.COURSES.WZ8)
-
-      if wz8 then
-        entry.unitGUID = wz8.guid
-
-        Logger.log(constants.TAGS.RECON, LogFormat.line("OK", {
-          scope = "launchWZ8",
-          unit = wz8.name,
-          guid = wz8.guid,
-          carrier = h6n.name,
-          carrierGuid = h6n.guid,
-          action = "launch_wz8"
-        }))
-      end
-
-      return wz8
+---Find the unsettled UAV entry for unitGUID, ignoring settled entries that may hold a stale GUID
+---@param queue SBJ__ReconQueueEntry[]
+---@param unitGUID string
+---@return SBJ__ReconUAVEntry|nil # nil when no unsettled UAV entry matches unitGUID
+local function findActiveUAVEntry(queue, unitGUID)
+  for _, entry in ipairs(queue) do
+    if entry.type == ENTRY_TYPE.UAV and entry.unitGUID == unitGUID and not entry.isFinished then
+      return entry
     end
   end
 
   return nil
+end
+
+---@param reconState SBJ__ReconState
+---@param h6n CMO__Unit
+---@return CMO__Unit|nil # nil when no active entry matches h6n or launch failed
+function Recon.launchWZ8(reconState, h6n)
+  local entry = findActiveUAVEntry(reconState.queue, h6n.guid)
+  if not entry then
+    return nil
+  end
+
+  local wz8 = createWZ8(h6n, constants.COURSES.WZ8)
+  if not wz8 then
+    return nil
+  end
+
+  entry.unitGUID = wz8.guid
+
+  Logger.log(constants.TAGS.RECON, LogFormat.line("OK", {
+    scope = "launchWZ8",
+    unit = wz8.name,
+    guid = wz8.guid,
+    carrier = h6n.name,
+    carrierGuid = h6n.guid,
+    action = "launch_wz8"
+  }))
+
+  return wz8
 end
 
 -- ============================================================================
@@ -168,9 +175,8 @@ local function isDebugShortcut(reconConfig, shortcut)
   return debug ~= nil and debug.enabled == true and debug[shortcut] == true
 end
 
----Run phase 1 of an entry: send its aircraft up once takeoff time has passed
----@param entry SBJ__ReconUAVEntry Queue entry to process (UAV only)
----@return SBJ__LogResult # Launch outcome row
+---@param entry SBJ__ReconUAVEntry
+---@return SBJ__LogResult
 local function startLaunchPhase(entry)
   if not GameUtils.isAfterStartTime(entry.takeoffTime) then
     return { tag = "SKIP", fields = { base = entry.baseGUID, reason = "takeoff_time_not_reached" } }
@@ -183,7 +189,6 @@ local function startLaunchPhase(entry)
     unitDBID = entry.unitDBID,
     unitType = "Aircraft"
   })[1]
-
   if not launchedUnit then
     return { tag = "FAIL", fields = { base = entry.baseGUID, reason = "launch_failed" } }
   end
@@ -204,17 +209,12 @@ local function startLaunchPhase(entry)
   }
 end
 
----Point a shadowing UAV at its target's latest known position
----The course holds a single waypoint, so the next update waits until the UAV reaches it.
----@param entry SBJ__ReconUAVEntry Queue entry (UAV only, tracking target assigned)
+---@param entry SBJ__ReconUAVEntry
 ---@param reconUnit CMO__Unit
----@return boolean isUpdated Whether the course was successfully updated
----@return SBJ__LogResult result Tracking outcome row
+---@return boolean isUpdated True if course was updated
+---@return SBJ__LogResult result
 local function updateTrackingCourse(entry, reconUnit)
-  -- WZ8_RECON_ISLAND launches an H-6N but shadows with the WZ-8 it releases, so the
-  -- tracking speed is a separate field from the one driving flight-time estimation.
   local trackingSpeed = entry.trackingSpeed or entry.speed
-
   if not trackingSpeed then
     return false, {
       tag = "FAIL",
@@ -223,7 +223,6 @@ local function updateTrackingCourse(entry, reconUnit)
   end
 
   local target = GameApi.ScenEdit_GetContact(constants.SIDES.RED, entry.trackingTargetGUID)
-
   if not target then
     return false, {
       tag = "FAIL",
@@ -254,8 +253,7 @@ local function updateTrackingCourse(entry, reconUnit)
   }
 end
 
----Settle reconnaissance mission and collect it for scheduling on its first success
----@param completed SBJ__ReconQueueEntry[] Entries settled successfully for the first time this tick
+---@param completed SBJ__ReconQueueEntry[]
 ---@param entry SBJ__ReconQueueEntry
 ---@param success boolean
 local function settleReconMission(completed, entry, success)
@@ -265,51 +263,45 @@ local function settleReconMission(completed, entry, success)
 
   entry.isFinished = true
 
-  -- Never cleared, unlike isFinished: a re-tracked entry that settles again must not
-  -- re-queue its wave and walk the /N strike counter forward.
+  -- Never cleared so a re-tracked entry does not schedule its wave twice.
   if success and not entry.hasScheduledOperations then
     entry.hasScheduledOperations = true
     table.insert(completed, entry)
   end
 end
 
----Determine outcome when UAV is destroyed or missing
 ---@param entry SBJ__ReconUAVEntry
 ---@param opts? SBJ__ResolveDestroyedUAVOutcomeOpts
----@return boolean success Whether mission should be considered successful
----@return SBJ__LogResult result Destruction outcome row
+---@return boolean success True if endTime was reached before loss
+---@return SBJ__LogResult result
 local function resolveDestroyedUAVOutcome(entry, opts)
   if opts and opts.isEndTimeReached then
     return true, {
       tag = "OK",
       fields = { guid = entry.unitGUID, state = "destroyed", result = "success", reason = "end_time_reached" }
     }
-  else
-    return false, {
-      tag = "FAIL",
-      fields = { guid = entry.unitGUID, state = "destroyed", result = "failed", reason = "destroyed_before_end_time" }
-    }
   end
+
+  return false, {
+    tag = "FAIL",
+    fields = { guid = entry.unitGUID, state = "destroyed", result = "failed", reason = "destroyed_before_end_time" }
+  }
 end
 
----Resolve the next action after a UAV has finished its course and reached endTime
----A tracking failure still settles the mission: the recon leg itself succeeded.
 ---@param entry SBJ__ReconUAVEntry
 ---@param reconUnit CMO__Unit
----@return boolean shouldSettle Whether the mission should be settled as successful
----@return SBJ__LogResult result Post-course outcome row
+---@return boolean shouldSettle True if the mission should settle as successful
+---@return SBJ__LogResult result
 local function resolvePostCourseUAVAction(entry, reconUnit)
   if entry.isTracking and entry.trackingTargetGUID then
     local isUpdated, trackingResult = updateTrackingCourse(entry, reconUnit)
-
     if isUpdated then
       return false, trackingResult
     end
 
-    trackingResult.fields.unit = trackingResult.fields.unit or reconUnit.name
-    trackingResult.fields.guid = trackingResult.fields.guid or reconUnit.guid
     trackingResult.fields.state = "tracking_failed"
     trackingResult.fields.missionStatus = "completed"
+
     return true, trackingResult
   end
 
@@ -319,11 +311,10 @@ local function resolvePostCourseUAVAction(entry, reconUnit)
   }
 end
 
----Process a single UAV reconnaissance queue entry through its full lifecycle
 ---@param reconConfig SBJ__ReconConfig
----@param completed SBJ__ReconQueueEntry[] Entries settled successfully for the first time this tick
+---@param completed SBJ__ReconQueueEntry[]
 ---@param entry SBJ__ReconUAVEntry
----@return SBJ__LogResult|nil # Outcome row, or nil if no logging needed
+---@return SBJ__LogResult|nil # nil when entry is already finished
 local function processUAVEntry(reconConfig, completed, entry)
   if not entry.hasLaunched then
     return startLaunchPhase(entry)
@@ -339,6 +330,7 @@ local function processUAVEntry(reconConfig, completed, entry)
   if not reconUnit then
     local success, result = resolveDestroyedUAVOutcome(entry, { isEndTimeReached = isEndTimeReached })
     settleReconMission(completed, entry, success)
+
     return result
   end
 
@@ -357,7 +349,6 @@ local function processUAVEntry(reconConfig, completed, entry)
   end
 
   local shouldSettle, result = resolvePostCourseUAVAction(entry, reconUnit)
-
   if shouldSettle then
     settleReconMission(completed, entry, true)
   end
@@ -365,22 +356,21 @@ local function processUAVEntry(reconConfig, completed, entry)
   return result
 end
 
----Process a single satellite or SIGINT queue entry, which settles purely on the clock
----@param completed SBJ__ReconQueueEntry[] Entries settled successfully for the first time this tick
+---@param completed SBJ__ReconQueueEntry[]
 ---@param entry SBJ__ReconPassiveEntry
----@return SBJ__LogResult|nil # Outcome row, or nil if no logging needed
+---@return SBJ__LogResult|nil # nil when entry is already finished
 local function processPassiveEntry(completed, entry)
   if entry.isFinished then
     return nil
   end
 
   local isEndTimeReached = GameUtils.isAfterStartTime(entry.endTime)
-
   if not isEndTimeReached then
     return { tag = "SKIP", fields = { state = "waiting_end_time", endTime = entry.endTime } }
   end
 
   settleReconMission(completed, entry, true)
+
   return { tag = "OK", fields = { action = "complete_mission", endTime = entry.endTime } }
 end
 
@@ -388,11 +378,9 @@ end
 -- Target Tracking
 -- ============================================================================
 
----Check if any UAV in the queue is already tracking the specified target
----A settled entry does not count: processQueue skips it, so its GUID is stale.
 ---@param queue SBJ__ReconQueueEntry[]
 ---@param targetGUID string
----@return boolean # True if target is already being tracked by an active UAV
+---@return boolean # True if an active UAV is tracking targetGUID
 local function isTargetAlreadyTracked(queue, targetGUID)
   for _, entry in ipairs(queue) do
     if entry.type == ENTRY_TYPE.UAV and
@@ -400,49 +388,47 @@ local function isTargetAlreadyTracked(queue, targetGUID)
         entry.unitGUID and
         not entry.isFinished then
       local unit = GameApi.ScenEdit_GetUnit(entry.unitGUID)
-      if unit then return true end
+      if unit then
+        return true
+      end
     end
   end
+
   return false
 end
 
----Find a queue entry by its assigned unit GUID
 ---@param queue SBJ__ReconQueueEntry[]
 ---@param unitGUID string
----@return SBJ__ReconUAVEntry|nil # Matching queue entry or nil
+---@return SBJ__ReconUAVEntry|nil # nil when no UAV entry matches unitGUID
 local function findQueueEntryByUnitGUID(queue, unitGUID)
   for _, entry in ipairs(queue) do
     if entry.type == ENTRY_TYPE.UAV and entry.unitGUID == unitGUID then
       return entry
     end
   end
+
   return nil
 end
 
----Check whether one UAV is already shadowing a target
----A settled entry does not count: its airframe is free to take a new target.
 ---@param queue SBJ__ReconQueueEntry[]
 ---@param unitGUID string
----@return boolean # True when the UAV is committed to an active tracking target
+---@return boolean # True if the UAV is committed to an active tracking target
 local function isUAVAlreadyTracking(queue, unitGUID)
   local entry = findQueueEntryByUnitGUID(queue, unitGUID)
   return entry ~= nil and entry.trackingTargetGUID ~= nil and not entry.isFinished
 end
 
----Find the closest available UAV of specified type within tracking distance
----A UAV shadowing another target is skipped: assignTrackingMission would drop it.
 ---@param queue SBJ__ReconQueueEntry[]
 ---@param sideUnits CMO__SideUnit[]
 ---@param uavDBID number
 ---@param target CMO__Contact
----@return CMO__Unit|nil # Closest available UAV or nil if none found
+---@return CMO__Unit|nil # nil if no available UAV is within MAX_TRACKING_DISTANCE_NM
 local function findClosestUAV(queue, sideUnits, uavDBID, target)
   local uav = nil
   local minDistance = MAX_TRACKING_DISTANCE_NM
 
   for _, sideUnit in ipairs(sideUnits) do
     local candidate = GameApi.ScenEdit_GetUnit(sideUnit.guid)
-
     if candidate and candidate.dbid == uavDBID and candidate.condition == "Airborne"
         and not isUAVAlreadyTracking(queue, candidate.guid) then
       local distance = GameApi.Tool_Range({
@@ -460,8 +446,6 @@ local function findClosestUAV(queue, sideUnits, uavDBID, target)
   return uav
 end
 
----Assign a tracking mission to a queue entry
----Clears isFinished to resume the entry; hasScheduledOperations is left set on purpose.
 ---@param queueEntry SBJ__ReconUAVEntry
 ---@param targetGUID string
 local function assignTrackingMission(queueEntry, targetGUID)
@@ -474,11 +458,9 @@ end
 -- Public API
 -- ============================================================================
 
----Process reconnaissance queue managing UAV launch, flight monitoring, and mission completion
----Success requires UAV to complete course and reach endTime; failure if destroyed before endTime
 ---@param reconConfig SBJ__ReconConfig
 ---@param reconState SBJ__ReconState
----@return SBJ__ReconQueueEntry[] completed Entries settled successfully for the first time this tick
+---@return SBJ__ReconQueueEntry[] # Entries settled successfully for the first time this tick
 function Recon.processQueue(reconConfig, reconState)
   local completed = {}
   local hasRows = false
@@ -486,7 +468,6 @@ function Recon.processQueue(reconConfig, reconState)
 
   for _, entry in ipairs(reconState.queue) do
     local result
-
     if entry.type == ENTRY_TYPE.UAV then
       result = processUAVEntry(reconConfig, completed, entry)
     elseif entry.type == ENTRY_TYPE.SATELLITE or entry.type == ENTRY_TYPE.SIGINT then
@@ -509,40 +490,29 @@ function Recon.processQueue(reconConfig, reconState)
   return completed
 end
 
----Jump a debug-mode UAV that just took off past its transit leg: it lands on its second waypoint and flies the rest
----of its course, so it still sweeps the recon area. Only the unsettled entry is matched, since a settled entry may
----still hold this airframe's GUID from an earlier sortie
 ---@param reconConfig SBJ__ReconConfig
 ---@param reconState SBJ__ReconState
----@param unit CMO__Unit The aircraft that just took off
+---@param unit CMO__Unit
 function Recon.skipTransit(reconConfig, reconState, unit)
   if not isDebugShortcut(reconConfig, "skipTransit") then
     return
   end
 
-  for _, entry in ipairs(reconState.queue) do
-    if entry.type == ENTRY_TYPE.UAV and entry.unitGUID == unit.guid and not entry.isFinished then
-      if #entry.course < 2 then
-        return
-      end
-
-      local course = Utils.deepCopy(entry.course)
-      table.remove(course, 1)
-      GameUtils.teleport(unit, course[1], course)
-
-      return
-    end
+  local entry = findActiveUAVEntry(reconState.queue, unit.guid)
+  if not entry or #entry.course < 2 then
+    return
   end
+
+  local course = Utils.deepCopy(entry.course)
+  table.remove(course, 1)
+  GameUtils.teleport(unit, course[1], course)
 end
 
----Assign UAV to track a specific target contact
----Finds available UAV of specified type and assigns it to shadow the target
----Callers must skip targets that are already tracked (see isTargetAlreadyTracked).
 ---@param reconState SBJ__ReconState
 ---@param sideUnits CMO__SideUnit[]
 ---@param uavDBID number
 ---@param target CMO__Contact
----@return boolean # True if UAV was assigned to track target, false otherwise
+---@return boolean # True if a UAV was assigned to track target
 local function trackTarget(reconState, sideUnits, uavDBID, target)
   local uav = findClosestUAV(reconState.queue, sideUnits, uavDBID, target)
   if not uav then
@@ -552,6 +522,7 @@ local function trackTarget(reconState, sideUnits, uavDBID, target)
       platformDBID = uavDBID,
       reason = "no_available_uav"
     }))
+
     return false
   end
 
@@ -565,6 +536,7 @@ local function trackTarget(reconState, sideUnits, uavDBID, target)
       target = target.guid,
       reason = "uav_not_in_recon_queue"
     }))
+
     return false
   end
 
@@ -576,13 +548,10 @@ local function trackTarget(reconState, sideUnits, uavDBID, target)
     target = target.guid,
     action = "assign_tracking"
   }))
+
   return true
 end
 
----Serve the tracking requests raised by target filters
----Each target is checked against the queue before the side sweep, and the sweep runs at most
----once per call: the atoBuilder observation window re-evaluates targets every tick, so an
----already-shadowed target must cost nothing.
 ---@param reconState SBJ__ReconState
 ---@param requests SBJ__TrackingRequestEntry[]
 function Recon.trackTargets(reconState, requests)
@@ -593,6 +562,7 @@ function Recon.trackTargets(reconState, requests)
         local side = GameApi.VP_GetSide({ side = constants.SIDES.RED })
         aircraft = side and side:unitsBy(constants.UNIT_TYPES.AIRCRAFT) or false
       end
+
       if not aircraft then
         return
       end
@@ -602,16 +572,12 @@ function Recon.trackTargets(reconState, requests)
   end
 end
 
----Turn the configured queue plans into runtime entries
----Deep-copied so the config table stays pristine across scenario reloads.
 ---@param reconConfig SBJ__ReconConfig
 ---@param reconState SBJ__ReconState
 function Recon.initQueue(reconConfig, reconState)
   local entries = Utils.deepCopy(reconConfig.queue)
 
   for _, entry in ipairs(entries) do
-    -- The cast is this loop's whole job: a plan becomes an entry once the run-state
-    -- flags below are set, which is exactly what SBJ__ReconQueueEntry adds over the plan.
     ---@cast entry SBJ__ReconQueueEntry
     entry.hasScheduledOperations = false
     entry.isFinished = false
@@ -624,31 +590,26 @@ function Recon.initQueue(reconConfig, reconState)
   reconState.queue = entries
 end
 
----Locate the queue entries bracketing current time by endTime
----Scans the reconnaissance queue for the entry whose endTime most recently passed and the next upcoming one.
 ---@param reconState SBJ__ReconState
----@return SBJ__ReconQueueEntry|nil mostRecentEntry Entry with the latest endTime at or before current time
----@return SBJ__ReconQueueEntry|nil nextEntry Entry with the earliest endTime after current time
+---@return SBJ__ReconQueueEntry|nil mostRecentEntry Latest ended satellite entry, or nil when none has ended
+---@return SBJ__ReconQueueEntry|nil nextEntry Earliest future satellite entry, or nil when none exists
 local function findSatellitePassWindow(reconState)
   return Utils.bracketByTime(reconState.queue, GameApi.ScenEdit_CurrentTime(), function(entry)
-    -- Only satellite passes anchor the gap window. Dynamically inserted UAVs (and SIGINT
-    -- entries) must be excluded, or a prior UAV would skew the boundary and let duplicates in.
+    -- Only satellite passes anchor the window so prior UAVs do not skew it.
     if entry.type == ENTRY_TYPE.SATELLITE then
       return Utils.parseDatetimeToTimestamp(entry.endTime)
     end
+
     return nil
   end)
 end
 
----Find an unfinished UAV entry from the same template already covering the time window
----The window spans (mostRecentEntry.endTime, nextEntry.endTime]; both takeoffTime and endTime must fall within it.
 ---@param reconState SBJ__ReconState
 ---@param templateId string
----@param mostRecentEntry SBJ__ReconQueueEntry|nil Entry bounding the window start (nil treats start as unbounded)
+---@param mostRecentEntry SBJ__ReconQueueEntry|nil
 ---@param nextEntry SBJ__ReconQueueEntry
----@return SBJ__ReconQueueEntry|nil entry Matching UAV entry or nil if none covers the window
+---@return SBJ__ReconUAVEntry|nil # nil if no unfinished entry covers the window
 local function findMatchingUAVEntry(reconState, templateId, mostRecentEntry, nextEntry)
-  -- Window bounds are loop invariants and parseDatetimeToTimestamp is not cheap.
   local mostRecentTimestamp = mostRecentEntry and Utils.parseDatetimeToTimestamp(mostRecentEntry.endTime) or -1
   local nextTimestamp = Utils.parseDatetimeToTimestamp(nextEntry.endTime)
 
@@ -670,12 +631,10 @@ local function findMatchingUAVEntry(reconState, templateId, mostRecentEntry, nex
   return nil
 end
 
----Insert a UAV reconnaissance entry from a template if no equivalent entry covers the window
----Skips insertion when a matching UAV already exists, or when the flight would end after the next scheduled endTime.
 ---@param reconState SBJ__ReconState
 ---@param entryTemplate SBJ__ReconUAVTemplate
----@param startTime string|nil Timestamp or datetime string for the start time of the entry
----@return SBJ__ReconUAVEntry|nil # The inserted entry, or nil if no entry was inserted
+---@param startTime string|nil
+---@return SBJ__ReconUAVEntry|nil # nil if skipped (covered window or past next satellite pass)
 function Recon.addEntry(reconState, entryTemplate, startTime)
   local entry = Utils.deepCopy(entryTemplate)
   ---@cast entry SBJ__ReconUAVEntry
@@ -683,30 +642,29 @@ function Recon.addEntry(reconState, entryTemplate, startTime)
   local startTimestamp = startTime and Utils.parseDatetimeToTimestamp(startTime) or GameApi.ScenEdit_CurrentTime()
   local endTime = startTimestamp + flightTime
   local mostRecentEntry, nextEntry = findSatellitePassWindow(reconState)
-
   if not nextEntry then
     return nil
   end
 
-  local matchingUAVEntry = findMatchingUAVEntry(reconState, entryTemplate.templateId, mostRecentEntry,
-    nextEntry)
-
-  if not matchingUAVEntry then
-    local nextEntryTimestamp = Utils.parseDatetimeToTimestamp(nextEntry.endTime)
-
-    if endTime <= nextEntryTimestamp then
-      entry.takeoffTime = os.date(constants.UTC_DATE_FORMAT, startTimestamp) --[[@as string]]
-      entry.endTime = os.date(constants.UTC_DATE_FORMAT, endTime) --[[@as string]]
-      entry.hasLaunched = false
-      entry.isFinished = false
-      entry.hasScheduledOperations = false
-      entry.trackingTargetGUID = nil
-      table.insert(reconState.queue, entry)
-      return entry
-    end
+  local matchingUAVEntry = findMatchingUAVEntry(reconState, entryTemplate.templateId, mostRecentEntry, nextEntry)
+  if matchingUAVEntry then
+    return nil
   end
 
-  return nil
+  local nextEntryTimestamp = Utils.parseDatetimeToTimestamp(nextEntry.endTime)
+  if endTime > nextEntryTimestamp then
+    return nil
+  end
+
+  entry.takeoffTime = os.date(constants.UTC_DATE_FORMAT, startTimestamp) --[[@as string]]
+  entry.endTime = os.date(constants.UTC_DATE_FORMAT, endTime) --[[@as string]]
+  entry.hasLaunched = false
+  entry.isFinished = false
+  entry.hasScheduledOperations = false
+  entry.trackingTargetGUID = nil
+  table.insert(reconState.queue, entry)
+
+  return entry
 end
 
 return Recon
