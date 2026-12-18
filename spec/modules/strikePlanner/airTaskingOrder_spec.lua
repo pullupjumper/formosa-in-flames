@@ -203,11 +203,14 @@ describe("AirTaskingOrder", function()
       config.red.air.timing.assignmentSafetyMargin = 900
 
       stub(Utils, "parseDatetimeToTimestamp").returns(5000)
-      local stubIsAfter = stub(GameUtils, "isAfterStartTime").returns(false)
+      local currentTimeStub = stub(GameApi, "ScenEdit_CurrentTime").returns(3499)
 
       AirTaskingOrder.process(config, plannerState)
+      assert.is_false(pkg.loadoutStatus.isLoadoutInitiated)
 
-      assert.stub(stubIsAfter).was.called_with(4400, 900)
+      currentTimeStub.returns(3500)
+      AirTaskingOrder.process(config, plannerState)
+      assert.is_true(pkg.loadoutStatus.isLoadoutInitiated)
     end)
 
     it("should pick earliest startTime across all roles", function()

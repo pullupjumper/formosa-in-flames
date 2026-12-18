@@ -12,10 +12,6 @@ local OBSERVATION_STATE = {
   EXPIRED     = "expired",
 }
 
--- ============================================================================
--- Batch Traversal
--- ============================================================================
-
 ---@param batches SBJ__ReconTriggeredOperationBatch[]
 ---@param callback fun(operation: SBJ__Operation, operationBatch: SBJ__ReconTriggeredOperationBatch)
 local function forEachOperation(batches, callback)
@@ -79,26 +75,19 @@ local function filterOperationsByType(batches, operationType)
   return batchedOperations
 end
 
--- ============================================================================
--- Batch Status
--- ============================================================================
-
 ---@param operationBatch SBJ__ReconTriggeredOperationBatch
----@return boolean # True if all operations in the batch are executed
-local function settleBatch(operationBatch)
+local function updateBatchCompletion(operationBatch)
   if not operationBatch.operations then
-    return true
+    return
   end
 
   for _, operation in ipairs(operationBatch.operations) do
     if not operation.executed then
-      return false
+      return
     end
   end
 
   operationBatch.executed = true
-
-  return true
 end
 
 ---@param operationBatch SBJ__ReconTriggeredOperationBatch
@@ -108,28 +97,24 @@ local function setOperationExecuted(operationBatch, operation, planName)
   operation.executed = true
   operation.planName = planName
 
-  settleBatch(operationBatch)
+  updateBatchCompletion(operationBatch)
 end
 
 ---@param operationBatch SBJ__ReconTriggeredOperationBatch
 ---@param operation SBJ__Operation
----@return boolean # True if operation was found and removed
-local function abandonOperation(operationBatch, operation)
+local function removeOperation(operationBatch, operation)
   if not operationBatch.operations then
-    return false
+    return
   end
 
-  -- Remove instead of marking executed so OperationScheduler can re-open this wave.
   for index, candidate in ipairs(operationBatch.operations) do
     if candidate == operation then
       table.remove(operationBatch.operations, index)
-      settleBatch(operationBatch)
+      updateBatchCompletion(operationBatch)
 
-      return true
+      return
     end
   end
-
-  return false
 end
 
 ---@param currentTime integer Unix timestamp in seconds
@@ -149,10 +134,6 @@ local function evaluateObservationWindow(currentTime, operationBatch, windowSec)
   return OBSERVATION_STATE.IN_WINDOW
 end
 
--- ============================================================================
--- Scheduling
--- ============================================================================
-
 ---@param batches SBJ__ReconTriggeredOperationBatch[]
 ---@param reconEntry SBJ__ReconQueueEntry
 ---@param operations SBJ__Operation[]
@@ -165,10 +146,6 @@ function OperationBatch.add(batches, reconEntry, operations)
     operations = operations
   })
 end
-
--- ============================================================================
--- Execution
--- ============================================================================
 
 ---@param batches SBJ__ReconTriggeredOperationBatch[]
 ---@param operationType SBJ__OperationType
@@ -203,7 +180,7 @@ function OperationBatch.process(batches, operationType, params)
       elseif params.retryableReasonSet[outcome.reason] then
         fields.state = "observing"
       else
-        abandonOperation(operationBatch, operation)
+        removeOperation(operationBatch, operation)
         fields.state = "abandoned"
       end
 
@@ -213,10 +190,6 @@ function OperationBatch.process(batches, operationType, params)
 
   return result
 end
-
--- ============================================================================
--- Queries
--- ============================================================================
 
 ---@param operationBatch SBJ__ReconTriggeredOperationBatch
 ---@return integer # Unix timestamp in seconds
@@ -263,7 +236,6 @@ end
 ---@return integer|nil waveNumber Wave number, or nil when the series has none
 function OperationBatch.findLatestExecuted(batches, seriesPrefix, operationType)
   local bestOperation, bestBatch
-  -- Lazy-parse batch timestamps only on wave-number ties.
   local bestWaveNumber, bestTimestamp = -1, nil
 
   forEachOperation(batches, function(operation, operationBatch)

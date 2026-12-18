@@ -31,7 +31,7 @@ end
 ---@param config SBJ__Config
 ---@param plannerState SBJ__StrikePlannerState
 ---@param contacts CMO__Contact[]
-local function processDynamicOperations(config, plannerState, contacts)
+local function buildPlansFromQueuedBatches(config, plannerState, contacts)
   if not plannerState.dynamicOperations.enabled then
     return
   end
@@ -42,21 +42,29 @@ end
 
 ---@param config SBJ__Config
 ---@param plannerState SBJ__StrikePlannerState
-local function processRecon(config, plannerState)
-  if not plannerState.recon.enabled then
-    return
-  end
-
+---@return SBJ__ReconQueueEntry[] # Entries completed for the first time this tick
+local function advanceRecon(config, plannerState)
   local activationFields = FrontlineRedirect.evaluate(config, plannerState.recon)
   if activationFields then
     Logger.log(constants.TAGS.RECON,
       LogFormat.line("RESUME", LogFormat.merge({ scope = "frontlineRedirect" }, activationFields)))
   end
 
-  for _, entry in ipairs(Recon.processQueue(config.red.recon, plannerState.recon)) do
+  return Recon.processQueue(config.red.recon, plannerState.recon)
+end
+
+---@param config SBJ__Config
+---@param plannerState SBJ__StrikePlannerState
+---@param completedReconEntries SBJ__ReconQueueEntry[]
+local function scheduleNextTickBatches(config, plannerState, completedReconEntries)
+  for _, entry in ipairs(completedReconEntries) do
     OperationScheduler.schedule(config, plannerState, entry)
   end
+end
 
+---@param config SBJ__Config
+---@param plannerState SBJ__StrikePlannerState
+local function rollExtraWZ8Sortie(config, plannerState)
   if math.random() > config.red.recon.wz8ExtraSortieChance then
     Recon.addEntry(plannerState.recon, config.red.recon.templates.WZ8_RECON_ISLAND)
   end
@@ -64,7 +72,10 @@ end
 
 ---@param config SBJ__Config
 ---@param plannerState SBJ__StrikePlannerState
-local function processActivePlans(config, plannerState)
+local function executeActivePlans(config, plannerState)
+  CruiseMissileSalvo.launchLACM(config, plannerState.lacm)
+  CruiseMissileSalvo.launchSLCM(config, plannerState.slcm)
+
   if plannerState.ground.enabled then
     FireSupportPlan.process(config, plannerState)
   end
@@ -79,17 +90,21 @@ end
 function StrikePlanner.process(config, saveData)
   local contacts = GameApi.ScenEdit_GetContacts(constants.SIDES.RED)
   if not contacts then
-    Logger.error("contacts is nil")
+    Logger.error(LogFormat.line("FAIL", { scope = "strikePlanner", reason = "contacts_unavailable" }))
     return
   end
 
   local plannerState = PersistentState.strikePlanner(saveData)
-  -- Dynamic plans insert before recon settles; active plans run last so new plans start this tick.
-  processDynamicOperations(config, plannerState, contacts)
-  processRecon(config, plannerState)
-  CruiseMissileSalvo.launchLACM(config, plannerState.lacm)
-  CruiseMissileSalvo.launchSLCM(config, plannerState.slcm)
-  processActivePlans(config, plannerState)
+
+  buildPlansFromQueuedBatches(config, plannerState, contacts)
+
+  if plannerState.recon.enabled then
+    local completedReconEntries = advanceRecon(config, plannerState)
+    scheduleNextTickBatches(config, plannerState, completedReconEntries)
+    rollExtraWZ8Sortie(config, plannerState)
+  end
+
+  executeActivePlans(config, plannerState)
 end
 
 ---@param reconState SBJ__ReconState

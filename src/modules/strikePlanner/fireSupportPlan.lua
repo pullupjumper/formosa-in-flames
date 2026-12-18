@@ -6,10 +6,6 @@ local constants = require("src.core.constants")
 
 local FireSupportPlan = {}
 
--- ============================================================================
--- Launcher Deployment
--- ============================================================================
-
 ---@param config SBJ__Config
 ---@param plannerState SBJ__StrikePlannerState
 ---@param task SBJ__FireSupportTask
@@ -21,7 +17,6 @@ local function deployTaskLaunchers(config, plannerState, task)
   local notReadyNames = {}
   local removedNames = {}
 
-  -- Reverse loop so table.remove does not skip entries; insert at head to keep log order.
   for i = #task.launcherNames, 1, -1 do
     local launcherName = task.launcherNames[i]
     local inPosition, unitMissing = MissileSystem.sendToFiringPoint(
@@ -38,17 +33,12 @@ local function deployTaskLaunchers(config, plannerState, task)
     end
   end
 
-  -- Close emptied tasks so they do not block sibling tasks in the matrix.
   if #task.launcherNames == 0 then
     task.isFinished = true
   end
 
   return allInPosition, notReadyNames, removedNames
 end
-
--- ============================================================================
--- Strike Execution
--- ============================================================================
 
 ---@param config SBJ__Config
 ---@param plannerState SBJ__StrikePlannerState
@@ -79,10 +69,6 @@ local function startFireSupportTasks(config, plannerState, matrix)
 
   return strikeResults
 end
-
--- ============================================================================
--- Matrix Lifecycle
--- ============================================================================
 
 ---@param matrix SBJ__FireSupportExecutionMatrix
 ---@return boolean # True if all tasks in matrix are finished
@@ -132,10 +118,6 @@ local function processActiveMatrix(config, plannerState, matrix)
 
   return allInPosition, pendingTasks, cleanedTasks
 end
-
--- ============================================================================
--- Public API
--- ============================================================================
 
 ---@param config SBJ__Config
 ---@param plannerState SBJ__StrikePlannerState

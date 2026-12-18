@@ -45,10 +45,6 @@ local function buildOperation(operationType, typeProfile, params)
   return operation
 end
 
--- ============================================================================
--- Operation Building
--- ============================================================================
-
 ---@param config SBJ__Config
 ---@param strikeMapping SBJ__ReconStrikeMapping
 ---@param typeProfile SBJ__OperationTypeProfile
@@ -192,22 +188,18 @@ local function buildOperationsForReconObjective(config, plannerState, reconEntry
   return operations, results
 end
 
--- ============================================================================
--- Logging
--- ============================================================================
-
 ---@param reconEntry SBJ__ReconQueueEntry
----@param batchSnapshot SBJ__OperationBatchSnapshot
+---@param preInsertSnapshot SBJ__OperationBatchSnapshot
 ---@param operations SBJ__Operation[]
 ---@param results SBJ__LogResult[]
-local function logSchedule(reconEntry, batchSnapshot, operations, results)
+local function logSchedule(reconEntry, preInsertSnapshot, operations, results)
   local action = "Schedule dynamic operations " .. LogFormat.fields({
     endTime = reconEntry.endTime,
     scheduled = #operations,
-    mostRecentTime = batchSnapshot.mostRecentTime or "none",
-    nextOperationBatchTime = batchSnapshot.nextOperationBatchTime or "none",
-    airOps = #batchSnapshot.air,
-    groundOps = #batchSnapshot.ground
+    mostRecentTime = preInsertSnapshot.mostRecentTime or "none",
+    nextOperationBatchTime = preInsertSnapshot.nextOperationBatchTime or "none",
+    airOps = #preInsertSnapshot.air,
+    groundOps = #preInsertSnapshot.ground
   })
 
   local report = LogFormat.report(constants.TAGS.DYNAMIC_OPERATIONS, LOG_SCOPE, action)
@@ -221,24 +213,19 @@ local function logSchedule(reconEntry, batchSnapshot, operations, results)
   report.emit()
 end
 
--- ============================================================================
--- Public API
--- ============================================================================
-
 ---@param config SBJ__Config
 ---@param plannerState SBJ__StrikePlannerState
 ---@param reconEntry SBJ__ReconQueueEntry
 function OperationScheduler.schedule(config, plannerState, reconEntry)
   local operationBatches = plannerState.dynamicOperations.reconTriggeredOperationBatches
-  -- Snapshot before add so the log reflects pre-insertion state.
-  local batchSnapshot = OperationBatch.findMostRecentSnapshot(operationBatches)
+  local preInsertSnapshot = OperationBatch.findMostRecentSnapshot(operationBatches)
 
   local operations, results = buildOperationsForReconObjective(config, plannerState, reconEntry)
   if #operations > 0 then
     OperationBatch.add(operationBatches, reconEntry, operations)
   end
 
-  logSchedule(reconEntry, batchSnapshot, operations, results)
+  logSchedule(reconEntry, preInsertSnapshot, operations, results)
 end
 
 return OperationScheduler

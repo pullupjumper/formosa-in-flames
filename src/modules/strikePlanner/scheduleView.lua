@@ -4,10 +4,6 @@ local PackageRole = require("src.modules.strikePlanner.packageRole")
 
 local ScheduleView = {}
 
--- ============================================================================
--- Helpers
--- ============================================================================
-
 ---@param entry SBJ__ReconQueueEntry
 ---@return SBJ__ScheduleReconEntry
 local function buildReconEntry(entry)
@@ -190,10 +186,6 @@ local function collectMatrixTimes(matrix)
 
   return times
 end
-
--- ============================================================================
--- Public API
--- ============================================================================
 
 ---@param params SBJ__ScheduleViewParams
 ---@return SBJ__ScheduleDebugData

@@ -14,10 +14,6 @@ local LOADOUT_READY_ADVANCE_SEC = 5
 local LOG_SCOPE = "airTaskingOrder"
 local LOG_ACTION = "Execute packages"
 
--- ============================================================================
--- Loadout Timing
--- ============================================================================
-
 ---@param packageData SBJ__Package
 ---@return number|nil # Unix timestamp in seconds, or nil if no role has a startTime
 local function calculateLoadoutStartTime(packageData)
@@ -42,28 +38,15 @@ local function calculateLoadoutStartTime(packageData)
 end
 
 ---@param packageData SBJ__Package
+---@return number|nil # Unix timestamp in seconds, or nil if no role has a startTime
 local function ensureLoadoutStartTime(packageData)
   local loadoutStatus = packageData.loadoutStatus
   if not loadoutStatus.loadoutStartTime then
     loadoutStatus.loadoutStartTime = calculateLoadoutStartTime(packageData)
   end
+
+  return loadoutStatus.loadoutStartTime
 end
-
----@param packageData SBJ__Package
----@param assignmentSafetyMargin number Seconds reserved before planned takeoff
----@return boolean # True if current time reached loadoutStartTime
-local function isTimeToStartLoadout(packageData, assignmentSafetyMargin)
-  local loadoutStatus = packageData.loadoutStatus
-  if not loadoutStatus.loadoutStartTime then
-    return false
-  end
-
-  return GameUtils.isAfterStartTime(loadoutStatus.loadoutStartTime, assignmentSafetyMargin)
-end
-
--- ============================================================================
--- Loadout Execution
--- ============================================================================
 
 ---@param roleData SBJ__MissionDeploymentDescriptor
 ---@param timeToReady number Seconds
@@ -123,19 +106,17 @@ local function startLoadoutForPackage(packageData)
 end
 
 ---@param packageData SBJ__Package
----@return boolean # True if loadout was initiated and expectedReadyTime has passed
+---@return boolean # True if loadout was initiated and ready deadline has passed
 local function isLoadoutReady(packageData)
   local loadoutStatus = packageData.loadoutStatus
   if not (loadoutStatus.isLoadoutInitiated and loadoutStatus.expectedReadyTime) then
     return false
   end
 
-  return GameUtils.isAfterStartTime(loadoutStatus.expectedReadyTime, LOADOUT_READY_ADVANCE_SEC)
-end
+  local readyDeadline = loadoutStatus.expectedReadyTime - LOADOUT_READY_ADVANCE_SEC
 
--- ============================================================================
--- Mission Creation
--- ============================================================================
+  return GameUtils.isAfterStartTime(readyDeadline)
+end
 
 ---@param roleData SBJ__MissionDeploymentDescriptor
 ---@param missionCreationParams SBJ__MissionCreationParams
@@ -176,10 +157,6 @@ local function createPackageMissions(packageData)
   return true, createdMissionMap
 end
 
--- ============================================================================
--- Mission Scheduling
--- ============================================================================
-
 ---@param mission CMO__Mission
 ---@param roleData SBJ__MissionDeploymentDescriptor
 local function setMissionSchedule(mission, roleData)
@@ -216,10 +193,6 @@ local function setPackageMissionSchedules(packageData, createdMissionMap)
   end
 end
 
--- ============================================================================
--- Target Assignment
--- ============================================================================
-
 ---@param packageData SBJ__Package
 ---@return SBJ__LogResult|nil # nil when valid
 local function validatePackageTargets(packageData)
@@ -239,22 +212,6 @@ local function validatePackageTargets(packageData)
     }
   }
 end
-
----@param packageData SBJ__Package
----@return boolean # True if targets were assigned
-local function assignTargetsToMission(packageData)
-  local targetList = packageData.target.list
-  local targetsAssigned = GameApi.ScenEdit_AssignUnitAsTarget(
-    targetList,
-    packageData.striker.missionCreationParams.name
-  )
-
-  return targetsAssigned ~= nil
-end
-
--- ============================================================================
--- Unit Assignment
--- ============================================================================
 
 ---@param role SBJ__RoleKey
 ---@param roleData SBJ__MissionDeploymentDescriptor
@@ -305,10 +262,6 @@ local function assignPackageUnits(packageData)
   return isStrikerAssigned
 end
 
--- ============================================================================
--- Recon UAV Scheduling
--- ============================================================================
-
 ---@param config SBJ__Config
 ---@param plannerState SBJ__StrikePlannerState
 ---@param packageData SBJ__Package
@@ -327,41 +280,37 @@ local function scheduleReconUAV(config, plannerState, packageData)
   return Recon.addEntry(plannerState.recon, packageData.reconUAV, takeoffTimeStr)
 end
 
--- ============================================================================
--- Package Lifecycle
--- ============================================================================
-
 ---@param packageData SBJ__Package
----@param assignmentSafetyMargin number Seconds
+---@param assignmentSafetyMargin number Seconds reserved between ready and planned takeoff
 ---@return boolean isReadyForAssignment True if mission assignment may begin
 ---@return SBJ__LogResult|nil preparationResult Interim row, or nil while waiting
 local function updatePackagePreparation(packageData, assignmentSafetyMargin)
-  ensureLoadoutStartTime(packageData)
+  local loadoutStatus = packageData.loadoutStatus
+  if loadoutStatus.isLoadoutInitiated then
+    return isLoadoutReady(packageData), nil
+  end
 
-  if not isTimeToStartLoadout(packageData, assignmentSafetyMargin) then
+  local loadoutStartTime = ensureLoadoutStartTime(packageData)
+  if not loadoutStartTime then
     return false, nil
   end
 
-  if not packageData.loadoutStatus.isLoadoutInitiated then
-    startLoadoutForPackage(packageData)
-    local readyTime = os.date(constants.UTC_DATE_FORMAT, packageData.loadoutStatus.expectedReadyTime)
+  local initiationDeadline = loadoutStartTime - assignmentSafetyMargin
+  if not GameUtils.isAfterStartTime(initiationDeadline) then
+    return false, nil
+  end
 
-    return false, {
-      tag = "OK",
-      fields = {
-        mission = packageData.striker.missionCreationParams.name,
-        action = "initiate_loadout",
-        readyTime = readyTime
-      }
+  startLoadoutForPackage(packageData)
+  local readyTime = os.date(constants.UTC_DATE_FORMAT, loadoutStatus.expectedReadyTime)
+
+  return false, {
+    tag = "OK",
+    fields = {
+      mission = packageData.striker.missionCreationParams.name,
+      action = "initiate_loadout",
+      readyTime = readyTime
     }
-  end
-
-  if not isLoadoutReady(packageData) then
-    return false, nil
-  end
-
-  -- isTimeToStartLoadout advances start by assignmentSafetyMargin, so readiness already lands ahead of takeoff.
-  return true, nil
+  }
 end
 
 ---@param packageData SBJ__Package
@@ -378,7 +327,7 @@ local function createAndAssignPackageMissions(packageData)
     }
   end
 
-  if not assignTargetsToMission(packageData) then
+  if GameApi.ScenEdit_AssignUnitAsTarget(packageData.target.list, missionName) == nil then
     return nil, {
       tag = "FAIL",
       fields = {
@@ -455,10 +404,6 @@ local function processPackage(config, plannerState, packageData)
   return true, launchResult
 end
 
--- ============================================================================
--- Wave Management
--- ============================================================================
-
 ---@param waveData SBJ__Wave
 ---@return boolean # True if all packages in waveData have launched
 local function isWaveFinished(waveData)
@@ -501,10 +446,6 @@ local function processWave(config, plannerState, waveName, waveData)
 
   return processedResults
 end
-
--- ============================================================================
--- Public API
--- ============================================================================
 
 ---@param config SBJ__Config
 ---@param plannerState SBJ__StrikePlannerState

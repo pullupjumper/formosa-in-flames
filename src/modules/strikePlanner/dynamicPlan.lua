@@ -7,17 +7,12 @@ local constants = require("src.core.constants")
 
 local DynamicPlan = {}
 
--- ============================================================================
--- Helpers
--- ============================================================================
-
 ---@param reconType string
 ---@return string # Uppercase abbreviation for reconType
 local function formatReconSource(reconType)
   return constants.RECON_SOURCE_ABBREVIATIONS[reconType] or string.upper(reconType)
 end
 
----Build a unique operation name keeping templateName verbatim so wave-number parsing stays intact
 ---@param templateName string
 ---@param reconType string
 ---@param registrySet table<string, boolean>
@@ -120,10 +115,6 @@ local function tryInsert(config, plannerState, tickCtx, batchedOp)
 
   return { success = true, tag = "OK", fields = draft.fields, details = draft.details, planName = planName }
 end
-
--- ============================================================================
--- Public API
--- ============================================================================
 
 ---@param config SBJ__Config
 ---@param plannerState SBJ__StrikePlannerState

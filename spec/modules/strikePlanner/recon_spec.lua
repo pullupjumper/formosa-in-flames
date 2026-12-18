@@ -1224,6 +1224,58 @@ describe("Recon", function()
       assert.are.equal("CONTACT-001", settledEntry.trackingTargetGUID)
       assert.is_false(settledEntry.isFinished)
     end)
+
+    it("should not reassign a reused airframe whose newer active entry is already tracking", function()
+      local olderFinished = makeUAVEntry({
+        hasLaunched = true,
+        unitGUID = "UAV-REUSED",
+        isFinished = true,
+      })
+      local activeTracking = makeUAVEntry({
+        hasLaunched = true,
+        unitGUID = "UAV-REUSED",
+        isTracking = true,
+        trackingTargetGUID = "CONTACT-OTHER",
+        isFinished = false,
+      })
+      aircraft = { { name = "", guid = "UAV-REUSED" } }
+
+      stub(GameApi, "ScenEdit_GetUnit").returns(
+        makeUnit({ guid = "UAV-REUSED", dbid = UAVDBID, condition = "Airborne" }))
+      stub(GameApi, "Tool_Range").returns(10)
+
+      Recon.trackTargets(makeReconState({ olderFinished, activeTracking }), { makeRequest(target) })
+
+      assert.is_true(olderFinished.isFinished)
+      assert.is_nil(olderFinished.trackingTargetGUID)
+      assert.are.equal("CONTACT-OTHER", activeTracking.trackingTargetGUID)
+      assert.is_true(hasLogCall("recon", "reason=no_available_uav"))
+    end)
+
+    it("should attach tracking to the latest entry when an airframe has prior finished sorties", function()
+      local olderFinished = makeUAVEntry({
+        hasLaunched = true,
+        unitGUID = "UAV-REUSED",
+        isFinished = true,
+      })
+      local latestFinished = makeUAVEntry({
+        hasLaunched = true,
+        unitGUID = "UAV-REUSED",
+        isFinished = true,
+      })
+      aircraft = { { name = "", guid = "UAV-REUSED" } }
+
+      stub(GameApi, "ScenEdit_GetUnit").returns(
+        makeUnit({ guid = "UAV-REUSED", dbid = UAVDBID, condition = "Airborne" }))
+      stub(GameApi, "Tool_Range").returns(10)
+
+      Recon.trackTargets(makeReconState({ olderFinished, latestFinished }), { makeRequest(target) })
+
+      assert.is_true(olderFinished.isFinished)
+      assert.is_nil(olderFinished.trackingTargetGUID)
+      assert.is_false(latestFinished.isFinished)
+      assert.are.equal("CONTACT-001", latestFinished.trackingTargetGUID)
+    end)
   end)
 
   -- ============================================================================

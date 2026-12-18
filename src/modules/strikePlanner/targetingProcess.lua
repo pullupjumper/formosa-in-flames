@@ -6,10 +6,6 @@ local constants = require("src.core.constants")
 
 local TargetingProcess = {}
 
--- ============================================================================
--- Constants
--- ============================================================================
-
 local TARGET_CATEGORY = {
   AIRFIELD = "Airfield",
   PORT = "Port",
@@ -72,10 +68,6 @@ local RECON_TRACKING_CONFIG = {
   },
 }
 
--- ============================================================================
--- Contact Type Matching
--- ============================================================================
-
 ---@param location CMO__Location|nil
 ---@param guid string
 ---@param threshold number Nautical miles
@@ -93,11 +85,15 @@ local function isNearby(location, guid, threshold)
   return distance <= threshold
 end
 
----Remove all elements from list in place so holders of the persisted table see the change
----@param list any[]
-local function removeAll(list)
-  for i = #list, 1, -1 do
-    list[i] = nil
+---@param targetlist SBJ__TargetEntry[]
+---@param targets SBJ__TargetEntry[]
+local function setTargetsInPlace(targetlist, targets)
+  for i = 1, #targets do
+    targetlist[i] = targets[i]
+  end
+
+  for i = #targets + 1, #targetlist do
+    targetlist[i] = nil
   end
 end
 
@@ -198,38 +194,34 @@ local function findStandaloneTarget(description, guid, patterns)
   return nil
 end
 
--- ============================================================================
--- Target Scanning
--- ============================================================================
-
 ---@param sideName string
 ---@param scanConfig SBJ__TargetScanningConfig
----@param targetlist SBJ__TargetEntry[]
+---@param targetlist SBJ__TargetEntry[] Persisted target array replaced in place
 function TargetingProcess.findTargets(sideName, scanConfig, targetlist)
   local contacts = GameApi.ScenEdit_GetContacts(sideName)
   if not contacts then
     Logger.warn(LogFormat.line("WARN", { side = sideName, reason = "contacts_unavailable" }))
-    removeAll(targetlist)
+    setTargetsInPlace(targetlist, {})
 
     return
   end
 
   local threshold = scanConfig.distanceThreshold
-
   local baseLocationMap = buildLocationMap(contacts, scanConfig.blueAirBases)
   local portLocationMap = buildLocationMap(contacts, scanConfig.bluePorts)
-
-  removeAll(targetlist)
-
   local categories = scanConfig.targetCategories
+  local scannedTargets = {}
+
   for _, contact in ipairs(contacts) do
     local target = findAirfieldTarget(contact, baseLocationMap, threshold, categories.airfield) or
         findPortTarget(contact, portLocationMap, threshold, categories.port) or
         findStandaloneTarget(contact.type_description, contact.guid, categories)
     if target then
-      table.insert(targetlist, target)
+      table.insert(scannedTargets, target)
     end
   end
+
+  setTargetsInPlace(targetlist, scannedTargets)
 
   Logger.log(constants.TAGS.TARGETING_PROCESS, LogFormat.line("OK", {
     side = sideName,
@@ -238,10 +230,6 @@ function TargetingProcess.findTargets(sideName, scanConfig, targetlist)
     targets = #targetlist
   }))
 end
-
--- ============================================================================
--- Contact Filtering
--- ============================================================================
 
 ---@param contact CMO__Contact
 ---@param maxAge number Seconds
@@ -336,26 +324,19 @@ local function findNavalTargets(params)
 end
 
 ---@param config SBJ__Config
----@param distance number Nautical miles
----@param transmission SBJ__RadioTransmissionState
----@return boolean # True if within maxRangeNm and above detection threshold
-local function isWithinRange(config, distance, transmission)
-  return distance <= config.red.sigint.maxRangeNm and transmission.currentDetectionLevel > config.red.sigint.maxCount
-end
-
----@param config SBJ__Config
 ---@param transmissionMap table<string, SBJ__RadioTransmissionState>
 ---@param contacts string[]
 ---@return string[] # Contact GUIDs near radio sources
 local function filterTargetsWithinRangeOfRadioSource(config, transmissionMap, contacts)
   local targets = {}
+  local sigint = config.red.sigint
 
   for _, guid in ipairs(contacts) do
     local contact = GameApi.ScenEdit_GetContact(constants.SIDES.RED, guid)
     if contact then
       for _, tm in pairs(transmissionMap) do
         local distance = GameApi.Tool_Range({ latitude = tm.latitude, longitude = tm.longitude }, guid)
-        if distance and isWithinRange(config, distance, tm) then
+        if distance and distance <= sigint.maxRangeNm and tm.currentDetectionLevel > sigint.maxCount then
           table.insert(targets, guid)
         end
       end
@@ -373,10 +354,6 @@ local function findRadioDirection(params)
 
   return filterTargetsWithinRangeOfRadioSource(params.config, params.transmissions, candidates)
 end
-
--- ============================================================================
--- Battle Damage Assessment
--- ============================================================================
 
 ---@param target CMO__Contact
 ---@param contactAge number Seconds
@@ -422,10 +399,6 @@ local function evaluateTargetsDamage(guids, contactAge, opts)
   return evaluatedTargetlist
 end
 
--- ============================================================================
--- Target Query
--- ============================================================================
-
 ---@param targetlist SBJ__TargetEntry[]
 ---@param queryParams SBJ__TargetQueryEntry[]
 ---@return string[] # Matching target GUIDs
@@ -452,10 +425,6 @@ function TargetingProcess.filterTargetsByTypeAndBase(targetlist, queryParams)
 
   return selectedTargetlist
 end
-
--- ============================================================================
--- Dynamic Target Processing
--- ============================================================================
 
 ---@type table<string, fun(params: SBJ__FilterParams): string[]|nil>
 local FILTERS = {
@@ -559,10 +528,6 @@ local function processFixedTargets(plannerState, targetConfig, opts)
 
   return evaluateTargetsDamage(candidates, targetConfig.contactAge, opts)
 end
-
--- ============================================================================
--- Public API
--- ============================================================================
 
 ---@param config SBJ__Config
 ---@param plannerState SBJ__StrikePlannerState

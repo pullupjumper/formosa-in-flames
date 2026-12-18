@@ -22,10 +22,6 @@ local RETRYABLE_REASON = {
   [PROCESS_REASON.NO_VALID_PACKAGES] = true
 }
 
--- ============================================================================
--- Target Processing
--- ============================================================================
-
 ---@param baseGUID string
 ---@param unitDBID number|nil
 ---@return string # Reservation key pairing baseGUID and unitDBID
@@ -236,10 +232,6 @@ local function selectPackageBases(packageData, packageIndex, context)
   return baseGUIDByRole, nil
 end
 
--- ============================================================================
--- Package Assembly
--- ============================================================================
-
 ---@param plannerState SBJ__StrikePlannerState
 ---@param waveTemplate SBJ__WaveTemplate
 ---@param targetsByPackageIndex table<integer, string[]>
@@ -290,10 +282,6 @@ local function buildExecutablePackages(plannerState, waveTemplate, targetsByPack
 
   return validPackages, fields, details
 end
-
--- ============================================================================
--- Wave Construction
--- ============================================================================
 
 ---@param waveTemplate SBJ__WaveTemplate
 ---@param waveName string
@@ -370,15 +358,10 @@ local function buildWaveDraft(plannerState, waveTemplate, targetsByPackageIndex,
   }
 end
 
--- ============================================================================
--- Public API
--- ============================================================================
-
 ---@param config SBJ__Config
 ---@param plannerState SBJ__StrikePlannerState
 ---@param contacts CMO__Contact[]
 function AtoBuilder.build(config, plannerState, contacts)
-  -- Pass-scoped: base counts go stale across ticks.
   ---@type SBJ__AtoPassContext
   local passCtx = {
     config = config,

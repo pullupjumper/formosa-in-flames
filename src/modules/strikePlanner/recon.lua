@@ -18,10 +18,6 @@ local WZ8_INITIAL_ALTITUDE = 20574
 local WZ8_INITIAL_HEADING = 180
 local WZ8_INITIAL_SPEED = 3300
 
--- ============================================================================
--- Unit Launch
--- ============================================================================
-
 ---@param params SBJ__LaunchUnitsParams
 ---@return CMO__Unit[]
 local function launchUnits(params)
@@ -76,9 +72,30 @@ local function abortWZ8Launch(wz8GUID, reason)
   return nil
 end
 
+---@param wz8 CMO__Unit
+---@return string|nil # Failure reason, or nil when sensor and EMCON are active
+local function activateWZ8Radar(wz8)
+  local updatedUnit = GameApi.ScenEdit_UpdateUnit({
+    guid = wz8.guid,
+    mode = "add_sensor",
+    dbid = constants.SENSORS.WZ8_RADAR,
+    arc_detect = constants.SENSOR_ARCS,
+    arc_track = constants.SENSOR_ARCS
+  })
+  if not updatedUnit then
+    return "add_sensor_failed"
+  end
+
+  if not GameApi.ScenEdit_SetEMCON("Unit", wz8.guid, "Radar=Active") then
+    return "set_emcon_failed"
+  end
+
+  return nil
+end
+
 ---@param h6n CMO__Unit
 ---@param course CMO__Waypoint[]
----@return CMO__Unit|nil # nil if spawning or configuring the WZ-8 failed
+---@return CMO__Unit|nil # nil if spawning or activating the WZ-8 radar failed
 local function createWZ8(h6n, course)
   local wz8 = GameApi.ScenEdit_AddUnit({
     side = constants.SIDES.RED,
@@ -96,24 +113,12 @@ local function createWZ8(h6n, course)
     return nil
   end
 
-  local updatedUnit = GameApi.ScenEdit_UpdateUnit({
-    guid = wz8.guid,
-    mode = "add_sensor",
-    dbid = constants.SENSORS.WZ8_RADAR,
-    arc_detect = constants.SENSOR_ARCS,
-    arc_track = constants.SENSOR_ARCS
-  })
-  if not updatedUnit then
-    return abortWZ8Launch(wz8.guid, "add_sensor_failed")
+  local failureReason = activateWZ8Radar(wz8)
+  if failureReason then
+    return abortWZ8Launch(wz8.guid, failureReason)
   end
 
-  -- ScenEdit_SetUnit return value is not guaranteed truthy; intentionally unchecked.
   GameApi.ScenEdit_SetUnit({ guid = wz8.guid, base = constants.BASES.LONGTIAN_AAB })
-
-  if not GameApi.ScenEdit_SetEMCON("Unit", wz8.guid, "Radar=Active") then
-    return abortWZ8Launch(wz8.guid, "set_emcon_failed")
-  end
-
   wz8.course = course
   h6n.course = nil
   h6n:RTB(true)
@@ -121,7 +126,6 @@ local function createWZ8(h6n, course)
   return wz8
 end
 
----Find the unsettled UAV entry for unitGUID, ignoring settled entries that may hold a stale GUID
 ---@param queue SBJ__ReconQueueEntry[]
 ---@param unitGUID string
 ---@return SBJ__ReconUAVEntry|nil # nil when no unsettled UAV entry matches unitGUID
@@ -162,10 +166,6 @@ function Recon.launchWZ8(reconState, h6n)
 
   return wz8
 end
-
--- ============================================================================
--- Recon Flight Management
--- ============================================================================
 
 ---@param reconConfig SBJ__ReconConfig
 ---@param shortcut "skipTransit"|"skipEndTime"
@@ -255,60 +255,34 @@ end
 
 ---@param completed SBJ__ReconQueueEntry[]
 ---@param entry SBJ__ReconQueueEntry
----@param success boolean
-local function settleReconMission(completed, entry, success)
-  if entry.isFinished then
+local function addReconCompletionOnce(completed, entry)
+  if entry.hasScheduledOperations then
     return
   end
 
+  entry.hasScheduledOperations = true
+  table.insert(completed, entry)
+end
+
+---@param completed SBJ__ReconQueueEntry[]
+---@param entry SBJ__ReconQueueEntry
+local function completeReconEntry(completed, entry)
   entry.isFinished = true
+  addReconCompletionOnce(completed, entry)
+end
 
-  -- Never cleared so a re-tracked entry does not schedule its wave twice.
-  if success and not entry.hasScheduledOperations then
-    entry.hasScheduledOperations = true
-    table.insert(completed, entry)
-  end
+---@param completed SBJ__ReconQueueEntry[]
+---@param entry SBJ__ReconUAVEntry
+local function completeTrackingEntry(completed, entry)
+  entry.trackingTargetGUID = nil
+  entry.isFinished = true
+  addReconCompletionOnce(completed, entry)
 end
 
 ---@param entry SBJ__ReconUAVEntry
----@param opts? SBJ__ResolveDestroyedUAVOutcomeOpts
----@return boolean success True if endTime was reached before loss
----@return SBJ__LogResult result
-local function resolveDestroyedUAVOutcome(entry, opts)
-  if opts and opts.isEndTimeReached then
-    return true, {
-      tag = "OK",
-      fields = { guid = entry.unitGUID, state = "destroyed", result = "success", reason = "end_time_reached" }
-    }
-  end
-
-  return false, {
-    tag = "FAIL",
-    fields = { guid = entry.unitGUID, state = "destroyed", result = "failed", reason = "destroyed_before_end_time" }
-  }
-end
-
----@param entry SBJ__ReconUAVEntry
----@param reconUnit CMO__Unit
----@return boolean shouldSettle True if the mission should settle as successful
----@return SBJ__LogResult result
-local function resolvePostCourseUAVAction(entry, reconUnit)
-  if entry.isTracking and entry.trackingTargetGUID then
-    local isUpdated, trackingResult = updateTrackingCourse(entry, reconUnit)
-    if isUpdated then
-      return false, trackingResult
-    end
-
-    trackingResult.fields.state = "tracking_failed"
-    trackingResult.fields.missionStatus = "completed"
-
-    return true, trackingResult
-  end
-
-  return true, {
-    tag = "OK",
-    fields = { unit = reconUnit.name, guid = reconUnit.guid, action = "complete_mission" }
-  }
+local function completeFailedUAVEntry(entry)
+  entry.trackingTargetGUID = nil
+  entry.isFinished = true
 end
 
 ---@param reconConfig SBJ__ReconConfig
@@ -328,32 +302,76 @@ local function processUAVEntry(reconConfig, completed, entry)
   local isEndTimeReached = GameUtils.isAfterStartTime(entry.endTime)
 
   if not reconUnit then
-    local success, result = resolveDestroyedUAVOutcome(entry, { isEndTimeReached = isEndTimeReached })
-    settleReconMission(completed, entry, success)
+    if isEndTimeReached then
+      entry.trackingTargetGUID = nil
+      completeReconEntry(completed, entry)
 
-    return result
+      return {
+        tag = "OK",
+        fields = {
+          guid = entry.unitGUID,
+          state = "destroyed",
+          result = "success",
+          reason = "end_time_reached"
+        }
+      }
+    end
+
+    completeFailedUAVEntry(entry)
+
+    return {
+      tag = "FAIL",
+      fields = {
+        guid = entry.unitGUID,
+        state = "destroyed",
+        result = "failed",
+        reason = "destroyed_before_end_time"
+      }
+    }
   end
 
   if #reconUnit.course > 0 then
     return {
       tag = "SKIP",
-      fields = { unit = reconUnit.name, guid = reconUnit.guid, state = "in_flight", reason = "course_not_completed" }
+      fields = {
+        unit = reconUnit.name,
+        guid = reconUnit.guid,
+        state = "in_flight",
+        reason = "course_not_completed"
+      }
     }
   end
 
   if not isEndTimeReached and not isDebugShortcut(reconConfig, "skipEndTime") then
     return {
       tag = "SKIP",
-      fields = { unit = reconUnit.name, guid = reconUnit.guid, state = "waiting_end_time", endTime = entry.endTime }
+      fields = {
+        unit = reconUnit.name,
+        guid = reconUnit.guid,
+        state = "waiting_end_time",
+        endTime = entry.endTime
+      }
     }
   end
 
-  local shouldSettle, result = resolvePostCourseUAVAction(entry, reconUnit)
-  if shouldSettle then
-    settleReconMission(completed, entry, true)
+  if entry.isTracking and entry.trackingTargetGUID then
+    local isUpdated, trackingResult = updateTrackingCourse(entry, reconUnit)
+    if not isUpdated then
+      trackingResult.fields.state = "tracking_failed"
+      trackingResult.fields.missionStatus = "completed"
+
+      completeTrackingEntry(completed, entry)
+    end
+
+    return trackingResult
   end
 
-  return result
+  completeReconEntry(completed, entry)
+
+  return {
+    tag = "OK",
+    fields = { unit = reconUnit.name, guid = reconUnit.guid, action = "complete_mission" }
+  }
 end
 
 ---@param completed SBJ__ReconQueueEntry[]
@@ -369,24 +387,25 @@ local function processPassiveEntry(completed, entry)
     return { tag = "SKIP", fields = { state = "waiting_end_time", endTime = entry.endTime } }
   end
 
-  settleReconMission(completed, entry, true)
+  completeReconEntry(completed, entry)
 
   return { tag = "OK", fields = { action = "complete_mission", endTime = entry.endTime } }
 end
 
--- ============================================================================
--- Target Tracking
--- ============================================================================
+---@param entry SBJ__ReconQueueEntry
+---@return boolean # True if entry is an active UAV with a tracking target
+local function hasActiveTrackingTarget(entry)
+  return entry.type == ENTRY_TYPE.UAV and not entry.isFinished and entry.trackingTargetGUID ~= nil
+end
 
 ---@param queue SBJ__ReconQueueEntry[]
 ---@param targetGUID string
 ---@return boolean # True if an active UAV is tracking targetGUID
 local function isTargetAlreadyTracked(queue, targetGUID)
   for _, entry in ipairs(queue) do
-    if entry.type == ENTRY_TYPE.UAV and
+    if hasActiveTrackingTarget(entry) and
         entry.trackingTargetGUID == targetGUID and
-        entry.unitGUID and
-        not entry.isFinished then
+        entry.unitGUID then
       local unit = GameApi.ScenEdit_GetUnit(entry.unitGUID)
       if unit then
         return true
@@ -399,9 +418,15 @@ end
 
 ---@param queue SBJ__ReconQueueEntry[]
 ---@param unitGUID string
----@return SBJ__ReconUAVEntry|nil # nil when no UAV entry matches unitGUID
-local function findQueueEntryByUnitGUID(queue, unitGUID)
-  for _, entry in ipairs(queue) do
+---@return SBJ__ReconUAVEntry|nil # Active UAV entry for unitGUID, or its latest finished entry if none is active
+local function findLatestUAVEntry(queue, unitGUID)
+  local activeEntry = findActiveUAVEntry(queue, unitGUID)
+  if activeEntry then
+    return activeEntry
+  end
+
+  for i = #queue, 1, -1 do
+    local entry = queue[i]
     if entry.type == ENTRY_TYPE.UAV and entry.unitGUID == unitGUID then
       return entry
     end
@@ -414,8 +439,8 @@ end
 ---@param unitGUID string
 ---@return boolean # True if the UAV is committed to an active tracking target
 local function isUAVAlreadyTracking(queue, unitGUID)
-  local entry = findQueueEntryByUnitGUID(queue, unitGUID)
-  return entry ~= nil and entry.trackingTargetGUID ~= nil and not entry.isFinished
+  local entry = findActiveUAVEntry(queue, unitGUID)
+  return entry ~= nil and hasActiveTrackingTarget(entry)
 end
 
 ---@param queue SBJ__ReconQueueEntry[]
@@ -448,15 +473,11 @@ end
 
 ---@param queueEntry SBJ__ReconUAVEntry
 ---@param targetGUID string
-local function assignTrackingMission(queueEntry, targetGUID)
+local function assignTrackingTarget(queueEntry, targetGUID)
   queueEntry.isTracking = true
   queueEntry.trackingTargetGUID = targetGUID
   queueEntry.isFinished = false
 end
-
--- ============================================================================
--- Public API
--- ============================================================================
 
 ---@param reconConfig SBJ__ReconConfig
 ---@param reconState SBJ__ReconState
@@ -526,7 +547,7 @@ local function trackTarget(reconState, sideUnits, uavDBID, target)
     return false
   end
 
-  local queueEntry = findQueueEntryByUnitGUID(reconState.queue, uav.guid)
+  local queueEntry = findLatestUAVEntry(reconState.queue, uav.guid)
   if not queueEntry then
     Logger.error(LogFormat.line("FAIL", {
       module = constants.TAGS.RECON,
@@ -540,7 +561,7 @@ local function trackTarget(reconState, sideUnits, uavDBID, target)
     return false
   end
 
-  assignTrackingMission(queueEntry, target.guid)
+  assignTrackingTarget(queueEntry, target.guid)
   Logger.log(constants.TAGS.RECON, LogFormat.line("OK", {
     scope = "targetTracking",
     unit = uav.name,
@@ -595,7 +616,6 @@ end
 ---@return SBJ__ReconQueueEntry|nil nextEntry Earliest future satellite entry, or nil when none exists
 local function findSatellitePassWindow(reconState)
   return Utils.bracketByTime(reconState.queue, GameApi.ScenEdit_CurrentTime(), function(entry)
-    -- Only satellite passes anchor the window so prior UAVs do not skew it.
     if entry.type == ENTRY_TYPE.SATELLITE then
       return Utils.parseDatetimeToTimestamp(entry.endTime)
     end

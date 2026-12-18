@@ -6,10 +6,6 @@ local GameUtils = require("src.utils.gameUtils")
 
 local PackageTiming = {}
 
--- ============================================================================
--- Flight Time Calculation
--- ============================================================================
-
 ---@param missionCreationParams SBJ__MissionCreationParams
 ---@return CMO__Location|nil # nil if zone reference point is unavailable
 local function getMissionZonePoint(missionCreationParams)
@@ -99,10 +95,6 @@ local function calculateStrikerFlightTime(packageData, timingConfig)
 
   return calculateFlightTimeFromDistance(distance, nil, timingConfig)
 end
-
--- ============================================================================
--- Package Timing
--- ============================================================================
 
 ---@param flightTime number Seconds
 ---@param timingConfig SBJ__AirTimingConfig

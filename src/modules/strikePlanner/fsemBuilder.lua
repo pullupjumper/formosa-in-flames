@@ -34,10 +34,8 @@ local RETRYABLE_REASON = {
 local LOG_SCOPE = "dynamicGroundOperations"
 local LOG_ACTION = "Process operations"
 local NO_LAUNCHERS_FIELDS = { launchers = "none" }
-
--- ============================================================================
--- Launcher Readiness Count
--- ============================================================================
+---@type false
+local MISSING_UNIT = false
 
 ---@return SBJ__LauncherReadinessCount
 local function createReadinessCount()
@@ -79,10 +77,6 @@ local function formatReadinessCount(readinessCount)
   return statusFields
 end
 
--- ============================================================================
--- Launcher Availability
--- ============================================================================
-
 ---@param plannerState SBJ__StrikePlannerState
 ---@return table<string, boolean> # Assigned launcher names keyed by launcher name
 local function collectAssignedLauncherNames(plannerState)
@@ -106,15 +100,18 @@ end
 ---@param launcherCache table<string, CMO__Unit|false>
 ---@param launcherName string
 ---@return CMO__Unit|nil # nil when unit no longer exists
-local function getCachedLauncher(launcherCache, launcherName)
+local function findCachedLauncher(launcherCache, launcherName)
   local actualUnit = launcherCache[launcherName]
   if actualUnit == nil then
-    -- Cache misses as false: ScenEdit_GetUnit logs a stack trace on every missing unit.
-    actualUnit = GameApi.ScenEdit_GetUnit(launcherName) or false
+    actualUnit = GameApi.ScenEdit_GetUnit(launcherName) or MISSING_UNIT
     launcherCache[launcherName] = actualUnit
   end
 
-  return actualUnit or nil
+  if not actualUnit then
+    return nil
+  end
+
+  return actualUnit
 end
 
 ---@param plannerState SBJ__StrikePlannerState
@@ -131,7 +128,7 @@ local function evaluateLauncherReadiness(plannerState, missileSystemType, launch
     missileSystemType = missileSystemType,
     launcherName = launcherName,
     getUnit = function(name)
-      return getCachedLauncher(passCtx.launcherCache, name)
+      return findCachedLauncher(passCtx.launcherCache, name)
     end,
   })
 end
@@ -155,10 +152,6 @@ local function filterAvailableLaunchers(plannerState, taskTemplate, readinessCou
 
   return availableLaunchers
 end
-
--- ============================================================================
--- Task Construction
--- ============================================================================
 
 ---@param matrixStartTime integer Unix timestamp in seconds
 ---@param strikeInterval integer Seconds
@@ -218,10 +211,6 @@ local function buildExecutableTasks(plannerState, matrixTemplate, targetsByTaskI
   return fireSupportTasks, readinessCount, launcherBlockedTaskCount
 end
 
--- ============================================================================
--- Operation Processing
--- ============================================================================
-
 ---@param matrixTemplate SBJ__FireSupportExecutionMatrixTemplate
 ---@param matrixName string
 ---@param fireSupportTasks SBJ__FireSupportTask[]
@@ -237,7 +226,6 @@ local function buildMatrix(matrixTemplate, matrixName, fireSupportTasks, created
     allLaunchersInPosition = false,
     fireSupportTasks = fireSupportTasks,
     createdAt = createdAt,
-    -- Ground dynamic FSP is TOT-oriented; interval is disabled after generation.
     strikeInterval = 0
   }
 
@@ -278,45 +266,32 @@ local function buildMatrixDraft(plannerState, matrixTemplate, targetsByTaskIndex
   }
 end
 
--- ============================================================================
--- Stale Matrix Retirement
--- ============================================================================
-
----@param matrix SBJ__FireSupportExecutionMatrix
----@param currentTime integer Unix timestamp in seconds
----@param staleAfterSec number Seconds
----@return boolean # True if matrix age exceeds staleAfterSec
-local function isMatrixStale(matrix, currentTime, staleAfterSec)
-  return (currentTime - matrix.createdAt) > staleAfterSec
-end
-
 ---@param plannerState SBJ__StrikePlannerState
 ---@param currentTime integer Unix timestamp in seconds
 ---@param staleAfterSec number Seconds
 ---@param opReport SBJ__LogReport
 local function retireStaleMatrices(plannerState, currentTime, staleAfterSec, opReport)
   for _, matrix in pairs(plannerState.ground.fireSupportPlan) do
-    if not matrix.isFinished and matrix.isActivated and isMatrixStale(matrix, currentTime, staleAfterSec) then
-      matrix.isFinished = true
+    if not matrix.isFinished and matrix.isActivated then
+      local ageSec = currentTime - matrix.createdAt
+      if ageSec > staleAfterSec then
+        matrix.isFinished = true
 
-      for _, task in ipairs(matrix.fireSupportTasks) do
-        if not task.isFinished then
-          MissileSystem.abortFireTask(plannerState.ground, task.missileSystemType, task.launcherNames)
+        for _, task in ipairs(matrix.fireSupportTasks) do
+          if not task.isFinished then
+            MissileSystem.abortFireTask(plannerState.ground, task.missileSystemType, task.launcherNames)
+          end
         end
-      end
 
-      opReport.add("WARN", {
-        matrix = matrix.name,
-        reason = "fsem_stale_timeout",
-        ageSec = currentTime - matrix.createdAt
-      })
+        opReport.add("WARN", {
+          matrix = matrix.name,
+          reason = "fsem_stale_timeout",
+          ageSec = ageSec
+        })
+      end
     end
   end
 end
-
--- ============================================================================
--- Public API
--- ============================================================================
 
 ---@param config SBJ__Config
 ---@param plannerState SBJ__StrikePlannerState
@@ -325,7 +300,6 @@ function FsemBuilder.build(config, plannerState, contacts)
   local currentTime = GameApi.ScenEdit_CurrentTime()
   local opReport = LogFormat.report(constants.TAGS.DYNAMIC_OPERATIONS, LOG_SCOPE, LOG_ACTION)
 
-  -- Retire before building so freed launchers are assignable on this tick and quiet ticks.
   retireStaleMatrices(plannerState, currentTime, config.red.recon.fsemStaleAfterSec, opReport)
 
   ---@type SBJ__FsemPassContext
