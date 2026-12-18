@@ -140,15 +140,6 @@ local function setArmament(battery, addedUnit, sideName, context)
   return entries
 end
 
----@class SBJ__BatteryRole
----@field role "launcher"|"transloader"|"canister_stock" Log `role` field and summary column
----@field resolveDescriptor fun(battery: SBJ__Battery): SBJ__LauncherDescriptor|SBJ__TransloaderDescriptor|SBJ__CanisterStockDescriptor
----@field dbid? number Fixed platform; nil uses the launcher's dbid
----@field isGroup boolean Builds battery.transloader.unitCount vehicles grouped under the descriptor name; otherwise one
----@field findRejection fun(area: SBJ__OperationalArea, isDeployed: boolean): string|nil Reason the area cannot hold this role
----@field buildSpawnPosition fun(area: SBJ__OperationalArea, isDeployed: boolean): CMO__Location Called per vehicle
----@field setUp? fun(battery: SBJ__Battery, addedUnit: CMO__Unit, sideName: string, context: table): SBJ__LogResult[]
-
 ---@type SBJ__BatteryRole[]
 local BATTERY_ROLES = {
   {
