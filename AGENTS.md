@@ -32,8 +32,11 @@ Logs are in `$CMO_DIR/Logs/` (env var = player's CMO install dir, WSL path; if u
 # Full deployment build: UI build -> Lua flatten/inject -> minify -> inject into .scen (in place, keeps .bak)
 bash bin/build.sh
 
-# Run tests before deployment build
+# Run tests (Lua busted + frontend vitest) before deployment build
 bash bin/build.sh -t
+
+# Play build: config.isEditMode=false (default is edit mode)
+bash bin/build.sh -p
 
 # Target a specific scen / skip scen injection
 bash bin/build.sh -s path/to.scen
@@ -50,21 +53,21 @@ The project uses a **modular event-driven architecture** centered around `src/co
 - **API Abstraction**: All CMO game API calls use `src/utils/gameApi.lua` wrappers. Never call raw `ScenEdit_*` functions directly.
 - **Naming and Style**: Follow `docs/naming.md` (names, LuaLS types) and `docs/coding-style.md` (everything else). Each rule lives in one of those two files only.
 - **No Hardcoding**: Never hardcode DBIDs, GUIDs, or coordinates directly in logic; they belong in `constants.*` or `config.*`.
-- **Package Facades**: A module folder with an `init.lua` (`missileSystem/`, `strikePlanner/`, `landingOps/`) is a package. Code outside the folder requires only its `init.lua`; files inside the folder call each other directly, never through their own facade. `spec/moduleBoundary_spec.lua` enforces this. Facade functions that only forward are fine at the boundary; prefer ones that also hide internals (e.g. take `sideName` and resolve config/state themselves).
+- **Package Facades**: A module folder with an `init.lua` (`missileSystem/`, `strikePlanner/`, `landingOps/`) is a package. Code outside the folder requires only its `init.lua` (enforced by `spec/moduleBoundary_spec.lua`); files inside the folder call each other directly, never through their own facade. Facade functions that only forward are fine at the boundary; prefer ones that also hide internals (e.g. take `sideName` and resolve config/state themselves).
 
 ### Module Organization
 
 ```
 src/
-├── core/           # init, config, constants, schema, saveData
-├── utils/          # gameApi, gameUtils, utils, logger
+├── core/           # init, config, constants, schema, saveData, persistentState
+├── utils/          # gameApi, gameUtils, utils, logger, logFormat
 ├── modules/
 │   ├── strikePlanner/  # ATO/FSP execution, recon, dynamic operation builders, targeting (docs/strikePlanner/)
 │   ├── ew/             # GNSS/comms jamming, SIGINT (docs/ew/)
 │   ├── landingOps/     # Amphibious assault, logistics, ship movement (docs/landingOps/)
-│   ├── missileSystem   # TEL management (docs/missileSystem.md)
+│   ├── missileSystem/  # TEL management (docs/missileSystem/)
 │   └── ...             # unitGenerator, assignMission, attackManager, etc.
-└── scripts/        # Event handlers organized by faction (china/, taiwan/, us/, score/)
+└── scripts/        # Event handlers: red/, blue/, score/, plus shared root scripts
 ```
 
 See `docs/` for detailed module architecture documentation.
@@ -72,14 +75,14 @@ See `docs/` for detailed module architecture documentation.
 ### Where Docs Go
 
 - `docs/naming.md`, `docs/coding-style.md`: writing rules. Single source; skills point here, never copy.
-- `docs/<module>.md`: how a module works. May be outdated.
+- `docs/<module>/` or `docs/<module>.md`: how a module works. May be outdated.
 - `docs/features.md`: feature map (✅ ⚠️ ❌). Update only when a feature's status changes. May be outdated.
 
 ### CMO Build And Runtime Constraints
 
 CMO cannot run this project directly from modular Lua source because runtime Lua module/filesystem APIs such as normal `require` are unavailable or restricted. Treat `src/` as development source only; CMO deployment must use the generated single-file output.
 
-Use `bash bin/build.sh` for deployment builds. It optionally runs busted tests with `-t`, builds `htmls-app` pages into `src/htmls/*.html`, runs `tools/build_lua_scenario.py`, writes `slim/main.lua`, minifies or copies it to `slim/_main.lua`, then runs `tools/cmo_scen_v5_decoder.py inject --in-place` to replace the `main.lua` `<ScriptText>` inside the encrypted `.scen` (path from `SCEN_PATH` in the script or `-s`; previous file kept as `.scen.bak`). Needs Python `lz4` and `cryptography`.
+Use `bash bin/build.sh` for deployment builds. It optionally runs Lua (busted) and frontend (vitest) tests with `-t`, regenerates UI types (`tools/gen_ui_types.py`) and builds `htmls-app` pages into `src/htmls/*.html`, runs `tools/build_lua_scenario.py`, writes `slim/main.lua` (`-p` sets `config.isEditMode = false`; default is edit mode), minifies or copies it to `slim/_main.lua`, then runs `tools/cmo_scen_v5_decoder.py inject --in-place` to replace the `main.lua` `<ScriptText>` inside the encrypted `.scen` (path from `SCEN_PATH` in the script or `-s`; previous file kept as `.scen.bak`). Needs Python `lz4` and `cryptography`.
 
 `tools/build_lua_scenario.py` strips project-local `require` lines, comments, and module-level `return`; promotes module table declarations when needed; orders `core/`, `utils/`, and `modules/` by priority plus source `require` dependency analysis; injects `src/htmls/*.html` into `unitStatusUI.lua`; and expands `src/core/init.lua` event/special-action loops by embedding processed `src/scripts/**` as CMO `ScriptText`.
 
@@ -87,7 +90,7 @@ Do not edit `slim/` manually. Change `src/`, `src/scripts/`, or `htmls-app/`, th
 
 ### Event System
 
-CMO drives scenario behavior through event-bound Lua scripts under `src/scripts/{faction}/{feature}/`. Registration rules: see CMO Build And Runtime Constraints.
+CMO drives scenario behavior through event-bound Lua scripts under `src/scripts/` (`red/`, `blue/`, `score/`, and shared root scripts). Registration rules: see CMO Build And Runtime Constraints.
 
 Common event usage:
 - **Scen Loaded** - One-time initialization through `src/core/init.lua`

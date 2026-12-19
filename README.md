@@ -26,10 +26,12 @@ bash bin/build.sh
 ```
 -s <scen>   target scen file (default: SCEN_PATH in the script)
 -t          run busted + vitest first
+-c          run LuaLS and layout checks (warn only)
 -n          skip npm build
 -l          skip luamin
 -i          skip scen injection (only produce slim/)
 -p          play build: config.isEditMode=false (default is edit mode)
+-v          verbose: print per-file details
 -x <glob>   exclude Lua files from the merge (repeatable)
 ```
 
@@ -55,21 +57,21 @@ It replaces the lines between `-- START: X` / `-- END: X` in `constants.lua`, an
 ## Layout
 
 ```
-src/core/       init, config, constants, saveData
-src/utils/      gameApi (all CMO calls go through here), utils, logger
+src/core/       init, config, constants, schema, saveData, persistentState
+src/utils/      gameApi (all CMO calls go through here), gameUtils, utils, logger, logFormat
 src/modules/    strikePlanner/, ew/, landingOps/, missileSystem/, IADS, ...
-src/scripts/    CMO event handlers by faction: china/, taiwan/, us/, score/
+src/scripts/    CMO event handlers: red/, blue/, score/, plus shared root scripts
 src/htmls/      built single-file HTMLs (output of htmls-app)
 htmls-app/      React 19 + Vite source for in-game panels
 spec/           busted tests, mirrors src/modules/
 docs/           per-module architecture docs
-tools/          build_lua_scenario.py (bundler), cmo_scen_v5_decoder.py (scen decrypt/inject), apply_generated_config.py (log -> constants/config)
+tools/          build_lua_scenario.py (bundler), cmo_scen_v5_decoder.py (scen decrypt/inject), check_layout.py, gen_ui_types.py, apply_generated_config.py
 slim/           bundled output: main.lua (readable), _main.lua (minified)
 ```
 
 ## Rules of the Road
 
-- **Never call `ScenEdit_*` directly.** Use `GameAPI.*` (`src/utils/gameApi.lua`); it wraps every call with retries and logging.
+- **Never call `ScenEdit_*` directly.** Use `GameApi.*` (`src/utils/gameApi.lua`); it wraps every call with retries and logging.
 - **UI data flow:** Lua fills `__INJECT_*__` placeholders in the built HTML, then opens it with `UI_CallAdvancedHTMLDialog`. In `npm run dev` those globals are absent and pages fall back to mock data in `htmls-app/src/data/`.
 
 See `AGENTS.md` and `docs/` for module-level detail.

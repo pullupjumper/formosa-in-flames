@@ -6,7 +6,7 @@
 ## 1. 檔名
 
 - camelCase：`gnssJamming.lua`、`scheduledReloadHideCheck.lua`。
-- 縮寫詞也照 camelCase：`addGnssJammers.lua`，不是 `addGNSSJammers.lua`。
+- 縮寫詞也照 camelCase：`acvWave.lua`、`csgEnterArea.lua`，不是 `ACVWave.lua`。
 - 事件腳本改名時，同步改 `src/core/init.lua` 裡註冊的路徑。
 
 ## 2. 模組 table
@@ -32,10 +32,11 @@ camelCase，動詞開頭。動詞先從下表挑，挑不到才用領域動詞�
 | `evaluate` | 看狀況算出結論或狀態 | `evaluateTarget`、`evaluateObservationWindow` |
 | `roll` | 機率擲骰 | `rollDetection`、`rollJammingResistance` |
 | `build` | 在記憶體組出 table、字串、位置或順序，不碰遊戲 | `buildLocations`、`AtoBuilder.build` |
-| `create` | 透過 CMO API 建出遊戲物件 | `createSingleACV`、`createArea` |
-| `add` / `remove` | 集合成員增減。拿掉過期、已毀、多餘的項目也用 `remove` | `addEntry`、`removeJammerUnit` |
+| `create` | 透過 CMO API 建出遊戲物件 | `createArea` |
+| `add` / `remove` | 集合成員增減。拿掉過期、已毀、多餘的項目也用 `remove` | `addEntry`、`removeJammers` |
 | `set` | 把給定的值或旗標直接寫進既有物件 | `setRoleTiming` |
-| `update` | 依現況重算，再寫回既有物件 | `updateTargetList` |
+| `update` | 依現況重算，再寫回既有物件 | `updateTargetAircraft` |
+| `collect` | 掃描並收集成清單或集合 | `collectEmitters`、`collectWaveTimes` |
 | `resolve` | 只用在把 key、名稱、參照換成實際物件。算數值用 `calculate`，做判斷用 `evaluate`，拆字串用 `parse` | `resolveUnit`、`resolvePair` |
 | `normalize` | 把輸入整理成標準形，形狀可能改變 | `normalizeToRPArray` |
 | `convert` | 換座標系或單位，純數學，不碰遊戲 | `convertToLocalXY`、`convertToGeo` |
@@ -45,7 +46,7 @@ camelCase，動詞開頭。動詞先從下表挑，挑不到才用領域動詞�
 | `validate` | 驗證，回 `SBJ__LogResult` | |
 | `ensure` | 沒有就建，有就不動 | `ensureLoadoutStartTime` |
 | `process` | 子系統每輪的主入口或狀態分支 | `MissileSystem.processArrival`、`MissileSystem.processSide` |
-| `start` | 立刻啟動一段流程，不等排程 | `startReloadMovement`、`startLaunchPhase` |
+| `start` | 立刻啟動一段流程，不等排程 | `startLaunchPhase` |
 | `init` / `initSide` | 一次性初始化。`init(config, saveData)` 給全域，`initSide(config, saveData, sideName)` 每陣營跑一次；不要寫成 `initXxxContext` | `init`、`initSide`、`initQueue` |
 | `schedule` | 排未來事件 | `schedule` |
 | `log` | 寫 log | `logSchedule`、`logBox` |
@@ -56,9 +57,9 @@ camelCase，動詞開頭。動詞先從下表挑，挑不到才用領域動詞�
 | `execute` | 依序執行判斷層（如 Rules）給出的步驟 | `executeSteps` |
 | `advance` | 把一段跨多輪的進度往前推一輪：更新現況，必要時收尾 | `advanceAirWave` |
 
-- **領域動詞**：直接對應軍事或遊戲動作的字可以用，因為換成通用字反而看不懂。現有：`move`（開過去，要花時間）、`teleport`（瞬移，立刻到位）、`recall`（返航，呼叫 CMO 的 `RTB`。不用 `return`，因為讀起來像回傳值）、`hold`（原地停住，CMO 的 `holdposition`）、`launch`、`attack`、`assign`、`transfer`、`offload`、`load`、`reload`、`repair`、`hide`、`abort`、`deploy`、`drop`（CMO 的 drop contact）、`collect`（只限 `collectSigint`）、`recover`、`activate`、`disable`、`strike`、`track`、`pair`、`complete`。一個動作只用一個字，不要 `launch` 和 `create` 混用。
-- **工具類保留**：`deepCopy`、`compareFieldKeys`、`forEach*`、`deg` / `rad` / `atan`、`LogFormat.line` / `fields` / `merge` / `report`、`Logger.log` / `error` / `warn`。
-- **測試例外**：`spec/` 內的測試工具字 `stub`、`track`（`trackStub`、`stubUnits`）不受動詞表限制。測試資料 builder 一樣用 `build` 前綴，不用 `make`。
+- **領域動詞**：直接對應軍事或遊戲動作的字可以用，因為換成通用字反而看不懂。現有：`move`（開過去，要花時間）、`teleport`（瞬移，立刻到位）、`recall`（返航，呼叫 CMO 的 `RTB`。不用 `return`，因為讀起來像回傳值）、`hold`（原地停住，CMO 的 `holdposition`）、`launch`、`attack`、`assign`、`transfer`、`offload`、`load`、`reload`、`repair`、`hide`、`abort`、`deploy`、`drop`（CMO 的 drop contact）、`activate`、`disable`、`track`、`pair`、`complete`。一個動作只用一個字，不要 `launch` 和 `create` 混用。
+- **工具類保留**：`deepCopy`、`compareFieldKeys`、`forEach*`、`atan2`、`LogFormat.line` / `fields` / `merge` / `report`、`Logger.log` / `error` / `warn`。
+- **測試例外**：`spec/` 內的測試工具字 `stub`（`stubUnits`）不受動詞表限制。測試資料 builder 一樣用 `build` 前綴，不用 `make`。
 - **用字原則（借 ASD-STE100 的精神，不用它的字典）：** 字只從上表和領域動詞選，不另外找字。一個字一個意思，一個意思一個字。要新增動詞，先加進上表再用。
 - **近義字只留一個。** 下列字不再用於新函式，改用右邊的字：
   - `plan`、`rotate` → `build`
@@ -75,14 +76,14 @@ camelCase，動詞開頭。動詞先從下表挑，挑不到才用領域動詞�
   - `choose` → `select`
   - `retransfer`、`redeploy`、`reassign` → `transfer`、`deploy`、`assign`
   - 只出現一次的雜字（`take`、`run`、`dump`、`print`）→ 表內的字
-- 現有函式名保留，改到那個函式時順手換字。`process`（約 55 個）是子系統入口，不改。
-- `check*` 只給「有副作用又回報結果」的函式，並在註解寫清楚回傳值。純布林用 `is` / `has`。新函式不要用 `check*`。
+- 現有函式名保留，改到那個函式時順手換字。`process` 是子系統入口，不改。
+- 不用 `check*`；純布林用 `is` / `has`。
 - `validate*` 一律回 `SBJ__LogResult`（`{ tag, fields }`），不混用 `boolean` 或 `ok, err`。
 - 每個函式都要有 LuaLS 註解（`---@param`、`---@return`）。
 
 ## 4. 變數
 
-- 一般變數 camelCase。模組層常數 UPPER_SNAKE：`ACV_TYPES`。
+- 一般變數 camelCase。模組層常數 UPPER_SNAKE：`EW_PLATFORM_DBIDS`。
 - 縮寫詞在字中或字尾全大寫：`weaponDBID`、`reconUAV`。在開頭則全小寫：`uavDBID`。
 - 集合型變數用名字講出形狀：
   - 陣列（`X[]`）：純複數。`units`、`contacts`。不加 `List`。
@@ -153,7 +154,7 @@ camelCase，動詞開頭。動詞先從下表挑，挑不到才用領域動詞�
 
 - 有值 table 的字串列舉（`constants.*` 或模組內的 local table）一律在 table 上加 `---@enum SBJ__XxxType`，欄位型別寫這個 enum，不寫 `string`。
 - 只會往前走、超過兩步的流程，欄位一律叫 `phase`，列舉叫 `SBJ__XxxPhaseType`。只有兩種值的用 boolean（`isDone`）或 `state`。
-- 領域名詞不加後綴：`SBJ__Unit`、`SBJ__Task`、`SBJ__Wave`、`SBJ__Package`、`SBJ__Operation`、`SBJ__Waypoint`、`SBJ__Rule`、`SBJ__Mapping`、`SBJ__Timing`、`SBJ__Manifest`、`SBJ__Path`。
+- 領域名詞不加額外後綴：`SBJ__Task`、`SBJ__Wave`、`SBJ__Package`、`SBJ__Operation`，以及以領域名詞收尾的複合型別（`SBJ__AttackingUnit`、`SBJ__ShipTransferRule`、`SBJ__ReconStrikeMapping`、`SBJ__RoleTiming`、`SBJ__LoadoutCargoManifest`、`SBJ__MovementPath`）。
 - 型別名一律單數，不用複數：用 `Layout`、`Set` 這類單數集合名詞，不寫 `Areas`、`Paths`。
 - `SBJ__LogReport` 有 `add`、`emit` 方法，是物件不是 Result，保留。
 - `SBJ__SaveData` 及各陣營 `*SaveData` 是存檔根物件，不改 `State`。

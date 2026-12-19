@@ -75,7 +75,7 @@ Scope: `htmls-app/src/**`. One concept, one name.
   - `Result` — object returned by a function (`GenerateResult`, `RelocateResult`)
   - `Config` — static option object (`AreaConfig`, `GatewayConfig`)
   - `State` — reducer / `useState` shape (`BudgetState`, `DeploymentModeState`)
-  - `Data` — **only** the root type of a Lua-injected payload (`SetupMenuData`, `UnitStatusData`)
+  - `Data` — **only** the root type of a Lua-injected payload (`LiveStatusData`, `ScheduleDebugData`)
 - Domain objects are bare nouns: `Battery`, `Coordinate`. Generated types keep their Lua name minus `SBJ__`, suffix included (`GNSSJammerDescriptor`, `ControlPanelResult`).
 - String literal unions are lowercase-kebab (`'signal-data'`, `'outside-boundary'`); reducer action `type`s stay camelCase (`'relocateArea'`).
 
