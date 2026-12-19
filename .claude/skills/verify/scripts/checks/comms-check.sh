@@ -11,9 +11,10 @@
 #       (within recoveryTime.min ticks of its jam), or a spell outliving recoveryTime.max + 1 ticks.
 # WARN: a target skipped before any jam in this run (a spell carried in from a loaded save).
 dir=$(cd "$(dirname "$0")" && pwd)
-. "$dir/render.sh"
+scripts_dir=$(cd "$dir/.." && pwd)
+. "$scripts_dir/lib/render.sh"
 echo "TITLE commsJamming"
-cfg="$dir/../../../../src/core/config.lua"
+cfg="$scripts_dir/../../../../src/core/config.lua"
 limit=$(grep -E '^config\.red\.commsJamming\.limit *=' "$cfg" | grep -oE '[0-9]+' | head -1)
 recovery=$(grep -E '^config\.red\.commsJamming\.recoveryTime *=' "$cfg" | grep -oE '[0-9]+' | tr '\n' ' ')
 recMin=${recovery%% *}
@@ -22,10 +23,10 @@ recMax=$(echo "$recovery" | awk '{print $2}')
 
 run=$(mktemp)
 trap 'rm -f "$run"' EXIT
-bash "$dir/latest-session.sh" > "$run" || exit $?
+bash "$scripts_dir/latest-session.sh" > "$run" || exit $?
 
 fail=0
-errors=$(bash "$dir/latest-session.sh" --errors)
+errors=$(bash "$scripts_dir/latest-session.sh" --errors)
 echo "INFO $(echo "$errors" | head -1)"
 if ! echo "$errors" | grep -q "no Lua script execution error"; then
   echo "FAIL lua error:"; echo "$errors" | tail -n +2

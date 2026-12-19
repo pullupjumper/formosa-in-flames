@@ -5,9 +5,10 @@
 # arrival or "tick" for the reload cycle, then the action and its fields.
 side=${1:-China}
 dir=$(cd "$(dirname "$0")" && pwd)
+scripts_dir=$(cd "$dir/.." && pwd)
 run=$(mktemp)
 trap 'rm -f "$run"' EXIT
-bash "$dir/latest-session.sh" > "$run" || exit $?
+bash "$scripts_dir/latest-session.sh" > "$run" || exit $?
 
 awk -v side="$side" '
   index($0, "[LOG] [missileSystem] side=" side ":") == 1 {

@@ -32,12 +32,13 @@
 #       a RESUME without a HOLD in this run, a launch in a zone whose phase this run never saw, breachers_short,
 #       a heartbeat elapsedSec above 1.0 (prints the max), a "March to airfield" no_airfield_reference_points row.
 dir=$(cd "$(dirname "$0")" && pwd)
-. "$dir/render.sh"
+scripts_dir=$(cd "$dir/.." && pwd)
+. "$scripts_dir/lib/render.sh"
 echo "TITLE landing"
 full=0
 [ "$1" = "--full" ] && { full=1; shift; }
-cfg="$dir/../../../../src/core/constants.lua"
-config="$dir/../../../../src/core/config.lua"
+cfg="$scripts_dir/../../../../src/core/constants.lua"
+config="$scripts_dir/../../../../src/core/config.lua"
 order=$(awk '/^constants\.AMPHIBIOUS_PHASE_ORDER *=/ {on = 1; next} on && /^}/ {exit}
   on && match($0, /AMPHIBIOUS_PHASES\.[A-Z_]+\] *= *[0-9]+/) {
     s = substr($0, RSTART, RLENGTH); sub(/AMPHIBIOUS_PHASES\./, "", s); gsub(/[\] =]+/, " ", s); print s }' "$cfg")
@@ -66,12 +67,12 @@ if [ -n "$1" ]; then
   [ -r "$1" ] || { echo "cannot read $1" >&2; exit 1; }
   cp "$1" "$run"
 else
-  bash "$dir/latest-session.sh" > "$run" || exit $?
+  bash "$scripts_dir/latest-session.sh" > "$run" || exit $?
   if [ $full -eq 1 ] && [ "$debugOn" = 1 ]; then
     echo "FAIL --full needs config.red.amphibOps.debug.enabled = false; this build fast-forwards phases"
     fail=1
   fi
-  errors=$(bash "$dir/latest-session.sh" --errors)
+  errors=$(bash "$scripts_dir/latest-session.sh" --errors)
   echo "INFO $(echo "$errors" | head -1)"
   if ! echo "$errors" | grep -q "no Lua script execution error"; then
     echo "FAIL lua error:"; echo "$errors" | tail -n +2
@@ -255,7 +256,7 @@ awk -v order="$order" -v full="$full" -v zoneNames="$zoneNames" -v offloadZones=
   }
   END {
     if (!data) {
-      print "NO DATA: no landingOps report in this run (is src/scripts/red/amphibiousOps/landingCheck.lua running, and did the run reach the amphibious start time?)"
+      print "NO DATA: no landingOps report in this run (is src/scripts/red/landingCheck.lua running, and did the run reach the amphibious start time?)"
       exit 3
     }
     if (phaseLines == 0 && timed == 0) {

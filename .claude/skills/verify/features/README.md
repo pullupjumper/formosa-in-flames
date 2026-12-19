@@ -10,6 +10,6 @@
 | [integratedAirDefenseSystem](integratedAirDefenseSystem.md) | `spec/modules/integratedAirDefenseSystem_spec.lua` | `[integratedAirDefenseSystem]` (verbose=false) |
 | [unitStatusUI](unitStatusUI.md) | `spec/modules/unitStatusUI_spec.lua` | none |
 
-Status per feature: `docs/features.md`. Module design: `docs/<module>.md`.
+Status per feature: `docs/features.md`. Module design: `docs/<module>/` or `docs/<module>.md`.
 
-No spec and no caller found: `bearingOnlyLaunch`, `unitGenerator` (spec). `assignMission` and `attackManager` are helpers called from strikePlanner/landingOps, covered by those features.
+No spec and no caller found: `bearingOnlyLaunch`. `unitGenerator` is called from `unitStatusUI` (no dedicated spec). `assignMission` and `attackManager` are helpers called from strikePlanner/landingOps, covered by those features.

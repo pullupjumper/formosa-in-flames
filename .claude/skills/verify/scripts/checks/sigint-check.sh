@@ -14,9 +14,10 @@
 # WARN: unit_not_found rows (a launcher or C2 node the engine no longer has), and decayed/auto_enabled on a unit
 #       seen for the first time in this run (state carried in from a loaded save).
 dir=$(cd "$(dirname "$0")" && pwd)
-. "$dir/render.sh"
+scripts_dir=$(cd "$dir/.." && pwd)
+. "$scripts_dir/lib/render.sh"
 echo "TITLE sigint"
-cfg="$dir/../../../../src/core/config.lua"
+cfg="$scripts_dir/../../../../src/core/config.lua"
 maxCount=$(grep -E '^config\.red\.sigint\.maxCount *=' "$cfg" | grep -oE '[0-9]+' | head -1)
 [ -n "$maxCount" ] || { echo "cannot read config.red.sigint.maxCount from $cfg" >&2; exit 1; }
 # C2 node names: blue ROCC/TAAOC descriptors in config.blue.iads, red facilities from addC2Facilities ("Suspected C2 Facility#...")
@@ -24,10 +25,10 @@ c2Pattern='^(ROCC|TAAOC)/|C2 Facility'
 
 run=$(mktemp)
 trap 'rm -f "$run"' EXIT
-bash "$dir/latest-session.sh" > "$run" || exit $?
+bash "$scripts_dir/latest-session.sh" > "$run" || exit $?
 
 fail=0
-errors=$(bash "$dir/latest-session.sh" --errors)
+errors=$(bash "$scripts_dir/latest-session.sh" --errors)
 echo "INFO $(echo "$errors" | head -1)"
 if ! echo "$errors" | grep -q "no Lua script execution error"; then
   echo "FAIL lua error:"; echo "$errors" | tail -n +2

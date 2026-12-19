@@ -14,15 +14,16 @@
 # WARN: jam lines for a side that deployed no jammer in this run (jammers carried in from a loaded save),
 #       and a weapon jammed more than once (it crossed overlapping zones).
 dir=$(cd "$(dirname "$0")" && pwd)
-. "$dir/render.sh"
+scripts_dir=$(cd "$dir/.." && pwd)
+. "$scripts_dir/lib/render.sh"
 echo "TITLE gnssJamming"
 
 run=$(mktemp)
 trap 'rm -f "$run"' EXIT
-bash "$dir/latest-session.sh" > "$run" || exit $?
+bash "$scripts_dir/latest-session.sh" > "$run" || exit $?
 
 fail=0
-errors=$(bash "$dir/latest-session.sh" --errors)
+errors=$(bash "$scripts_dir/latest-session.sh" --errors)
 echo "INFO $(echo "$errors" | head -1)"
 if ! echo "$errors" | grep -q "no Lua script execution error"; then
   echo "FAIL lua error:"; echo "$errors" | tail -n +2

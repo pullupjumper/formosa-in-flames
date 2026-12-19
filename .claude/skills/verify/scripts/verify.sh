@@ -13,12 +13,12 @@ step "busted ($target)"
 busted --lua=luajit "$target" >"$out/busted.txt" 2>&1 || rc=1
 tail -1 "$out/busted.txt" | tee -a "$out/summary.txt"
 
-step "build bundle + LuaLS (warn only, but do not add new warnings)"
+step "build bundle + LuaLS + layout (warn only, but do not add new warnings)"
 bash bin/build.sh -c -n -l -i >"$out/build.txt" 2>&1 || { echo "BUILD_FAIL" | tee -a "$out/summary.txt"; rc=1; }
-grep -E "LuaLS|Diagnosis complete" "$out/build.txt" | tee -a "$out/summary.txt"
+grep -E "LuaLS|Diagnosis complete|Lua layout" "$out/build.txt" | tee -a "$out/summary.txt"
 
 step "bundle smoke (Lua 5.4)"
-lua5.4 .claude/skills/verify/scripts/smoke.lua slim/main.lua >"$out/smoke.txt" 2>&1 || rc=1
+lua5.4 .claude/skills/verify/scripts/lib/smoke.lua slim/main.lua >"$out/smoke.txt" 2>&1 || rc=1
 grep -E "SMOKE_OK|LOAD_FAIL|RUN_FAIL" "$out/smoke.txt" | tee -a "$out/summary.txt"
 
 if [ -z "$SKIP_FRONTEND" ] && [ -d htmls-app/node_modules ]; then

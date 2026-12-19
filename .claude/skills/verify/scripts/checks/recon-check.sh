@@ -23,11 +23,12 @@
 # WARN: destroyed_before_end_time (combat attrition), tracking_target_lost (contact lost; mission still completes),
 #       a UAV or carrier or update_tracking seen without a prior launch/assign in this run (state carried in from a loaded save).
 dir=$(cd "$(dirname "$0")" && pwd)
-. "$dir/render.sh"
+scripts_dir=$(cd "$dir/.." && pwd)
+. "$scripts_dir/lib/render.sh"
 echo "TITLE recon"
 full=0
 [ "$1" = "--full" ] && { full=1; shift; }
-config="$dir/../../../../src/core/config.lua"
+config="$scripts_dir/../../../../src/core/config.lua"
 debugOn=$(awk '/^config\.red\.recon\.debug *=/ {on = 1} on && /enabled *=/ {print ($0 ~ /true/) ? 1 : 0; exit}' "$config")
 
 run=$(mktemp)
@@ -37,12 +38,12 @@ if [ -n "$1" ]; then
   [ -r "$1" ] || { echo "cannot read $1" >&2; exit 1; }
   cp "$1" "$run"
 else
-  bash "$dir/latest-session.sh" > "$run" || exit $?
+  bash "$scripts_dir/latest-session.sh" > "$run" || exit $?
   if [ $full -eq 1 ] && [ "$debugOn" = 1 ]; then
     echo "FAIL --full needs config.red.recon.debug.enabled = false; this build skips transit and endTime"
     fail=1
   fi
-  errors=$(bash "$dir/latest-session.sh" --errors)
+  errors=$(bash "$scripts_dir/latest-session.sh" --errors)
   echo "INFO $(echo "$errors" | head -1)"
   if ! echo "$errors" | grep -q "no Lua script execution error"; then
     echo "FAIL lua error:"; echo "$errors" | tail -n +2
