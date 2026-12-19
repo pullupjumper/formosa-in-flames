@@ -419,6 +419,7 @@ function TargetingProcess.filterTargetsByTypeAndBase(targetlist, queryParams)
 
       if isNameMatched and isSubTypeMatched then
         table.insert(selectedTargetlist, item.guid)
+        break
       end
     end
   end
@@ -488,6 +489,7 @@ local function processDynamicTargets(config, plannerState, contacts, targetConfi
   end
 
   local strikeTargets = {}
+  local isListed = {}
   local trackingRequests = {}
   local filterParams = buildFilterParams(config, plannerState, contacts, targetConfig)
 
@@ -505,7 +507,12 @@ local function processDynamicTargets(config, plannerState, contacts, targetConfi
           table.insert(trackingRequests, request)
         end
 
-        Utils.addAll(strikeTargets, targets)
+        for _, guid in ipairs(targets) do
+          if not isListed[guid] then
+            table.insert(strikeTargets, guid)
+            isListed[guid] = true
+          end
+        end
       end
     else
       Logger.warn(LogFormat.line("WARN", { filter = filterName, reason = "unknown_target_filter" }))

@@ -935,6 +935,19 @@ describe("TargetingProcess", function()
   -- ============================================================================
 
   describe("findNavalTargets", function()
+    it("should list a contact once when it sits in overlapping areas", function()
+      local contact = makeContact({
+        guid = "ship-overlap",
+        typed = constants.CONTACT_TYPES.SURFACE,
+        lastDetections = { { age = 100 } },
+      })
+      local task = makeTask({ areas = { { "area-1" }, { "area-2" } } })
+
+      local result = runFilter("findNavalTargets", { contacts = { contact }, task = task })
+
+      assert.are.same({ "ship-overlap" }, result)
+    end)
+
     it("should return naval contacts in area within contact age", function()
       local contact = makeContact({
         guid = "ship-001",
@@ -1474,6 +1487,20 @@ describe("TargetingProcess", function()
   -- ============================================================================
 
   describe("filterTargetsByTypeAndBase", function()
+    it("should list a target once when several queries match it", function()
+      local targetlist = {
+        makeTargetEntry({ name = "Hsinchu/Runway (3000m)", subType = "Runway (3000m)", guid = "t-001" }),
+      }
+      local queryParams = {
+        { baseName = "Hsinchu", subTypes = { "Runway" } },
+        { subTypes = { "Runway" } },
+      }
+
+      local result = TargetingProcess.filterTargetsByTypeAndBase(targetlist, queryParams)
+
+      assert.are.same({ "t-001" }, result)
+    end)
+
     it("should return targets matching base name and subType", function()
       local targetlist = {
         makeTargetEntry({ name = "Hsinchu/Runway (3000m)", subType = "Runway (3000m)", guid = "t-001" }),
@@ -1568,6 +1595,35 @@ describe("TargetingProcess", function()
   -- ============================================================================
 
   describe("processTargets", function()
+    it("should list a target once when several filters and transmissions find it", function()
+      local contact = makeContact({
+        guid = "mobile-sam",
+        typed = constants.CONTACT_TYPES.FACILITY_MOBILE,
+        emissions = { { sensor_dbid = constants.SENSORS.TK3_LONG_MOUNTAIN } },
+        lastDetections = { { age = 100 } },
+      })
+      local plannerState = makePlannerState({
+        transmissions = {
+          ["tm-a"] = { latitude = 25.0, longitude = 121.0, currentDetectionLevel = 5 },
+          ["tm-b"] = { latitude = 25.1, longitude = 121.1, currentDetectionLevel = 5 },
+        },
+      })
+      stub(GameApi, "ScenEdit_GetContact").returns(contact)
+      stub(GameApi, "Tool_Range").returns(10)
+
+      local result = TargetingProcess.processTargets(makeConfig(), plannerState, {
+        contacts = { contact },
+        targetConfig = {
+          filterNames = { "evaluateEmissions", "findRadioDirection" },
+          areas = { { "area-1" } },
+          contactAge = 300,
+          minTargetCount = 1,
+        },
+      })
+
+      assert.are.same({ "mobile-sam" }, result)
+    end)
+
     it("should use dynamic processing when filterNames are present", function()
       local contact = makeContact({
         guid = "infantry-proc-001",
