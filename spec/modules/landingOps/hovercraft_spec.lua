@@ -309,24 +309,14 @@ describe("Hovercraft", function()
       assert.spy(craft.RTB).was_not.called()
     end)
 
-    it("should stop looking up a hovercraft that is no longer found", function()
-      local getUnit = stub(GameApi, "ScenEdit_GetUnit").returns(nil)
-      local zoneState = buildState("enroute")
-
-      Hovercraft.updateHovercraft(CONFIG, zoneState)
-      Hovercraft.updateHovercraft(CONFIG, zoneState)
-
-      assert.stub(getUnit).was.called(1)
-    end)
-
-    it("should free the parking slot of a hovercraft that is no longer found", function()
+    it("should skip a hovercraft that is no longer found without unloading or touching it", function()
       stub(GameApi, "ScenEdit_GetUnit").returns(nil)
+      local stubUnload = stub(GameApi, "ScenEdit_UnloadCargo")
       local zoneState = buildState("enroute")
-      zoneState.parkingSlots = { ["W1-B1"] = { "LCAC-1" } }
 
       Hovercraft.updateHovercraft(CONFIG, zoneState)
 
-      assert.are.same({ false }, zoneState.parkingSlots["W1-B1"])
+      assert.stub(stubUnload).was_not.called()
     end)
   end)
 

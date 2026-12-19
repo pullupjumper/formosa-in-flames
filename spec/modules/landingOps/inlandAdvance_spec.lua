@@ -97,7 +97,7 @@ describe("InlandAdvance", function()
 
     assert.are.equal("BR-1", zoneState.rallySlots["W1-B1"][rowPastMinefield + 1])
     assert.are.equal("ACV-3", zoneState.rallySlots["W1-B1"][rowPastMinefield + 3])
-    local depthM = LaneGeometry.projectPoint(LaneGeometry.buildFrame(zoneState.lanes), units["ACV-3"].course[2])
+    local depthM = LaneGeometry.projectPoint(zoneState.lanes, units["ACV-3"].course[2])
     assert(depthM > 400 and depthM < 700, "parked between E_lane and the minefield exit")
     assert.are.same({ lane.endPoint, units["ACV-3"].course[2] }, units["ACV-3"].course)
   end)
@@ -109,10 +109,9 @@ describe("InlandAdvance", function()
     local count = RoutePlanner.countRallySlots(lane, routeConfig)
 
     local lastPoint = RoutePlanner.buildRallySlotPoint(lane, count, routeConfig)
-    local frame = LaneGeometry.buildFrame(zoneState.lanes)
 
     assert.are.equal(26, count)
-    assert.is_near(450, (LaneGeometry.projectPoint(frame, lastPoint)), 0.5)
+    assert.is_near(450, (LaneGeometry.projectPoint(zoneState.lanes, lastPoint)), 0.5)
   end)
 
   it("should leave an ACV still driving to its slot until it gets there", function()

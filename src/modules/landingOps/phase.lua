@@ -1,6 +1,5 @@
 local constants = require("src.core.constants")
 
----Compare amphibious phases by their position in constants.AMPHIBIOUS_PHASE_ORDER
 local Phase = {}
 
 local ORDER = constants.AMPHIBIOUS_PHASE_ORDER

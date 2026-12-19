@@ -371,7 +371,7 @@ describe("LandingOps Coordinator", function()
       local landingState = buildLandingState()
       local zoneState = landingState.amphibOps.zoneStates.Taoyuan
       zoneState.phase = constants.AMPHIBIOUS_PHASES.MINE_CLEARING
-      fillFirstAcvWave(zoneState)
+      zoneState.acvWave.isFirstWaveFull = true
       stubUpdateMineClearing.returns(true)
       stubFindLandedLaneIdSet.returns({ ["W1-B1"] = true })
       stubHasClearedLane.returns(true)
@@ -406,7 +406,7 @@ describe("LandingOps Coordinator", function()
       local landingState = buildLandingState()
       local zoneState = landingState.amphibOps.zoneStates.Taoyuan
       zoneState.phase = constants.AMPHIBIOUS_PHASES.MINE_CLEARING
-      fillFirstAcvWave(zoneState)
+      zoneState.acvWave.isFirstWaveFull = true
       stubUpdateMineClearing.returns(true)
       stubFindLandedLaneIdSet.returns({ ["W1-B1"] = true })
       stubHasClearedLane.returns(true)
@@ -481,6 +481,7 @@ describe("LandingOps Coordinator", function()
     end)
 
     it("should launch hovercraft once the first ACV wave is full", function()
+      stubUpdateAcvWave:revert()
       local config = buildConfig()
       local landingState = buildLandingState()
       local zoneState = landingState.amphibOps.zoneStates.Taoyuan
@@ -494,6 +495,7 @@ describe("LandingOps Coordinator", function()
     end)
 
     it("should hold hovercraft when a first-wave ACV is lost", function()
+      stubUpdateAcvWave:revert()
       local config = buildConfig()
       local landingState = buildLandingState()
       local zoneState = landingState.amphibOps.zoneStates.Taoyuan
@@ -508,6 +510,7 @@ describe("LandingOps Coordinator", function()
     end)
 
     it("should launch hovercraft when the first ACV wave times out before it is full", function()
+      stubUpdateAcvWave:revert()
       local config = buildConfig()
       local landingState = buildLandingState()
       local zoneState = landingState.amphibOps.zoneStates.Taoyuan

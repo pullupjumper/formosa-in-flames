@@ -8,9 +8,6 @@ local LaneGeometry = require("src.modules.landingOps.laneGeometry")
 local Lanes = require("src.modules.landingOps.lanes")
 local RoutePlanner = require("src.modules.landingOps.routePlanner")
 
----Take each beach lane from blocked to open: breach its obstacle cells while its landed boat or a breacher stays
----at S_lane, then clear the land mines while a breacher waits at the minefield front.
----A lane that loses every breacher before it opens is sealed.
 local ObstacleClearing = {}
 
 local LANE_PHASES = constants.BEACH_LANE_PHASES
@@ -32,7 +29,6 @@ local function setLaneCells(cells, beachLane, state)
   return count
 end
 
----Run a lane timer that counts only while someone is on site. Leaving the site resets it
 ---@param beachLane SBJ__BeachLaneEntry
 ---@param key string Field of the lane holding the start time
 ---@param isOnSite boolean
@@ -49,7 +45,6 @@ local function runSiteTimer(beachLane, key, isOnSite, params)
   return params.currentTime - beachLane[key] >= params.durationSec
 end
 
----Seconds to breach an area: one pass of clearSec per breachPassDepthM of depth, at least one pass
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@param clearSec number
 ---@param depthM number|nil
@@ -119,16 +114,14 @@ function ObstacleClearing.clearLane(zoneState, beachLane)
   end
 end
 
----Tile the zone's obstacle area into cells. Each beach lane clears its own cells later, see ObstacleClearing.update
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
 function ObstacleClearing.buildCells(amphibOps, zone, zoneState)
   local lanes = Lanes.getPlan(zoneState)
   local polygon = GameUtils.findAreaLocations(constants.SIDES.BLUE, zone.landing.obstacleArea)
-  local frame = LaneGeometry.buildFrame(lanes)
-  local cells = LaneGeometry.buildObstacleCells(frame, polygon, amphibOps.obstacle.cellSizeM)
-  zoneState.obstacle = { cells = cells, depthM = LaneGeometry.calculateCrossingM(frame, polygon) }
+  local cells = LaneGeometry.buildObstacleCells(lanes, polygon, amphibOps.obstacle.cellSizeM)
+  zoneState.obstacle = { cells = cells, depthM = LaneGeometry.calculateCrossingM(lanes, polygon) }
 
   local report = LogFormat.report(constants.TAGS.AMPHIBIOUS_ASSAULT, "zone=" .. zone.name, "Build obstacle cells")
   report.add("OK", { cells = #cells, depthM = math.floor(zoneState.obstacle.depthM) })

@@ -1,8 +1,6 @@
 local constants = require("src.core.constants")
 local GameApi = require("src.utils.gameApi")
 
----Count units in the operational zones: enemy ground contacts in an air landing zone, and landed China units
----in a zone's CAS area for the beachhead check and the control panel.
 local ZoneCount = {}
 
 ---@type {name: string, dbid: number}[]
@@ -43,7 +41,6 @@ local function countLandedIn(zone, sideUnits)
   return counts
 end
 
----Count enemy ground force contacts in the air landing zone.
 ---@param contacts CMO__Contact[]
 ---@param area CMO__ReferencePoint[]
 ---@return integer # Number of enemy ground units in the area

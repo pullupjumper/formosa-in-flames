@@ -4,10 +4,6 @@ local LogFormat = require("src.utils.logFormat")
 
 local AmphibiousLogistics = {}
 
--- ============================================================================
--- Constants
--- ============================================================================
-
 ---@type table<string, "landing"|"air">
 local PLATFORM_GROUPS = { hovercraft = "landing", transportHelicopter = "air", attackHelicopter = "air" }
 
@@ -38,10 +34,6 @@ local SHIP_TRANSFER_RULES = {
     },
   },
 }
-
--- ============================================================================
--- Cargo Operations
--- ============================================================================
 
 ---@param unit CMO__Unit
 ---@return CMO__Cargo[] # Cargo items aboard; empty when the unit carries none
@@ -113,10 +105,6 @@ function AmphibiousLogistics.removeCargo(fromUnit, cargoItem)
   return resultCount
 end
 
--- ============================================================================
--- Platform Matching
--- ============================================================================
-
 ---@param unit CMO__Unit
 ---@param platformType string
 ---@param platformDBID number
@@ -162,10 +150,6 @@ local function transferCargo(fromUnit, params, cargoItems)
   end
 end
 
--- ============================================================================
--- Ship Type Dispatch
--- ============================================================================
-
 ---@param shipDbid number
 ---@return SBJ__ShipTransferRule|nil # Matching rule or nil
 local function findTransferRule(shipDbid)
@@ -194,10 +178,6 @@ local function processShipTransfers(shipGuid, shipDbid, zone)
     )
   end
 end
-
--- ============================================================================
--- Public API
--- ============================================================================
 
 ---Transfer cargo to the embarked units of Type 075/076 LHDs and Type 071 LPDs.
 ---@param zone SBJ__OperationalZoneDescriptor

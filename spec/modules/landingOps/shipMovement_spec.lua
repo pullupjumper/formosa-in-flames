@@ -1295,7 +1295,6 @@ describe("ShipMovement moveToLaunchStations", function()
       local arrived = ShipMovement.findArrivedFleet(HOLDING, zoneState, 1000)
 
       assert.are.same({ { guid = "SHIP-A" } }, arrived)
-      assert.is_nil(zoneState.holdingStations["SHIP-B"])
     end)
 
     it("should never count a fleet with no ship left as arrived", function()

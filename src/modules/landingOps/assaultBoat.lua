@@ -1,17 +1,13 @@
 local constants = require("src.core.constants")
 local GameApi = require("src.utils.gameApi")
+local GameUtils = require("src.utils.gameUtils")
 local LogFormat = require("src.utils.logFormat")
 local DebugFlow = require("src.modules.landingOps.debugFlow")
 local LaneGeometry = require("src.modules.landingOps.laneGeometry")
 local Lanes = require("src.modules.landingOps.lanes")
 local Leg = require("src.modules.landingOps.leg")
 local RoutePlanner = require("src.modules.landingOps.routePlanner")
-local TrackedUnits = require("src.modules.landingOps.trackedUnits")
 local AssaultBoat = {}
-
--- ============================================================================
--- Constants
--- ============================================================================
 
 ---@enum SBJ__AssaultBoatPhaseType
 local PHASE = {
@@ -25,10 +21,6 @@ local BOAT_CARRIER_DBIDS = {
   [constants.PLATFORMS.TYPE_072A]   = true,
   [constants.PLATFORMS.TYPE_072III] = true,
 }
-
--- ============================================================================
--- Pairing
--- ============================================================================
 
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param frame SBJ__LaneFrame
@@ -158,10 +150,6 @@ local function selectBeachLanes(all, picks)
   return calculatePairingCost(picks, keepLeft) <= calculatePairingCost(picks, keepRight) and keepLeft or keepRight
 end
 
--- ============================================================================
--- Launch
--- ============================================================================
-
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param carrier CMO__Unit
 ---@return boolean
@@ -169,9 +157,6 @@ local function isCarrierAtLaunch(zone, carrier)
   return carrier:inArea(zone.landing.acv.area)
 end
 
----Estimate the seconds until a carrier's boat reaches S_lane.
----A carrier at launch launches now. Any other carrier is assumed to sail to the outer edge of the station band first,
----since the shape of the staging area is not known here
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param frame SBJ__LaneFrame
@@ -193,21 +178,16 @@ local function estimateRunSec(amphibOps, zone, frame, carrier)
   return (sailHours + runHours) * constants.SECONDS_PER_HOUR
 end
 
--- ============================================================================
--- Public API
--- ============================================================================
-
 ---Pair assault boats with beach lanes once, by lateral order. Store the pairing in zoneState.assaultBoats
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
 ---@param ships CMO__Unit[]
 function AssaultBoat.pairBoats(zone, zoneState, ships)
   local lanes = Lanes.getPlan(zoneState)
-  local frame = LaneGeometry.buildFrame(lanes)
   local report = LogFormat.report(constants.TAGS.AMPHIBIOUS_ASSAULT, "zone=" .. zone.name, "Pair assault boats")
-  local allBeachLanes = listBeachLanes(lanes, frame)
+  local allBeachLanes = listBeachLanes(lanes, lanes)
   local laneCount = #allBeachLanes
-  local picks = selectBoats(findBoatCarriers(zone, frame, ships), laneCount)
+  local picks = selectBoats(findBoatCarriers(zone, lanes, ships), laneCount)
   local beachLanes = selectBeachLanes(allBeachLanes, picks)
   zoneState.assaultBoats = {}
 
@@ -238,7 +218,7 @@ function AssaultBoat.launchBoats(amphibOps, zone, zoneState)
   for boatGuid, entry in pairs(zoneState.assaultBoats) do
     if entry.phase == PHASE.PENDING then
       local ship = GameApi.ScenEdit_GetUnit(entry.shipGuid)
-      local boat = TrackedUnits.findUnit(zoneState, boatGuid)
+      local boat = GameApi.ScenEdit_GetUnit(boatGuid)
 
       if ship and boat and boat.readytime_v == 0 and isCarrierAtLaunch(zone, ship) then
         local course = RoutePlanner.reserveBoatCourse(zoneState, entry.beachLaneId, {
@@ -270,7 +250,7 @@ end
 ---@param currentTime number
 ---@return number # Time of the arrival. currentTime when no boat is pending
 function AssaultBoat.estimateShoreArrival(amphibOps, zone, zoneState, currentTime)
-  local frame = LaneGeometry.buildFrame(Lanes.getPlan(zoneState))
+  local frame = Lanes.getPlan(zoneState)
   local arrivalAt = currentTime
 
   for _, entry in pairs(zoneState.assaultBoats) do
@@ -285,18 +265,17 @@ function AssaultBoat.estimateShoreArrival(amphibOps, zone, zoneState, currentTim
   return arrivalAt
 end
 
----Mark each launched boat that reached S_lane as arrived
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@param zoneState SBJ__ZoneState
 function AssaultBoat.updateBoats(amphibOps, zoneState)
   local arrivalNm = amphibOps.assaultBoat.arrivalNm
 
   for guid, entry in pairs(zoneState.assaultBoats) do
-    local boat = entry.phase == PHASE.LAUNCHED and TrackedUnits.findUnit(zoneState, guid)
+    local boat = entry.phase == PHASE.LAUNCHED and GameApi.ScenEdit_GetUnit(guid)
     if boat then
       Leg.catchUp(boat, entry.finalPoint, DebugFlow.isFastForward(amphibOps, zoneState.phase))
 
-      if Leg.isAt(boat, entry.finalPoint, arrivalNm) then
+      if GameUtils.isWithinNm(boat.guid, entry.finalPoint, arrivalNm) then
         entry.phase = PHASE.ARRIVED
       else
         Leg.logMissedArrival(boat, entry.finalPoint)
@@ -317,14 +296,13 @@ function AssaultBoat.hasPendingBoats(zoneState)
   return false
 end
 
----Find the beach lanes with a landed boat that is still alive
 ---@param zoneState SBJ__ZoneState
 ---@return table<string, true>
 function AssaultBoat.findLandedLaneIdSet(zoneState)
   local laneIdSet = {}
 
   for boatGuid, entry in pairs(zoneState.assaultBoats) do
-    if entry.phase == PHASE.ARRIVED and TrackedUnits.findUnit(zoneState, boatGuid) then
+    if entry.phase == PHASE.ARRIVED and GameApi.ScenEdit_GetUnit(boatGuid) then
       laneIdSet[entry.beachLaneId] = true
     end
   end

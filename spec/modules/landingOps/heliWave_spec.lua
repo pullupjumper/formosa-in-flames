@@ -457,25 +457,6 @@ describe("HeliWave", function()
 
       assert.spy(units.RT1.Launch).was.called(1)
     end)
-
-    it("should look up a transport or attack helicopter that is no longer found only once", function()
-      addFleet(2, 1)
-      local zoneState = buildLaunchedZoneState()
-      destroyAll({ "T1", "A1" })
-      stubGetUnit:clear()
-
-      HeliWave.update(buildAmphibOps(), buildZone(), zoneState, buildParams(1010))
-      HeliWave.update(buildAmphibOps(), buildZone(), zoneState, buildParams(1020))
-
-      assert.stub(stubGetUnit).was.called_with("T1")
-      assert.stub(stubGetUnit).was.called_with("A1")
-      local lookups = { T1 = 0, A1 = 0 }
-      for _, call in ipairs(stubGetUnit.calls) do
-        local guid = call.vals[1]
-        if lookups[guid] then lookups[guid] = lookups[guid] + 1 end
-      end
-      assert.are.same({ T1 = 1, A1 = 1 }, lookups)
-    end)
   end)
 
   describe("update next wave", function()

@@ -131,52 +131,6 @@ describe("MineClearing", function()
     end)
   end
 
-  describe("createMinefield", function()
-    it("should lay BLUE sea mines for the zone's minefield", function()
-      local stubAdd = stub(GameApi, "ScenEdit_AddMinefield").returns(40)
-      local zone = buildZone()
-      zone.landing.minefield = { area = { "RP-M1", "RP-M2", "RP-M3" }, number = 40, delay = 0 }
-
-      MineClearing.createMinefield(zone)
-
-      assert.stub(stubAdd).was.called_with({
-        side = constants.SIDES.BLUE,
-        dbid = constants.WEAPONS.SEA_MINE,
-        number = 40,
-        delay = 0,
-        area = { "RP-M1", "RP-M2", "RP-M3" },
-      })
-    end)
-
-    it("should clear the zone's old minefield before laying the new one", function()
-      local order = {}
-      local stubDelete = stub(GameApi, "ScenEdit_DeleteMinefield").invokes(function() table.insert(order, "delete") end)
-      stub(GameApi, "ScenEdit_AddMinefield").invokes(function()
-        table.insert(order, "add")
-        return 40
-      end)
-      local zone = buildZone()
-      zone.landing.minefield = { area = { "RP-M1", "RP-M2", "RP-M3" }, number = 40, delay = 0 }
-
-      MineClearing.createMinefield(zone)
-
-      assert.same({ "delete", "add" }, order)
-      assert.stub(stubDelete).was.called_with({ side = constants.SIDES.BLUE, area = { "RP-M1", "RP-M2", "RP-M3" } })
-    end)
-
-    -- Empty areas are skipped without calling CMO
-    it("should skip the minefield when its area is not set", function()
-      local stubAdd = stub(GameApi, "ScenEdit_AddMinefield")
-
-      local stubDelete = stub(GameApi, "ScenEdit_DeleteMinefield")
-
-      MineClearing.createMinefield(buildZone())
-
-      assert.stub(stubAdd).was_not.called()
-      assert.stub(stubDelete).was_not.called()
-    end)
-  end)
-
   describe("startMineClearing", function()
     it("should build lanes and give each sweeper its sweep course and mission area", function()
       stubReferencePoints()
@@ -249,16 +203,30 @@ describe("MineClearing", function()
       assert.truthy(string.find(logged, "ship_gaps_cannot_hold_lanes"))
     end)
 
-    it("should delete only the mines inside lane cells in fast-forward", function()
+    it("should lay BLUE sea mines and delete only the mines inside lane cells in fast-forward", function()
       stubReferencePoints()
       stubUnits({ ["529-1"] = buildSweeper("529-1", 0) })
+      local order = {}
+      local stubDeleteField = stub(GameApi, "ScenEdit_DeleteMinefield").invokes(function()
+        table.insert(order, "deleteField")
+      end)
+      local stubAddField = stub(GameApi, "ScenEdit_AddMinefield").invokes(function()
+        table.insert(order, "addField")
+        return 2
+      end)
       local onLane = LaneGeometry.buildPoint(frame, -5000, 10)
       local offLane = LaneGeometry.buildPoint(frame, -5000, 300)
-      stub(GameApi, "ScenEdit_GetMinefield").returns({
-        { guid = "M-ON",  latitude = onLane.latitude,  longitude = onLane.longitude },
-        { guid = "M-OFF", latitude = offLane.latitude, longitude = offLane.longitude },
-      })
-      local deleteStub = stub(GameApi, "ScenEdit_DeleteMine").returns(true)
+      stub(GameApi, "ScenEdit_GetMinefield").invokes(function()
+        table.insert(order, "getField")
+        return {
+          { guid = "M-ON",  latitude = onLane.latitude,  longitude = onLane.longitude },
+          { guid = "M-OFF", latitude = offLane.latitude, longitude = offLane.longitude },
+        }
+      end)
+      local deleteStub = stub(GameApi, "ScenEdit_DeleteMine").invokes(function()
+        table.insert(order, "deleteMine")
+        return true
+      end)
       stub(GameApi, "ScenEdit_SetUnit")
       local config = buildConfig()
       config.debug = { enabled = true }
@@ -271,8 +239,33 @@ describe("MineClearing", function()
 
       assert.is_true(MineClearing.startMineClearing(config, zone, zoneState, ships))
 
+      assert.are.same({ "deleteField", "addField", "getField", "deleteMine" }, order)
+      assert.stub(stubDeleteField).was.called_with({ side = constants.SIDES.BLUE, area = { "RP-M1", "RP-M2", "RP-M3" } })
+      assert.stub(stubAddField).was.called_with({
+        side = constants.SIDES.BLUE,
+        dbid = constants.WEAPONS.SEA_MINE,
+        number = 2,
+        delay = 0,
+        area = { "RP-M1", "RP-M2", "RP-M3" },
+      })
       assert.stub(deleteStub).was.called(1)
       assert.stub(deleteStub).was.called_with({ side = constants.SIDES.BLUE, guid = "M-ON" })
+    end)
+
+    it("should skip fast-forward minefield creation when the minefield area is empty", function()
+      stubReferencePoints()
+      stubUnits({ ["529-1"] = buildSweeper("529-1", 0) })
+      local stubAddField = stub(GameApi, "ScenEdit_AddMinefield")
+      local stubDeleteField = stub(GameApi, "ScenEdit_DeleteMinefield")
+      stub(GameApi, "ScenEdit_SetUnit")
+      local config = buildConfig()
+      config.debug = { enabled = true }
+      local zoneState = ZoneStateFixture({})
+
+      assert.is_true(MineClearing.startMineClearing(config, buildZone(), zoneState, { fleet["529-1"] }))
+
+      assert.stub(stubAddField).was_not.called()
+      assert.stub(stubDeleteField).was_not.called()
     end)
 
     it("should set each sweeper up for sweeping: speed, mission, sonar and EMCON", function()
@@ -507,12 +500,11 @@ describe("MineClearing", function()
       assert.is_false(rtbCalled)
     end)
 
-    it("should remove a sweeper that is no longer found and report done", function()
+    it("should report done when a sweeper is no longer found", function()
       stubUnits({})
       local zoneState = ZoneStateFixture({ minesweepers = { ["529-1"] = { finalPoint = FINAL, isDone = false } } })
 
       assert.is_true(MineClearing.updateMineClearing(buildConfig(), zoneState))
-      assert.is_nil(zoneState.minesweepers["529-1"])
     end)
   end)
 end)

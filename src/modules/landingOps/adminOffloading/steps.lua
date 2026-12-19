@@ -1,5 +1,6 @@
 local constants = require("src.core.constants")
 local GameApi = require("src.utils.gameApi")
+local GameUtils = require("src.utils.gameUtils")
 local AdminQueries = require("src.modules.landingOps.adminOffloading.queries")
 local AmphibiousLogistics = require("src.modules.landingOps.amphibiousLogistics")
 local LaneGeometry = require("src.modules.landingOps.laneGeometry")
@@ -8,10 +9,6 @@ local Leg = require("src.modules.landingOps.leg")
 
 local AdminSteps = {}
 
--- ============================================================================
--- Constants
--- ============================================================================
-
 ---@type table<number, string>
 local CARGO_TYPE_MAP = {
   [constants.CARGO_TYPES.GROUND_UNIT] = "Ground unit",
@@ -19,11 +16,6 @@ local CARGO_TYPE_MAP = {
 
 local DEFAULT_CARGO_TYPE = constants.UNIT_TYPES.FACILITY
 
--- ============================================================================
--- Ship Movement
--- ============================================================================
-
----Move a ship along a course and save its end point, so later ticks can judge its arrival.
 ---@param offloadCtx SBJ__AdminOffloadingContext
 ---@param ship CMO__Unit
 ---@param course CMO__Location[]
@@ -35,8 +27,6 @@ local function moveShip(offloadCtx, ship, course)
   })
 end
 
----Move a queued RORO to its slot along the lane waypoints still ahead of it, so a RORO that moves up a slot
----does not sail back out to sea. The brake point is built again for the new slot
 ---@param offloadCtx SBJ__AdminOffloadingContext
 ---@param roro CMO__Unit
 ---@param berth SBJ__RoroBerth
@@ -45,11 +35,11 @@ local function moveToBerth(offloadCtx, roro, berth, slot)
   local waterLane, beachLane = Lanes.getBeachLane(offloadCtx.lanes, berth.beachLaneId)
   local berthPoint = AdminQueries.buildBerthPoint(offloadCtx, beachLane, slot)
   local fullCourse = AdminQueries.buildShipCourse(waterLane, beachLane, berthPoint)
-  local roroAlongM = LaneGeometry.projectPoint(offloadCtx.frame, roro)
+  local roroAlongM = LaneGeometry.projectPoint(offloadCtx.lanes, roro)
   local course = {}
 
   for i = 1, #fullCourse - 1 do
-    if LaneGeometry.projectPoint(offloadCtx.frame, fullCourse[i]) > roroAlongM then
+    if LaneGeometry.projectPoint(offloadCtx.lanes, fullCourse[i]) > roroAlongM then
       table.insert(course, fullCourse[i])
     end
   end
@@ -58,10 +48,6 @@ local function moveToBerth(offloadCtx, roro, berth, slot)
 
   moveShip(offloadCtx, roro, course)
 end
-
--- ============================================================================
--- Barge
--- ============================================================================
 
 ---@param window SBJ__BeachLaneWindow
 ---@param waterLane SBJ__WaterLaneEntry
@@ -85,10 +71,6 @@ local function buildGroup(waterLane, window, bargeGuid)
   }
 end
 
--- ============================================================================
--- RORO Queue
--- ============================================================================
-
 ---@param offloadCtx SBJ__AdminOffloadingContext
 ---@param berth SBJ__RoroBerth
 ---@return CMO__Unit # Front RORO of a non-empty queue
@@ -96,8 +78,6 @@ local function getFrontRORO(offloadCtx, berth)
   return offloadCtx.unitMap[berth.queue[1]]
 end
 
----Hold each RORO of one queue that reached its slot. The front one also sets berth.parkedAt.
----Arrival is read from the range alone, so a fast-forwarded RORO that lands on its slot counts too.
 ---@param offloadCtx SBJ__AdminOffloadingContext
 ---@param berth SBJ__RoroBerth
 local function holdArrivedQueue(offloadCtx, berth)
@@ -105,7 +85,7 @@ local function holdArrivedQueue(offloadCtx, berth)
     local roro = offloadCtx.unitMap[guid]
     local berthPoint = offloadCtx.state.finalPoints[guid]
 
-    if Leg.isAt(roro, berthPoint, offloadCtx.adminConfig.shipArrivalNm) then
+    if GameUtils.isWithinNm(roro.guid, berthPoint, offloadCtx.adminConfig.shipArrivalNm) then
       Leg.hold(roro)
 
       if slot == 1 then
@@ -117,7 +97,6 @@ local function holdArrivedQueue(offloadCtx, berth)
   end
 end
 
----Send the empty front RORO home and move every RORO behind it up one slot
 ---@param offloadCtx SBJ__AdminOffloadingContext
 ---@param berth SBJ__RoroBerth
 local function recallFrontRORO(offloadCtx, berth)
@@ -133,11 +112,6 @@ local function recallFrontRORO(offloadCtx, berth)
   end
 end
 
--- ============================================================================
--- Offload
--- ============================================================================
-
----Select the first maxCount cargo items of the ship. Each item is copied out of the CMO cargo shape.
 ---@param ship CMO__Unit
 ---@param maxCount integer
 ---@return SBJ__CargoItem[]
@@ -165,7 +139,6 @@ local function countSentVehicles(group)
   return total
 end
 
----Spawn one cargo item as a vehicle on the barge lane exit, and send it to the rally row of the next group lane.
 ---@param offloadCtx SBJ__AdminOffloadingContext
 ---@param roro CMO__Unit
 ---@param group SBJ__OffloadGroup
@@ -217,7 +190,7 @@ end
 ---@param berth SBJ__RoroBerth
 ---@return boolean # True if the front RORO is parked and still carries cargo
 local function isReadyToOffload(offloadCtx, berth)
-  return berth.parkedAt ~= nil and AdminQueries.hasCargo(getFrontRORO(offloadCtx, berth))
+  return berth.parkedAt ~= nil and #AmphibiousLogistics.getCargo(getFrontRORO(offloadCtx, berth)) > 0
 end
 
 ---@param offloadCtx SBJ__AdminOffloadingContext
@@ -235,10 +208,6 @@ local function selectBerthIndex(offloadCtx, group)
   return best
 end
 
--- ============================================================================
--- Public API: Barge
--- ============================================================================
-
 ---@param offloadCtx SBJ__AdminOffloadingContext
 ---@param ships CMO__Unit[]
 function AdminSteps.assignBarges(offloadCtx, ships)
@@ -251,7 +220,7 @@ function AdminSteps.assignBarges(offloadCtx, ships)
     table.insert(offloadCtx.state.groups, buildGroup(waterLane, window, barge.guid))
     offloadCtx.unitMap[barge.guid] = barge
 
-    local parkPoint = AdminQueries.buildParkPoint(offloadCtx.frame, window.barge, offloadCtx.adminConfig.bargeStandoffM)
+    local parkPoint = AdminQueries.buildParkPoint(offloadCtx.lanes, window.barge, offloadCtx.adminConfig.bargeStandoffM)
     moveShip(offloadCtx, barge, AdminQueries.buildShipCourse(waterLane, window.barge, parkPoint))
 
     offloadCtx.report.add("OK", {
@@ -263,7 +232,6 @@ function AdminSteps.assignBarges(offloadCtx, ships)
   end
 end
 
----Hold the barge once it reaches its park point.
 ---@param offloadCtx SBJ__AdminOffloadingContext
 ---@param group SBJ__OffloadGroup
 function AdminSteps.holdBarge(offloadCtx, group)
@@ -274,7 +242,7 @@ function AdminSteps.holdBarge(offloadCtx, group)
   local barge = offloadCtx.unitMap[group.bargeGuid]
   local parkPoint = offloadCtx.state.finalPoints[barge.guid]
 
-  if not Leg.isAt(barge, parkPoint, offloadCtx.adminConfig.shipArrivalNm) then
+  if not GameUtils.isWithinNm(barge.guid, parkPoint, offloadCtx.adminConfig.shipArrivalNm) then
     Leg.logMissedArrival(barge, parkPoint)
     return
   end
@@ -292,7 +260,7 @@ function AdminSteps.createBridge(offloadCtx, group)
   end
 
   local _, bargeLane = Lanes.getBeachLane(offloadCtx.lanes, group.bargeLaneId)
-  local bridgePoint = AdminQueries.buildParkPoint(offloadCtx.frame, bargeLane, offloadCtx.adminConfig.bridgeStandoffM)
+  local bridgePoint = AdminQueries.buildParkPoint(offloadCtx.lanes, bargeLane, offloadCtx.adminConfig.bridgeStandoffM)
   local bridge = GameApi.ScenEdit_AddUnit({
     side = constants.SIDES.RED,
     type = constants.UNIT_TYPES.FACILITY,
@@ -313,10 +281,6 @@ function AdminSteps.createBridge(offloadCtx, group)
   offloadCtx.report.add("OK", { ship = group.bargeGuid, event = "bridge_built", bridge = bridge.guid })
 end
 
--- ============================================================================
--- Public API: RORO Queue
--- ============================================================================
-
 ---@param offloadCtx SBJ__AdminOffloadingContext
 ---@param ships CMO__Unit[]
 function AdminSteps.assignROROs(offloadCtx, ships)
@@ -326,7 +290,7 @@ function AdminSteps.assignROROs(offloadCtx, ships)
       return
     end
 
-    if AdminQueries.hasCargo(roro) then
+    if #AmphibiousLogistics.getCargo(roro) > 0 then
       table.insert(berth.queue, roro.guid)
       offloadCtx.unitMap[roro.guid] = roro
 
@@ -357,7 +321,7 @@ end
 ---@param group SBJ__OffloadGroup
 function AdminSteps.recallEmptyROROs(offloadCtx, group)
   for i, berth in ipairs(group.berths) do
-    if #berth.queue > 0 and not AdminQueries.hasCargo(getFrontRORO(offloadCtx, berth)) then
+    if #berth.queue > 0 and #AmphibiousLogistics.getCargo(getFrontRORO(offloadCtx, berth)) == 0 then
       recallFrontRORO(offloadCtx, berth)
 
       if group.activeBerth == i then
@@ -366,10 +330,6 @@ function AdminSteps.recallEmptyROROs(offloadCtx, group)
     end
   end
 end
-
--- ============================================================================
--- Public API: Offload
--- ============================================================================
 
 ---Offload the next vehicles of the front RORO on the active berth.
 ---The barge deck passes one vehicle width, so one RORO offloads at a time and keeps the deck until its cargo is empty.

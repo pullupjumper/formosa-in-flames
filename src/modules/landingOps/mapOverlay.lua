@@ -5,14 +5,8 @@ local LogFormat = require("src.utils.logFormat")
 local Utils = require("src.utils.utils")
 local LaneGeometry = require("src.modules.landingOps.laneGeometry")
 
----Build what the control panel map draws for the landing zones: the obstacle and land minefield areas,
----the sea minefield for the side that laid it, and the water and beach lanes once mine clearing has built them.
----Taiwan also moves, resizes and turns the obstacle areas and land minefields there before the war, paid in
----engineer points. The panel owns that geometry and its rules: it reads each area off this overlay, holds edits to
----the limits and the point budget, and sends back where each reference point goes; Lua only moves the points.
 local MapOverlay = {}
 
----Resolve reference point names to named points; a point missing from the scenario is left out
 ---@param rpNames string[]
 ---@return SBJ__LandingAreaPoint[]
 local function buildAreaPoints(rpNames)
@@ -32,7 +26,6 @@ local function buildAreaPoints(rpNames)
   return points
 end
 
----Draw a lane as the rectangle swept by a line from one point to another, widened to both sides
 ---@param frame SBJ__LaneFrame
 ---@param from CMO__Location
 ---@param to CMO__Location
@@ -51,12 +44,10 @@ local function buildLaneCorners(frame, from, to, widthM)
   }
 end
 
----A beach lane stops short of the land minefield until its mines are cleared, then reaches its rally row past it
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@param lanes SBJ__LanePlanState
 ---@return SBJ__LandingLaneOverlay[]
 local function buildLaneOverlays(amphibOps, lanes)
-  local frame = LaneGeometry.buildFrame(lanes)
   local waterWidthM = amphibOps.seaMine.cellSizeM
   local beachWidthM = amphibOps.obstacle.cellSizeM
   local overlays = {}
@@ -65,7 +56,7 @@ local function buildLaneOverlays(amphibOps, lanes)
     table.insert(overlays, {
       id = waterLane.id,
       kind = "water",
-      corners = buildLaneCorners(frame, waterLane.deployPoint, waterLane.assaultPoint, waterWidthM),
+      corners = buildLaneCorners(lanes, waterLane.deployPoint, waterLane.assaultPoint, waterWidthM),
     })
 
     for _, beachLane in ipairs(waterLane.beachLanes) do
@@ -73,7 +64,7 @@ local function buildLaneOverlays(amphibOps, lanes)
       table.insert(overlays, {
         id = beachLane.id,
         kind = "beach",
-        corners = buildLaneCorners(frame, beachLane.assaultPoint, farPoint, beachWidthM),
+        corners = buildLaneCorners(lanes, beachLane.assaultPoint, farPoint, beachWidthM),
         phase = beachLane.phase,
       })
     end
@@ -82,7 +73,6 @@ local function buildLaneOverlays(amphibOps, lanes)
   return overlays
 end
 
----Reference point names the panel may move: every zone's obstacle area and land minefield, and nothing else
 ---@param config SBJ__Config
 ---@return table<string, true>
 local function collectBarrierRpNames(config)
@@ -98,10 +88,6 @@ local function collectBarrierRpNames(config)
 
   return names
 end
-
--- ============================================================================
--- Public API
--- ============================================================================
 
 ---@param config SBJ__Config
 ---@param saveData SBJ__SaveData

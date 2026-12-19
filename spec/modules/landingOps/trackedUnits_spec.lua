@@ -100,35 +100,14 @@ describe("TrackedUnits", function()
     end)
   end)
 
-  describe("findUnit", function()
-    it("should return a unit that is still found and keep its records", function()
-      local unit = { guid = "X-1" }
-      stub(GameApi, "ScenEdit_GetUnit").returns(unit)
-      local zoneState = buildZoneStateHolding("X-1")
-
-      assert.are.equal(unit, TrackedUnits.findUnit(zoneState, "X-1"))
-      assert.is_not_nil(zoneState.assaultBoats["X-1"])
-    end)
-
-    it("should remove a unit that is no longer found from every record, so it is looked up only once", function()
-      local getUnit = stub(GameApi, "ScenEdit_GetUnit").returns(nil)
-      local zoneState = buildZoneStateHolding("X-1")
-
-      assert.is_nil(TrackedUnits.findUnit(zoneState, "X-1"))
-
-      assertRemovedEverywhere(zoneState, "X-1")
-      assert.stub(getUnit).was.called(1)
-    end)
-  end)
-
-  describe("prune", function()
+  describe("removeMissing", function()
     it("should remove a lost unit from every record and keep the living ones", function()
       stub(GameApi, "ScenEdit_GetUnit").invokes(function(guid)
         return guid ~= "X-1" and { guid = guid } or nil
       end)
       local zoneState = buildZoneStateHolding("X-1")
 
-      TrackedUnits.prune(zoneState)
+      TrackedUnits.removeMissing(zoneState)
 
       assertRemovedEverywhere(zoneState, "X-1")
     end)
@@ -137,7 +116,7 @@ describe("TrackedUnits", function()
       stub(GameApi, "ScenEdit_GetUnit").returns(nil)
       local zoneState = ZoneStateFixture({ rallySlots = { ["W1-B1"] = { "ACV-DEAD" } } })
 
-      TrackedUnits.prune(zoneState)
+      TrackedUnits.removeMissing(zoneState)
 
       assert.are.same({ false }, zoneState.rallySlots["W1-B1"])
     end)
@@ -146,7 +125,7 @@ describe("TrackedUnits", function()
       stub(GameApi, "ScenEdit_GetUnit").returns(nil)
       local zoneState = ZoneStateFixture({ objectiveSlots = { ["W1-B1"] = { "ACV-DEAD" } } })
 
-      TrackedUnits.prune(zoneState)
+      TrackedUnits.removeMissing(zoneState)
 
       assert.are.same({ false }, zoneState.objectiveSlots["W1-B1"])
     end)

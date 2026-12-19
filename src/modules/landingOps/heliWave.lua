@@ -9,13 +9,8 @@ local CargoRun = require("src.modules.landingOps.cargoRun")
 local LaneGeometry = require("src.modules.landingOps.laneGeometry")
 local Lanes = require("src.modules.landingOps.lanes")
 local Leg = require("src.modules.landingOps.leg")
-local TrackedUnits = require("src.modules.landingOps.trackedUnits")
 
 local HeliWave = {}
-
--- ============================================================================
--- Constants
--- ============================================================================
 
 ---@enum SBJ__HeliRoleType
 local ROLE = {
@@ -30,7 +25,6 @@ local WING = {
   RIGHT = "right",
 }
 
----Lateral direction of each wing, facing the shore
 ---@type table<SBJ__HeliWingType, integer>
 local WING_SIGN = {
   [WING.LEFT]  = -1,
@@ -44,10 +38,6 @@ local PHASE = {
   CAS       = "cas",
   RETURNING = CargoRun.PHASE.RETURNING,
 }
-
--- ============================================================================
--- Candidates
--- ============================================================================
 
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param ships CMO__Unit[]
@@ -123,10 +113,6 @@ local function selectRandom(items, count)
   return picks
 end
 
--- ============================================================================
--- Routes
--- ============================================================================
-
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@return CMO__Location|nil # nil when the zone points cannot be resolved
 local function findLandingCenter(zone)
@@ -143,13 +129,10 @@ local function findLandingCenter(zone)
   return { latitude = latSum / #points, longitude = lonSum / #points }
 end
 
----Build the inland part of a wing course: along the wing past the shore, then to the wing's landing point.
----Fixed-wing airlifters fly only this part, so it takes the same arguments as buildWingCourse
 ---@param flightCtx SBJ__AirWaveFlightContext
----@param _ CMO__Location Start position, unused
 ---@param wing SBJ__HeliWingType
 ---@return CMO__Waypoint[] course
-local function buildInlandCourse(flightCtx, _, wing)
+local function buildInlandCourse(flightCtx, wing)
   local frame, center, flightPath = flightCtx.frame, flightCtx.center, flightCtx.flightPath
   local sign = WING_SIGN[wing]
   local centerAlong, centerLateral = LaneGeometry.projectPoint(frame, center)
@@ -161,14 +144,13 @@ local function buildInlandCourse(flightCtx, _, wing)
   }
 end
 
----Build the course of one wing: sideways to the wing, then the inland part
 ---@param flightCtx SBJ__AirWaveFlightContext
 ---@param startPos CMO__Location
 ---@param wing SBJ__HeliWingType
 ---@return CMO__Waypoint[] course
 local function buildWingCourse(flightCtx, startPos, wing)
   local startAlong = LaneGeometry.projectPoint(flightCtx.frame, startPos)
-  local inland = buildInlandCourse(flightCtx, startPos, wing)
+  local inland = buildInlandCourse(flightCtx, wing)
   local wingLateral = WING_SIGN[wing] * flightCtx.flightPath.wingOffsetM
 
   return {
@@ -189,7 +171,7 @@ local function buildFlightContext(zone, zoneState, heliConfig)
   end
 
   return {
-    frame = LaneGeometry.buildFrame(Lanes.getPlan(zoneState)),
+    frame = Lanes.getPlan(zoneState),
     center = center,
     heliConfig = heliConfig,
     flightPath = heliConfig.flightPath,
@@ -208,30 +190,19 @@ local function calculateCourseLengthM(startPos, course)
   return length
 end
 
----Calculate the flight time of a wave from its start along the longer wing
----@param flightCtx SBJ__AirWaveFlightContext|nil
----@param start CMO__Unit|nil First mothership or the airfield
----@param buildCourse SBJ__AirWaveCourseBuilder
+---@param startPos CMO__Location
+---@param buildCourseForWing fun(wing: SBJ__HeliWingType): CMO__Waypoint[]
 ---@param cruiseSpeedKt number
----@return number # Seconds. 0 when the route cannot be built
-local function calculateFlightSec(flightCtx, start, buildCourse, cruiseSpeedKt)
-  if not (flightCtx and start) then
-    return 0
-  end
-
-  local startPos = { latitude = start.latitude, longitude = start.longitude }
+---@return number # Seconds
+local function calculateFlightSec(startPos, buildCourseForWing, cruiseSpeedKt)
   local longestM = 0
 
   for _, wing in pairs(WING) do
-    longestM = math.max(longestM, calculateCourseLengthM(startPos, buildCourse(flightCtx, startPos, wing)))
+    longestM = math.max(longestM, calculateCourseLengthM(startPos, buildCourseForWing(wing)))
   end
 
   return longestM / constants.METERS_PER_NM / cruiseSpeedKt * constants.SECONDS_PER_HOUR
 end
-
--- ============================================================================
--- Wave Launch
--- ============================================================================
 
 ---@param aircraft CMO__Unit
 ---@param role SBJ__HeliRoleType
@@ -250,29 +221,14 @@ end
 ---@param group CMO__Unit[]
 ---@param role SBJ__HeliRoleType
 ---@param unitMap table<string, SBJ__WaveAircraftState> Wave units, filled in
----@param courseOf fun(aircraft: CMO__Unit, wing: SBJ__HeliWingType): CMO__Waypoint[]
+---@param courseOf fun(wing: SBJ__HeliWingType, aircraft: CMO__Unit): CMO__Waypoint[]
 local function launchGroup(group, role, unitMap, courseOf)
   for i, aircraft in ipairs(group) do
     local wing = i % 2 == 1 and WING.LEFT or WING.RIGHT
-    unitMap[aircraft.guid] = launchAircraft(aircraft, role, wing, courseOf(aircraft, wing))
+    unitMap[aircraft.guid] = launchAircraft(aircraft, role, wing, courseOf(wing, aircraft))
   end
 end
 
----Course from the aircraft's own position that climbs to the cruise altitude at its first waypoint
----@param flightCtx SBJ__AirWaveFlightContext
----@param buildCourse SBJ__AirWaveCourseBuilder
----@param cruiseAltitudeM number
----@return fun(aircraft: CMO__Unit, wing: SBJ__HeliWingType): CMO__Waypoint[]
-local function buildClimbingCourseOf(flightCtx, buildCourse, cruiseAltitudeM)
-  return function(aircraft, wing)
-    local course = buildCourse(flightCtx, { latitude = aircraft.latitude, longitude = aircraft.longitude }, wing)
-    course[1].desiredAltitude = cruiseAltitudeM
-
-    return course
-  end
-end
-
----Launch the next wave from the ready aircraft, or log one HOLD while none is ready
 ---@param tick SBJ__HeliWaveTick
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param airWave SBJ__AirWaveState
@@ -309,7 +265,15 @@ end
 local function launchHeliWave(tick, zone, heliWave, flightCtx)
   local heliConfig = flightCtx.heliConfig
   local transportHelis, attackHelis = findReadyHelis(zone, findMotherships(zone, tick.ships))
-  local courseOf = buildClimbingCourseOf(flightCtx, buildWingCourse, heliConfig.transport.cruiseAltitudeM)
+
+  local function courseOf(wing, aircraft)
+    local startPos = { latitude = aircraft.latitude, longitude = aircraft.longitude }
+    local course = buildWingCourse(flightCtx, startPos, wing)
+    course[1].desiredAltitude = heliConfig.transport.cruiseAltitudeM
+
+    return course
+  end
+
   local unitMap, hold = launchWave(tick, zone, heliWave.transport, {
     aircraft = transportHelis,
     size = heliConfig.transport.waveSize,
@@ -348,7 +312,12 @@ local function launchAirliftWave(tick, zone, airlift, flightCtx)
     aircraft = findReadyAirlifters(zone.air.transportAircraft),
     size = airliftConfig.batchSize,
     role = ROLE.AIRLIFT,
-    courseOf = buildClimbingCourseOf(flightCtx, buildInlandCourse, airliftConfig.cruiseAltitudeM),
+    courseOf = function(wing)
+      local course = buildInlandCourse(flightCtx, wing)
+      course[1].desiredAltitude = airliftConfig.cruiseAltitudeM
+
+      return course
+    end,
     holdReason = "no_loaded_airlifter",
   })
 
@@ -359,32 +328,26 @@ local function launchAirliftWave(tick, zone, airlift, flightCtx)
   return { tag = "OK", fields = { zone = zone.name, wave = airlift.waveIndex, aircraft = Utils.getCount(unitMap) } }
 end
 
--- ============================================================================
--- Wave Progress
--- ============================================================================
-
----@param zoneState SBJ__ZoneState
 ---@param unitMap table<string, SBJ__WaveAircraftState>
 ---@return table<string, CMO__Unit> # Alive transports indexed by GUID
-local function findFlyingTransports(zoneState, unitMap)
+local function findFlyingTransports(unitMap)
   local helis = {}
   for guid, entry in pairs(unitMap) do
-    local heli = entry.phase ~= PHASE.RETURNING and TrackedUnits.findUnit(zoneState, guid)
+    local heli = entry.phase ~= PHASE.RETURNING and GameApi.ScenEdit_GetUnit(guid)
     if heli then
       helis[guid] = heli
     end
   end
+
   return helis
 end
 
----@param zoneState SBJ__ZoneState
 ---@param unitMap table<string, SBJ__WaveAircraftState>
 ---@return boolean # True if no transport of the wave is still in the air
-local function isWaveDone(zoneState, unitMap)
-  return next(findFlyingTransports(zoneState, unitMap)) == nil
+local function isWaveDone(unitMap)
+  return next(findFlyingTransports(unitMap)) == nil
 end
 
----Update one attack helicopter on its way. Near its landing point it joins the CAS mission, which takes over
 ---@param heli CMO__Unit
 ---@param entry SBJ__WaveAircraftState
 ---@param casAssignNm number
@@ -397,33 +360,30 @@ local function updateAttackHeli(heli, entry, casAssignNm, missionName)
   end
 end
 
----@param zoneState SBJ__ZoneState
 ---@param unitMap table<string, SBJ__WaveAircraftState>
-local function recallTransports(zoneState, unitMap)
-  for guid, heli in pairs(findFlyingTransports(zoneState, unitMap)) do
+local function recallTransports(unitMap)
+  for guid, heli in pairs(findFlyingTransports(unitMap)) do
     CargoRun.recallToBase(heli, unitMap[guid])
   end
 end
 
----@param zoneState SBJ__ZoneState
 ---@param unitMap table<string, SBJ__WaveAircraftState>
 ---@param arrivalNm number
-local function updateTransports(zoneState, unitMap, arrivalNm)
+local function updateTransports(unitMap, arrivalNm)
   for guid, entry in pairs(unitMap) do
-    local heli = TrackedUnits.findUnit(zoneState, guid)
+    local heli = GameApi.ScenEdit_GetUnit(guid)
     if heli then
       CargoRun.step(heli, entry, entry.landingPoint, arrivalNm)
     end
   end
 end
 
----@param zoneState SBJ__ZoneState
 ---@param attackHeliMap table<string, SBJ__WaveAircraftState>
 ---@param casAssignNm number
 ---@param missionName string
-local function updateAttackHelis(zoneState, attackHeliMap, casAssignNm, missionName)
+local function updateAttackHelis(attackHeliMap, casAssignNm, missionName)
   for guid, entry in pairs(attackHeliMap) do
-    local heli = entry.phase == PHASE.ENROUTE and TrackedUnits.findUnit(zoneState, guid)
+    local heli = entry.phase == PHASE.ENROUTE and GameApi.ScenEdit_GetUnit(guid)
     if heli then
       updateAttackHeli(heli, entry, casAssignNm, missionName)
     end
@@ -437,18 +397,18 @@ end
 ---@return SBJ__LogResult|nil # nil when nothing timed out
 local function recallTimedOutWave(tick, zone, zoneState, airWaveKey)
   local airWave = zoneState.heliWave[airWaveKey]
-  local isTimedOut = airWave.waveLaunchedAt ~= nil
-      and tick.currentTime - airWave.waveLaunchedAt >= tick.heliConfig.waveTimeoutSec
-  -- A transport stuck unloading is recalled too, so it cannot block the next wave
-  if not isTimedOut or isWaveDone(zoneState, airWave.currentWave) then
+  local isTimedOut = airWave.waveLaunchedAt ~= nil and
+      tick.currentTime - airWave.waveLaunchedAt >= tick.heliConfig.waveTimeoutSec
+
+  if not isTimedOut or isWaveDone(airWave.currentWave) then
     return nil
   end
 
-  recallTransports(zoneState, airWave.currentWave)
+  recallTransports(airWave.currentWave)
+
   return { tag = "WARN", fields = { zone = zone.name, airWave = airWaveKey, wave = airWave.waveIndex, reason = "wave_timeout" } }
 end
 
----Advance an air wave: update its transports and recall them if the wave timed out. Do nothing if the zone has no such air wave
 ---@param tick SBJ__HeliWaveTick
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
@@ -460,15 +420,15 @@ local function advanceAirWave(tick, zone, zoneState, airWaveKey)
     return nil
   end
 
-  updateTransports(zoneState, airWave.currentWave, tick.heliConfig[airWaveKey].arrivalNm)
+  updateTransports(airWave.currentWave, tick.heliConfig[airWaveKey].arrivalNm)
+
   return recallTimedOutWave(tick, zone, zoneState, airWaveKey)
 end
 
----@param zoneState SBJ__ZoneState
 ---@param airWave SBJ__AirWaveState|nil
 ---@return boolean # False if the zone has no such air wave
-local function canLaunchNextWave(zoneState, airWave)
-  return airWave ~= nil and isWaveDone(zoneState, airWave.currentWave)
+local function canLaunchNextWave(airWave)
+  return airWave ~= nil and isWaveDone(airWave.currentWave)
       and (airWave.waveIndex > 0 or GameUtils.isAfterStartTime(airWave.launchAt))
 end
 
@@ -478,8 +438,9 @@ end
 ---@param heliWave SBJ__HeliWaveState
 ---@return SBJ__LogResult[]|nil # nil when the lanes or the landing zone are missing
 local function launchNextWaves(tick, zone, zoneState, heliWave)
-  local canLaunchHeli = canLaunchNextWave(zoneState, heliWave.transport)
-  local canLaunchAirlift = canLaunchNextWave(zoneState, heliWave.airlift)
+  local canLaunchHeli = canLaunchNextWave(heliWave.transport)
+  local canLaunchAirlift = canLaunchNextWave(heliWave.airlift)
+
   if not (canLaunchHeli or canLaunchAirlift) then
     return {}
   end
@@ -500,10 +461,6 @@ local function launchNextWaves(tick, zone, zoneState, heliWave)
   return results
 end
 
--- ============================================================================
--- Public API
--- ============================================================================
-
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@param params SBJ__ZoneTickParams
 ---@return SBJ__HeliWaveTick
@@ -521,12 +478,16 @@ function HeliWave.schedule(amphibOps, zone, zoneState, params)
   local tick, currentTime = buildTick(amphibOps, params), params.currentTime
   local flightCtx = buildFlightContext(zone, zoneState, tick.heliConfig)
   local boatArrivalAt = AssaultBoat.estimateShoreArrival(amphibOps, zone, zoneState, currentTime)
-  local flightSec = calculateFlightSec(
-    flightCtx,
-    findMotherships(zone, tick.ships)[1],
-    buildWingCourse,
-    tick.heliConfig.transport.cruiseSpeedKt
-  )
+  local flightSec = 0
+  local mothership = findMotherships(zone, tick.ships)[1]
+
+  if flightCtx and mothership then
+    local ctx = flightCtx
+    local startPos = { latitude = mothership.latitude, longitude = mothership.longitude }
+    flightSec = calculateFlightSec(startPos, function(wing)
+      return buildWingCourse(ctx, startPos, wing)
+    end, tick.heliConfig.transport.cruiseSpeedKt)
+  end
 
   zoneState.heliWave = {
     transport = {
@@ -540,7 +501,16 @@ function HeliWave.schedule(amphibOps, zone, zoneState, params)
   if zone.air.transportAircraft then
     local airliftConfig = tick.heliConfig.airlift
     local airfield = GameApi.ScenEdit_GetUnit(zone.air.transportAircraft.guid)
-    local airliftFlightSec = calculateFlightSec(flightCtx, airfield, buildInlandCourse, airliftConfig.cruiseSpeedKt)
+    local airliftFlightSec = 0
+
+    if flightCtx and airfield then
+      local ctx = flightCtx
+      local startPos = { latitude = airfield.latitude, longitude = airfield.longitude }
+      airliftFlightSec = calculateFlightSec(startPos, function(wing)
+        return buildInlandCourse(ctx, wing)
+      end, airliftConfig.cruiseSpeedKt)
+    end
+
     zoneState.heliWave.airlift = {
       waveIndex = 0,
       launchAt = math.max(currentTime, boatArrivalAt + airliftConfig.delaySec - airliftFlightSec),
@@ -579,7 +549,7 @@ function HeliWave.update(amphibOps, zone, zoneState, params)
   local heliConfig = tick.heliConfig
   local report = LogFormat.report(constants.TAGS.AMPHIBIOUS_ASSAULT, "heliWave", "launchWave")
 
-  updateAttackHelis(zoneState, heliWave.attackHelis, heliConfig.attack.casAssignNm, getCasMissionName(zone))
+  updateAttackHelis(heliWave.attackHelis, heliConfig.attack.casAssignNm, getCasMissionName(zone))
   report.addAll({ advanceAirWave(tick, zone, zoneState, "transport") })
   report.addAll({ advanceAirWave(tick, zone, zoneState, "airlift") })
 

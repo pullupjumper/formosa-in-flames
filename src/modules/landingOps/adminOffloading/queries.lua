@@ -1,20 +1,9 @@
 local constants = require("src.core.constants")
-local GameApi = require("src.utils.gameApi")
-local AmphibiousLogistics = require("src.modules.landingOps.amphibiousLogistics")
 local LaneGeometry = require("src.modules.landingOps.laneGeometry")
 
 local AdminQueries = {}
 
--- ============================================================================
--- Constants
--- ============================================================================
-
--- Lateral gaps below this are rounding noise, so two windows this close count as a tie
 local TIE_TOLERANCE_M = 1
-
--- ============================================================================
--- Helpers
--- ============================================================================
 
 ---@param beachLanes SBJ__BeachLaneEntry[]
 ---@param first integer Index of the left lane
@@ -29,8 +18,6 @@ local function isWindowOpen(beachLanes, first)
   return true
 end
 
----Select the window of three adjacent open beach lanes whose middle lane is closest to the water lane center.
----A tie goes to the lower index.
 ---@param frame SBJ__LaneFrame
 ---@param waterLane SBJ__WaterLaneEntry
 ---@return SBJ__BeachLaneWindow|nil # nil when no window is all open
@@ -85,10 +72,6 @@ local function hasGroup(state, waterLaneId)
   return false
 end
 
--- ============================================================================
--- Public API: Geometry
--- ============================================================================
-
 ---@param frame SBJ__LaneFrame
 ---@param beachLane SBJ__BeachLaneEntry
 ---@param offshoreM number Meters seaward of the lane center
@@ -106,7 +89,7 @@ function AdminQueries.buildBerthPoint(offloadCtx, beachLane, slot)
   local adminConfig = offloadCtx.adminConfig
 
   return AdminQueries.buildParkPoint(
-    offloadCtx.frame,
+    offloadCtx.lanes,
     beachLane,
     adminConfig.bargeStandoffM + (slot - 1) * adminConfig.roroQueueSpacingM
   )
@@ -118,11 +101,11 @@ end
 ---@param sentCount integer Admin vehicles sent to the lane, this one included
 ---@return CMO__Location
 function AdminQueries.buildAdminRallyPoint(offloadCtx, beachLane, sentCount)
-  local rallyAlongM, lateral = LaneGeometry.projectPoint(offloadCtx.frame, beachLane.rallyPoint)
+  local _, lateral = LaneGeometry.projectPoint(offloadCtx.lanes, beachLane.rallyPoint)
 
   return LaneGeometry.buildPoint(
-    offloadCtx.frame,
-    rallyAlongM + sentCount * offloadCtx.routeConfig.queueSpacingM,
+    offloadCtx.lanes,
+    offloadCtx.lanes.rallyDepthM + sentCount * offloadCtx.routeConfig.queueSpacingM,
     lateral
   )
 end
@@ -133,16 +116,6 @@ end
 ---@return CMO__Location[]
 function AdminQueries.buildShipCourse(waterLane, beachLane, parkPoint)
   return { waterLane.deployPoint, waterLane.launchPoint, waterLane.assaultPoint, beachLane.assaultPoint, parkPoint }
-end
-
--- ============================================================================
--- Public API: Lookup
--- ============================================================================
-
----@param unit CMO__Unit
----@return boolean # True if the ship still carries cargo
-function AdminQueries.hasCargo(unit)
-  return #AmphibiousLogistics.getCargo(unit) > 0
 end
 
 ---@param group SBJ__OffloadGroup
@@ -182,7 +155,7 @@ end
 function AdminQueries.findFreeWindow(offloadCtx)
   for _, waterLane in ipairs(offloadCtx.lanes.waterLanes) do
     if not hasGroup(offloadCtx.state, waterLane.id) then
-      local window = selectWindow(offloadCtx.frame, waterLane)
+      local window = selectWindow(offloadCtx.lanes, waterLane)
       if window then
         return waterLane, window
       end

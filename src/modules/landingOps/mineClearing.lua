@@ -6,41 +6,28 @@ local DebugFlow = require("src.modules.landingOps.debugFlow")
 local LaneGeometry = require("src.modules.landingOps.laneGeometry")
 local Leg = require("src.modules.landingOps.leg")
 local ShipMovement = require("src.modules.landingOps.shipMovement")
-local TrackedUnits = require("src.modules.landingOps.trackedUnits")
 
 local MineClearing = {}
 
--- ============================================================================
--- Minefields
--- ============================================================================
-
----Create the BLUE offshore minefield of one zone. Skip it when it has no reference points
 ---@param zone SBJ__OperationalZoneDescriptor
-function MineClearing.createMinefield(zone)
-  local report = LogFormat.report(constants.TAGS.AMPHIBIOUS_ASSAULT, "zone=" .. zone.name, "Lay minefield")
+---@return SBJ__LogResult
+local function createMinefield(zone)
   local minefield = zone.landing.minefield
-
   if #minefield.area == 0 then
-    report.add("SKIP", { reason = "area_not_set" })
-  else
-    GameApi.ScenEdit_DeleteMinefield({ side = constants.SIDES.BLUE, area = minefield.area })
-    local laid = GameApi.ScenEdit_AddMinefield({
-      side = constants.SIDES.BLUE,
-      dbid = constants.WEAPONS.SEA_MINE,
-      number = minefield.number,
-      delay = minefield.delay,
-      area = minefield.area,
-    })
-
-    report.add(laid and "OK" or "FAIL", { laid = laid or 0 })
+    return { tag = "SKIP", fields = { reason = "area_not_set" } }
   end
 
-  report.emit()
-end
+  GameApi.ScenEdit_DeleteMinefield({ side = constants.SIDES.BLUE, area = minefield.area })
+  local laid = GameApi.ScenEdit_AddMinefield({
+    side = constants.SIDES.BLUE,
+    dbid = constants.WEAPONS.SEA_MINE,
+    number = minefield.number,
+    delay = minefield.delay,
+    area = minefield.area,
+  })
 
--- ============================================================================
--- Sweeper Selection
--- ============================================================================
+  return { tag = laid and "OK" or "FAIL", fields = { laid = laid or 0 } }
+end
 
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param frame SBJ__LaneFrame
@@ -67,12 +54,6 @@ local function findSweepers(zone, frame, ships)
   return sweepers
 end
 
--- ============================================================================
--- Fast-forward Mine Removal
--- ============================================================================
-
----Remove every mine of the zone's minefield that lies in a water lane or beach lane cell.
----This is the fast-forward stand-in for the sweepers. The mine cells are rebuilt on demand and never saved.
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param lanes SBJ__LanePlanState
@@ -83,13 +64,12 @@ local function removeMinesOnLanes(amphibOps, zone, lanes)
     return 0
   end
 
-  local frame = LaneGeometry.buildFrame(lanes)
   local corridors = LaneGeometry.buildMineCorridors(lanes, amphibOps.seaMine.cellSizeM)
   local deleted = 0
   local mines = GameApi.ScenEdit_GetMinefield({ side = constants.SIDES.BLUE, area = area })
 
   for _, mine in pairs(mines or {}) do
-    if LaneGeometry.findMineCell(frame, corridors, mine)
+    if LaneGeometry.findMineCell(lanes, corridors, mine)
         and GameApi.ScenEdit_DeleteMine({ side = constants.SIDES.BLUE, guid = mine.guid }) then
       deleted = deleted + 1
     end
@@ -98,12 +78,6 @@ local function removeMinesOnLanes(amphibOps, zone, lanes)
   return deleted
 end
 
--- ============================================================================
--- Lane Placement
--- ============================================================================
-
----Build the lateral position per water lane, in the gaps between the deploy line LSTs.
----Return nil (even spacing) when there are no LSTs or the gaps cannot hold the lanes. The second case is reported.
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param params SBJ__BuildLateralsParams
 ---@param report SBJ__LogReport
@@ -122,7 +96,6 @@ local function buildLaterals(zone, params, report)
   return laterals
 end
 
----Size the rally row so the zone's beach lanes together park the whole beachhead force
 ---@param routeConfig SBJ__RouteConfig
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param waterLaneCount integer
@@ -133,10 +106,6 @@ local function calculateRallyLengthM(routeConfig, zone, waterLaneCount)
 
   return (slotsPerLane - 1) * routeConfig.queueSpacingM
 end
-
--- ============================================================================
--- Public API
--- ============================================================================
 
 ---Start mine clearing in a zone: build the lanes and send each Type 082 down its water lane and serpentine.
 ---Fail (logged, nothing changed) when the lane center or land minefield reference points are missing.
@@ -202,6 +171,7 @@ function MineClearing.startMineClearing(amphibOps, zone, zoneState, ships)
 
   local isFastForward = DebugFlow.isFastForward(amphibOps, constants.AMPHIBIOUS_PHASES.MINE_CLEARING)
   if isFastForward then
+    report.addAll({ createMinefield(zone) })
     report.add("OK", { fastForwardMinesRemoved = removeMinesOnLanes(amphibOps, zone, lanes) })
   end
 
@@ -247,8 +217,8 @@ function MineClearing.updateMineClearing(amphibOps, zoneState)
 
   for guid, entry in pairs(zoneState.minesweepers) do
     if not entry.isDone then
-      local sweeper = TrackedUnits.findUnit(zoneState, guid)
-      if sweeper and Leg.isAt(sweeper, entry.finalPoint, arrivalNm) then
+      local sweeper = GameApi.ScenEdit_GetUnit(guid)
+      if sweeper and GameUtils.isWithinNm(sweeper.guid, entry.finalPoint, arrivalNm) then
         Leg.recall(sweeper)
         entry.isDone = true
       elseif sweeper then

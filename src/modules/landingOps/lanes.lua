@@ -1,11 +1,7 @@
 local constants = require("src.core.constants")
 
----Own the topology of a zone's lane plan (walk its beach lanes, look one up, tell which are past their obstacles)
----and every write to its parking and rally slot tables.
 local Lanes = {}
 
----Get the zone's lane plan. MineClearing.startMineClearing builds it before the zone enters MINE_CLEARING,
----and the phase only moves forward, so every caller from that phase on finds it
 ---@param zoneState SBJ__ZoneState
 ---@return SBJ__LanePlanState
 function Lanes.getPlan(zoneState)
@@ -37,19 +33,20 @@ function Lanes.hasBeachLane(lanes, predicate)
   return false
 end
 
----Get a beach lane of this plan. Every beach lane id in the zone state comes from the plan itself
 ---@param lanes SBJ__LanePlanState
 ---@param beachLaneId string
 ---@return SBJ__WaterLaneEntry waterLane
 ---@return SBJ__BeachLaneEntry beachLane
 function Lanes.getBeachLane(lanes, beachLaneId)
-  local foundWaterLane, foundBeachLane
-
-  Lanes.forEachBeachLane(lanes, function(beachLane, waterLane)
-    if beachLane.id == beachLaneId then
-      foundWaterLane, foundBeachLane = waterLane, beachLane
+  for _, waterLane in ipairs(lanes.waterLanes) do
+    for _, beachLane in ipairs(waterLane.beachLanes) do
+      if beachLane.id == beachLaneId then
+        return waterLane, beachLane
+      end
     end
-  end)
+  end
+
+  local foundWaterLane, foundBeachLane
   ---@cast foundWaterLane SBJ__WaterLaneEntry
   ---@cast foundBeachLane SBJ__BeachLaneEntry
 
@@ -62,10 +59,6 @@ function Lanes.isPastObstacles(beachLane)
   return beachLane.phase == constants.BEACH_LANE_PHASES.OBSTACLE_CLEARED
       or beachLane.phase == constants.BEACH_LANE_PHASES.OPEN
 end
-
--- ============================================================================
--- Slot Tables
--- ============================================================================
 
 ---Every write to the parking and rally slot tables (SBJ__LaneSlotsState) goes through here. Each lane's table stays
 ---a dense array with false in free slots: a sparse table saves as a JSON object, and its integer keys load back as strings
@@ -84,7 +77,6 @@ function Lanes.setSlotHolder(slotsState, laneId, slot, guid)
   slotsState[laneId] = slotMap
 end
 
----Free every slot that a GUID holds
 ---@param slotsState SBJ__LaneSlotsState
 ---@param guid string
 ---@return boolean # True if the GUID held a slot

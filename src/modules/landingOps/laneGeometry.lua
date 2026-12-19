@@ -1,16 +1,9 @@
 local constants = require("src.core.constants")
 local Utils = require("src.utils.utils")
 
----Provide pure lane geometry for the assault approach. Use a small-area flat-earth approximation:
----positions near the lane center convert to meters along and across the landing bearing.
 local LaneGeometry = {}
 
--- Cap on how far a sharp turn pushes an offset vertex, as a multiple of the offset distance
 local MAX_OFFSET_SCALE = 2
-
--- ============================================================================
--- Coordinate Conversion
--- ============================================================================
 
 ---@param frame SBJ__LaneFrame
 ---@param pos CMO__Location
@@ -58,7 +51,6 @@ function LaneGeometry.projectPoint(frame, pos)
   return x * math.sin(b) + y * math.cos(b), x * math.cos(b) - y * math.sin(b)
 end
 
----Calculate the approximate distance between two nearby positions
 ---@param a CMO__Location
 ---@param b CMO__Location
 ---@return number # Meters
@@ -94,8 +86,6 @@ local function calculateDirection(a, b)
   return x / lengthM, y / lengthM
 end
 
----Calculate the right-hand direction to shift a path vertex. The shift runs along the bisector of the two legs,
----so a turn keeps the offset distance on both legs.
 ---@param path CMO__Location[]
 ---@param i integer
 ---@return number x East component of the unit shift direction
@@ -134,7 +124,6 @@ local function calculateShiftDirection(path, i)
   return bisectorX, bisectorY, math.min(1 / math.max(cosHalfTurn, 1e-9), MAX_OFFSET_SCALE)
 end
 
----Build a path that runs lateralM to the right of the given path
 ---@param path CMO__Location[]
 ---@param lateralM number Meters to the right of the travel direction (negative = left)
 ---@return CMO__Location[]
@@ -152,11 +141,6 @@ function LaneGeometry.offsetPath(path, lateralM)
   return offsetPoints
 end
 
--- ============================================================================
--- Lane Layout
--- ============================================================================
-
----Build the Type 082 serpentine over the beach lanes: A→S, S→S, S→A, A→A, ...
 ---@param beachLanes SBJ__BeachLaneEntry[]
 ---@return CMO__Location[]
 local function buildSerpentine(beachLanes)
@@ -291,12 +275,8 @@ function LaneGeometry.buildLanes(params)
     table.insert(waterLanes, buildWaterLane(frame, params, i, lateralM))
   end
 
-  return { origin = params.origin, bearing = params.bearing, waterLanes = waterLanes }
+  return { origin = params.origin, bearing = params.bearing, rallyDepthM = params.rallyDepthM, waterLanes = waterLanes }
 end
-
--- ============================================================================
--- Mine Cells
--- ============================================================================
 
 ---@param frame SBJ__LaneFrame
 ---@param params SBJ__BuildMineCorridorParams
@@ -332,30 +312,24 @@ local function buildMineCorridor(frame, params)
   }
 end
 
----@param lanes SBJ__LanePlanState
----@return SBJ__LaneFrame
-function LaneGeometry.buildFrame(lanes)
-  return { origin = lanes.origin, bearing = lanes.bearing }
-end
-
 ---Build the mine corridors: cut every water lane (deploy line to assault line) and beach lane (assault line to S_lane) into mine cells.
 ---The cells line up with the lane center line and are one cell wide, so neighboring lanes never overlap.
 ---@param lanes SBJ__LanePlanState
 ---@param cellSizeM number
 ---@return SBJ__MineCorridor[]
 function LaneGeometry.buildMineCorridors(lanes, cellSizeM)
-  local frame = LaneGeometry.buildFrame(lanes)
   local corridors = {}
 
   for _, waterLane in ipairs(lanes.waterLanes) do
-    table.insert(corridors, buildMineCorridor(frame, {
+    table.insert(corridors, buildMineCorridor(lanes, {
       laneId = waterLane.id,
       a = waterLane.deployPoint,
       b = waterLane.assaultPoint,
       cellSizeM = cellSizeM,
     }))
+
     for _, beachLane in ipairs(waterLane.beachLanes) do
-      table.insert(corridors, buildMineCorridor(frame, {
+      table.insert(corridors, buildMineCorridor(lanes, {
         laneId = beachLane.id,
         a = beachLane.assaultPoint,
         b = beachLane.shorePoint,
@@ -428,11 +402,6 @@ function LaneGeometry.calculateDepthRangeM(frame, polygon)
   return nearM, farM
 end
 
--- ============================================================================
--- Obstacle Cells
--- ============================================================================
-
----Calculate the orientation of the triangle p, q, r (positive = counter-clockwise)
 ---@param p CMO__Location
 ---@param q CMO__Location
 ---@param r CMO__Location

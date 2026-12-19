@@ -1,21 +1,11 @@
 local constants = require("src.core.constants")
+local GameApi = require("src.utils.gameApi")
 local LaneGeometry = require("src.modules.landingOps.laneGeometry")
 local Lanes = require("src.modules.landingOps.lanes")
-local TrackedUnits = require("src.modules.landingOps.trackedUnits")
 
----Build courses through the swept lanes for assault boats, ACVs and hovercraft.
----The reserve* functions own the zone's lane load (queue counters and parking slots); the rest is pure.
 local RoutePlanner = {}
 
--- ============================================================================
--- Constants
--- ============================================================================
-
 local SAME_POINT_M = 1
-
--- ============================================================================
--- Lane Selection
--- ============================================================================
 
 ---@param waterLanes SBJ__WaterLaneEntry[]
 ---@param loadMap table<string, integer> Units already routed per water lane id
@@ -55,8 +45,6 @@ local function sortByMeasure(waterLanes, loadMap, tieM, measure)
   return sorted
 end
 
----Sort water lanes by distance from the launch position. The lanes within the tie band of the
----nearest lane come first, least-loaded first
 ---@param launchPos CMO__Location
 ---@param waterLanes SBJ__WaterLaneEntry[]
 ---@param loadMap table<string, integer> Units already routed per water lane id
@@ -68,26 +56,18 @@ local function sortWaterLanes(launchPos, waterLanes, loadMap, laneTieNm)
   end)
 end
 
----Sort water lanes by sideways distance from the launch position. A unit released beside the
----lane field then takes an adjacent lane and never crosses the gap of another ship
 ---@param waterLanes SBJ__WaterLaneEntry[]
 ---@param params SBJ__SideApproachParams
 ---@return SBJ__WaterLaneEntry[]
 local function sortWaterLanesByLateral(waterLanes, params)
-  local frame = LaneGeometry.buildFrame(params.lanes)
-  local _, launchLateral = LaneGeometry.projectPoint(frame, params.launchPos)
+  local _, launchLateral = LaneGeometry.projectPoint(params.lanes, params.launchPos)
+
   return sortByMeasure(waterLanes, params.waterLaneLoads, params.routeConfig.laneTieM, function(waterLane)
-    local _, lateral = LaneGeometry.projectPoint(frame, waterLane.launchPoint)
+    local _, lateral = LaneGeometry.projectPoint(params.lanes, waterLane.launchPoint)
     return math.abs(lateral - launchLateral)
   end)
 end
 
--- ============================================================================
--- Queueing
--- ============================================================================
-
----Update the queue counter of a water lane and return its previous value
----Each call moves the counter, so units released together get staggered entry points.
 ---@param waterLane SBJ__WaterLaneEntry
 ---@param waterLaneLoads table<string, integer>
 ---@return integer # Queue index of the unit, counted from 0
@@ -104,7 +84,6 @@ local function calculateBackoffM(k, routeConfig)
   return (k % routeConfig.queueDepth) * routeConfig.columnSpacingM
 end
 
----Build the approach for units released far offshore: entry on the launch→deploy stretch, then L_i and A_i
 ---@param waterLane SBJ__WaterLaneEntry
 ---@param k integer
 ---@param routeConfig SBJ__RouteConfig
@@ -116,15 +95,12 @@ local function buildDeployApproach(waterLane, k, routeConfig)
   return { entryPoint, waterLane.launchPoint, waterLane.assaultPoint }
 end
 
----Build the approach for units released beside the lane: enter the lane abeam of the launch position,
----then use only the lane points still ahead (toward shore). Only the queue stagger sends the unit
----back out to sea, and the entry never goes seaward of the deploy line.
 ---@param waterLane SBJ__WaterLaneEntry
 ---@param k integer
 ---@param params SBJ__SideApproachParams
 ---@return CMO__Location[]
 local function buildSideApproach(waterLane, k, params)
-  local frame = LaneGeometry.buildFrame(params.lanes)
+  local frame = params.lanes
   local launchAlong, laneLateral = LaneGeometry.projectPoint(frame, waterLane.launchPoint)
   local deployAlong = LaneGeometry.projectPoint(frame, waterLane.deployPoint)
   local assaultAlong = LaneGeometry.projectPoint(frame, waterLane.assaultPoint)
@@ -220,8 +196,6 @@ function RoutePlanner.countRallySlots(beachLane, routeConfig)
   return countRowSlots(beachLane.rallyPoint, beachLane.endPoint, routeConfig) - 1
 end
 
----Find the first free parking slot in a beach lane. The front slots belong to the lane's breachers.
----A slot is free when it is empty or held by this unit. TrackedUnits.prune has freed the slots of lost units.
 ---@param beachLane SBJ__BeachLaneEntry
 ---@param slotMap table<integer, string|false>|nil
 ---@param params SBJ__BuildRouteParams
@@ -237,8 +211,6 @@ local function findFreeSlot(beachLane, slotMap, params)
   return nil
 end
 
----Assign the parking slot that lies on S_lane to an assault boat.
----The boat stays at S_lane after it lands, so the slot nearest to it is not free for other units.
 ---@param beachLaneId string
 ---@param params SBJ__AssignShoreSlotParams
 local function assignShoreSlot(beachLaneId, params)
@@ -251,11 +223,6 @@ local function assignShoreSlot(beachLaneId, params)
   Lanes.setSlotHolder(params.parkingSlots, beachLaneId, slot, params.guid)
 end
 
--- ============================================================================
--- Course Building
--- ============================================================================
-
----Build the course to a parking slot: [approach..., A_lane, (S_lane), slot]
 ---@param approach CMO__Location[]
 ---@param beachLane SBJ__BeachLaneEntry
 ---@param slot {point: CMO__Location, backoffM: number}
@@ -280,7 +247,6 @@ local function isEnterable(beachLane, lanesAwaitingBreachers)
   return Lanes.isPastObstacles(beachLane) and not (lanesAwaitingBreachers and lanesAwaitingBreachers[beachLane.id])
 end
 
----Build the cleared beach lanes of a water lane, rotated so that each new unit starts at the next lane
 ---@param waterLane SBJ__WaterLaneEntry
 ---@param k integer
 ---@param lanesAwaitingBreachers table<string, true>|nil
@@ -351,8 +317,6 @@ local function buildInWaterLane(waterLane, params, opts)
   return nil
 end
 
----Build a course through the cleared lanes to a parking slot and reserve that slot.
----Try the water lanes nearest first. Full or blocked lanes fall through to the next lane.
 ---@param params SBJ__BuildRouteParams
 ---@param opts? SBJ__BuildRouteOpts
 ---@return SBJ__RoutePlanResult|nil # nil when no cleared lane has a free slot
@@ -383,8 +347,6 @@ local function buildRoute(params, opts)
   return nil
 end
 
----Build the course for an assault boat to its paired beach lane: [entry, (L_i), (A_i), A_lane, S_lane].
----Ignore the obstacle state. The boat is the unit that goes ashore to clear it.
 ---@param beachLaneId string
 ---@param params SBJ__SideApproachParams launchPos is where the boat is released
 ---@return CMO__Location[]
@@ -397,10 +359,6 @@ local function buildBoatRoute(beachLaneId, params)
   return course
 end
 
--- ============================================================================
--- Zone Reservations
--- ============================================================================
-
 ---Find the beach lanes whose breacher seats are still aboard a ship that exists.
 ---A sunk ship takes its seats with it, so its lanes stop waiting
 ---@param zoneState SBJ__ZoneState
@@ -409,7 +367,7 @@ function RoutePlanner.findLanesAwaitingBreachers(zoneState)
   local lanes = {}
 
   for shipGuid, seats in pairs(zoneState.breacherSeats) do
-    if #seats > 0 and TrackedUnits.findUnit(zoneState, shipGuid) then
+    if #seats > 0 and GameApi.ScenEdit_GetUnit(shipGuid) then
       for _, seat in ipairs(seats) do
         lanes[seat.beachLaneId] = true
       end
@@ -429,8 +387,6 @@ function RoutePlanner.hasEnterableLane(zoneState)
   end)
 end
 
----Build a course through the zone's cleared lanes to a parking slot and reserve that slot for the unit.
----A slot held by a unit that no longer exists is freed and reused.
 ---@param zoneState SBJ__ZoneState
 ---@param request SBJ__CourseRequest
 ---@param opts? SBJ__BuildRouteOpts

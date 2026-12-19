@@ -4,12 +4,9 @@ local LogFormat = require("src.utils.logFormat")
 local AdminQueries = require("src.modules.landingOps.adminOffloading.queries")
 local AdminSteps = require("src.modules.landingOps.adminOffloading.steps")
 local DebugFlow = require("src.modules.landingOps.debugFlow")
-local LaneGeometry = require("src.modules.landingOps.laneGeometry")
 local Lanes = require("src.modules.landingOps.lanes")
 local Leg = require("src.modules.landingOps.leg")
 
----Park one barge and two RORO queues on three adjacent open beach lanes of each water lane, then unload the ROROs
----onto the beach through the barge bridge. Every tick is idempotent: all progress lives in zoneState.adminOffloading.
 local AdminOffloading = {}
 
 ---Find every group ship and bridge. CMO stops finding a unit once it is destroyed, so a unit not found is lost.
@@ -76,7 +73,6 @@ local function buildContext(amphibOps, zone, zoneState, params)
     currentTime = params.currentTime,
     isFastForward = DebugFlow.isFastForward(amphibOps, constants.AMPHIBIOUS_PHASES.WAITING_ADMIN_OFFLOADING),
     lanes = lanes,
-    frame = LaneGeometry.buildFrame(lanes),
     unitMap = unitMap,
     report = LogFormat.report(constants.TAGS.ADMIN_OFFLOADING, "zone=" .. zone.name, "Admin offloading"),
   }, lostGuid

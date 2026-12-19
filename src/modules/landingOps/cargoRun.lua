@@ -3,9 +3,6 @@ local GameApi = require("src.utils.gameApi")
 local GameUtils = require("src.utils.gameUtils")
 local AmphibiousLogistics = require("src.modules.landingOps.amphibiousLogistics")
 
----Own the cargo run of a transport (helicopter, airlifter, hovercraft): it waits loaded aboard its host,
----goes out to its drop point, unloads there, then heads home.
----Callers set the course and launch; this module finds the ready transports and moves each run through its phases.
 local CargoRun = {}
 
 ---@enum SBJ__CargoRunPhaseType

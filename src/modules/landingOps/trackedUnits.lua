@@ -1,9 +1,6 @@
 local GameApi = require("src.utils.gameApi")
 local Lanes = require("src.modules.landingOps.lanes")
 
----Own the rule for units that landingOps tracks and that are destroyed: remove the GUID from every record of the zone.
----The kill event calls remove. Each poll looks units up through findUnit, so a unit that the event missed
----is removed at the first failed lookup and is not looked up again.
 local TrackedUnits = {}
 
 ---@param unitMaps table<string, any>[]
@@ -75,7 +72,7 @@ end
 ---Remove every recorded unit that no longer exists, for kills the destroyed event missed.
 ---Run it at the start of a zone's tick so the rest of the tick reads only living units
 ---@param zoneState SBJ__ZoneState
-function TrackedUnits.prune(zoneState)
+function TrackedUnits.removeMissing(zoneState)
   local guidSet = {}
 
   for _, unitMap in ipairs(listUnitMaps(zoneState)) do
@@ -105,19 +102,6 @@ function TrackedUnits.prune(zoneState)
       TrackedUnits.remove(zoneState, guid)
     end
   end
-end
-
----Find a tracked unit. A unit that is no longer found is removed from every record of the zone
----@param zoneState SBJ__ZoneState
----@param guid string
----@return CMO__Unit|nil # nil when the unit is no longer found
-function TrackedUnits.findUnit(zoneState, guid)
-  local unit = GameApi.ScenEdit_GetUnit(guid)
-  if not unit then
-    TrackedUnits.remove(zoneState, guid)
-  end
-
-  return unit
 end
 
 return TrackedUnits

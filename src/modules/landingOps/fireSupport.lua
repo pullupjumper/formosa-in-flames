@@ -5,8 +5,6 @@ local AttackManager = require("src.modules.attackManager")
 local Phase = require("src.modules.landingOps.phase")
 local StrikePlanner = require("src.modules.strikePlanner.init")
 
----Fire support for the landings: hold SRBM fire until the fleet arrives, then prepare the landing zones with
----SAG naval gunfire and the recon flight that cues air strikes
 local FireSupport = {}
 
 ---@param sag SBJ__SAGDescriptor
@@ -55,8 +53,6 @@ end
 ---@param contacts CMO__Contact[]
 function FireSupport.directFirePrep(amphibOps, zone, zoneState, contacts)
   local phases = constants.AMPHIBIOUS_PHASES
-  -- The SAGs reach their fire stations only when the LSTs head for the launch stations,
-  -- so earlier phases have no ship in range
   if not Phase.isBetween(zoneState.phase, phases.BOAT_ASSAULT, phases.ASSAULT_LANDING) then
     return
   end
@@ -83,7 +79,6 @@ function FireSupport.directFirePrep(amphibOps, zone, zoneState, contacts)
   end
 end
 
----Schedule the zone's recon flight; the strike planner strikes what it finds
 ---@param config SBJ__Config
 ---@param reconState SBJ__ReconState
 ---@param zone SBJ__OperationalZoneDescriptor

@@ -369,8 +369,9 @@ describe("AssaultBoat", function()
       assert.spy(boat.Launch).was.called(1)
     end)
 
-    it("should remove a pending boat that is no longer found", function()
+    it("should skip a pending boat that is no longer found", function()
       stubUnits({ ["LST-1"] = { guid = "LST-1", inArea = function() return true end } })
+      local setDoctrine = stub(GameApi, "ScenEdit_SetDoctrine")
       local zoneState = ZoneStateFixture({
         lanes = buildLanes(1),
         assaultBoats = { ["BOAT-1"] = { shipGuid = "LST-1", beachLaneId = "W1-B2", phase = "pending" } },
@@ -378,12 +379,13 @@ describe("AssaultBoat", function()
 
       AssaultBoat.launchBoats(buildConfig(), zone, zoneState)
 
-      assert.is_nil(zoneState.assaultBoats["BOAT-1"])
+      assert.are.equal("pending", zoneState.assaultBoats["BOAT-1"].phase)
+      assert.stub(setDoctrine).was_not.called()
     end)
   end)
 
   describe("updateBoats", function()
-    it("should mark a boat at S_lane as arrived and drop a boat that is no longer found", function()
+    it("should mark a boat at S_lane as arrived and ignore a boat that is no longer found", function()
       stubUnits({ ["BOAT-1"] = { guid = "BOAT-1" } })
       stub(GameApi, "Tool_Range").returns(0.05)
       local zoneState = ZoneStateFixture({
@@ -396,7 +398,7 @@ describe("AssaultBoat", function()
       AssaultBoat.updateBoats(buildConfig(), zoneState)
 
       assert.are.equal("arrived", zoneState.assaultBoats["BOAT-1"].phase)
-      assert.is_nil(zoneState.assaultBoats["BOAT-2"])
+      assert.are.equal("launched", zoneState.assaultBoats["BOAT-2"].phase)
       assert.are.same({ ["W1-B1"] = true }, AssaultBoat.findLandedLaneIdSet(zoneState))
     end)
 
@@ -418,7 +420,7 @@ describe("AssaultBoat", function()
       assert.are.equal("launched", zoneState.assaultBoats["BOAT-2"].phase)
     end)
 
-    it("should remove a boat that is no longer found during fast-forward without touching it", function()
+    it("should skip a boat that is no longer found during fast-forward without touching it", function()
       stubUnits({})
       local setUnit = stub(GameApi, "ScenEdit_SetUnit")
       stub(GameApi, "Tool_Range").returns(2)
@@ -431,20 +433,7 @@ describe("AssaultBoat", function()
 
       AssaultBoat.updateBoats(config, zoneState)
 
-      assert.is_nil(zoneState.assaultBoats["BOAT-1"])
       assert.stub(setUnit).was.called(0)
-    end)
-
-    it("should free the parking slot of a launched boat that is no longer found", function()
-      stubUnits({})
-      local zoneState = ZoneStateFixture({
-        assaultBoats = { ["BOAT-1"] = { beachLaneId = "W1-B1", phase = "launched", finalPoint = FINAL_POINT } },
-        parkingSlots = { ["W1-B1"] = { "BOAT-1" } },
-      })
-
-      AssaultBoat.updateBoats(buildConfig(), zoneState)
-
-      assert.are.same({ false }, zoneState.parkingSlots["W1-B1"])
     end)
 
     it("should teleport a live boat to its final point during fast-forward", function()
@@ -650,26 +639,11 @@ describe("AssaultBoat", function()
   end)
 
   describe("findLandedLaneIdSet", function()
-    it("should stop looking up a landed boat that is no longer found", function()
-      local getUnit = stub(GameApi, "ScenEdit_GetUnit").returns(nil)
+    it("should exclude a landed boat that is no longer found", function()
+      stub(GameApi, "ScenEdit_GetUnit").returns(nil)
       local zoneState = ZoneStateFixture({ assaultBoats = { ["BOAT-1"] = { beachLaneId = "W1-B1", phase = "arrived" } } })
 
       assert.are.same({}, AssaultBoat.findLandedLaneIdSet(zoneState))
-      assert.are.same({}, AssaultBoat.findLandedLaneIdSet(zoneState))
-
-      assert.stub(getUnit).was.called(1)
-    end)
-
-    it("should free the parking slot of a landed boat that is no longer found", function()
-      stub(GameApi, "ScenEdit_GetUnit").returns(nil)
-      local zoneState = ZoneStateFixture({
-        assaultBoats = { ["BOAT-1"] = { beachLaneId = "W1-B1", phase = "arrived" } },
-        parkingSlots = { ["W1-B1"] = { false, "BOAT-1" } },
-      })
-
-      AssaultBoat.findLandedLaneIdSet(zoneState)
-
-      assert.are.same({ false, false }, zoneState.parkingSlots["W1-B1"])
     end)
   end)
 end)

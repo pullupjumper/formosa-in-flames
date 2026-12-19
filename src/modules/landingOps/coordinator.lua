@@ -21,10 +21,6 @@ local MissileSystem = require("src.modules.missileSystem.init")
 
 local Coordinator = {}
 
--- ============================================================================
--- Helpers
--- ============================================================================
-
 ---@param tickCtx SBJ__LandingTickContext
 ---@return SBJ__ZoneTickParams
 local function buildZoneTickParams(tickCtx)
@@ -103,11 +99,6 @@ local function stepWaitingAssault(tickCtx, zone, zoneState)
     return
   end
 
-  -- Lay this zone's mines first so the fast-forward sweep in startMineClearing has mines to remove
-  if DebugFlow.isFastForward(amphibOps, constants.AMPHIBIOUS_PHASES.MINE_CLEARING) then
-    MineClearing.createMinefield(zone)
-  end
-
   if MineClearing.startMineClearing(amphibOps, zone, zoneState, tickCtx.ships) then
     zoneState.lastCargoLoadAt = tickCtx.currentTime
     zoneState.phase = constants.AMPHIBIOUS_PHASES.MINE_CLEARING
@@ -131,7 +122,6 @@ local function stepMineClearing(tickCtx, zone, zoneState)
   end
 end
 
----Obstacle clearing starts with the first boat ashore. Boats still under way never hold the zone back
 ---@type SBJ__PhaseStep
 local function stepBoatAssault(_, _, zoneState)
   if next(AssaultBoat.findLandedLaneIdSet(zoneState)) then
@@ -139,7 +129,6 @@ local function stepBoatAssault(_, _, zoneState)
   end
 end
 
----The ACVs go once one lane is through its obstacles. They only take cleared lanes
 ---@type SBJ__PhaseStep
 local function stepObstacleClearing(_, _, zoneState)
   if ObstacleClearing.hasClearedLane(zoneState) then
@@ -147,14 +136,12 @@ local function stepObstacleClearing(_, _, zoneState)
   end
 end
 
----The beachhead holds once enough ACVs are ashore, or once no ship still carries one: sunk ships and lost ACVs
----can leave the zone short of beachheadVehicles for good
 ---@type SBJ__PhaseStep
 local function stepAssaultLanding(tickCtx, zone, zoneState)
   local counts = ZoneCount.countLandedUnits(zone)
   local landedVehicles = 0
 
-  for _, acvType in ipairs(AcvWave.ACV_TYPES) do
+  for _, acvType in ipairs(AcvWave.ACV_TYPES_BY_PRIORITY) do
     landedVehicles = landedVehicles + (counts[acvType.name] or 0)
   end
 
@@ -179,15 +166,13 @@ end
 ---@type SBJ__PhaseStep
 local function stepHovercraft(tickCtx, zone, zoneState)
   local amphibOps = tickCtx.config.red.amphibOps
-  if AcvWave.isFirstWaveFull(amphibOps, zone, zoneState, tickCtx.currentTime) then
+  if zoneState.acvWave.isFirstWaveFull then
     Hovercraft.launchHovercraft(amphibOps, zone, zoneState, tickCtx.ships)
   end
 
   Hovercraft.updateHovercraft(amphibOps, zoneState)
 end
 
----Launch and track the assault boats, breach each lane on its own, and move the columns of open lanes
----across the land minefield. A late boat still breaches its lane after the zone moved on
 ---@param tickCtx SBJ__LandingTickContext
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
@@ -199,18 +184,16 @@ local function stepBeachLanes(tickCtx, zone, zoneState)
   InlandAdvance.update(amphibOps, zone, zoneState)
 end
 
----Phase order, from top to bottom. The steps are not exclusive: a step that advances the phase lets
----the next step run in the same tick. A zone can cross several phases at once.
----@type { phase: string, step: SBJ__PhaseStep }[]
-local PHASE_STEPS = {
-  { phase = constants.AMPHIBIOUS_PHASES.MOVING,                   step = stepMoving },
-  { phase = constants.AMPHIBIOUS_PHASES.WAITING_ARRIVAL,          step = stepWaitingArrival },
-  { phase = constants.AMPHIBIOUS_PHASES.WAITING_ASSAULT,          step = stepWaitingAssault },
-  { phase = constants.AMPHIBIOUS_PHASES.MINE_CLEARING,            step = stepMineClearing },
-  { phase = constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT,             step = stepBoatAssault },
-  { phase = constants.AMPHIBIOUS_PHASES.OBSTACLE_CLEARING,        step = stepObstacleClearing },
-  { phase = constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING,          step = stepAssaultLanding },
-  { phase = constants.AMPHIBIOUS_PHASES.WAITING_ADMIN_OFFLOADING, step = stepWaitingAdminOffloading },
+---@type table<SBJ__AmphibiousPhaseType, SBJ__PhaseStep>
+local PHASE_STEP_MAP = {
+  [constants.AMPHIBIOUS_PHASES.MOVING]                   = stepMoving,
+  [constants.AMPHIBIOUS_PHASES.WAITING_ARRIVAL]          = stepWaitingArrival,
+  [constants.AMPHIBIOUS_PHASES.WAITING_ASSAULT]          = stepWaitingAssault,
+  [constants.AMPHIBIOUS_PHASES.MINE_CLEARING]            = stepMineClearing,
+  [constants.AMPHIBIOUS_PHASES.BOAT_ASSAULT]             = stepBoatAssault,
+  [constants.AMPHIBIOUS_PHASES.OBSTACLE_CLEARING]        = stepObstacleClearing,
+  [constants.AMPHIBIOUS_PHASES.ASSAULT_LANDING]          = stepAssaultLanding,
+  [constants.AMPHIBIOUS_PHASES.WAITING_ADMIN_OFFLOADING] = stepWaitingAdminOffloading,
 }
 
 ---@param tickCtx SBJ__LandingTickContext
@@ -218,22 +201,31 @@ local PHASE_STEPS = {
 local function processZones(tickCtx, zones)
   for _, zone in ipairs(zones) do
     local zoneState = tickCtx.landingState.amphibOps.zoneStates[zone.name]
-    TrackedUnits.prune(zoneState)
+    TrackedUnits.removeMissing(zoneState)
 
-    for _, entry in ipairs(PHASE_STEPS) do
-      if zoneState.phase == entry.phase then
-        entry.step(tickCtx, zone, zoneState)
+    local step = PHASE_STEP_MAP[zoneState.phase]
+    while step do
+      local previousPhase = zoneState.phase
 
-        if zoneState.phase ~= entry.phase then
-          Logger.log(constants.TAGS.AMPHIBIOUS_ASSAULT, LogFormat.line("OK", {
-            scope = "phase",
-            zone = zone.name,
-            from = entry.phase,
-            to = zoneState.phase,
-            time = os.date(constants.UTC_DATE_FORMAT, tickCtx.currentTime),
-          }))
-        end
+      step(tickCtx, zone, zoneState)
+
+      if zoneState.phase == previousPhase then
+        break
       end
+
+      Logger.log(constants.TAGS.AMPHIBIOUS_ASSAULT, LogFormat.line("OK", {
+        scope = "phase",
+        zone = zone.name,
+        from = previousPhase,
+        to = zoneState.phase,
+        time = os.date(constants.UTC_DATE_FORMAT, tickCtx.currentTime),
+      }))
+
+      if Phase.isAtOrAfter(previousPhase, zoneState.phase) then
+        break
+      end
+
+      step = PHASE_STEP_MAP[zoneState.phase]
     end
 
     HeliWave.update(tickCtx.config.red.amphibOps, zone, zoneState, buildZoneTickParams(tickCtx))
@@ -271,10 +263,6 @@ local function processRemainingCargoTransfer(tickCtx)
     end
   end
 end
-
--- ============================================================================
--- Public API
--- ============================================================================
 
 ---@param config SBJ__Config
 ---@param landingState SBJ__LandingOpsState

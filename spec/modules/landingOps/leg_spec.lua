@@ -151,22 +151,6 @@ describe("Leg", function()
     end)
   end)
 
-  describe("isAt", function()
-    before_each(function()
-      stub(GameApi, "Tool_Range", function(guid, point)
-        return guid == "NEAR" and 0.05 or 1
-      end)
-    end)
-
-    it("should be true for a unit within the arrival range", function()
-      assert.is_true(Leg.isAt({ guid = "NEAR" }, buildPoint(0), 0.1))
-    end)
-
-    it("should be false for a unit outside the arrival range", function()
-      assert.is_false(Leg.isAt({ guid = "FAR" }, buildPoint(0), 0.1))
-    end)
-  end)
-
   describe("logMissedArrival", function()
     local logStub
 

@@ -105,16 +105,8 @@ function Leg.catchUp(unit, point, isTeleport)
   end
 end
 
----@param unit CMO__Unit
----@param finalPoint CMO__Location
----@param arrivalNm number
----@return boolean # True if the unit is within arrivalNm of the final point
-function Leg.isAt(unit, finalPoint, arrivalNm)
-  return GameUtils.isWithinNm(unit.guid, finalPoint, arrivalNm)
-end
-
 ---Log a unit whose course ran out before it got within arrival range, with its range to the final point.
----Call it after Leg.isAt is false. The range is what the brake values are tuned against
+---Call it when the unit is not within arrival range. The range is what the brake values are tuned against
 ---@param unit CMO__Unit
 ---@param finalPoint CMO__Location
 function Leg.logMissedArrival(unit, finalPoint)
@@ -131,7 +123,6 @@ function Leg.logMissedArrival(unit, finalPoint)
   }))
 end
 
----Stop a unit where it is
 ---@param unit CMO__Unit
 function Leg.hold(unit)
   unit.course = nil

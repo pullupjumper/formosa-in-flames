@@ -5,10 +5,7 @@ local CargoRun = require("src.modules.landingOps.cargoRun")
 local DebugFlow = require("src.modules.landingOps.debugFlow")
 local Leg = require("src.modules.landingOps.leg")
 local RoutePlanner = require("src.modules.landingOps.routePlanner")
-local TrackedUnits = require("src.modules.landingOps.trackedUnits")
 
----Route loaded Type 726A hovercraft from the LHD and LPDs through cleared lanes to a parking slot.
----Route each hovercraft once. After it arrives, it unloads at its parking slot.
 local Hovercraft = {}
 
 ---@param ship CMO__Unit
@@ -84,7 +81,7 @@ end
 ---@param zoneState SBJ__ZoneState
 function Hovercraft.updateHovercraft(amphibOps, zoneState)
   for guid, entry in pairs(zoneState.hovercraft) do
-    local craft = TrackedUnits.findUnit(zoneState, guid)
+    local craft = GameApi.ScenEdit_GetUnit(guid)
     if craft then
       updateHovercraftPhase(amphibOps, craft, entry)
     end

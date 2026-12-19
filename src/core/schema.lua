@@ -694,7 +694,6 @@ function ScenEdit_DeleteMine(params) end
 ---@field currentTime number Seconds since scenario start
 ---@field isFastForward boolean True if barges and ROROs teleport to their park points (config.red.amphibOps.debug)
 ---@field lanes SBJ__LanePlanState
----@field frame SBJ__LaneFrame
 ---@field unitMap table<string, CMO__Unit> Group ships and bridges keyed by GUID, found at the start of the tick or assigned during it
 ---@field report SBJ__LogReport
 
@@ -779,6 +778,7 @@ function ScenEdit_DeleteMine(params) end
 
 ---All lanes of a zone
 ---@class SBJ__LanePlanState: SBJ__LaneFrame
+---@field rallyDepthM number Deepest rally slot distance inland (meters)
 ---@field waterLanes SBJ__WaterLaneEntry[] Water lanes ordered left to right (facing the shore)
 
 ---One water lane (one Type 082 / one battalion)
@@ -854,7 +854,7 @@ function ScenEdit_DeleteMine(params) end
 ---Per-tick inputs of the march to the airfield, shared by every beach lane of a zone
 ---@class SBJ__InlandMarchContext: table
 ---@field zone SBJ__OperationalZoneDescriptor
----@field frame SBJ__LaneFrame
+---@field lanes SBJ__LanePlanState
 ---@field acvSet table<string, true> GUIDs of the zone's ZBD-05 and ZTD-05
 ---@field report SBJ__LogReport
 ---@field centerPath? CMO__Location[]|false Zone-wide path, built on first use; false when the airfield has no reference points
@@ -941,15 +941,12 @@ function ScenEdit_DeleteMine(params) end
 ---@field heliConfig SBJ__HeliWaveConfig
 ---@field flightPath SBJ__HeliFlightPathConfig
 
----Build one wing's course of an air wave from its start position
----@alias SBJ__AirWaveCourseBuilder fun(flightCtx: SBJ__AirWaveFlightContext, startPos: CMO__Location, wing: SBJ__HeliWingType): CMO__Waypoint[]
-
 ---One wave to launch from a group of ready aircraft
 ---@class SBJ__AirWaveLaunch: table
 ---@field aircraft CMO__Unit[] Ready aircraft to pick the wave from
 ---@field size integer Aircraft per wave
 ---@field role SBJ__HeliRoleType
----@field courseOf fun(aircraft: CMO__Unit, wing: SBJ__HeliWingType): CMO__Waypoint[]
+---@field courseOf fun(wing: SBJ__HeliWingType, aircraft: CMO__Unit): CMO__Waypoint[]
 ---@field holdReason string HOLD reason logged while no aircraft is ready
 
 ---One aircraft of the current wave (transport helicopter, attack helicopter or transport aircraft)

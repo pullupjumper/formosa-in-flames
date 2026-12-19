@@ -212,7 +212,7 @@ describe("AcvWave", function()
       prelaunch(zoneState, "zbd05", 4)
       update({ ships = { (buildCargoShip(9, 0)) }, zone = zone, zoneState = zoneState, currentTime = 100 })
       kill(zoneState, "zbd05", losses)
-      TrackedUnits.prune(zoneState)
+      TrackedUnits.removeMissing(zoneState)
       local before = #stubAddUnit.calls
 
       update({ ships = { (buildCargoShip(9, 0)) }, zone = zone, zoneState = zoneState, currentTime = currentTime })
@@ -295,11 +295,12 @@ describe("AcvWave", function()
 
       local zoneState = update({ ships = { (buildCargoShip(1, 0)) } })
 
-      assert.stub(stubReserveCourse).was.called_with(zoneState, {
+      assert.stub(stubReserveCourse).was.called(1)
+      assert.are.same({
         guid = "ACV-1",
         launchPos = { latitude = 25.1, longitude = 121.1 },
         routeConfig = {},
-      })
+      }, stubReserveCourse.calls[1].vals[2])
       assert.are.same({ "ACV-1" }, zoneState.acvWave.guids.zbd05)
     end)
 
@@ -632,14 +633,15 @@ describe("AcvWave", function()
     end)
   end)
 
-  describe("isFirstWaveFull", function()
+  describe("first wave latch", function()
     local zone = buildZoneWithCapacity({ zbd05 = 4, ztd05 = 4 })
 
     ---@param zoneState table
     ---@param currentTime number
     ---@return boolean
-    local function isFirstWaveFull(zoneState, currentTime)
-      return AcvWave.isFirstWaveFull(buildAmphibOps(), zone, zoneState, currentTime)
+    local function tickFirstWave(zoneState, currentTime)
+      AcvWave.update(buildAmphibOps(), zone, zoneState, { ships = {}, currentTime = currentTime })
+      return zoneState.acvWave.isFirstWaveFull
     end
 
     it("should be false until every type reaches capacity", function()
@@ -647,24 +649,24 @@ describe("AcvWave", function()
       prelaunch(zoneState, "zbd05", 4)
       prelaunch(zoneState, "ztd05", 3)
 
-      assert.is_false(isFirstWaveFull(zoneState, 0))
+      assert.is_false(tickFirstWave(zoneState, 0))
     end)
 
     it("should release after the wait times out", function()
       local zoneState = newZoneState()
       prelaunch(zoneState, "zbd05", 1)
 
-      assert.is_false(isFirstWaveFull(zoneState, 0))
-      assert.is_false(isFirstWaveFull(zoneState, 999))
-      assert.is_true(isFirstWaveFull(zoneState, 1000))
+      assert.is_false(tickFirstWave(zoneState, 0))
+      assert.is_false(tickFirstWave(zoneState, 999))
+      assert.is_true(tickFirstWave(zoneState, 1000))
     end)
 
     it("should record that the first wave is full once the wait times out", function()
       local zoneState = newZoneState()
       prelaunch(zoneState, "zbd05", 1)
-      isFirstWaveFull(zoneState, 0)
+      tickFirstWave(zoneState, 0)
 
-      isFirstWaveFull(zoneState, 1000)
+      tickFirstWave(zoneState, 1000)
 
       assert.is_true(zoneState.acvWave.isFirstWaveFull)
     end)
@@ -673,11 +675,11 @@ describe("AcvWave", function()
       local zoneState = newZoneState()
       prelaunch(zoneState, "zbd05", 4)
       prelaunch(zoneState, "ztd05", 4)
-      assert.is_true(isFirstWaveFull(zoneState, 0))
+      assert.is_true(tickFirstWave(zoneState, 0))
 
       kill(zoneState, "zbd05", 1)
 
-      assert.is_true(isFirstWaveFull(zoneState, 0))
+      assert.is_true(tickFirstWave(zoneState, 0))
     end)
   end)
 

@@ -7,15 +7,9 @@ local DebugFlow = require("src.modules.landingOps.debugFlow")
 local LaneGeometry = require("src.modules.landingOps.laneGeometry")
 local Lanes = require("src.modules.landingOps.lanes")
 local Leg = require("src.modules.landingOps.leg")
-local TrackedUnits = require("src.modules.landingOps.trackedUnits")
 
 local ShipMovement = {}
 
--- ============================================================================
--- Constants
--- ============================================================================
-
----One row of the fleet layout. A row matches a unit by `name` when it has one, otherwise by `dbid`.
 ---@type {key: string, dbid: number, name?: string}[]
 local SHIP_ROWS = {
   { key = "type075",    dbid = constants.PLATFORMS.TYPE_075 },
@@ -49,10 +43,6 @@ local SHIP_ROW_LAYOUT = {
   { key = "type073a",   from = "type072iii", distanceKey = "verticalDistanceNm" },
   { key = "type082",    from = "type073a",   distanceKey = "verticalDistanceNm" }
 }
-
--- ============================================================================
--- Ship Movement
--- ============================================================================
 
 ---@param unit CMO__Unit
 ---@param location CMO__Location
@@ -135,10 +125,6 @@ local function moveMatchingShip(unit, shipRowMap, amphibOps)
   return moveToNextLocation(unit, shipRowMap[rowKey], rowKey, amphibOps)
 end
 
--- ============================================================================
--- SAG Movement
--- ============================================================================
-
 ---@param sagUnit CMO__Unit SAG group whose `group.unitlist` is set
 ---@param holdingPoint CMO__Location
 ---@param heading number Zone heading the SAG faces
@@ -187,7 +173,6 @@ local function teleportSagToFormation(sagUnit, holdingPoint, heading)
   return positioned, skipped
 end
 
----Send a SAG down its route. In fast-forward its ships jump straight into formation at the route's end
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@param sagUnit CMO__Unit
 ---@param move {route: CMO__Location[], heading: number, phase: string} Heading the SAG faces at the end, phase that fast-forwards it
@@ -237,10 +222,6 @@ local function moveSag(sag, heading, amphibOps)
     { sag = sag.groupName, action = "course_set" }
   )
 end
-
--- ============================================================================
--- Destination Calculation
--- ============================================================================
 
 ---@param zoneName string
 ---@param calculationResult table<string, SBJ__OperationZoneCalculationState>
@@ -309,8 +290,6 @@ local function calculateStartingPoints(startingPoint, heading, formation)
   return startingPointMap
 end
 
----Count the formation's columns. Water lanes go in the gaps between columns, so the count leaves
----an even number of spare gaps and the sweeper lanes land on the lane center
 ---@param shipCounts SBJ__FleetCompositionConfig
 ---@return integer
 local function countColumns(shipCounts)
@@ -328,8 +307,6 @@ local function countColumns(shipCounts)
   return columns
 end
 
----Put each row's ships in the middle columns of a grid centered on the lane center axis, right to left,
----at the row's distance from the Type 075 reference point
 ---@param shipRowMap table<string, SBJ__ShipCalculationState>
 ---@param params SBJ__BuildAllShipLocationsParams
 local function buildAllShipLocations(shipRowMap, params)
@@ -347,10 +324,6 @@ local function buildAllShipLocations(shipRowMap, params)
     end
   end
 end
-
--- ============================================================================
--- Launch Stations
--- ============================================================================
 
 ---@type table<string, boolean>
 local NON_LST_NAMES = {
@@ -431,8 +404,6 @@ local function findDeployLineLSTs(zone, frame, ships)
   return entries
 end
 
----Move every LST anchored in a zone to its launch station and record the station by ship GUID.
----The formation keeps its shape. Shift it along the landing bearing to the middle of the offshore band.
 ---@param amphibOps SBJ__AmphibOpsConfig
 ---@param zone SBJ__OperationalZoneDescriptor
 ---@param zoneState SBJ__ZoneState
@@ -440,7 +411,7 @@ end
 ---@return boolean success True when the formation fits the band
 ---@return SBJ__LogResult[] results Deferred log results in emission order
 local function moveZoneLSTsToLaunchStations(amphibOps, zone, zoneState, ships)
-  local frame = LaneGeometry.buildFrame(Lanes.getPlan(zoneState))
+  local frame = Lanes.getPlan(zoneState)
   local entries = findDeployLineLSTs(zone, frame, ships)
 
   if #entries == 0 then
@@ -499,10 +470,6 @@ local function moveZoneSAGsToLaunchStations(amphibOps, sags, heading)
 
   return true, results
 end
-
--- ============================================================================
--- Public API
--- ============================================================================
 
 ---@param zones SBJ__OperationalZoneDescriptor[]
 ---@param formation SBJ__AmphibFormationConfig
@@ -591,8 +558,8 @@ function ShipMovement.findArrivedFleet(holding, zoneState, currentTime)
   local isAllArrived = true
 
   for guid, station in pairs(zoneState.holdingStations) do
-    local unit = TrackedUnits.findUnit(zoneState, guid)
-    if unit and Leg.isAt(unit, station, holding.arrivalNm) then
+    local unit = GameApi.ScenEdit_GetUnit(guid)
+    if unit and GameUtils.isWithinNm(unit.guid, station, holding.arrivalNm) then
       table.insert(arrived, unit)
     elseif unit then
       isAllArrived = false

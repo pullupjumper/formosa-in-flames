@@ -1,10 +1,6 @@
 local constants = require("src.core.constants")
 local Phase = require("src.modules.landingOps.phase")
 
----Provide live-test shortcuts for the amphibious flow (config.red.amphibOps.debug).
----Fast-forward the phases before debug.startPhase: ships teleport and timed waits are skipped.
----It only answers whether to take a shortcut; Leg moves the units.
----Every earlier phase still runs, so the later phases get the state they need.
 local DebugFlow = {}
 
 ---@param amphibOps SBJ__AmphibOpsConfig
